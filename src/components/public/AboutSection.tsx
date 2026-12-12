@@ -1,139 +1,1013 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { type Language } from '../../i18n';
 
 interface AboutSectionProps {
   currentLang?: Language;
-  onConsult?: () => void;
+  onConsult?: (requestType?: string, interestContext?: string) => void;
+  onNavigate?: (path: string) => void;
 }
 
-export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult }) => {
-  const workflowStages = [
-    {
-      step: '01',
-      title: 'Konsultasi Kebutuhan',
-      desc: 'Mendengarkan ide, menganalisis alur bisnis Anda, dan memetakan kebutuhan sistem tanpa spekulasi.',
-      icon: 'forum',
-    },
-    {
-      step: '02',
-      title: 'Proposal & Ruang Lingkup',
-      desc: 'Menyusun dokumen ruang lingkup pekerjaan, rincian deliverables, estimasi jadwal, dan transparansi biaya.',
-      icon: 'description',
-    },
-    {
-      step: '03',
-      title: 'Pengembangan Berstandar',
-      desc: 'Penulisan kode bersih berstandar modern secara modular dengan demo progres berkala selama proses pengerjaan.',
-      icon: 'code',
-    },
-    {
-      step: '04',
-      title: 'Pengujian Menyeluruh',
-      desc: 'Pengecekan kualitas fungsi, performa kecepatan akses, dan responsivitas tampilan pada berbagai perangkat.',
-      icon: 'verified_user',
-    },
-    {
-      step: '05',
-      title: 'Serah Terima & Garansi',
-      desc: 'Penyerahan repositori kode sumber 100% hak milik klien, konfigurasi deployment, serta dukungan garansi bug resmi.',
-      icon: 'task_alt',
-    },
-  ];
+type EcosystemLayer = 'web' | 'mobile' | 'marketing';
 
-  const handleCtaClick = () => {
-    if (onConsult) {
-      onConsult();
+const CORE_EXPERTISE = [
+  {
+    id: 'web' as const,
+    index: '01',
+    title: 'Website & Software Development',
+    description:
+      'Professional websites and custom software solutions designed to improve business operations, digital presence, and customer experience.',
+    focus: [
+      'Corporate Website',
+      'E-Commerce',
+      'Custom Web Application',
+      'Business Management System',
+      'Admin Dashboard',
+      'API Integration',
+    ],
+    ctaLabel: 'Explore Website Development',
+    href: '/services/website-development',
+    accentColor: '#2F70F2',
+  },
+  {
+    id: 'mobile' as const,
+    index: '02',
+    title: 'Mobile Application Development',
+    description:
+      'Custom Android and iOS applications built to connect businesses with their customers through scalable and reliable digital experiences.',
+    focus: [
+      'Android Application',
+      'iOS Application',
+      'Cross-Platform Development',
+      'UI/UX Design',
+      'Backend & Database',
+      'App Deployment',
+    ],
+    ctaLabel: 'Explore Mobile Development',
+    href: '/services/mobile-application-development',
+    accentColor: '#00AEB0',
+  },
+  {
+    id: 'marketing' as const,
+    index: '03',
+    title: 'Digital Marketing',
+    description:
+      'Strategic digital marketing and advertising management designed to improve brand visibility, reach relevant audiences, and generate business opportunities.',
+    focus: [
+      'Google Ads Management',
+      'Search Advertising',
+      'Display Advertising',
+      'YouTube Ads',
+      'SEO Strategy',
+      'Campaign Optimization',
+    ],
+    ctaLabel: 'Explore Digital Marketing',
+    href: '/services/digital-marketing',
+    accentColor: '#2F70F2',
+  },
+];
+
+const APPROACH_PRINCIPLES = [
+  {
+    number: '01',
+    title: 'Business Understanding',
+    description:
+      'Memahami tujuan, kebutuhan, tantangan, dan proses bisnis klien sebelum menentukan solusi.',
+  },
+  {
+    number: '02',
+    title: 'Strategic Planning',
+    description:
+      'Menyusun pendekatan dan ruang lingkup pekerjaan yang sesuai dengan kebutuhan proyek.',
+  },
+  {
+    number: '03',
+    title: 'Quality Development',
+    description:
+      'Mengutamakan kualitas desain, struktur sistem, performa, keamanan, dan pengalaman pengguna.',
+  },
+  {
+    number: '04',
+    title: 'Continuous Improvement',
+    description:
+      'Mendorong pengembangan berkelanjutan melalui evaluasi, dukungan teknis, dan peningkatan solusi sesuai kesepakatan.',
+  },
+];
+
+const WORKING_PROCESS = [
+  {
+    step: '01',
+    title: 'Discovery & Consultation',
+    description:
+      'Menggali konteks bisnis, target pengguna, serta permasalahan utama yang ingin diselesaikan melalui teknologi.',
+  },
+  {
+    step: '02',
+    title: 'Requirement Analysis',
+    description:
+      'Memetakan kebutuhan fungsional, alur operasional, integrasi sistem, dan batasan teknis secara rinci.',
+  },
+  {
+    step: '03',
+    title: 'Strategy & Planning',
+    description:
+      'Menyusun arsitektur solusi, struktur ruang lingkup pekerjaan, serta tahapan pengerjaan yang terukur.',
+  },
+  {
+    step: '04',
+    title: 'Design & Development',
+    description:
+      'Merancang antarmuka profesional sekaligus mengembangkan sistem website, aplikasi mobile, atau struktur kampanye secara terstandar.',
+  },
+  {
+    step: '05',
+    title: 'Testing & Quality Assurance',
+    description:
+      'Melakukan pengujian fungsional, keamanan akses, stabilitas performa, dan kesesuaian tampilan lintas perangkat.',
+  },
+  {
+    step: '06',
+    title: 'Deployment & Delivery',
+    description:
+      'Menyiapkan lingkungan produksi, publikasi aplikasi atau peluncuran sistem, disertai dokumentasi dan serah terima terstruktur.',
+  },
+  {
+    step: '07',
+    title: 'Support & Improvement',
+    description:
+      'Memberikan pendampingan pasca-rilis, evaluasi berkala, serta pengembangan lanjutan sesuai kesepakatan layanan.',
+  },
+];
+
+const WHY_CHOOSE_REASONS = [
+  {
+    number: '01',
+    title: 'Integrated Digital Capabilities',
+    description:
+      'Menyatukan pengembangan website, aplikasi mobile Android & iOS, serta manajemen digital marketing dalam satu visi teknologi yang saling mendukung.',
+  },
+  {
+    number: '02',
+    title: 'Business-Oriented Solutions',
+    description:
+      'Setiap arsitektur sistem dan strategi pemasaran dirancang berangkat dari kebutuhan operasional dan arah pertumbuhan bisnis klien.',
+  },
+  {
+    number: '03',
+    title: 'Custom Development Approach',
+    description:
+      'Solusi disusun sesuai alur kerja, struktur data, dan karakter masing-masing perusahaan, bukan dipaksakan ke dalam pola seragam.',
+  },
+  {
+    number: '04',
+    title: 'Professional UI/UX Focus',
+    description:
+      'Memprioritaskan kejelasan navigasi, hierarki informasi, dan kenyamanan interaksi agar produk digital mudah diadopsi oleh pengguna.',
+  },
+  {
+    number: '05',
+    title: 'Scalable Technology Solutions',
+    description:
+      'Struktur kode, database, dan integrasi API disiapkan secara modular agar sistem siap berkembang mengikuti ekspansi bisnis.',
+  },
+  {
+    number: '06',
+    title: 'Transparent Project Scope',
+    description:
+      'Ruang lingkup pekerjaan, deliverables, batas tanggung jawab, dan komponen biaya disepakati secara terbuka sejak tahap awal.',
+  },
+  {
+    number: '07',
+    title: 'Dedicated Project Communication',
+    description:
+      'Komunikasi proyek dilakukan secara terarah dan terdokumentasi di setiap tahap untuk menjaga keselarasan antara tim teknis dan pemangku kepentingan bisnis.',
+  },
+];
+
+export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigate }) => {
+  const [activeLayer, setActiveLayer] = useState<EcosystemLayer>('web');
+  const [activeProcessIndex, setActiveProcessIndex] = useState<number>(0);
+
+  const handleNavigate = (path: string) => {
+    if (onNavigate) {
+      onNavigate(path);
     } else {
-      const el = document.querySelector('#kontak');
-      if (el) {
-        el.scrollIntoView({ behavior: 'smooth' });
-      } else {
-        window.location.href = '/konsultasi';
-      }
+      window.location.href = path;
+    }
+  };
+
+  const handleConsultAction = (
+    requestType = 'Konsultasi Proyek',
+    context = 'Halaman About Us — Smart Tech Digital Indonesia'
+  ) => {
+    if (onConsult) {
+      onConsult(requestType, context);
+    } else {
+      handleNavigate('/konsultasi');
     }
   };
 
   return (
-    <section id="about" className="py-20 bg-white border-t border-neutral-border">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6 space-y-16">
-        {/* 1. Header & Tentang Smart Tech Indonesia */}
-        <div className="max-w-3xl">
-          <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
-            Profil Studio
-          </span>
-          <h1 className="font-heading font-extrabold text-3xl sm:text-4xl text-navy tracking-tight leading-tight">
-            Tentang Smart Tech Indonesia
-          </h1>
-          {/* 2. Deskripsi Perusahaan dan Layanan */}
-          <div className="mt-6 text-neutral-muted text-base sm:text-lg leading-relaxed space-y-4">
-            <p>
-              Smart Tech Indonesia adalah penyedia solusi digital yang membantu bisnis membangun kehadiran online dan mengembangkan sistem digital sesuai kebutuhan. Layanan kami mencakup pembuatan website, website bisnis interaktif, serta pengembangan sistem web yang disesuaikan dengan proses operasional klien. Kami memulai setiap proyek melalui konsultasi untuk memahami kebutuhan, menentukan solusi yang tepat, dan menyusun ruang lingkup pekerjaan sebelum pengembangan dimulai.
-            </p>
-          </div>
-        </div>
+    <div id="about" className="bg-white text-[#171E24] overflow-x-hidden">
+      {/* =====================================================================
+          A. HERO — WHO WE ARE
+      ===================================================================== */}
+      <section className="relative bg-gradient-to-br from-[#171E24] via-[#172554] to-[#2F70F2] text-white overflow-hidden">
+        {/* Architectural grid lines & subtle cyan atmosphere */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 opacity-[0.08]"
+          style={{
+            backgroundImage:
+              'linear-gradient(to right, #FFFFFF 1px, transparent 1px), linear-gradient(to bottom, #FFFFFF 1px, transparent 1px)',
+            backgroundSize: '56px 56px',
+          }}
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute -top-24 right-0 w-[520px] h-[520px] rounded-full bg-[#00D2D3]/15 blur-3xl"
+        />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-[#2F70F2]/25 blur-3xl"
+        />
 
-        {/* 3. Pendekatan Kerja */}
-        <div>
-          <div className="mb-8">
-            <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-1">
-              Metodologi Rekayasa
-            </span>
-            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-navy tracking-tight">
-              Pendekatan Kerja Terstruktur
-            </h2>
-            <p className="text-neutral-muted text-sm mt-1">
-              Alur kolaborasi profesional dari konsultasi hingga serah terima penuh.
-            </p>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-5">
-            {workflowStages.map((wf) => (
-              <div
-                key={wf.step}
-                className="p-5 rounded-2xl bg-ice border border-neutral-border hover:border-blue transition-all shadow-xs flex flex-col justify-between"
+        <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            {/* Left: Corporate Narrative & CTAs */}
+            <div className="lg:col-span-6 space-y-6">
+              <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
+                ABOUT SMART TECH
+              </p>
+              <h1
+                className="font-heading font-bold tracking-tight text-white leading-[1.1] text-balance"
+                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
               >
-                <div>
-                  <div className="flex items-center justify-between mb-3">
-                    <span className="font-mono text-xl font-extrabold text-blue">{wf.step}</span>
-                    <span className="material-symbols-outlined text-blue text-lg">{wf.icon}</span>
+                Building Digital Solutions That Move Businesses Forward.
+              </h1>
+              <p className="text-base sm:text-lg text-white/85 leading-relaxed max-w-xl">
+                Smart Tech Digital Indonesia is a technology and digital solutions company focused on helping businesses grow through innovative software development, mobile applications, and strategic digital marketing.
+              </p>
+
+              {/* Unboxed corporate business line summary */}
+              <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/75 pt-1">
+                <span>Website &amp; Software Development</span>
+                <span aria-hidden="true" className="text-[#00D2D3]">·</span>
+                <span>Mobile Application Development</span>
+                <span aria-hidden="true" className="text-[#00D2D3]">·</span>
+                <span>Digital Marketing</span>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3.5 pt-3">
+                <button
+                  type="button"
+                  onClick={() => handleNavigate('/services/website-development')}
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>Explore Our Services</span>
+                  <span className="material-symbols-outlined text-base" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleConsultAction('Konsultasi Proyek', 'About Hero — Contact Our Team')
+                  }
+                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0"
+                >
+                  <span>Contact Our Team</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Right: Bespoke Interactive Digital Ecosystem Composition */}
+            <div className="lg:col-span-6">
+              <div className="relative rounded-2xl bg-[#0F172A]/75 border border-white/15 p-5 sm:p-6 shadow-2xl backdrop-blur-sm">
+                {/* Interactive layer switcher */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
+                  <span className="text-xs font-medium text-white/75">
+                    Smart Tech Digital Ecosystem
+                  </span>
+                  <div
+                    role="tablist"
+                    aria-label="Digital ecosystem views"
+                    className="inline-flex items-center gap-1 p-1 rounded-lg bg-white/10"
+                  >
+                    {(
+                      [
+                        { id: 'web', label: 'Web & Systems' },
+                        { id: 'mobile', label: 'Mobile Apps' },
+                        { id: 'marketing', label: 'Digital Growth' },
+                      ] as const
+                    ).map((tab) => {
+                      const isSelected = activeLayer === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isSelected}
+                          onClick={() => setActiveLayer(tab.id)}
+                          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                            isSelected
+                              ? 'bg-white text-[#171E24]'
+                              : 'text-white/75 hover:text-white'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      );
+                    })}
                   </div>
-                  <h3 className="font-heading font-bold text-base text-navy">{wf.title}</h3>
-                  <p className="text-neutral-muted text-xs mt-2 leading-relaxed">{wf.desc}</p>
+                </div>
+
+                {/* Multi-device visual stage */}
+                <div className="grid grid-cols-12 gap-4 items-stretch">
+                  {/* Main Desktop Web & Dashboard Interface */}
+                  <div
+                    className={`col-span-12 sm:col-span-8 rounded-xl bg-[#171E24] border transition-all duration-200 p-4 flex flex-col justify-between ${
+                      activeLayer === 'web'
+                        ? 'border-[#00D2D3] ring-1 ring-[#00D2D3]/40'
+                        : 'border-white/10 opacity-90'
+                    }`}
+                  >
+                    <div>
+                      <div className="flex items-center justify-between pb-3 mb-3 border-b border-white/10">
+                        <div className="flex items-center gap-1.5" aria-hidden="true">
+                          <span className="w-2 h-2 rounded-full bg-white/30" />
+                          <span className="w-2 h-2 rounded-full bg-white/30" />
+                          <span className="w-2 h-2 rounded-full bg-white/30" />
+                        </div>
+                        <span className="font-mono text-[11px] text-white/60">
+                          Web Platform &amp; Admin System
+                        </span>
+                      </div>
+
+                      <div className="grid grid-cols-12 gap-3">
+                        {/* Sidebar structure */}
+                        <div className="col-span-4 space-y-2 pr-2 border-r border-white/10">
+                          <div className="h-2.5 w-4/5 rounded bg-[#2F70F2]" />
+                          <div className="h-2 w-full rounded bg-white/15" />
+                          <div className="h-2 w-3/4 rounded bg-white/15" />
+                          <div className="h-2 w-5/6 rounded bg-white/10" />
+                          <div className="h-2 w-2/3 rounded bg-white/10" />
+                        </div>
+
+                        {/* Main operational workspace */}
+                        <div className="col-span-8 space-y-3">
+                          <div className="grid grid-cols-2 gap-2">
+                            <div className="rounded-lg bg-white/5 border border-white/10 p-2.5">
+                              <span className="block text-[10px] text-white/60">
+                                Operations Module
+                              </span>
+                              <div className="mt-2 h-1.5 w-full rounded bg-[#2F70F2]/80" />
+                              <div className="mt-1.5 h-1.5 w-2/3 rounded bg-white/20" />
+                            </div>
+                            <div className="rounded-lg bg-white/5 border border-white/10 p-2.5">
+                              <span className="block text-[10px] text-white/60">
+                                API &amp; Database
+                              </span>
+                              <div className="mt-2 h-1.5 w-4/5 rounded bg-[#00D2D3]/80" />
+                              <div className="mt-1.5 h-1.5 w-1/2 rounded bg-white/20" />
+                            </div>
+                          </div>
+
+                          {/* Growth & Analytics SVG curve */}
+                          <div
+                            className={`rounded-lg bg-white/[0.04] border p-2.5 transition-colors duration-200 ${
+                              activeLayer === 'marketing'
+                                ? 'border-[#00D2D3]'
+                                : 'border-white/10'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between mb-2">
+                              <span className="text-[10px] font-medium text-white/75">
+                                Campaign &amp; Traffic Performance
+                              </span>
+                              <span className="text-[10px] font-mono text-[#00D2D3]">
+                                Search · Display · SEO
+                              </span>
+                            </div>
+                            <svg
+                              viewBox="0 0 220 56"
+                              className="w-full h-12"
+                              role="img"
+                              aria-label="Digital performance analytics illustration"
+                            >
+                              <defs>
+                                <linearGradient id="aboutHeroCurve" x1="0" y1="0" x2="0" y2="1">
+                                  <stop offset="0%" stopColor="#00D2D3" stopOpacity="0.38" />
+                                  <stop offset="100%" stopColor="#00D2D3" stopOpacity="0" />
+                                </linearGradient>
+                              </defs>
+                              <path
+                                d="M0 46 C 32 42, 54 34, 84 30 C 118 25, 146 18, 178 12 C 194 9, 208 6, 220 4 L 220 56 L 0 56 Z"
+                                fill="url(#aboutHeroCurve)"
+                              />
+                              <path
+                                d="M0 46 C 32 42, 54 34, 84 30 C 118 25, 146 18, 178 12 C 194 9, 208 6, 220 4"
+                                fill="none"
+                                stroke="#00D2D3"
+                                strokeWidth="2"
+                              />
+                            </svg>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-3 border-t border-white/10 flex items-center justify-between text-[11px] text-white/65">
+                      <span>Corporate Web · Custom Software</span>
+                      <span className="text-[#00D2D3] font-medium">Modular Architecture</span>
+                    </div>
+                  </div>
+
+                  {/* Mobile Application Frame (Android & iOS) */}
+                  <div
+                    className={`col-span-12 sm:col-span-4 rounded-xl bg-[#171E24] border transition-all duration-200 p-3.5 flex flex-col justify-between ${
+                      activeLayer === 'mobile'
+                        ? 'border-[#00D2D3] ring-1 ring-[#00D2D3]/40'
+                        : 'border-white/10 opacity-90'
+                    }`}
+                  >
+                    <div>
+                      <div className="w-10 h-1 rounded-full bg-white/20 mx-auto mb-3" />
+                      <span className="block font-mono text-[10px] text-[#00D2D3] text-center mb-3">
+                        Android &amp; iOS
+                      </span>
+
+                      <div className="space-y-2.5">
+                        <div className="rounded-lg bg-gradient-to-br from-[#2F70F2] to-[#1D4ED8] p-2.5">
+                          <span className="block text-[10px] font-semibold text-white">
+                            Customer App
+                          </span>
+                          <div className="mt-2 h-1.5 w-3/4 rounded bg-white/40" />
+                        </div>
+                        <div className="rounded-lg bg-white/5 border border-white/10 p-2 space-y-1.5">
+                          <div className="h-1.5 w-2/3 rounded bg-white/30" />
+                          <div className="h-1.5 w-full rounded bg-white/15" />
+                        </div>
+                        <div className="rounded-lg bg-white/5 border border-white/10 p-2 space-y-1.5">
+                          <div className="h-1.5 w-1/2 rounded bg-[#00D2D3]/70" />
+                          <div className="h-1.5 w-4/5 rounded bg-white/15" />
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 pt-2.5 border-t border-white/10 text-center text-[10px] text-white/65">
+                      Push · API · Store Release
+                    </div>
+                  </div>
+                </div>
+
+                {/* Contextual layer note */}
+                <div className="mt-4 pt-3.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
+                  <span className="text-white/80">
+                    {activeLayer === 'web' &&
+                      'Corporate websites, e-commerce platforms, admin dashboards, and custom web software.'}
+                    {activeLayer === 'mobile' &&
+                      'Custom Android & iOS applications integrated with scalable backend services.'}
+                    {activeLayer === 'marketing' &&
+                      'Structured Google Ads management, SEO strategy, and continuous campaign optimization.'}
+                  </span>
+                  <span className="font-mono text-[11px] text-[#00D2D3] shrink-0">
+                    Smart Tech Digital Indonesia
+                  </span>
                 </div>
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          B. COMPANY INTRODUCTION (Editorial 2-Column)
+      ===================================================================== */}
+      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
+            {/* Left Column: Corporate Narrative */}
+            <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
+              <div>
+                <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2] mb-3">
+                  Company Introduction
+                </p>
+                <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
+                  Technology, Strategy &amp; Innovation.
+                </h2>
+              </div>
+
+              <div className="space-y-4 text-[#475569] text-base leading-[1.75] max-w-[65ch]">
+                <p>
+                  At Smart Tech Digital Indonesia, we believe technology should do more than simply support a business — it should create opportunities, improve efficiency, and drive sustainable growth.
+                </p>
+                <p>
+                  We combine technology development, practical business understanding, and digital strategy to deliver solutions aligned with each client&apos;s goals.
+                </p>
+                <p>
+                  From professional websites and custom business applications to mobile platforms and digital advertising, we help businesses navigate their digital transformation with confidence.
+                </p>
+              </div>
+            </div>
+
+            {/* Right Column: Corporate Technology Interface & Ecosystem Visual */}
+            <div className="lg:col-span-6 flex">
+              <div className="w-full rounded-2xl bg-[#F0F7FF] border border-slate-200/90 p-6 sm:p-8 flex flex-col justify-between gap-6">
+                <div className="flex items-center justify-between border-b border-slate-200 pb-4">
+                  <div>
+                    <span className="block font-heading font-bold text-sm text-[#171E24]">
+                      Integrated Business Technology Partner
+                    </span>
+                    <span className="block text-xs text-slate-500 mt-0.5">
+                      Smart Tech Digital Indonesia
+                    </span>
+                  </div>
+                  <span className="font-mono text-xs text-[#2F70F2] font-semibold">
+                    End-to-End Delivery
+                  </span>
+                </div>
+
+                {/* Structured Architecture Map (Clean layered software interface) */}
+                <div className="space-y-3">
+                  <div className="rounded-xl bg-white border border-slate-200/90 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-[#F0F7FF] text-[#2F70F2] flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                            language
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-sm font-semibold text-[#171E24]">
+                            Web &amp; Custom Software Systems
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            Corporate presence, operational systems, dashboards &amp; API integration
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-slate-400 shrink-0">01</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-slate-200/90 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-[#E8FBFB] text-[#008E90] flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                            smartphone
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-sm font-semibold text-[#171E24]">
+                            Mobile Applications (Android &amp; iOS)
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            Scalable customer &amp; enterprise apps connected to dedicated backends
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-slate-400 shrink-0">02</span>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-slate-200/90 p-4">
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-lg bg-[#F0F7FF] text-[#2F70F2] flex items-center justify-center shrink-0">
+                          <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                            campaign
+                          </span>
+                        </div>
+                        <div>
+                          <span className="block text-sm font-semibold text-[#171E24]">
+                            Digital Marketing &amp; Advertising Management
+                          </span>
+                          <span className="block text-xs text-slate-500">
+                            Google Ads management, search visibility &amp; audience acquisition
+                          </span>
+                        </div>
+                      </div>
+                      <span className="font-mono text-xs text-slate-400 shrink-0">03</span>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Verified official studio collaboration context (no fabricated metrics) */}
+                <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+                  <span className="font-medium text-[#171E24]">
+                    Malang, Jawa Timur, Indonesia
+                  </span>
+                  <span>Online &amp; Strategic Business Collaboration Nationwide</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          C. OUR CORE EXPERTISE — WHAT WE DO
+      ===================================================================== */}
+      <section id="about-expertise" className="py-20 lg:py-24 bg-[#F0F7FF] border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="max-w-2xl mb-12 lg:mb-14">
+            <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2] mb-3">
+              Our Core Expertise
+            </p>
+            <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight text-balance">
+              What We Do
+            </h2>
+            <p className="mt-3 text-base text-[#475569] leading-relaxed">
+              Tiga lini kompetensi inti yang saling melengkapi untuk membantu perusahaan membangun fondasi digital, memperluas jangkauan pelanggan, dan meningkatkan efektivitas operasional.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 lg:gap-7">
+            {CORE_EXPERTISE.map((pillar) => (
+              <article
+                key={pillar.id}
+                className="bg-white rounded-2xl border border-slate-200/90 p-7 flex flex-col justify-between transition-all duration-200 hover:border-[#2F70F2]/50 hover:shadow-md"
+              >
+                <div>
+                  {/* Domain Visual Header Strip */}
+                  <div className="flex items-center justify-between pb-5 mb-6 border-b border-slate-100">
+                    <span className="font-mono text-sm font-bold text-[#2F70F2] tabular-nums">
+                      {pillar.index}.
+                    </span>
+                    <div
+                      className={`w-10 h-10 rounded-xl flex items-center justify-center ${
+                        pillar.id === 'mobile'
+                          ? 'bg-[#E8FBFB] text-[#008E90]'
+                          : 'bg-[#F0F7FF] text-[#2F70F2]'
+                      }`}
+                    >
+                      <span className="material-symbols-outlined text-xl" aria-hidden="true">
+                        {pillar.id === 'web'
+                          ? 'devices'
+                          : pillar.id === 'mobile'
+                            ? 'smartphone'
+                            : 'monitoring'}
+                      </span>
+                    </div>
+                  </div>
+
+                  <h3 className="font-heading font-bold text-xl text-[#171E24] tracking-tight leading-snug">
+                    {pillar.title}
+                  </h3>
+                  <p className="mt-3 text-sm text-[#475569] leading-relaxed">
+                    {pillar.description}
+                  </p>
+
+                  {/* Capability Focus List */}
+                  <div className="mt-6 pt-5 border-t border-slate-100">
+                    <span className="block text-xs font-semibold text-[#171E24] mb-3">
+                      Key Capabilities
+                    </span>
+                    <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
+                      {pillar.focus.map((item) => (
+                        <li
+                          key={item}
+                          className="flex items-center gap-2.5 text-sm text-slate-700"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="w-1.5 h-1.5 rounded-full shrink-0"
+                            style={{ backgroundColor: pillar.accentColor }}
+                          />
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <div className="mt-8 pt-5 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() => handleNavigate(pillar.href)}
+                    className="w-full inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>{pillar.ctaLabel}</span>
+                    <span className="material-symbols-outlined text-base" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
+              </article>
             ))}
           </div>
         </div>
+      </section>
 
-        {/* 4. Lokasi Perusahaan & 5. CTA Konsultasikan Kebutuhan Anda */}
-        <div className="bg-navy rounded-3xl p-8 sm:p-12 text-white relative overflow-hidden">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-8 items-center">
-            <div className="md:col-span-8 space-y-4">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-white/10 border border-white/20 text-blue-soft font-mono text-xs font-semibold">
-                <span className="material-symbols-outlined text-sm">location_on</span>
-                <span>Lokasi Resmi Studio</span>
-              </div>
-              <h2 className="font-heading font-bold text-2xl sm:text-3xl text-white tracking-tight">
-                Malang, Jawa Timur, Indonesia
+      {/* =====================================================================
+          D. OUR APPROACH — HOW WE CREATE VALUE
+      ===================================================================== */}
+      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
+            {/* Left Intro */}
+            <div className="lg:col-span-4 space-y-4">
+              <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2]">
+                Our Approach
+              </p>
+              <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
+                How We Create Value
               </h2>
-              <p className="text-slate-300 text-sm sm:text-base leading-relaxed max-w-2xl">
-                Kami siap berkolaborasi baik secara online untuk seluruh wilayah Indonesia maupun pertemuan langsung untuk proyek-proyek strategis. Sampaikan ide atau tantangan operasional Anda kepada tim rekayasa kami.
+              <p className="text-base text-[#475569] leading-relaxed">
+                We approach every project with a focus on understanding business needs, selecting the right technology, and delivering solutions that create measurable value.
               </p>
             </div>
 
-            <div className="md:col-span-4 flex flex-col sm:flex-row md:flex-col gap-3 justify-center md:items-end">
-              <button
-                type="button"
-                onClick={handleCtaClick}
-                className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md hover:shadow-lg transition-all active:scale-[0.98] cursor-pointer w-full sm:w-auto text-center"
-              >
-                <span>Konsultasikan Kebutuhan Anda</span>
-                <span className="material-symbols-outlined text-lg">arrow_forward</span>
-              </button>
+            {/* Right 2x2 Editorial Grid */}
+            <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-8">
+              {APPROACH_PRINCIPLES.map((principle) => (
+                <div
+                  key={principle.number}
+                  className="pt-6 border-t border-slate-200 space-y-2.5"
+                >
+                  <span className="font-mono text-xs font-bold text-[#2F70F2] tabular-nums block">
+                    {principle.number}.
+                  </span>
+                  <h3 className="font-heading font-bold text-lg text-[#171E24] tracking-tight">
+                    {principle.title}
+                  </h3>
+                  <p className="text-sm text-[#475569] leading-relaxed">
+                    {principle.description}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
-      </div>
-    </section>
+      </section>
+
+      {/* =====================================================================
+          E. OUR WORKING PROCESS — FROM IDEAS TO DIGITAL SOLUTIONS
+      ===================================================================== */}
+      <section className="py-20 lg:py-24 bg-[#E8FBFB]/55 border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#008E90] mb-3">
+                Our Working Process
+              </p>
+              <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight text-balance">
+                From Ideas to Digital Solutions
+              </h2>
+              <p className="mt-3 text-base text-[#475569] leading-relaxed">
+                Tahapan kerja yang terstruktur dari eksplorasi kebutuhan hingga dukungan pasca-rilis, dengan penjadwalan yang ditetapkan secara realistis sesuai kompleksitas masing-masing proyek.
+              </p>
+            </div>
+            <p className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
+              7 Structured Execution Stages
+            </p>
+          </div>
+
+          {/* Interactive Timeline Step Bar (Desktop) */}
+          <div className="hidden lg:grid grid-cols-7 gap-3 mb-6">
+            {WORKING_PROCESS.map((stage, idx) => {
+              const isActive = activeProcessIndex === idx;
+              return (
+                <button
+                  key={stage.step}
+                  type="button"
+                  onClick={() => setActiveProcessIndex(idx)}
+                  className={`text-left p-3.5 rounded-xl border transition-all duration-200 cursor-pointer ${
+                    isActive
+                      ? 'bg-[#171E24] border-[#171E24] text-white shadow-sm'
+                      : 'bg-white border-slate-200/90 text-[#171E24] hover:border-[#2F70F2]/50'
+                  }`}
+                >
+                  <span
+                    className={`font-mono text-xs font-bold tabular-nums block mb-1.5 ${
+                      isActive ? 'text-[#00D2D3]' : 'text-[#2F70F2]'
+                    }`}
+                  >
+                    {stage.step}
+                  </span>
+                  <span className="font-heading font-semibold text-xs leading-snug block">
+                    {stage.title}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Stage Focus Readout (Desktop) */}
+          <div className="hidden lg:flex items-center justify-between gap-8 rounded-2xl bg-white border border-slate-200/90 px-7 py-5 mb-8">
+            <div className="flex items-start gap-5">
+              <span className="font-mono text-2xl font-bold text-[#2F70F2] tabular-nums leading-none mt-0.5">
+                {WORKING_PROCESS[activeProcessIndex].step}
+              </span>
+              <div>
+                <h3 className="font-heading font-bold text-lg text-[#171E24]">
+                  {WORKING_PROCESS[activeProcessIndex].title}
+                </h3>
+                <p className="text-sm text-[#475569] mt-1 leading-relaxed max-w-3xl">
+                  {WORKING_PROCESS[activeProcessIndex].description}
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                aria-label="Previous process stage"
+                onClick={() =>
+                  setActiveProcessIndex((prev) =>
+                    prev === 0 ? WORKING_PROCESS.length - 1 : prev - 1
+                  )
+                }
+                className="w-10 h-10 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  arrow_back
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Next process stage"
+                onClick={() =>
+                  setActiveProcessIndex((prev) =>
+                    prev === WORKING_PROCESS.length - 1 ? 0 : prev + 1
+                  )
+                }
+                className="w-10 h-10 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </button>
+            </div>
+          </div>
+
+          {/* Complete Accessible 7-Step Vertical Flow (Always visible on Mobile/Tablet & overview grid on Desktop) */}
+          <ol className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-7 gap-4">
+            {WORKING_PROCESS.map((stage, idx) => (
+              <li
+                key={stage.step}
+                onClick={() => setActiveProcessIndex(idx)}
+                className={`rounded-xl bg-white border p-5 transition-colors duration-200 cursor-pointer ${
+                  activeProcessIndex === idx
+                    ? 'border-[#2F70F2]'
+                    : 'border-slate-200/80 hover:border-slate-300'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-3">
+                  <span className="font-mono text-xs font-bold text-[#2F70F2] tabular-nums">
+                    Stage {stage.step}
+                  </span>
+                </div>
+                <h3 className="font-heading font-bold text-sm text-[#171E24] leading-snug">
+                  {stage.title}
+                </h3>
+                <p className="mt-2 text-xs text-[#475569] leading-relaxed">
+                  {stage.description}
+                </p>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          F. WHY CHOOSE SMART TECH
+      ===================================================================== */}
+      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
+            {/* Left Editorial Column */}
+            <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
+              <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2]">
+                Why Choose Smart Tech
+              </p>
+              <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
+                Why Businesses Choose Smart Tech
+              </h2>
+              <p className="text-base text-[#475569] leading-relaxed">
+                Kepercayaan klien dibangun melalui kejelasan ruang lingkup, standar rekayasa yang bertanggung jawab, dan keselarasan solusi dengan tujuan bisnis nyata.
+              </p>
+
+              <div className="pt-4 border-t border-slate-200 space-y-2 text-sm text-slate-600">
+                <p className="font-semibold text-[#171E24]">Smart Tech Digital Indonesia</p>
+                <p>
+                  Berkedudukan di Malang, Jawa Timur, melayani kolaborasi proyek secara online maupun pertemuan strategis bagi bisnis di seluruh Indonesia.
+                </p>
+                <a
+                  href="mailto:halo@smarttech.id"
+                  className="inline-flex items-center gap-2 text-[#2F70F2] hover:underline font-medium pt-1"
+                >
+                  <span className="material-symbols-outlined text-base" aria-hidden="true">
+                    mail
+                  </span>
+                  <span>halo@smarttech.id</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Right Clean Hairline-Divided 7-Reason List */}
+            <div className="lg:col-span-7 divide-y divide-slate-200 border-t border-b border-slate-200">
+              {WHY_CHOOSE_REASONS.map((reason) => (
+                <div
+                  key={reason.number}
+                  className="py-5 sm:py-6 grid grid-cols-12 gap-4 items-start"
+                >
+                  <span className="col-span-2 sm:col-span-1 font-mono text-xs font-bold text-[#2F70F2] tabular-nums pt-1">
+                    {reason.number}
+                  </span>
+                  <div className="col-span-10 sm:col-span-11 space-y-1.5">
+                    <h3 className="font-heading font-bold text-base sm:text-lg text-[#171E24]">
+                      {reason.title}
+                    </h3>
+                    <p className="text-sm text-[#475569] leading-relaxed">
+                      {reason.description}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* =====================================================================
+          G. OUR COMMITMENT & FINAL CTA
+      ===================================================================== */}
+      <section className="py-20 lg:py-24 bg-[#F0F7FF]">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+          <div className="relative rounded-3xl bg-gradient-to-br from-[#171E24] via-[#172554] to-[#1E3A8A] text-white p-8 sm:p-12 lg:p-16 overflow-hidden shadow-xl">
+            <div
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#00D2D3]/15 blur-3xl"
+            />
+
+            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-end">
+              {/* Left: Commitment Statement */}
+              <div className="lg:col-span-7 space-y-6">
+                <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
+                  Our Commitment
+                </p>
+                <h2 className="font-heading font-bold text-3xl sm:text-4xl text-white tracking-tight leading-tight text-balance">
+                  Committed to Building Better Digital Experiences.
+                </h2>
+                <div className="space-y-4 text-sm sm:text-base text-white/85 leading-relaxed max-w-2xl">
+                  <p>
+                    Our commitment is to deliver digital solutions that are thoughtfully designed, carefully developed, and aligned with the needs of every business we work with.
+                  </p>
+                  <p>
+                    We value clear communication, responsible execution, and long-term business relationships.
+                  </p>
+                  <p>
+                    At Smart Tech Digital Indonesia, every project is an opportunity to create meaningful digital progress.
+                  </p>
+                </div>
+              </div>
+
+              {/* Right: Closing CTA Box */}
+              <div className="lg:col-span-5 rounded-2xl bg-white/[0.07] border border-white/15 p-6 sm:p-8 space-y-5 backdrop-blur-sm">
+                <div>
+                  <span className="font-mono text-xs text-[#00D2D3] font-semibold block mb-2">
+                    Start a Conversation
+                  </span>
+                  <h3 className="font-heading font-bold text-xl sm:text-2xl text-white tracking-tight">
+                    Let&apos;s Build Something Great Together.
+                  </h3>
+                  <p className="text-xs sm:text-sm text-white/75 mt-2 leading-relaxed">
+                    Diskusikan rencana pengembangan website, aplikasi mobile Android &amp; iOS, atau strategi digital marketing perusahaan Anda bersama tim kami.
+                  </p>
+                </div>
+
+                <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleConsultAction(
+                        'Konsultasi Proyek',
+                        'About Commitment — Discuss Your Project'
+                      )
+                    }
+                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                  >
+                    <span>Discuss Your Project</span>
+                    <span className="material-symbols-outlined text-base" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      handleConsultAction('Informasi Layanan', 'About Commitment — Contact Us')
+                    }
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <span>Contact Us</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </div>
   );
 };

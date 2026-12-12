@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Client } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface ClientsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -40,7 +41,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     setLoading(true);
     try {
       const q = search ? `?search=${encodeURIComponent(search)}` : '';
-      const res = await fetch(`/api/admin/clients${q}`);
+      const res = await adminFetch(`/api/admin/clients${q}`);
       const data = await res.json();
       if (data.success) {
         setList(data.data || []);
@@ -55,7 +56,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   const fetchDetail = async (clientId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/clients/${clientId}`);
+      const res = await adminFetch(`/api/admin/clients/${clientId}`);
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
@@ -86,7 +87,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       const url = mode === 'edit' && id ? `/api/admin/clients/${id}` : '/api/admin/clients';
       const method = mode === 'edit' ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -118,7 +119,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     ];
 
     try {
-      const res = await fetch(`/api/admin/clients/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/clients/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ meetings }),
@@ -138,7 +139,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   const handleDelete = async (clientId: string) => {
     if (!confirm('Apakah Anda yakin ingin menghapus data klien ini?')) return;
     try {
-      const res = await fetch(`/api/admin/clients/${clientId}`, {
+      const res = await adminFetch(`/api/admin/clients/${clientId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

@@ -1,156 +1,260 @@
-import React from 'react';
-import { type Language, translations } from '../../i18n';
+import React, { useState } from 'react';
+import { type Language } from '../../i18n';
+import { recordLeadTouchpoint } from '../../lib/leadTracking';
 
 interface HeroProps {
   currentLang: Language;
   onNavigate?: (path: string) => void;
 }
 
+type PreviewTab = 'commerce' | 'booking';
+
 export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
-  const t = translations[currentLang];
+  const [previewTab, setPreviewTab] = useState<PreviewTab>('commerce');
 
   const handleConsultClick = () => {
+    recordLeadTouchpoint('Homepage', 'Hero CTA — Mulai Konsultasi');
     if (onNavigate) {
       onNavigate('/konsultasi');
     } else {
-      const el = document.querySelector('#kontak');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+      window.location.href = '/konsultasi';
     }
   };
 
-  const handlePortfolioClick = () => {
-    if (onNavigate) {
-      onNavigate('/portfolio');
-    } else {
-      const el = document.querySelector('#portfolio');
-      if (el) el.scrollIntoView({ behavior: 'smooth' });
+  const handleDemoScroll = () => {
+    const el = document.querySelector('#inspirasi');
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth' });
+    } else if (onNavigate) {
+      onNavigate('/#inspirasi');
     }
   };
+
+  const isId = currentLang === 'id';
+
+  const previewData =
+    previewTab === 'commerce'
+      ? {
+          url: 'store.bisnisanda.id/dashboard',
+          title: 'Ringkasan Penjualan & Pesanan',
+          period: '30 Hari Terakhir',
+          metrics: [
+            { label: 'Total Transaksi', value: 'Rp148,5 Jt', delta: '+18,4%' },
+            { label: 'Pesanan Selesai', value: '642', delta: '98,2%' },
+            { label: 'Konversi Web', value: '4,6%', delta: '+1,2%' },
+          ],
+          bars: [42, 56, 48, 68, 62, 82, 94],
+          days: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
+          rows: [
+            { code: 'ORD-2408', item: 'Katalog Fashion · QRIS', amount: 'Rp890.000', status: 'Lunas' },
+            { code: 'ORD-2409', item: 'Furniture Custom · VA BCA', amount: 'Rp4.250.000', status: 'Diproses' },
+          ],
+          demoSlug: 'toko-baju',
+          demoLabel: 'Coba Demo E-Commerce',
+        }
+      : {
+          url: 'booking.bisnisanda.id/schedule',
+          title: 'Manajemen Reservasi & Jadwal',
+          period: 'Jadwal Minggu Ini',
+          metrics: [
+            { label: 'Reservasi Aktif', value: '128', delta: '+24%' },
+            { label: 'Okupansi Slot', value: '89%', delta: 'Optimal' },
+            { label: 'DP Terkonfirmasi', value: 'Rp64,2 Jt', delta: 'Otomatis' },
+          ],
+          bars: [54, 60, 74, 66, 88, 96, 84],
+          days: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
+          rows: [
+            { code: 'BKG-1104', item: 'Suite Deluxe · 2 Malam', amount: 'Rp3.400.000', status: 'Terkonfirmasi' },
+            { code: 'BKG-1105', item: 'Servis Berkala · Bay 2', amount: 'Rp1.150.000', status: 'Terjadwal' },
+          ],
+          demoSlug: 'hotel-resort',
+          demoLabel: 'Coba Demo Booking',
+        };
 
   return (
-    <section id="home" className="relative pt-32 pb-20 md:pt-40 md:pb-28 overflow-hidden bg-ice">
+    <section
+      id="home"
+      className="pt-24 pb-12 lg:pt-28 lg:pb-16 bg-ice overflow-x-clip"
+    >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
-          {/* Left Column: Bold Headline & Clear CTAs */}
-          <div className="lg:col-span-7 flex flex-col gap-6 text-left">
-            <div className="inline-flex items-center gap-2 self-start px-3 py-1.5 rounded-full bg-white border border-blue-border shadow-xs">
-              <span className="w-2 h-2 rounded-full bg-blue animate-pulse"></span>
-              <span className="font-mono text-xs text-blue font-semibold tracking-wide">
-                {t.hero_badge}
-              </span>
-            </div>
-
-            <h1 className="font-heading font-extrabold text-4xl sm:text-5xl lg:text-6xl text-navy tracking-tight leading-[1.15]">
-              <span>{t.hero_title}</span> <br />
-              <span className="text-blue">{t.hero_title_accent}</span>
-            </h1>
-
-            <p className="text-neutral-muted text-lg sm:text-xl font-normal max-w-xl leading-relaxed">
-              {t.hero_subtitle}
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-center">
+          {/* Left Column: Crisp Value Proposition & Dual CTAs */}
+          <div className="lg:col-span-6 space-y-5">
+            <p className="font-mono text-xs text-blue font-semibold tracking-wider">
+              {isId
+                ? 'Smart Tech Digital Indonesia · Partner Solusi Digital Bisnis'
+                : 'Smart Tech Digital Indonesia · Business Digital Solutions'}
             </p>
 
-            {/* Dual Clear CTAs */}
-            <div className="flex flex-wrap items-center gap-4 pt-2">
-              <button
-                onClick={handleConsultClick}
-                className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-base px-6 py-3.5 rounded-lg shadow-sm hover:shadow transition-all active:scale-[0.98] cursor-pointer"
-              >
-                <span>{t.hero_cta_primary}</span>
-                <span className="material-symbols-outlined text-lg">arrow_forward</span>
-              </button>
-              <button
-                onClick={handlePortfolioClick}
-                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-subtle text-navy font-semibold text-base px-6 py-3.5 rounded-lg border border-neutral-border shadow-xs transition-all cursor-pointer"
-              >
-                <span className="material-symbols-outlined text-blue text-lg">grid_view</span>
-                <span>{t.hero_cta_secondary}</span>
-              </button>
-            </div>
+            <h1 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-[44px] text-navy tracking-tight leading-[1.13] [text-wrap:balance]">
+              {isId ? (
+                <>
+                  Solusi Website &amp; Sistem Digital Profesional dari{' '}
+                  <span className="text-blue">Smart Tech Digital Indonesia</span>
+                </>
+              ) : (
+                <>
+                  Professional Websites &amp; Digital Systems by{' '}
+                  <span className="text-blue">Smart Tech Digital Indonesia</span>
+                </>
+              )}
+            </h1>
 
-            {/* Trust Markers */}
-            <div className="flex flex-wrap items-center gap-6 pt-4 text-xs font-mono text-neutral-muted">
-              <div className="flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-blue text-base">verified</span>
-                <span>{t.trust_1}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-blue text-base">schedule</span>
-                <span>{t.trust_2}</span>
-              </div>
-              <div className="flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-blue text-base">security</span>
-                <span>{t.trust_3}</span>
-              </div>
+            <p className="text-neutral-muted text-base sm:text-[17px] leading-relaxed max-w-xl">
+              {isId
+                ? 'Kami membangun website perusahaan, e-commerce, sistem booking, hingga aplikasi web kustom yang cepat, terukur, dan disesuaikan dengan operasional bisnis Anda.'
+                : 'We build corporate websites, e-commerce platforms, booking systems, and custom web applications tailored to accelerate your business operations.'}
+            </p>
+
+            {/* Primary & Secondary CTAs */}
+            <div className="flex flex-wrap items-center gap-3 pt-2">
+              <button
+                type="button"
+                onClick={handleConsultClick}
+                className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>{isId ? 'Mulai Konsultasi' : 'Start Consultation'}</span>
+                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </button>
+
+              <button
+                type="button"
+                onClick={handleDemoScroll}
+                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-subtle text-navy font-semibold text-sm sm:text-base px-6 py-3 rounded-xl border border-neutral-border transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>{isId ? 'Lihat Demo Website' : 'Explore Website Demos'}</span>
+              </button>
             </div>
           </div>
 
-          {/* Right Column: Telemetry & Stack Mockup */}
-          <div className="lg:col-span-5 relative">
-            <div className="bg-white rounded-2xl border border-neutral-border shadow-md p-5 md:p-6 flex flex-col gap-4">
-              {/* Window Top Bar */}
-              <div className="flex items-center justify-between pb-3 border-b border-neutral-border">
-                <div className="flex items-center gap-2">
-                  <span className="w-3 h-3 rounded-full bg-slate-300"></span>
-                  <span className="w-3 h-3 rounded-full bg-slate-300"></span>
-                  <span className="w-3 h-3 rounded-full bg-slate-300"></span>
-                  <span className="ml-2 font-mono text-xs text-neutral-muted">production.smarttech.id</span>
+          {/* Right Column: Clean Interactive Website & Dashboard Mockup */}
+          <div className="lg:col-span-6">
+            <div className="bg-white rounded-2xl border border-neutral-border shadow-lg shadow-navy/5 overflow-hidden">
+              {/* Minimal Browser Bar + Mode Switcher */}
+              <div className="px-4 py-3 bg-slate-50 border-b border-neutral-border flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2 min-w-0">
+                  <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
+                  </div>
+                  <span className="ml-1.5 font-mono text-[11px] text-neutral-muted truncate">
+                    {previewData.url}
+                  </span>
                 </div>
-                <span className="inline-flex items-center gap-1 text-[11px] font-mono text-blue bg-blue-soft px-2 py-0.5 rounded-md border border-blue-border font-semibold">
-                  <span className="w-1.5 h-1.5 rounded-full bg-blue"></span>
-                  99.98% UPTIME
-                </span>
+
+                {/* Interactive Segmented Switcher */}
+                <div className="flex items-center gap-1 p-0.5 bg-slate-200/70 rounded-lg shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab('commerce')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      previewTab === 'commerce'
+                        ? 'bg-white text-navy shadow-2xs'
+                        : 'text-slate-600 hover:text-navy'
+                    }`}
+                  >
+                    E-Commerce
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setPreviewTab('booking')}
+                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                      previewTab === 'booking'
+                        ? 'bg-white text-navy shadow-2xs'
+                        : 'text-slate-600 hover:text-navy'
+                    }`}
+                  >
+                    Booking
+                  </button>
+                </div>
               </div>
 
-              {/* Key Metrics Strip */}
-              <div className="grid grid-cols-3 gap-2.5">
-                <div className="bg-ice p-3 rounded-xl border border-neutral-border text-center">
-                  <span className="block font-mono text-[10px] text-neutral-muted uppercase">Latency</span>
-                  <span className="font-heading font-bold text-xl text-blue">24ms</span>
-                </div>
-                <div className="bg-ice p-3 rounded-xl border border-neutral-border text-center">
-                  <span className="block font-mono text-[10px] text-neutral-muted uppercase">Lighthouse</span>
-                  <span className="font-heading font-bold text-xl text-navy">98/100</span>
-                </div>
-                <div className="bg-ice p-3 rounded-xl border border-neutral-border text-center">
-                  <span className="block font-mono text-[10px] text-neutral-muted uppercase">Security</span>
-                  <span className="font-heading font-bold text-xl text-navy">OWASP-A+</span>
-                </div>
-              </div>
-
-              {/* Tech Blueprint Code Box */}
-              <div className="bg-ice rounded-xl border border-neutral-border p-3.5 flex flex-col gap-2">
-                <div className="flex items-center justify-between text-xs font-mono pb-2 border-b border-neutral-border">
-                  <span className="text-navy font-bold">Standard Stack Architecture</span>
-                  <span className="text-blue font-semibold">Verified</span>
-                </div>
-                <div className="font-mono text-xs text-neutral-muted leading-relaxed space-y-1">
+              {/* Clean Executive Interface Preview */}
+              <div className="p-5 sm:p-6 space-y-5">
+                <div className="flex items-baseline justify-between gap-2">
                   <div>
-                    <span className="text-blue font-semibold">const</span>{' '}
-                    <span className="text-navy font-semibold">systemStack</span> = &#123;
+                    <h2 className="font-heading font-bold text-sm sm:text-base text-navy">
+                      {previewData.title}
+                    </h2>
+                    <p className="text-[11px] text-neutral-muted">{previewData.period}</p>
                   </div>
-                  <div className="pl-4">
-                    frontend: <span className="text-navy font-medium">'React 19 &amp; TypeScript'</span>,
-                  </div>
-                  <div className="pl-4">
-                    backend: <span className="text-navy font-medium">'Node.js &amp; Express'</span>,
-                  </div>
-                  <div className="pl-4">
-                    paymentGateway: <span className="text-navy font-medium">'ArtoPay / Midtrans QRIS'</span>,
-                  </div>
-                  <div className="pl-4">
-                    ownership: <span className="text-blue font-semibold">'100% Client Full Code'</span>
-                  </div>
-                  <div>&#125;;</div>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate?.(`/demo/${previewData.demoSlug}`)}
+                    className="text-xs font-semibold text-blue hover:text-blue-hover inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                  >
+                    <span>{previewData.demoLabel}</span>
+                    <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                      arrow_outward
+                    </span>
+                  </button>
                 </div>
-              </div>
 
-              {/* Card Footnote */}
-              <div className="flex items-center justify-between text-xs font-mono text-neutral-muted pt-1">
-                <div className="flex items-center gap-1.5 text-blue font-medium">
-                  <span className="material-symbols-outlined text-sm">lock_open</span>
-                  <span>Bebas Vendor Lock-in</span>
+                {/* 3 Crisp KPI Figures (Tabular Numerals, Hairline Dividers) */}
+                <div className="grid grid-cols-3 gap-4 py-3.5 border-y border-neutral-border">
+                  {previewData.metrics.map((m) => (
+                    <div key={m.label} className="min-w-0">
+                      <div className="text-[11px] text-neutral-muted truncate">{m.label}</div>
+                      <div className="font-heading font-bold text-base sm:text-lg text-navy tabular-nums mt-0.5">
+                        {m.value}
+                      </div>
+                      <div className="font-mono text-[10px] text-blue font-semibold tabular-nums">
+                        {m.delta}
+                      </div>
+                    </div>
+                  ))}
                 </div>
-                <span>Malang, Jawa Timur, Indonesia</span>
+
+                {/* Minimalist Bar Chart Visualization */}
+                <div className="space-y-2">
+                  <div className="h-24 flex items-end justify-between gap-2.5 pt-2">
+                    {previewData.bars.map((heightPct, idx) => (
+                      <div key={previewData.days[idx]} className="flex-1 flex flex-col items-center gap-1.5 h-full justify-end">
+                        <div className="w-full bg-slate-100 rounded-md h-full flex items-end overflow-hidden">
+                          <div
+                            className={`w-full rounded-md transition-all duration-300 ${
+                              idx === previewData.bars.length - 1
+                                ? 'bg-blue'
+                                : 'bg-navy/80'
+                            }`}
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="font-mono text-[10px] text-neutral-muted">
+                          {previewData.days[idx]}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Recent Activity Rows (Clean Hairline List) */}
+                <div className="pt-3 border-t border-neutral-border space-y-2">
+                  {previewData.rows.map((row) => (
+                    <div
+                      key={row.code}
+                      className="flex items-center justify-between gap-3 text-xs py-1"
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <span className="font-mono text-[11px] text-neutral-muted shrink-0">
+                          {row.code}
+                        </span>
+                        <span className="text-navy font-medium truncate">{row.item}</span>
+                      </div>
+                      <div className="flex items-center gap-2.5 shrink-0">
+                        <span className="font-mono font-semibold text-navy tabular-nums">
+                          {row.amount}
+                        </span>
+                        <span className="text-[11px] text-blue font-medium hidden sm:inline">
+                          {row.status}
+                        </span>
+                      </div>
+                    </div>
+                  ))}
+                </div>
               </div>
             </div>
           </div>

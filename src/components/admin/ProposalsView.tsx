@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Proposal, Client } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface ProposalsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -48,7 +49,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   const fetchList = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/proposals');
+      const res = await adminFetch('/api/admin/proposals');
       const data = await res.json();
       if (data.success) {
         setList(data.data || []);
@@ -62,7 +63,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
 
   const fetchClients = async () => {
     try {
-      const res = await fetch('/api/admin/clients');
+      const res = await adminFetch('/api/admin/clients');
       const data = await res.json();
       if (data.success) {
         setClients(data.data || []);
@@ -75,7 +76,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   const fetchDetail = async (proposalId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/proposals/${proposalId}`);
+      const res = await adminFetch(`/api/admin/proposals/${proposalId}`);
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
@@ -106,7 +107,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
     if (!confirm('Konversi proposal ini menjadi Proyek Aktif dan buat tagihan DP otomatis?')) return;
 
     try {
-      const res = await fetch(`/api/admin/proposals/${selected.id}/convert-to-project`, {
+      const res = await adminFetch(`/api/admin/proposals/${selected.id}/convert-to-project`, {
         method: 'POST',
       });
       const data = await res.json();
@@ -127,7 +128,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       const url = mode === 'edit' && id ? `/api/admin/proposals/${id}` : '/api/admin/proposals';
       const method = mode === 'edit' ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -146,7 +147,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   const handleDelete = async (proposalId: string) => {
     if (!confirm('Hapus proposal penawaran ini?')) return;
     try {
-      const res = await fetch(`/api/admin/proposals/${proposalId}`, {
+      const res = await adminFetch(`/api/admin/proposals/${proposalId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

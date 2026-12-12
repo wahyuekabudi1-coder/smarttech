@@ -1,0 +1,507 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { type Language } from '../../i18n';
+import {
+  DIGITAL_MARKETING_PACKAGES,
+  GOOGLE_ADS_INVESTMENT_GUIDE,
+  type DigitalMarketingPackageConfig,
+  type DigitalMarketingTierId,
+} from '../../data/pricingPackages';
+import { DIGITAL_MARKETING_FAQ } from '../../data/servicesCatalog';
+
+export interface SelectedDigitalMarketingPayload {
+  packageId: DigitalMarketingTierId | 'custom';
+  packageName: string;
+  priceDisplay: string;
+  billingPeriod: string;
+  campaignQuota: string;
+  monthlyFee?: number;
+  subcategory: string;
+  ctaLabel: string;
+}
+
+interface DigitalMarketingPricingSectionProps {
+  currentLang: Language;
+  onSelectPackage: (selection: SelectedDigitalMarketingPayload) => void;
+  onNavigate?: (path: string) => void;
+  asPage?: boolean;
+}
+
+export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSectionProps> = ({
+  currentLang,
+  onSelectPackage,
+  onNavigate,
+  asPage = false,
+}) => {
+  const isId = currentLang === 'id';
+  const [packages, setPackages] = useState<DigitalMarketingPackageConfig[]>(DIGITAL_MARKETING_PACKAGES);
+  const [activeMobileIndex, setActiveMobileIndex] = useState<number>(0);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync live pricing from Admin-managed backend store
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/pricing/digital-marketing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload?.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          setPackages(payload.data);
+        }
+      })
+      .catch(() => {
+        // Fallback to static DIGITAL_MARKETING_PACKAGES
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const visiblePackages = packages.filter((p) => p.isActive !== false);
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const cards = el.querySelectorAll<HTMLElement>('[data-dm-pricing-card]');
+    if (!cards.length) return;
+
+    const viewportCenter = el.scrollLeft + el.clientWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Number.POSITIVE_INFINITY;
+
+    cards.forEach((card, idx) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(viewportCenter - cardCenter);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    if (closestIdx !== activeMobileIndex) {
+      setActiveMobileIndex(closestIdx);
+    }
+  };
+
+  const scrollToMobileCard = (index: number) => {
+    const clamped = Math.max(0, Math.min(visiblePackages.length - 1, index));
+    setActiveMobileIndex(clamped);
+    const el = carouselRef.current;
+    if (!el) return;
+    const targetCard = el.querySelectorAll<HTMLElement>('[data-dm-pricing-card]')[clamped];
+    if (targetCard) {
+      el.scrollTo({
+        left: Math.max(0, targetCard.offsetLeft - 16),
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const HeadingTag = asPage ? 'h1' : 'h2';
+
+  return (
+    <section
+      id="harga-digital-marketing"
+      className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
+    >
+      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+        {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
+        {onNavigate && (
+          <div className="flex justify-center mb-7">
+            <div className="inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/website-development')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Website Development Pricing
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/mobile-application-development')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Mobile Application Development Pricing
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/digital-marketing')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Digital Marketing Pricing
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* Section Header */}
+        <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12">
+          <div className="flex items-center justify-center gap-2 text-xs font-mono font-semibold text-[#2F70F2] tracking-wider mb-2.5">
+            <span>Digital Marketing Pricing</span>
+            <span aria-hidden="true" className="text-slate-300">·</span>
+            <span className="text-[#171E24]/70">Smart Tech Digital Indonesia</span>
+          </div>
+          <HeadingTag className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight [text-wrap:balance]">
+            Google Ads Management Pricing
+          </HeadingTag>
+          <p className="font-heading font-semibold text-base sm:text-lg text-[#2F70F2] mt-2">
+            Professional Google Ads Campaign Management
+          </p>
+          <p className="text-slate-600 text-sm sm:text-base mt-2.5 leading-relaxed">
+            Biaya jasa pengelolaan kampanye Google Ads secara profesional setiap bulan untuk membantu bisnis membangun kampanye iklan yang terstruktur, efisien, dan terukur.
+          </p>
+
+          {/* Mandatory Global Clarity Notice */}
+          <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-[#171E24]">
+            <span className="font-mono font-bold text-[#2F70F2]">Management Fee Only</span>
+            <span aria-hidden="true" className="text-slate-300">—</span>
+            <span className="font-semibold text-slate-700">Advertising Budget Not Included</span>
+          </div>
+        </div>
+
+        {/* Mobile Quick Tier Switcher (< md) */}
+        <div className="flex md:hidden items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {visiblePackages.map((pkg, idx) => (
+              <button
+                key={pkg.id}
+                type="button"
+                onClick={() => scrollToMobileCard(idx)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeMobileIndex === idx
+                    ? 'bg-[#171E24] text-white'
+                    : 'text-slate-600 hover:text-[#171E24]'
+                }`}
+              >
+                {pkg.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4-Column Horizontal Grid (Desktop) / 2-Column (Tablet) / Snap Carousel (Mobile) */}
+        <div
+          ref={carouselRef}
+          onScroll={handleCarouselScroll}
+          className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-5 md:mx-0 md:px-0 md:pb-0 md:overflow-visible items-stretch"
+        >
+          {visiblePackages.map((pkg) => {
+            const isPopular = pkg.isPopular;
+            const isEnterprise = pkg.id === 'dm-enterprise';
+
+            return (
+              <article
+                key={pkg.id}
+                data-dm-pricing-card={pkg.id}
+                className={`w-[85vw] max-w-[340px] shrink-0 snap-center md:w-auto md:max-w-none md:shrink flex flex-col justify-between rounded-2xl p-6 transition-all duration-200 relative ${
+                  isPopular
+                    ? 'bg-white border-2 border-[#2F70F2] shadow-lg shadow-[#2F70F2]/12'
+                    : 'bg-white border border-slate-200 hover:border-[#2F70F2]/50 hover:shadow-md'
+                }`}
+              >
+                {isPopular && (
+                  <div
+                    className="absolute top-0 left-6 right-6 h-1 rounded-b-full bg-gradient-to-r from-[#2F70F2] to-[#00D2D3]"
+                    aria-hidden="true"
+                  />
+                )}
+
+                <div>
+                  {/* Quiet Label + MOST POPULAR Tag */}
+                  <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                    <span
+                      className={`text-[11px] font-mono font-semibold tracking-wide ${
+                        isPopular ? 'text-[#2F70F2]' : 'text-slate-500'
+                      }`}
+                    >
+                      {pkg.subcategory}
+                    </span>
+                    {isPopular && pkg.badgeLabel && (
+                      <span className="shrink-0 bg-[#2F70F2] text-white text-[10px] font-mono font-bold tracking-wider px-2.5 py-0.5 rounded-md">
+                        {pkg.badgeLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Package Name & Campaign Quota */}
+                  <div className="mt-2 flex items-baseline justify-between gap-2">
+                    <h3 className="font-heading font-bold text-2xl text-[#171E24] tracking-tight">
+                      {pkg.name}
+                    </h3>
+                    <span className="font-mono text-xs font-bold text-[#00AEB0] bg-[#E8FBFB] px-2.5 py-1 rounded-lg whitespace-nowrap">
+                      {pkg.campaignQuota}
+                    </span>
+                  </div>
+
+                  <p className="text-slate-600 text-[13px] mt-2 leading-relaxed min-h-[54px]">
+                    {pkg.description}
+                  </p>
+
+                  {/* Monthly Management Fee Price Block */}
+                  <div className="mt-4 pb-4 border-b border-slate-200">
+                    <div className="flex items-baseline flex-wrap gap-x-1">
+                      <span className="font-heading font-extrabold text-[24px] xl:text-[26px] text-[#171E24] tracking-tight tabular-nums whitespace-nowrap">
+                        {pkg.priceDisplay}
+                      </span>
+                      <span className="text-xs font-semibold text-slate-500">
+                        {pkg.billingPeriod}
+                      </span>
+                    </div>
+
+                    {/* MANDATORY TRANSPARENCY LABELS ON EVERY CARD */}
+                    <div className="mt-2.5 p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80 space-y-0.5">
+                      <div className="text-[11px] font-mono font-bold text-[#2F70F2]">
+                        {pkg.managementFeeLabel}
+                      </div>
+                      <div className="text-[11px] font-medium text-slate-600">
+                        {pkg.adBudgetNotice}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* Scope / Key Features */}
+                  <ul className="mt-5 space-y-2.5">
+                    {pkg.features.map((feature) => (
+                      <li
+                        key={feature}
+                        className="flex items-start gap-2.5 text-[13px] text-[#171E24]/85 leading-snug"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[16px] leading-none mt-0.5 shrink-0 ${
+                            isPopular ? 'text-[#2F70F2]' : 'text-[#00AEB0]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          check
+                        </span>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* CTA Action */}
+                <div className="mt-6 pt-4 border-t border-slate-100">
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onSelectPackage({
+                        packageId: pkg.id,
+                        packageName: pkg.name,
+                        priceDisplay: `${pkg.priceDisplay} ${pkg.billingPeriod}`,
+                        billingPeriod: pkg.billingPeriod,
+                        campaignQuota: pkg.campaignQuota,
+                        monthlyFee: pkg.startingPrice,
+                        subcategory: pkg.subcategory,
+                        ctaLabel: pkg.ctaLabel,
+                      })
+                    }
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                      isPopular
+                        ? 'bg-[#2F70F2] hover:bg-[#255ED4] text-white shadow-xs'
+                        : isEnterprise
+                        ? 'bg-[#171E24] hover:bg-slate-800 text-white'
+                        : 'bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2]'
+                    }`}
+                  >
+                    <span className="truncate">{pkg.ctaLabel}</span>
+                    <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Mobile Carousel Position Indicators (< md) */}
+        <div className="flex md:hidden items-center justify-between mt-4 px-1">
+          <button
+            type="button"
+            onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
+            disabled={activeMobileIndex === 0}
+            aria-label="Paket sebelumnya"
+            className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">chevron_left</span>
+          </button>
+
+          <div className="flex items-center gap-2" role="tablist" aria-label="Posisi paket Google Ads">
+            {visiblePackages.map((pkg, idx) => (
+              <button
+                key={pkg.id}
+                type="button"
+                role="tab"
+                aria-selected={activeMobileIndex === idx}
+                aria-label={`Lihat paket ${pkg.name}`}
+                onClick={() => scrollToMobileCard(idx)}
+                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                  activeMobileIndex === idx ? 'w-7 bg-[#2F70F2]' : 'w-2 bg-slate-300'
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
+            disabled={activeMobileIndex === visiblePackages.length - 1}
+            aria-label="Paket berikutnya"
+            className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">chevron_right</span>
+          </button>
+        </div>
+
+        {/* ====================================================================
+            BAGIAN 6 — PENJELASAN TRANSPARANSI BIAYA IKLAN
+            "Understanding Your Google Ads Investment"
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="max-w-3xl mb-7">
+            <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+              Transparansi Biaya Iklan
+            </p>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+              {GOOGLE_ADS_INVESTMENT_GUIDE.title}
+            </h2>
+            <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
+              Pemisahan transparan antara biaya jasa pengelolaan bulanan dan anggaran iklan yang dibayarkan langsung oleh klien ke Google.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+            {/* Two Clear Cost Pillars */}
+            <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
+              {GOOGLE_ADS_INVESTMENT_GUIDE.components.map((comp) => (
+                <div
+                  key={comp.number}
+                  className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between"
+                >
+                  <div>
+                    <div className="flex items-center justify-between gap-2 mb-3">
+                      <span className="font-mono text-xs font-bold text-[#2F70F2]">
+                        {comp.number}.
+                      </span>
+                      <span className="text-[11px] font-mono text-slate-500 bg-[#F0F7FF] px-2.5 py-0.5 rounded-md">
+                        {comp.number === '01' ? 'Dibayar ke Smart Tech' : 'Dibayar Langsung ke Google'}
+                      </span>
+                    </div>
+                    <h3 className="font-heading font-bold text-lg text-[#171E24]">
+                      {comp.title}
+                    </h3>
+                    <p className="text-xs sm:text-[13px] text-slate-600 mt-2.5 leading-relaxed">
+                      {comp.detail}
+                    </p>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Excluded Items + Mandatory Statement */}
+            <div className="lg:col-span-5 bg-[#171E24] text-white rounded-2xl p-6 flex flex-col justify-between space-y-5">
+              <div>
+                <div className="font-mono text-[11px] text-[#00D2D3] font-semibold tracking-wider uppercase mb-2">
+                  Ketentuan Pemisahan Biaya
+                </div>
+                <p className="font-heading font-bold text-base text-white leading-snug">
+                  &ldquo;{GOOGLE_ADS_INVESTMENT_GUIDE.headlineNotice}&rdquo;
+                </p>
+                <p className="text-xs text-slate-300 mt-2 leading-relaxed">
+                  {GOOGLE_ADS_INVESTMENT_GUIDE.explanation}
+                </p>
+
+                <div className="mt-4 pt-4 border-t border-white/10">
+                  <div className="text-[11px] font-semibold text-slate-200 mb-2">
+                    {GOOGLE_ADS_INVESTMENT_GUIDE.excludedCostsTitle}:
+                  </div>
+                  <ul className="space-y-1.5">
+                    {GOOGLE_ADS_INVESTMENT_GUIDE.excludedCosts.map((item) => (
+                      <li key={item} className="flex items-start gap-2 text-xs text-slate-300">
+                        <span className="material-symbols-outlined text-[#00D2D3] text-[15px] mt-0.5 shrink-0" aria-hidden="true">
+                          info
+                        </span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectPackage({
+                    packageId: 'custom',
+                    packageName: 'Konsultasi Google Ads Management',
+                    priceDisplay: 'Mulai Rp1.500.000 / bulan',
+                    billingPeriod: '/ bulan',
+                    campaignQuota: 'Sesuai Kebutuhan',
+                    subcategory: 'Google Ads Management',
+                    ctaLabel: 'Discuss Your Marketing Strategy',
+                  })
+                }
+                className="w-full py-2.5 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+              >
+                <span>Discuss Your Marketing Strategy</span>
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* ====================================================================
+            BAGIAN 9 — DIGITAL MARKETING FAQ (7 Questions)
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="max-w-2xl mb-7">
+            <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+              {isId ? 'Pertanyaan Umum Digital Marketing' : 'Digital Marketing FAQ'}
+            </p>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+              FAQ Google Ads Management &amp; Digital Marketing
+            </h2>
+          </div>
+
+          <div className="space-y-3 max-w-4xl">
+            {DIGITAL_MARKETING_FAQ.map((faq, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div
+                  key={faq.question}
+                  className="bg-white rounded-xl border border-slate-200 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/70 transition-colors"
+                  >
+                    <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
+                      {faq.question}
+                    </span>
+                    <span
+                      className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
+                        isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      expand_more
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
+                      {faq.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+    </section>
+  );
+};

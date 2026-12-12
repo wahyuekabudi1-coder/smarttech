@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Project, Client, Milestone, ProjectTask, ProjectRevision } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface ProjectsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -49,7 +50,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const fetchList = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/projects');
+      const res = await adminFetch('/api/admin/projects');
       const data = await res.json();
       if (data.success) {
         setList(data.data || []);
@@ -63,7 +64,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
   const fetchClients = async () => {
     try {
-      const res = await fetch('/api/admin/clients');
+      const res = await adminFetch('/api/admin/clients');
       const data = await res.json();
       if (data.success) {
         setClients(data.data || []);
@@ -76,7 +77,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const fetchDetail = async (projId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/projects/${projId}`);
+      const res = await adminFetch(`/api/admin/projects/${projId}`);
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
@@ -107,7 +108,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     if (!selected || !milestoneTitle.trim()) return;
 
     try {
-      const res = await fetch(`/api/admin/projects/${selected.id}/milestone`, {
+      const res = await adminFetch(`/api/admin/projects/${selected.id}/milestone`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -148,7 +149,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     const progress = Math.round((doneCount / updatedMilestones.length) * 100);
 
     try {
-      const res = await fetch(`/api/admin/projects/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/projects/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -171,7 +172,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     if (!selected || !taskTitle.trim()) return;
 
     try {
-      const res = await fetch(`/api/admin/projects/${selected.id}/task`, {
+      const res = await adminFetch(`/api/admin/projects/${selected.id}/task`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -200,7 +201,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     );
 
     try {
-      const res = await fetch(`/api/admin/projects/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/projects/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ tasks: updatedTasks }),
@@ -219,7 +220,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
     if (!selected || !revTitle.trim()) return;
 
     try {
-      const res = await fetch(`/api/admin/projects/${selected.id}/revision`, {
+      const res = await adminFetch(`/api/admin/projects/${selected.id}/revision`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -246,7 +247,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       const url = mode === 'edit' && id ? `/api/admin/projects/${id}` : '/api/admin/projects';
       const method = mode === 'edit' ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -265,7 +266,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const handleDelete = async (projId: string) => {
     if (!confirm('Hapus proyek ini beserta seluruh datanya?')) return;
     try {
-      const res = await fetch(`/api/admin/projects/${projId}`, {
+      const res = await adminFetch(`/api/admin/projects/${projId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

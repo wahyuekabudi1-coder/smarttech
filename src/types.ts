@@ -1,4 +1,16 @@
 export type LeadStatus =
+  | 'New Lead'
+  | 'Uncontacted'
+  | 'Contacted'
+  | 'Waiting for Response'
+  | 'Consultation Scheduled'
+  | 'Consultation Completed'
+  | 'Proposal Sent'
+  | 'Negotiation'
+  | 'Won'
+  | 'Lost'
+  | 'Not Qualified'
+  // Legacy statuses preserved for backward compatibility with existing records/tests
   | 'Baru'
   | 'Belum Dihubungi'
   | 'Sudah Dihubungi'
@@ -7,11 +19,36 @@ export type LeadStatus =
   | 'Tidak Tertarik'
   | 'Menjadi Klien';
 
+export type LeadSourceCategory =
+  | 'Homepage'
+  | 'Services'
+  | 'Pricing'
+  | 'Portfolio'
+  | 'Demo Showcase'
+  | 'Consultation'
+  | 'Google Ads'
+  | 'Organic Search'
+  | 'Direct Traffic'
+  | 'Referral'
+  | 'Other'
+  // Legacy sources preserved for backward compatibility
+  | 'Website'
+  | 'Manual'
+  | 'Rujukan';
+
+export interface LeadUtmParams {
+  utm_source?: string;
+  utm_medium?: string;
+  utm_campaign?: string;
+  utm_content?: string;
+  utm_term?: string;
+}
+
 export interface LeadNote {
   id: string;
   date: string;
   author: string;
-  type: 'Telepon' | 'WhatsApp' | 'Catatan';
+  type: 'Telepon' | 'WhatsApp' | 'Email' | 'Catatan';
   content: string;
 }
 
@@ -22,24 +59,91 @@ export interface LeadActivity {
   note?: string;
 }
 
+export interface LeadFollowUpRecord {
+  id: string;
+  date: string;
+  channel: 'WhatsApp' | 'Email' | 'ConfirmationEmail' | 'Schedule';
+  author: string;
+  recipient: string;
+  subject?: string;
+  message: string;
+  status: 'sent' | 'opened_link' | 'queued_local' | 'scheduled' | 'failed';
+  provider?: string;
+  error?: string;
+}
+
 export interface Lead {
   id: string;
   name: string;
+  company?: string;
+  industry?: string;
+  serviceInterest?: string;
+  requestType?: string;
+  description?: string;
   email?: string;
   whatsapp: string;
   phone?: string;
   address?: string;
-  source: 'Website' | 'Manual' | 'Rujukan';
+  budget?: string;
+  timeline?: string;
+  followUpPreference?: string;
+  source: LeadSourceCategory;
+  interestSource?: string;
+  utm?: LeadUtmParams;
+  landingPage?: string;
+  referrer?: string;
   status: LeadStatus;
   assignedMarketing?: string;
   nextFollowUpDate?: string;
+  nextFollowUpTime?: string;
   notes: LeadNote[];
   activities: LeadActivity[];
+  followUpHistory?: LeadFollowUpRecord[];
   consentGiven: boolean;
+  communicationConsent?: boolean;
+  communicationConsentAt?: string;
+  marketingConsent?: boolean;
+  marketingConsentAt?: string;
+  submissionId?: string;
   consultationId?: string;
   clientId?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface AdminNotification {
+  id: string;
+  type: 'new_lead' | 'follow_up_due' | 'system';
+  title: string;
+  message: string;
+  leadId?: string;
+  leadName?: string;
+  serviceInterest?: string;
+  leadSource?: string;
+  read: boolean;
+  createdAt: string;
+}
+
+export interface LeadAnalyticsData {
+  dateRange: {
+    from: string | null;
+    to: string | null;
+  };
+  totals: {
+    totalLeads: number;
+    todayLeads: number;
+    weekLeads: number;
+    monthLeads: number;
+    unfollowedLeads: number;
+    wonLeads: number;
+    lostLeads: number;
+    conversionRate: number;
+  };
+  byService: Array<{ label: string; count: number }>;
+  bySource: Array<{ label: string; count: number }>;
+  byBudget: Array<{ label: string; count: number }>;
+  byStatus: Array<{ label: string; count: number }>;
+  dailyTrend: Array<{ date: string; count: number }>;
 }
 
 export interface Consultation {
@@ -169,6 +273,7 @@ export interface Project {
   clientId: string;
   clientName: string;
   title: string;
+  name?: string;
   category: string;
   techStack: string[];
   totalBudget: number;
@@ -234,7 +339,7 @@ export interface ActivityLog {
   id: string;
   timestamp: string;
   user: string;
-  module: 'Lead' | 'Consultation' | 'Client' | 'Proposal' | 'Project' | 'Invoice' | 'Settings' | 'Portal';
+  module: 'Lead' | 'Consultation' | 'Client' | 'Proposal' | 'Project' | 'Invoice' | 'Settings' | 'Portal' | 'Auth';
   action: string;
   details: string;
 }
@@ -243,15 +348,25 @@ export interface DashboardSummary {
   kpi: {
     totalConsultations: number;
     newConsultations: number;
-    activeClients: number;
+    activeClients?: number;
+    totalClients?: number;
     pendingProposals: number;
     activeProjects: number;
-    unpaidInvoices: number;
-    estimatedRevenue: number;
-    collectedRevenue: number;
+    unpaidInvoices?: number;
+    estimatedRevenue?: number;
+    collectedRevenue?: number;
+    totalRevenue?: number;
+    pendingInvoicesAmount?: number;
+    totalLeads?: number;
+    newLeads?: number;
+    unfollowedLeads?: number;
+    unreadNotifications?: number;
   };
+  recentLeads?: Lead[];
   recentConsultations: Consultation[];
-  activeProjects: Project[];
-  recentInvoices: Invoice[];
-  upcomingEvents: CalendarEvent[];
+  activeProjects?: Project[];
+  activeProjectsList?: Project[];
+  recentInvoices?: Invoice[];
+  upcomingEvents?: CalendarEvent[];
+  unreadNotifications?: AdminNotification[];
 }

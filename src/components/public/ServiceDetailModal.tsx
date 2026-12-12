@@ -1,4 +1,5 @@
 import React from 'react';
+import { PRICING_PACKAGE_BY_ID } from '../../data/pricingPackages';
 
 interface ServiceDetailModalProps {
   serviceKey: string | null;
@@ -13,6 +14,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 }) => {
   if (!serviceKey) return null;
 
+  const essential = PRICING_PACKAGE_BY_ID.essential;
+  const professional = PRICING_PACKAGE_BY_ID.professional;
+  const business = PRICING_PACKAGE_BY_ID.business;
+  const enterprise = PRICING_PACKAGE_BY_ID.enterprise;
+
   const details: Record<
     string,
     {
@@ -25,87 +31,86 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
     }
   > = {
     website: {
-      title: 'Website Development & Company Profile',
+      title: 'Website Company Profile',
       categoryKey: 'website',
-      price: 'Rp 1.500.000 – Rp 5.000.000',
-      timeline: '3 – 7 Hari Kerja',
+      price: `${essential.priceDisplay} – ${professional.priceDisplay}`,
+      timeline: professional.timeline,
       deliverables: [
-        'Halaman responsif adaptif (Mobile, Tablet, Desktop)',
-        'Optimasi Kecepatan (Lighthouse score 95+)',
-        'Technical SEO on-page & setup OpenGraph Meta',
-        'Integrasi Formulir Lead & Tombol Direct WhatsApp',
-        'Akses penuh repository Git & hosting setup',
+        'Halaman responsif optimal untuk Mobile, Tablet, dan Desktop',
+        'Desain UI kustom selaras identitas visual perusahaan',
+        'Fondasi SEO on-page, struktur heading & OpenGraph siap bagikan',
+        'Formulir kontak & lead capture terintegrasi CRM',
+        'Serah terima penuh source code dan konfigurasi domain',
       ],
-      techStack: 'React 19 / Next.js 15, Tailwind CSS, Vercel Edge Network',
+      techStack: 'React, TypeScript, Tailwind CSS, Cloud Edge Hosting',
     },
     ecommerce: {
-      title: 'Toko Online & Platform E-Commerce',
+      title: 'Website E-Commerce & Marketplace',
       categoryKey: 'ecommerce',
-      price: 'Rp 4.500.000 – Rp 15.000.000',
-      timeline: '7 – 14 Hari Kerja',
+      price: business.priceDisplay,
+      timeline: business.timeline,
       deliverables: [
-        'Katalog produk terstruktur dengan filter & search instan',
-        'Integrasi payment gateway (ArtoPay / Midtrans: QRIS, VA, CC)',
-        'Kalkulator ongkir real-time (JNE, SiCepat, J&T)',
-        'Dashboard admin untuk update produk & resi pengiriman',
-        'Notifikasi konfirmasi pesanan otomatis ke WhatsApp',
+        'Katalog produk terstruktur dengan filter, pencarian & varian',
+        'Keranjang belanja, perhitungan ongkir & checkout terintegrasi',
+        'Integrasi payment gateway (QRIS, Virtual Account, E-Wallet) sesuai scope',
+        'Dashboard admin untuk pengelolaan stok, pesanan & invoice digital',
+        'Training penggunaan tim operasional & garansi teknis resmi',
       ],
-      techStack: 'Next.js App Router, PostgreSQL, ArtoPay Gateway, Redis',
-    },
-    webapp: {
-      title: 'Aplikasi Bisnis & Custom SaaS Dashboard',
-      categoryKey: 'webapp',
-      price: 'Rp 8.000.000 – Rp 25.000.000',
-      timeline: '14 – 30 Hari Kerja',
-      deliverables: [
-        'Arsitektur data terisolasi & Role-Based Access Control (RBAC)',
-        'Modul operasional custom (Approval, Inventaris, CRM)',
-        'Ekspor laporan otomatis (PDF, Excel, CSV)',
-        'Audit trail & logging aktivitas pengguna',
-        'Dokumentasi API Swagger / Postman lengkap',
-      ],
-      techStack: 'TypeScript, React / Node.js, PostgreSQL / Supabase, Docker',
+      techStack: 'React, TypeScript, Node.js, Relational Database, Payment Gateway',
     },
     marketplace: {
-      title: 'Booking Platform & Marketplace',
+      title: 'Sistem Booking & Reservasi',
       categoryKey: 'marketplace',
-      price: 'Rp 12.000.000 – Rp 35.000.000+',
-      timeline: '21 – 45 Hari Kerja',
+      price: business.priceDisplay,
+      timeline: business.timeline,
       deliverables: [
-        'Kalender reservasi waktu nyata anti bentrok jadwal',
-        'Portal akun multi-vendor / mitra independen',
-        'Sistem bagi hasil transaksi otomatis & penarikan saldo',
-        'Notifikasi email & WhatsApp untuk konfirmasi booking',
-        'Arsitektur skalabel untuk high-traffic concurrency',
+        'Kalender ketersediaan jadwal real-time anti bentrok',
+        'Pemilihan layanan, kamar, armada, atau dokter/teknisi',
+        'Konfirmasi reservasi otomatis & pembayaran DP / lunas sesuai scope',
+        'Dashboard admin untuk manajemen slot, jadwal & pelanggan',
+        'Riwayat transaksi & bukti pemesanan digital otomatis',
       ],
-      techStack: 'Next.js 15, Supabase Realtime, PostgreSQL RLS, Redis',
+      techStack: 'React, TypeScript, Node.js, Database Integration, Calendar Engine',
+    },
+    webapp: {
+      title: 'Custom Web Application',
+      categoryKey: 'webapp',
+      price: enterprise.priceDisplay,
+      timeline: enterprise.timeline,
+      deliverables: [
+        'Arsitektur aplikasi kustom sesuai SOP (ERP, CRM, Portal Klien, LMS)',
+        'Hak akses bertingkat (Role-Based Access Control) & audit trail',
+        'Advanced database terstruktur dan laporan eksekutif ekspor PDF/Excel',
+        'Integrasi API eksternal & keamanan standar produksi',
+        'Dokumentasi teknis lengkap, QA testing & dukungan SLA',
+      ],
+      techStack: 'TypeScript, React, Node.js, PostgreSQL / Cloud DB, REST API',
     },
     ai: {
-      title: 'AI Tooling & Otomasi Integrasi Sistem',
-      categoryKey: 'ai-integration',
-      price: 'Rp 3.500.000 – Rp 15.000.000',
-      timeline: '5 – 14 Hari Kerja',
+      title: 'Digitalisasi Operasional Bisnis',
+      categoryKey: 'webapp',
+      price: business.priceDisplay,
+      timeline: business.timeline,
       deliverables: [
-        'Bot WhatsApp resmi dengan kecerdasan kontekstual',
-        'Integrasi model OpenAI / Gemini untuk knowledge base',
-        'Otomasi webhook antar aplikasi (Google Sheets, CRM, ERP)',
-        'Dashboard monitoring penggunaan kuota API & riwayat chat',
+        'Digitalisasi formulir, approval bertingkat & pencatatan operasional',
+        'Dashboard pemantauan kinerja lintas divisi secara terpusat',
+        'Otomasi notifikasi & integrasi webhook ke sistem yang sudah ada',
+        'Pengurangan proses manual berbasis spreadsheet tersebar',
       ],
-      techStack: 'Node.js / Python, WhatsApp Cloud API, Gemini / OpenAI SDK',
+      techStack: 'Node.js, TypeScript, Workflow Automation, Database & API Integration',
     },
     maintenance: {
-      title: 'Cloud DevOps & Pemeliharaan Berkala',
-      categoryKey: 'maintenance',
-      price: 'Mulai Rp 1.500.000 / bulan',
-      timeline: 'Dukungan Berkelanjutan Bulanan / Tahunan',
+      title: 'SEO & Digital Marketing',
+      categoryKey: 'website',
+      price: essential.priceDisplay,
+      timeline: 'Setup Awal & Pendampingan Berkelanjutan',
       deliverables: [
-        'Monitoring uptime 24/7 dengan notifikasi insiden real-time',
-        'Backup database berkala (harian / mingguan)',
-        'Perbaikan bug bergaransi sesuai Service Level Agreement (SLA)',
-        'Pembaruan keamanan sistem dan dependency patches',
-        'Bantuan technical advisory langsung dari Lead Engineer',
+        'Audit & optimasi Technical SEO (metadata, schema, sitemap, kecepatan)',
+        'Optimasi Core Web Vitals agar website cepat diakses di mobile',
+        'Konfigurasi analitik & pelacakan konversi kampanye digital',
+        'Pemeliharaan berkala, pembaruan keamanan & backup rutin',
       ],
-      techStack: 'AWS / Vercel / DigitalOcean, Cloudflare CDN, Docker',
+      techStack: 'Technical SEO, Core Web Vitals, Analytics & Performance Monitoring',
     },
   };
 
@@ -113,16 +118,26 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
   if (!s) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-neutral-border animate-in fade-in zoom-in-95 duration-200">
+    <div
+      role="dialog"
+      aria-modal="true"
+      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy/60 backdrop-blur-xs"
+      onClick={onClose}
+    >
+      <div
+        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-neutral-border"
+        onClick={(e) => e.stopPropagation()}
+      >
         <div className="space-y-5">
           <div className="flex items-center justify-between">
-            <span className="font-mono text-xs text-blue bg-blue-soft px-2.5 py-1 rounded border border-blue-border font-semibold">
+            <span className="font-mono text-xs text-blue font-semibold">
               Spesifikasi Layanan
             </span>
             <button
+              type="button"
               onClick={onClose}
-              className="text-neutral-muted hover:text-navy cursor-pointer"
+              aria-label="Tutup detail layanan"
+              className="text-neutral-muted hover:text-navy cursor-pointer p-1"
             >
               <span className="material-symbols-outlined text-xl">close</span>
             </button>
@@ -130,25 +145,25 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
 
           <div>
             <h3 className="font-heading font-bold text-2xl text-navy">{s.title}</h3>
-            <div className="flex flex-wrap items-center gap-4 mt-2 font-mono text-xs text-neutral-muted">
+            <div className="flex flex-wrap items-center gap-3 mt-2 font-mono text-xs text-neutral-muted">
               <span>
-                Estimasi: <strong className="text-blue font-bold">{s.price}</strong>
+                Referensi Paket: <strong className="text-blue font-bold">{s.price}</strong>
               </span>
-              <span>•</span>
+              <span aria-hidden="true">·</span>
               <span>
-                Waktu Pengerjaan: <strong className="text-navy font-semibold">{s.timeline}</strong>
+                Estimasi: <strong className="text-navy font-semibold">{s.timeline}</strong>
               </span>
             </div>
           </div>
 
           <div className="space-y-3 pt-3 border-t border-neutral-border">
-            <h4 className="font-mono text-xs text-neutral-muted uppercase font-semibold">
-              Deliverables &amp; Fitur Utama:
+            <h4 className="font-mono text-xs text-neutral-muted font-semibold">
+              Deliverables &amp; Fitur Utama
             </h4>
-            <ul className="text-xs text-neutral-muted space-y-2">
+            <ul className="text-xs text-slate-700 space-y-2">
               {s.deliverables.map((d, i) => (
                 <li key={i} className="flex items-start gap-2">
-                  <span className="material-symbols-outlined text-blue text-base">check</span>
+                  <span className="material-symbols-outlined text-blue text-base shrink-0">check</span>
                   <span>{d}</span>
                 </li>
               ))}
@@ -156,24 +171,26 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
           </div>
 
           <div className="p-3 bg-ice rounded-lg border border-neutral-border font-mono text-xs text-neutral-muted">
-            <span className="text-navy font-semibold">Tech Stack:</span> {s.techStack}
+            <span className="text-navy font-semibold">Arsitektur:</span> {s.techStack}
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3">
+          <div className="pt-3 flex items-center justify-end gap-3">
             <button
+              type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
+              className="px-4 py-2.5 rounded-lg text-xs font-semibold text-neutral-muted hover:text-navy cursor-pointer"
             >
               Tutup
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onSelectService(s.title, s.categoryKey);
               }}
-              className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-medium text-xs px-5 py-2.5 rounded-lg shadow-sm transition-all cursor-pointer"
+              className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-semibold text-xs px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
             >
-              <span>Konsultasikan Layanan Ini</span>
+              <span>Diskusikan Kebutuhan Anda</span>
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
           </div>

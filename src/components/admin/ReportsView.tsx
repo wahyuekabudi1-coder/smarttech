@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 export const ReportsView: React.FC = () => {
   const [data, setData] = useState<any>(null);
@@ -6,7 +7,7 @@ export const ReportsView: React.FC = () => {
 
   const fetchReports = async () => {
     try {
-      const res = await fetch('/api/admin/reports');
+      const res = await adminFetch('/api/admin/reports');
       const json = await res.json();
       if (json.success) {
         setData(json.data);

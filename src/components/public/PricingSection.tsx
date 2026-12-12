@@ -1,177 +1,896 @@
-import React from 'react';
-import { type Language, translations } from '../../i18n';
+import React, { useEffect, useRef, useState } from 'react';
+import { type Language } from '../../i18n';
+import {
+  PRICING_PACKAGES,
+  PRICING_COMPARISON_ROWS,
+  SOLUTION_GUIDE_ITEMS,
+  COMMERCIAL_TERMS,
+  type PricingPackageConfig,
+  type PricingTierId,
+} from '../../data/pricingPackages';
+import { DEMO_WEBSITES, type DemoWebsiteConfig } from '../../data/demoWebsites';
+import { WEBSITE_DEVELOPMENT_FAQ } from '../../data/servicesCatalog';
+
+export interface SelectedPricingPayload {
+  packageId: PricingTierId | 'custom';
+  packageName: string;
+  priceDisplay: string;
+  startingPrice?: number;
+  category: string;
+  serviceInterestLabel: string;
+  budgetOption?: string;
+  requestType: 'Minta Penawaran Harga' | 'Konsultasi Proyek';
+  isEnterprise?: boolean;
+}
 
 interface PricingSectionProps {
   currentLang: Language;
-  onSelectPackage: (packageName: string, category: string) => void;
+  onSelectPackage: (selection: SelectedPricingPayload) => void;
+  onNavigate?: (path: string) => void;
+  asPage?: boolean;
 }
 
-export const PricingSection: React.FC<PricingSectionProps> = ({ currentLang, onSelectPackage }) => {
-  const t = translations[currentLang];
+function splitPriceParts(priceDisplay: string): { prefix: string; amount: string } {
+  const parts = priceDisplay.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return { prefix: parts[0], amount: parts.slice(1).join(' ') };
+  }
+  return { prefix: '', amount: priceDisplay };
+}
 
-  const packages = [
-    {
-      number: '01',
-      duration: '3 - 5 Hari',
-      name: 'Landing Page',
-      category: 'website',
-      desc: '1 Halaman konversi tinggi untuk promosi produk atau validasi ide baru.',
-      price: 'Rp 1.500.000',
-      isPopular: false,
-      features: [
-        'Desain Responsif Mobile & Desktop',
-        'Integrasi WhatsApp Langsung & Form',
-        'Optimasi Kecepatan & SEO On-Page',
-        'Garansi Bug 30 Hari',
-      ],
-    },
-    {
-      number: '02',
-      duration: '7 - 10 Hari',
-      name: 'Company Profile',
-      category: 'website',
-      desc: 'Website multi-halaman profesional untuk membangun kredibilitas perusahaan.',
-      price: 'Rp 4.000.000',
-      isPopular: false,
-      features: [
-        'Hingga 5 Halaman Konten Kustom',
-        'CMS Ramah Pengguna untuk Update Berita/Blog',
-        'Setup Domain & Cloud Hosting 1 Tahun',
-        'Garansi Bug 60 Hari',
-      ],
-    },
-    {
-      number: '03',
-      duration: '10 - 14 Hari',
-      name: 'Toko Online / E-Commerce',
-      category: 'ecommerce',
-      desc: 'Platform jualan mandiri lengkap dengan checkout otomatis tanpa potongan pihak ketiga.',
-      price: 'Rp 4.500.000',
-      isPopular: true,
-      features: [
-        'Checkout QRIS, VA Bank & E-Wallet Otomatis',
-        'Kalkulator Ongkir JNE, J&T, SiCepat Terpadu',
-        'Manajemen Stok & Laporan Penjualan',
-        'Garansi Bug 90 Hari & Training Penggunaan',
-      ],
-    },
-    {
-      number: '04',
-      duration: '14 - 30 Hari',
-      name: 'Aplikasi Bisnis Kustom',
-      category: 'webapp',
-      desc: 'Sistem operasional internal (ERP, CRM, Procurement) disesuaikan dengan SOP bisnis Anda.',
-      price: 'Rp 8.000.000',
-      isPopular: false,
-      features: [
-        'Hak Akses Bertingkat (Role-Based Permissions)',
-        'Otomasi Approval Workflow & Notifikasi',
-        'Ekspor Laporan PDF & Excel Realtime',
-        'Garansi Bug & SLA Support 3 Bulan',
-      ],
-    },
-    {
-      number: '05',
-      duration: '21 - 45 Hari',
-      name: 'Booking & Marketplace',
-      category: 'marketplace',
-      desc: 'Platform reservasi jadwal, sewa, atau direktori transaksi multi-mitra dengan bagi hasil.',
-      price: 'Rp 12.000.000',
-      isPopular: false,
-      features: [
-        'Sistem Jadwal Kalender Anti Bentrok',
-        'Portal Akun Vendor / Mitra Terpisah',
-        'Distribusi Bagi Hasil Transaksi Otomatis',
-        'Garansi Bug & Pemeliharaan 6 Bulan',
-      ],
-    },
-    {
-      number: '06',
-      duration: '5 - 14 Hari',
-      name: 'AI & Otomasi Bisnis',
-      category: 'ai-integration',
-      desc: 'Otomasi percakapan WhatsApp CS atau integrasi mesin AI pintar untuk efisiensi tim.',
-      price: 'Rp 3.500.000',
-      isPopular: false,
-      features: [
-        'Bot WhatsApp 24/7 Terkoneksi Database',
-        'Asisten AI Pintar Berbasis FAQ Bisnis Anda',
-        'Integrasi Webhook ke Spreadsheet / CRM',
-        'Garansi Integrasi & Setup Cloud Terkelola',
-      ],
-    },
-  ];
+export const PricingSection: React.FC<PricingSectionProps> = ({
+  currentLang,
+  onSelectPackage,
+  onNavigate,
+  asPage = false,
+}) => {
+  const isId = currentLang === 'id';
+  const [packages, setPackages] = useState<PricingPackageConfig[]>(PRICING_PACKAGES);
+  const [activePackageId, setActivePackageId] = useState<PricingTierId | null>(null);
+  const [activeMobileIndex, setActiveMobileIndex] = useState<number>(0);
+  const [showComparison, setShowComparison] = useState<boolean>(true);
+  const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
+  const carouselRef = useRef<HTMLDivElement | null>(null);
+
+  // Sync live pricing from Admin-managed backend store (fallback gracefully to PRICING_PACKAGES)
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/pricing')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((payload) => {
+        if (!cancelled && payload?.success && Array.isArray(payload.data) && payload.data.length > 0) {
+          setPackages(payload.data);
+        }
+      })
+      .catch(() => {
+        // Keep static PRICING_PACKAGES fallback seamlessly
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const visiblePackages = packages.filter((p) => p.isActive !== false);
+  const activePackage: PricingPackageConfig | null = activePackageId
+    ? visiblePackages.find((p) => p.id === activePackageId) || null
+    : null;
+
+  useEffect(() => {
+    if (!activePackageId) return;
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setActivePackageId(null);
+    };
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    window.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [activePackageId]);
+
+  const handleCarouselScroll = () => {
+    const el = carouselRef.current;
+    if (!el) return;
+    const cards = el.querySelectorAll<HTMLElement>('[data-pricing-card]');
+    if (!cards.length) return;
+
+    const viewportCenter = el.scrollLeft + el.clientWidth / 2;
+    let closestIdx = 0;
+    let closestDist = Number.POSITIVE_INFINITY;
+
+    cards.forEach((card, idx) => {
+      const cardCenter = card.offsetLeft + card.offsetWidth / 2;
+      const dist = Math.abs(viewportCenter - cardCenter);
+      if (dist < closestDist) {
+        closestDist = dist;
+        closestIdx = idx;
+      }
+    });
+
+    if (closestIdx !== activeMobileIndex) {
+      setActiveMobileIndex(closestIdx);
+    }
+  };
+
+  const scrollToMobileCard = (index: number) => {
+    const clamped = Math.max(0, Math.min(visiblePackages.length - 1, index));
+    setActiveMobileIndex(clamped);
+    const el = carouselRef.current;
+    if (!el) return;
+    const targetCard = el.querySelectorAll<HTMLElement>('[data-pricing-card]')[clamped];
+    if (targetCard) {
+      el.scrollTo({
+        left: Math.max(0, targetCard.offsetLeft - 16),
+        behavior: 'smooth',
+      });
+    }
+  };
+
+  const emitPackageSelection = (pkg: PricingPackageConfig) => {
+    onSelectPackage({
+      packageId: pkg.id,
+      packageName: pkg.name,
+      priceDisplay: pkg.priceDisplay,
+      startingPrice: pkg.startingPrice,
+      category: pkg.category,
+      serviceInterestLabel: pkg.serviceInterestLabel,
+      budgetOption: pkg.budgetOption,
+      requestType: pkg.requestType,
+      isEnterprise: pkg.id === 'enterprise',
+    });
+  };
+
+  const handleOpenDemo = (slug: string) => {
+    setActivePackageId(null);
+    if (onNavigate) {
+      onNavigate(`/demo/${slug}`);
+    } else {
+      window.location.href = `/demo/${slug}`;
+    }
+  };
+
+  const relevantDemos: DemoWebsiteConfig[] = activePackage
+    ? activePackage.relevantDemoSlugs
+        .map((slug) => DEMO_WEBSITES[slug])
+        .filter((demo): demo is DemoWebsiteConfig => Boolean(demo))
+    : [];
+
+  const HeadingTag = asPage ? 'h1' : 'h2';
 
   return (
-    <section id="harga" className="py-20 bg-ice border-t border-neutral-border">
+    <section
+      id="harga"
+      className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
+    >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+        {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
+        {onNavigate && (
+          <div className="flex justify-center mb-7">
+            <div className="inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/website-development')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Website Development Pricing
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/mobile-application-development')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Mobile Application Development Pricing
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/digital-marketing')}
+                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                Digital Marketing Pricing
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* Section Header */}
-        <div className="text-center max-w-2xl mx-auto mb-14">
-          <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
-            {t.pricing_tag}
-          </span>
-          <h2 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight">
-            {t.pricing_title}
-          </h2>
-          <p className="text-neutral-muted text-base mt-2">
-            {t.pricing_subtitle}
+        <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12">
+          <div className="flex items-center justify-center gap-2 text-xs font-mono font-semibold text-[#2F70F2] tracking-wider mb-2.5">
+            <span>{isId ? 'Website Development Pricing' : 'Website Development Pricing'}</span>
+            <span aria-hidden="true" className="text-slate-300">
+              ·
+            </span>
+            <span className="text-[#171E24]/70">Smart Tech Digital Indonesia</span>
+          </div>
+          <HeadingTag className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight [text-wrap:balance]">
+            {isId
+              ? 'Website Development Pricing — Paket Transparan untuk Bisnis Anda'
+              : 'Website Development Pricing — Transparent Project Packages'}
+          </HeadingTag>
+          <p className="text-slate-600 text-sm sm:text-base mt-3 leading-relaxed">
+            {isId
+              ? 'Pilih paket pengembangan website company profile, website bisnis operasional, hingga aplikasi enterprise custom dengan ruang lingkup jelas dan biaya pengembangan satu kali.'
+              : 'Choose from company profile websites, operational business platforms, and custom enterprise applications with clear scope and one-time development fees.'}
           </p>
         </div>
 
-        {/* 6 Packages Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {packages.map((pkg) => (
-            <div
-              key={pkg.number}
-              className={`bg-white rounded-2xl p-6 flex flex-col justify-between shadow-xs hover:shadow-md transition-all relative ${
-                pkg.isPopular
-                  ? 'border-2 border-blue ring-4 ring-blue-soft'
-                  : 'border border-neutral-border'
-              }`}
-            >
-              {pkg.isPopular && (
-                <div className="absolute -top-3.5 right-6 bg-blue text-white text-[10px] font-mono font-bold uppercase tracking-wider px-3 py-1 rounded-full shadow-xs">
-                  Paling Populer
-                </div>
-              )}
-              <div>
-                <div className="flex items-center justify-between text-xs font-mono text-neutral-muted mb-2">
-                  <span>Paket {pkg.number}</span>
-                  <span>{pkg.duration}</span>
-                </div>
-                <h3 className="font-heading font-bold text-xl text-navy">{pkg.name}</h3>
-                <p className="text-neutral-muted text-xs mt-1 leading-relaxed">{pkg.desc}</p>
-                <div className="my-5">
-                  <span className="block font-mono text-[11px] text-neutral-muted">
-                    {t.start_from}
-                  </span>
-                  <div className="font-heading font-extrabold text-2xl sm:text-3xl text-navy">
-                    {pkg.price}
-                  </div>
-                </div>
-                <ul className="text-xs text-neutral-muted space-y-2.5 pt-2 border-t border-neutral-border">
-                  {pkg.features.map((f, i) => (
-                    <li key={i} className="flex items-center gap-2">
-                      <span className="material-symbols-outlined text-blue text-base">check</span>
-                      <span>{f}</span>
-                    </li>
-                  ))}
-                </ul>
-              </div>
+        {/* Mobile Quick Tier Switcher (< md) */}
+        <div className="flex md:hidden items-center justify-between gap-2 mb-4">
+          <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {visiblePackages.map((pkg, idx) => (
               <button
-                onClick={() => onSelectPackage(pkg.name, pkg.category)}
-                className={`w-full mt-6 text-xs font-semibold py-3 rounded-lg transition-colors cursor-pointer ${
-                  pkg.isPopular
-                    ? 'bg-blue hover:bg-blue-hover text-white shadow-xs'
-                    : 'bg-ice hover:bg-neutral-subtle text-navy border border-neutral-border'
+                key={pkg.id}
+                type="button"
+                onClick={() => scrollToMobileCard(idx)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                  activeMobileIndex === idx
+                    ? 'bg-[#171E24] text-white'
+                    : 'text-slate-600 hover:text-[#171E24]'
                 }`}
               >
-                Konsultasikan Paket Ini
+                {pkg.name}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {/* 4-Column Horizontal Grid (Desktop) / 2-Column (Tablet) / Snap Carousel (Mobile) */}
+        <div
+          ref={carouselRef}
+          onScroll={handleCarouselScroll}
+          className="flex overflow-x-auto snap-x snap-mandatory gap-4 pb-3 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:grid md:grid-cols-2 lg:grid-cols-4 md:gap-5 md:mx-0 md:px-0 md:pb-0 md:overflow-visible items-stretch"
+        >
+          {visiblePackages.map((pkg) => {
+            const { prefix, amount } = splitPriceParts(pkg.priceDisplay);
+            const isPopular = pkg.isPopular;
+            const isEnterprise = pkg.id === 'enterprise';
+
+            return (
+              <article
+                key={pkg.id}
+                data-pricing-card={pkg.id}
+                className={`w-[85vw] max-w-[340px] shrink-0 snap-center md:w-auto md:max-w-none md:shrink flex flex-col justify-between rounded-2xl p-6 transition-all duration-200 relative ${
+                  isPopular
+                    ? 'bg-white border-2 border-[#2F70F2] shadow-lg shadow-[#2F70F2]/12'
+                    : 'bg-white border border-slate-200 hover:border-[#2F70F2]/50 hover:shadow-md'
+                }`}
+              >
+                {/* Top subtle cyan highlight bar for Recommended tier */}
+                {isPopular && (
+                  <div
+                    className="absolute top-0 left-6 right-6 h-1 rounded-b-full bg-gradient-to-r from-[#2F70F2] to-[#00D2D3]"
+                    aria-hidden="true"
+                  />
+                )}
+
+                <div>
+                  {/* Quiet Label + Recommended Tag */}
+                  <div className="flex items-center justify-between gap-2 min-h-[24px]">
+                    <span
+                      className={`text-[11px] font-mono font-semibold tracking-wide ${
+                        isPopular ? 'text-[#2F70F2]' : 'text-slate-500'
+                      }`}
+                    >
+                      {pkg.label}
+                    </span>
+                    {isPopular && pkg.badgeLabel && (
+                      <span className="shrink-0 bg-[#2F70F2] text-white text-[10px] font-mono font-bold tracking-wider px-2.5 py-0.5 rounded-md">
+                        {pkg.badgeLabel}
+                      </span>
+                    )}
+                  </div>
+
+                  {/* Package Name (H3) & Concise Business Description */}
+                  <h3 className="font-heading font-bold text-2xl text-[#171E24] tracking-tight mt-2">
+                    {pkg.name}
+                  </h3>
+                  <p className="text-slate-600 text-[13px] mt-1.5 leading-relaxed min-h-[60px]">
+                    {pkg.description}
+                  </p>
+
+                  {/* Prominent Price Block */}
+                  <div className="mt-4 pb-5 border-b border-slate-200">
+                    <div
+                      className="flex items-baseline flex-wrap gap-x-1.5"
+                      aria-label={pkg.priceDisplay}
+                    >
+                      {prefix && (
+                        <span className="text-xs font-semibold text-slate-500">
+                          {prefix}
+                        </span>
+                      )}
+                      <span className="font-heading font-extrabold text-[24px] xl:text-[26px] text-[#171E24] tracking-tight tabular-nums whitespace-nowrap">
+                        {amount}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-1.5">
+                      <span>Biaya satu kali</span>
+                      <span aria-hidden="true">·</span>
+                      <span>{pkg.timeline}</span>
+                    </div>
+                  </div>
+
+                  {/* Scannable Key Features */}
+                  <ul className="mt-5 space-y-2.5">
+                    {pkg.highlights.map((feature) => (
+                      <li
+                        key={feature}
+                        className="flex items-start gap-2.5 text-[13px] text-[#171E24]/85 leading-snug"
+                      >
+                        <span
+                          className={`material-symbols-outlined text-[16px] leading-none mt-0.5 shrink-0 ${
+                            isPopular ? 'text-[#2F70F2]' : 'text-[#00AEB0]'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          check
+                        </span>
+                        <span>{feature}</span>
+                      </li>
+                    ))}
+                  </ul>
+
+                  {/* Enterprise transparent pricing note */}
+                  {pkg.commercialNote && (
+                    <p className="mt-4 pt-3 border-t border-slate-100 text-[11px] text-slate-500 leading-relaxed">
+                      {pkg.commercialNote}
+                    </p>
+                  )}
+                </div>
+
+                {/* Card Actions: Direct Consultation CTA + Full Feature Spec Modal */}
+                <div className="mt-6 pt-4 border-t border-slate-100 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => emitPackageSelection(pkg)}
+                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                      isPopular
+                        ? 'bg-[#2F70F2] hover:bg-[#255ED4] text-white shadow-xs'
+                        : isEnterprise
+                        ? 'bg-[#171E24] hover:bg-slate-800 text-white'
+                        : 'bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2]'
+                    }`}
+                  >
+                    <span className="truncate">{pkg.ctaLabel}</span>
+                    <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setActivePackageId(pkg.id)}
+                    className="w-full py-1.5 text-[12px] font-medium text-slate-500 hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
+                  >
+                    <span>
+                      View All Features ({pkg.allFeatures.length})
+                    </span>
+                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                      open_in_new
+                    </span>
+                  </button>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+
+        {/* Mobile Carousel Position Indicators & Controls (< md) */}
+        <div className="flex md:hidden items-center justify-between mt-4 px-1">
+          <button
+            type="button"
+            onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
+            disabled={activeMobileIndex === 0}
+            aria-label="Paket sebelumnya"
+            className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">chevron_left</span>
+          </button>
+
+          <div className="flex items-center gap-2" role="tablist" aria-label="Posisi kartu paket">
+            {visiblePackages.map((pkg, idx) => (
+              <button
+                key={pkg.id}
+                type="button"
+                role="tab"
+                aria-selected={activeMobileIndex === idx}
+                aria-label={`Lihat paket ${pkg.name}`}
+                onClick={() => scrollToMobileCard(idx)}
+                className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
+                  activeMobileIndex === idx ? 'w-7 bg-[#2F70F2]' : 'w-2 bg-slate-300'
+                }`}
+              />
+            ))}
+          </div>
+
+          <button
+            type="button"
+            onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
+            disabled={activeMobileIndex === visiblePackages.length - 1}
+            aria-label="Paket berikutnya"
+            className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">chevron_right</span>
+          </button>
+        </div>
+
+        {/* ====================================================================
+            PERBANDINGAN FITUR PAKET LAYANAN (Truthful Feature Comparison Matrix)
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+                Perbandingan Ruang Lingkup
+              </p>
+              <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+                Perbandingan Fitur Empat Paket Layanan
+              </h2>
+              <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
+                Setiap fitur di bawah ini disesuaikan secara objektif dengan arsitektur dan ruang lingkup masing-masing paket tanpa klaim tanpa batas.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setShowComparison((prev) => !prev)}
+              className="self-start sm:self-auto px-4 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#171E24] hover:border-[#2F70F2] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+            >
+              <span>{showComparison ? 'Sembunyikan Tabel' : 'Tampilkan Tabel Perbandingan'}</span>
+              <span className="material-symbols-outlined text-base" aria-hidden="true">
+                {showComparison ? 'expand_less' : 'expand_more'}
+              </span>
+            </button>
+          </div>
+
+          {showComparison && (
+            <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[780px] text-left border-collapse">
+                  <thead>
+                    <tr className="border-b border-slate-200 bg-[#171E24] text-white">
+                      <th className="py-4 px-5 text-xs font-heading font-semibold w-[22%]">
+                        Aspek &amp; Fitur
+                      </th>
+                      <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%]">
+                        <div>Essential</div>
+                        <div className="font-mono text-[11px] font-normal text-slate-300 tabular-nums mt-0.5">
+                          {visiblePackages.find((p) => p.id === 'essential')?.priceDisplay || 'Rp2.900.000'}
+                        </div>
+                      </th>
+                      <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%]">
+                        <div>Professional</div>
+                        <div className="font-mono text-[11px] font-normal text-slate-300 tabular-nums mt-0.5">
+                          {visiblePackages.find((p) => p.id === 'professional')?.priceDisplay || 'Rp5.900.000'}
+                        </div>
+                      </th>
+                      <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%] bg-[#2F70F2]">
+                        <div>Business · MOST POPULAR</div>
+                        <div className="font-mono text-[11px] font-normal text-white/90 tabular-nums mt-0.5">
+                          {visiblePackages.find((p) => p.id === 'business')?.priceDisplay || 'Rp11.900.000'}
+                        </div>
+                      </th>
+                      <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%]">
+                        <div>Enterprise</div>
+                        <div className="font-mono text-[11px] font-normal text-[#00D2D3] tabular-nums mt-0.5">
+                          {visiblePackages.find((p) => p.id === 'enterprise')?.priceDisplay || 'Mulai Rp25.000.000'}
+                        </div>
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-200 text-xs">
+                    {PRICING_COMPARISON_ROWS.map((row) => (
+                      <tr key={row.feature} className="hover:bg-[#F0F7FF]/50 transition-colors">
+                        <td className="py-3.5 px-5 align-top">
+                          <div className="font-semibold text-[#171E24]">{row.feature}</div>
+                          <div className="text-[11px] text-slate-500 mt-0.5">{row.category}</div>
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-slate-600 leading-relaxed">
+                          {row.essential}
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-slate-700 leading-relaxed">
+                          {row.professional}
+                        </td>
+                        <td className="py-3.5 px-4 align-top bg-[#F0F7FF]/60 text-[#171E24] font-medium leading-relaxed">
+                          {row.business}
+                        </td>
+                        <td className="py-3.5 px-4 align-top text-[#171E24] leading-relaxed">
+                          {row.enterprise}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* ====================================================================
+            SEO SOLUTION GUIDE (Website Company Profile vs Business vs Custom vs Enterprise)
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="max-w-3xl mb-7">
+            <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+              Panduan Memilih Layanan
+            </p>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+              Perbedaan Website Company Profile, Website Bisnis, Sistem Custom &amp; Enterprise
+            </h2>
+            <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
+              Memahami jenis arsitektur yang tepat membantu bisnis Anda berinvestasi secara efisien sesuai tahap pertumbuhan operasional.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
+            {SOLUTION_GUIDE_ITEMS.map((item, idx) => (
+              <div
+                key={item.title}
+                className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between"
+              >
+                <div>
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500 mb-2">
+                    <span>0{idx + 1}.</span>
+                    <span className="text-[#2F70F2] font-semibold">{item.recommendedTier}</span>
+                  </div>
+                  <h3 className="font-heading font-bold text-base text-[#171E24] leading-snug">
+                    {item.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 mt-2 leading-relaxed">{item.summary}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ====================================================================
+            KETENTUAN KOMERSIAL & TRANSPARANSI HARGA
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="max-w-3xl mb-7">
+            <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+              Ketentuan Komersial
+            </p>
+            <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+              Ketentuan Harga, Infrastruktur &amp; Ruang Lingkup Proyek
+            </h2>
+            <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
+              Seluruh biaya dan batasan layanan disampaikan di muka agar kerja sama berjalan jelas, profesional, dan tanpa biaya tersembunyi.
+            </p>
+          </div>
+
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
+              {COMMERCIAL_TERMS.map((term, idx) => (
+                <div key={term.title} className="space-y-1.5">
+                  <h3 className="font-heading font-bold text-sm text-[#171E24] flex items-baseline gap-2">
+                    <span className="font-mono text-xs text-[#2F70F2]">0{idx + 1}.</span>
+                    <span>{term.title}</span>
+                  </h3>
+                  <p className="text-xs sm:text-[13px] text-slate-600 leading-relaxed pl-6">
+                    {term.detail}
+                  </p>
+                </div>
+              ))}
+            </div>
+
+            {/* Bottom Consultation Guidance Bar */}
+            <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
+              <p className="text-xs sm:text-sm text-slate-600">
+                Belum yakin memilih paket yang paling sesuai? Diskusikan tujuan bisnis Anda bersama konsultan teknis kami.
+              </p>
+              <button
+                type="button"
+                onClick={() =>
+                  onSelectPackage({
+                    packageId: 'custom',
+                    packageName: 'Konsultasi Pemilihan Paket',
+                    priceDisplay: 'Menyesuaikan Kebutuhan',
+                    category: 'website',
+                    serviceInterestLabel: 'Belum tahu, ingin konsultasi',
+                    requestType: 'Konsultasi Proyek',
+                    isEnterprise: false,
+                  })
+                }
+                className="px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
+              >
+                <span>Konsultasikan Proyek Anda</span>
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  arrow_forward
+                </span>
               </button>
             </div>
-          ))}
+          </div>
+        </div>
+
+        {/* ====================================================================
+            BAGIAN 9 — WEBSITE DEVELOPMENT FAQ (6 Questions)
+        ==================================================================== */}
+        <div className="mt-14 pt-12 border-t border-slate-200">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
+            <div className="max-w-2xl">
+              <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+                {isId ? 'Pertanyaan Umum Website Development' : 'Website Development FAQ'}
+              </p>
+              <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+                FAQ Website Development
+              </h2>
+            </div>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/digital-marketing')}
+                className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
+              >
+                <span>Butuh Jasa Google Ads? Lihat Digital Marketing Pricing</span>
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </button>
+            )}
+          </div>
+
+          <div className="space-y-3 max-w-4xl">
+            {WEBSITE_DEVELOPMENT_FAQ.map((faq, idx) => {
+              const isOpen = openFaqIndex === idx;
+              return (
+                <div
+                  key={faq.question}
+                  className="bg-white rounded-xl border border-slate-200 overflow-hidden"
+                >
+                  <button
+                    type="button"
+                    onClick={() => setOpenFaqIndex(isOpen ? null : idx)}
+                    aria-expanded={isOpen}
+                    className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 cursor-pointer hover:bg-slate-50/70 transition-colors"
+                  >
+                    <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
+                      {faq.question}
+                    </span>
+                    <span
+                      className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
+                        isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                      }`}
+                      aria-hidden="true"
+                    >
+                      expand_more
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
+                      {faq.answer}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
       </div>
+
+      {/* Package Detail Modal (View All Features) */}
+      {activePackage && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="pricing-detail-title"
+          className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 bg-[#171E24]/70 backdrop-blur-xs"
+          onClick={() => setActivePackageId(null)}
+        >
+          <div
+            className="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal Top Bar with Quick Package Switcher */}
+            <div className="px-5 sm:px-7 pt-5 pb-4 border-b border-slate-200 bg-[#F0F7FF]/70">
+              <div className="flex items-center justify-between gap-4 mb-4">
+                <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                  {visiblePackages.map((tier) => (
+                    <button
+                      key={tier.id}
+                      type="button"
+                      onClick={() => setActivePackageId(tier.id)}
+                      className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                        tier.id === activePackage.id
+                          ? 'bg-[#171E24] text-white'
+                          : 'text-slate-600 hover:text-[#171E24]'
+                      }`}
+                    >
+                      {tier.name}
+                    </button>
+                  ))}
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => setActivePackageId(null)}
+                  aria-label="Tutup detail paket"
+                  className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#171E24] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                >
+                  <span className="material-symbols-outlined text-lg">close</span>
+                </button>
+              </div>
+
+              <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+                <div>
+                  <div className="flex items-center gap-2.5 text-[11px] font-mono text-[#2F70F2] font-semibold tracking-wider">
+                    <span>{activePackage.label}</span>
+                    {activePackage.isPopular && activePackage.badgeLabel && (
+                      <>
+                        <span aria-hidden="true" className="text-slate-300">
+                          ·
+                        </span>
+                        <span className="text-[#171E24]">{activePackage.badgeLabel}</span>
+                      </>
+                    )}
+                  </div>
+                  <h3
+                    id="pricing-detail-title"
+                    className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight mt-1"
+                  >
+                    Paket {activePackage.name}
+                  </h3>
+                  <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-xl">
+                    {activePackage.description}
+                  </p>
+                </div>
+
+                <div className="sm:text-right shrink-0">
+                  <div className="font-heading font-extrabold text-2xl text-[#171E24] tracking-tight tabular-nums">
+                    {activePackage.priceDisplay}
+                  </div>
+                  <div className="text-xs text-slate-500 mt-0.5">
+                    Estimasi pengerjaan: <strong className="text-[#171E24]">{activePackage.timeline}</strong>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Modal Scrollable Detail Body */}
+            <div className="p-5 sm:p-7 overflow-y-auto space-y-7">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
+                <div>
+                  <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
+                    Seluruh Fitur Termasuk ({activePackage.allFeatures.length})
+                  </h4>
+                  <ul className="space-y-2.5">
+                    {activePackage.allFeatures.map((item) => (
+                      <li key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                        <span className="material-symbols-outlined text-[#2F70F2] text-[16px] mt-0.5 shrink-0">
+                          check_circle
+                        </span>
+                        <span>{item}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {activePackage.commercialNote && (
+                    <p className="mt-4 p-3 rounded-xl bg-[#F0F7FF] border border-slate-200 text-xs text-slate-700 leading-relaxed">
+                      <strong className="text-[#171E24]">Catatan Harga Enterprise:</strong> {activePackage.commercialNote}
+                    </p>
+                  )}
+                </div>
+
+                <div className="space-y-6">
+                  <div>
+                    <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
+                      Deliverables Utama
+                    </h4>
+                    <ul className="space-y-2">
+                      {activePackage.deliverables.map((item) => (
+                        <li key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed">
+                          <span className="material-symbols-outlined text-[#171E24]/70 text-[16px] mt-0.5 shrink-0">
+                            inventory_2
+                          </span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+
+                  <div className="pt-5 border-t border-slate-200">
+                    <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
+                      Batasan Layanan &amp; Ruang Lingkup
+                    </h4>
+                    <ul className="space-y-2">
+                      {activePackage.serviceBoundaries.map((item) => (
+                        <li key={item} className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-600 leading-relaxed">
+                          <span className="material-symbols-outlined text-slate-400 text-[16px] mt-0.5 shrink-0">
+                            info
+                          </span>
+                          <span>{item}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+              </div>
+
+              {/* Add-on Services */}
+              <div className="pt-6 border-t border-slate-200">
+                <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
+                  Layanan Tambahan (Add-on Services)
+                </h4>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
+                  {activePackage.addOns.map((addon) => (
+                    <div
+                      key={addon.name}
+                      className="flex items-center justify-between gap-3 py-2 border-b border-slate-100 text-xs sm:text-[13px]"
+                    >
+                      <span className="text-slate-700">{addon.name}</span>
+                      <span className="font-mono font-semibold text-[#171E24] whitespace-nowrap tabular-nums">
+                        {addon.price}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Relevant Business Demos from the 24-Demo Catalog */}
+              {relevantDemos.length > 0 && (
+                <div className="pt-6 border-t border-slate-200">
+                  <div className="flex items-baseline justify-between gap-2 mb-3.5">
+                    <h4 className="font-heading font-bold text-sm text-[#171E24]">
+                      Demo Bisnis Relevan untuk Paket {activePackage.name}
+                    </h4>
+                    <span className="text-[11px] text-slate-500">
+                      Coba langsung pengalaman interaktif
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                    {relevantDemos.map((demo) => (
+                      <button
+                        key={demo.slug}
+                        type="button"
+                        onClick={() => handleOpenDemo(demo.slug)}
+                        className="group text-left p-3.5 rounded-xl border border-slate-200 bg-[#F0F7FF]/50 hover:bg-white hover:border-[#2F70F2] transition-all cursor-pointer flex items-center justify-between gap-3"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {demo.categoryTitle}
+                          </div>
+                          <div className="font-heading font-bold text-sm text-[#171E24] group-hover:text-[#2F70F2] transition-colors truncate mt-0.5">
+                            {demo.businessName}
+                          </div>
+                        </div>
+                        <span className="material-symbols-outlined text-base text-slate-400 group-hover:text-[#2F70F2] transition-colors shrink-0">
+                          arrow_outward
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Modal Sticky Footer CTA */}
+            <div className="px-5 sm:px-7 py-4 border-t border-slate-200 bg-[#F0F7FF]/70 flex flex-col sm:flex-row items-center justify-between gap-3">
+              <div className="text-xs text-slate-600 text-center sm:text-left">
+                Tertarik dengan <strong className="text-[#171E24]">Paket {activePackage.name} ({activePackage.priceDisplay})</strong>? Lanjutkan ke formulir konsultasi.
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => setActivePackageId(null)}
+                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  Tutup
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const selected = activePackage;
+                    setActivePackageId(null);
+                    emitPackageSelection(selected);
+                  }}
+                  className="px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                >
+                  <span>{activePackage.ctaLabel}</span>
+                  <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </section>
   );
 };

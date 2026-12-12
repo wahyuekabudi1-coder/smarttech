@@ -3,7 +3,7 @@ import React from 'react';
 interface PortfolioDetailModalProps {
   projectKey: string | null;
   onClose: () => void;
-  onDiscussArchitecture: () => void;
+  onDiscussArchitecture: (projectTitle?: string, projectCategory?: string) => void;
 }
 
 export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
@@ -137,11 +137,11 @@ export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
             <button
               onClick={() => {
                 onClose();
-                onDiscussArchitecture();
+                onDiscussArchitecture(p.title, p.category);
               }}
               className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-medium text-xs px-5 py-2.5 rounded-lg shadow-sm transition-all cursor-pointer"
             >
-              <span>Diskusikan Arsitektur Serupa</span>
+              <span>Diskusikan Kebutuhan Anda</span>
               <span className="material-symbols-outlined text-sm">arrow_forward</span>
             </button>
           </div>

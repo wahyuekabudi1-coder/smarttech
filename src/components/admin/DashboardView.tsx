@@ -1,10 +1,17 @@
 import React, { useState, useEffect } from 'react';
-import type { DashboardSummary } from '../../types';
+import type { DashboardSummary, LeadAnalyticsData } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface DashboardViewProps {
   onNavigate: (path: string) => void;
   onLogoUpdated: (newVersion: number) => void;
   logoVersion: number;
+}
+
+type DatePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom';
+
+function formatDateInput(d: Date): string {
+  return d.toISOString().slice(0, 10);
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
@@ -13,7 +20,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   logoVersion,
 }) => {
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [analytics, setAnalytics] = useState<LeadAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [analyticsLoading, setAnalyticsLoading] = useState(false);
+
+  // Analytics date range filter
+  const [datePreset, setDatePreset] = useState<DatePreset>('all');
+  const [customFrom, setCustomFrom] = useState<string>('');
+  const [customTo, setCustomTo] = useState<string>('');
 
   // Logo upload state
   const [selectedLogoBase64, setSelectedLogoBase64] = useState<string | null>(null);
@@ -23,21 +37,90 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const fetchDashboard = async () => {
     try {
-      const res = await fetch('/api/admin/dashboard');
-      const json = await res.json();
-      if (json.success && json.data) {
-        setData(json.data);
+      const [dashRes, analyticsRes] = await Promise.all([
+        adminFetch('/api/admin/dashboard'),
+        adminFetch('/api/admin/leads/analytics'),
+      ]);
+      const dashJson = await dashRes.json();
+      const analyticsJson = await analyticsRes.json();
+      if (dashJson.success && dashJson.data) {
+        setData(dashJson.data);
       }
-    } catch (err) {
-      console.error('Failed to load dashboard:', err);
+      if (analyticsJson.success && analyticsJson.data) {
+        setAnalytics(analyticsJson.data);
+      }
+    } catch {
+      // handled gracefully by empty/fallback state
     } finally {
       setLoading(false);
+    }
+  };
+
+  const fetchFilteredAnalytics = async (from?: string, to?: string) => {
+    setAnalyticsLoading(true);
+    try {
+      const params = new URLSearchParams();
+      if (from) params.set('from', from);
+      if (to) params.set('to', to);
+      const res = await adminFetch(`/api/admin/leads/analytics?${params.toString()}`);
+      const json = await res.json();
+      if (json.success && json.data) {
+        setAnalytics(json.data);
+      }
+    } catch {
+      // ignore transient error
+    } finally {
+      setAnalyticsLoading(false);
     }
   };
 
   useEffect(() => {
     fetchDashboard();
   }, []);
+
+  const handleSelectPreset = (preset: DatePreset) => {
+    setDatePreset(preset);
+    const now = new Date();
+    if (preset === 'all') {
+      setCustomFrom('');
+      setCustomTo('');
+      fetchFilteredAnalytics();
+    } else if (preset === 'today') {
+      const today = formatDateInput(now);
+      setCustomFrom(today);
+      setCustomTo(today);
+      fetchFilteredAnalytics(today, today);
+    } else if (preset === '7d') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 6);
+      const from = formatDateInput(start);
+      const to = formatDateInput(now);
+      setCustomFrom(from);
+      setCustomTo(to);
+      fetchFilteredAnalytics(from, to);
+    } else if (preset === '30d') {
+      const start = new Date(now);
+      start.setDate(start.getDate() - 29);
+      const from = formatDateInput(start);
+      const to = formatDateInput(now);
+      setCustomFrom(from);
+      setCustomTo(to);
+      fetchFilteredAnalytics(from, to);
+    } else if (preset === 'month') {
+      const start = new Date(now.getFullYear(), now.getMonth(), 1);
+      const from = formatDateInput(start);
+      const to = formatDateInput(now);
+      setCustomFrom(from);
+      setCustomTo(to);
+      fetchFilteredAnalytics(from, to);
+    }
+  };
+
+  const handleApplyCustomRange = (e: React.FormEvent) => {
+    e.preventDefault();
+    setDatePreset('custom');
+    fetchFilteredAnalytics(customFrom || undefined, customTo || undefined);
+  };
 
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -59,7 +142,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setUploadFeedback(null);
 
     try {
-      const res = await fetch('/api/upload-logo', {
+      const res = await adminFetch('/api/upload-logo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ imageData: selectedLogoBase64 }),
@@ -69,7 +152,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
       if (resData.success) {
         setUploadFeedback({
           type: 'success',
-          msg: `✅ Berhasil! Logo baru tersimpan di ${resData.filePath}. Seluruh logo website telah diperbarui.`,
+          msg: `Berhasil! Logo baru tersimpan di ${resData.filePath}. Seluruh logo website telah diperbarui.`,
         });
         onLogoUpdated(Date.now());
       } else {
@@ -78,10 +161,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           msg: `Gagal: ${resData.error || 'Terjadi kesalahan sistem'}`,
         });
       }
-    } catch (err: any) {
+    } catch {
       setUploadFeedback({
         type: 'error',
-        msg: `Koneksi gagal: ${err.message}`,
+        msg: 'Koneksi gagal saat mengunggah logo.',
       });
     } finally {
       setIsUploadingLogo(false);
@@ -97,6 +180,9 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   }
 
   const kpi = data?.kpi || {
+    totalLeads: 0,
+    unfollowedLeads: 0,
+    unreadNotifications: 0,
     totalConsultations: 0,
     newConsultations: 0,
     activeClients: 0,
@@ -107,91 +193,275 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     collectedRevenue: 0,
   };
 
+  const renderHorizontalBars = (
+    items: Array<{ label: string; count: number }>,
+    emptyText: string,
+    barColor: string
+  ) => {
+    if (!items || items.length === 0) {
+      return <p className="text-xs text-slate-400 py-6 text-center">{emptyText}</p>;
+    }
+    const maxVal = Math.max(...items.map((i) => i.count), 1);
+    const total = items.reduce((s, i) => s + i.count, 0) || 1;
+    return (
+      <div className="space-y-3">
+        {items.slice(0, 6).map((item) => {
+          const widthPct = Math.max(6, Math.round((item.count / maxVal) * 100));
+          const sharePct = Math.round((item.count / total) * 100);
+          return (
+            <div key={item.label} className="space-y-1">
+              <div className="flex items-center justify-between text-xs gap-2">
+                <span className="font-medium text-navy truncate">{item.label}</span>
+                <span className="font-mono text-slate-600 shrink-0">
+                  {item.count} <span className="text-slate-400">({sharePct}%)</span>
+                </span>
+              </div>
+              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
+                  style={{ width: `${widthPct}%` }}
+                />
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    );
+  };
+
+  const dailyMax = Math.max(...(analytics?.dailyTrend || []).map((d) => d.count), 1);
+
   return (
     <div className="space-y-8 max-w-7xl mx-auto">
       {/* Welcome Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-navy to-blue-900 p-6 md:p-8 rounded-2xl text-white shadow-md">
         <div>
           <span className="text-xs font-mono font-semibold tracking-wider text-blue-soft uppercase">
-            Smart Tech Management Hub
+            Smart Tech CRM &amp; Management Hub
           </span>
           <h2 className="text-2xl md:text-3xl font-heading font-extrabold mt-1">
-            Ringkasan Operasional &amp; Klien
+            Analitik Leads &amp; Operasional Bisnis
           </h2>
           <p className="text-blue-soft text-sm mt-1 max-w-2xl">
-            Kelola seluruh alur bisnis mulai dari permintaan konsultasi, calon klien, penawaran harga, eksekusi proyek, hingga pelunasan tagihan.
+            Pantau akuisisi leads secara real-time, lakukan tindak lanjut digital terukur, dan kelola eksekusi proyek hingga pelunasan.
           </p>
         </div>
-        <div className="flex items-center gap-3 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
           <button
-            onClick={() => onNavigate('/admin/consultations/new')}
-            className="inline-flex items-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-4 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
+            onClick={() => onNavigate('/admin/leads')}
+            className="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all cursor-pointer border border-white/20"
           >
-            <span className="material-symbols-outlined text-lg">add</span>
-            <span>Input Permintaan</span>
+            <span className="material-symbols-outlined text-lg">groups</span>
+            <span>Kelola Leads ({kpi.unfollowedLeads || 0} Baru)</span>
+          </button>
+          <button
+            onClick={() => onNavigate('/admin/leads/new')}
+            className="inline-flex items-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-lg">person_add</span>
+            <span>Input Lead</span>
           </button>
         </div>
       </div>
 
-      {/* Business Workflow Visual Pipeline */}
-      <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-        <div className="flex items-center justify-between">
-          <h3 className="text-base font-bold text-navy flex items-center gap-2">
-            <span className="material-symbols-outlined text-blue">alt_route</span>
-            <span>Alur Bisnis Smart Tech (Standard Operating Procedure)</span>
-          </h3>
-          <span className="text-xs font-mono text-slate-400">10 Tahap Terintegrasi</span>
+      {/* =====================================================================
+          LEAD GENERATION ANALYTICS (100% REAL DATABASE METRICS)
+      ===================================================================== */}
+      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+          <div>
+            <span className="font-mono text-[11px] text-blue font-semibold uppercase tracking-wider">
+              Analitik Lead Generation Real-Time
+            </span>
+            <h3 className="font-heading font-bold text-xl text-navy mt-0.5">
+              Performa Akuisisi &amp; Konversi Leads
+            </h3>
+          </div>
+
+          {/* Date Range Filter */}
+          <div className="flex flex-wrap items-center gap-2">
+            {(
+              [
+                ['all', 'Semua'],
+                ['today', 'Hari Ini'],
+                ['7d', '7 Hari'],
+                ['30d', '30 Hari'],
+                ['month', 'Bulan Ini'],
+              ] as Array<[DatePreset, string]>
+            ).map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => handleSelectPreset(key)}
+                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  datePreset === key
+                    ? 'bg-navy text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+
+            <form onSubmit={handleApplyCustomRange} className="flex items-center gap-1.5 ml-1">
+              <input
+                type="date"
+                value={customFrom}
+                onChange={(e) => setCustomFrom(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono text-navy"
+                aria-label="Tanggal mulai"
+              />
+              <span className="text-slate-400 text-xs">–</span>
+              <input
+                type="date"
+                value={customTo}
+                onChange={(e) => setCustomTo(e.target.value)}
+                className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono text-navy"
+                aria-label="Tanggal akhir"
+              />
+              <button
+                type="submit"
+                className="px-2.5 py-1.5 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold cursor-pointer"
+              >
+                Filter
+              </button>
+            </form>
+          </div>
         </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-2 text-xs font-medium">
-          <div className="p-3 bg-blue-50 border border-blue-200 rounded-xl text-blue-900 flex flex-col">
-            <span className="font-bold text-blue font-mono text-[10px]">TAHAP 1</span>
-            <span className="font-semibold mt-0.5">Lead Masuk</span>
-            <span className="text-[11px] text-slate-500 mt-1">Form website / WhatsApp</span>
+
+        {/* 8 Core Lead Metrics Grid */}
+        <div className={`grid grid-cols-2 sm:grid-cols-4 gap-4 transition-opacity ${analyticsLoading ? 'opacity-60' : 'opacity-100'}`}>
+          <div className="p-4 rounded-xl bg-ice border border-slate-200">
+            <span className="block font-mono text-[10px] text-slate-500 uppercase">Total Leads (Rentang)</span>
+            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
+              {analytics?.totals.totalLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 2</span>
-            <span className="font-semibold mt-0.5">Marketing Follow-up</span>
-            <span className="text-[11px] text-slate-500 mt-1">Kualifikasi kebutuhan</span>
+          <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
+            <span className="block font-mono text-[10px] text-blue uppercase">Leads Hari Ini</span>
+            <span className="font-heading font-extrabold text-2xl text-blue mt-1 block">
+              {analytics?.totals.todayLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 3</span>
-            <span className="font-semibold mt-0.5">Konsultasi</span>
-            <span className="text-[11px] text-slate-500 mt-1">Temu teknis &amp; arsitektur</span>
+          <div className="p-4 rounded-xl bg-ice border border-slate-200">
+            <span className="block font-mono text-[10px] text-slate-500 uppercase">Leads Minggu Ini</span>
+            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
+              {analytics?.totals.weekLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 4</span>
-            <span className="font-semibold mt-0.5">Proposal Penawaran</span>
-            <span className="text-[11px] text-slate-500 mt-1">Scope &amp; estimasi biaya</span>
+          <div className="p-4 rounded-xl bg-ice border border-slate-200">
+            <span className="block font-mono text-[10px] text-slate-500 uppercase">Leads Bulan Ini</span>
+            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
+              {analytics?.totals.monthLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 5</span>
-            <span className="font-semibold mt-0.5">Persetujuan Pelanggan</span>
-            <span className="text-[11px] text-slate-500 mt-1">Kontrak &amp; tagihan manual</span>
+
+          <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200">
+            <span className="block font-mono text-[10px] text-amber-800 uppercase">Belum Di-follow-up</span>
+            <span className="font-heading font-extrabold text-2xl text-amber-600 mt-1 block">
+              {analytics?.totals.unfollowedLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 6</span>
-            <span className="font-semibold mt-0.5">Pembuatan Proyek</span>
-            <span className="text-[11px] text-slate-500 mt-1">Kickoff &amp; Portal Klien</span>
+          <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200">
+            <span className="block font-mono text-[10px] text-emerald-800 uppercase">Leads Won</span>
+            <span className="font-heading font-extrabold text-2xl text-emerald-600 mt-1 block">
+              {analytics?.totals.wonLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 flex flex-col">
-            <span className="font-bold text-slate-500 font-mono text-[10px]">TAHAP 7</span>
-            <span className="font-semibold mt-0.5">Pengerjaan</span>
-            <span className="text-[11px] text-slate-500 mt-1">Milestones &amp; sprint</span>
+          <div className="p-4 rounded-xl bg-red-50/70 border border-red-200">
+            <span className="block font-mono text-[10px] text-red-700 uppercase">Leads Lost</span>
+            <span className="font-heading font-extrabold text-2xl text-red-600 mt-1 block">
+              {analytics?.totals.lostLeads ?? 0}
+            </span>
           </div>
-          <div className="p-3 bg-emerald-50 border border-emerald-200 rounded-xl text-emerald-900 flex flex-col">
-            <span className="font-bold text-emerald-600 font-mono text-[10px]">TAHAP 8</span>
-            <span className="font-semibold mt-0.5">Serah Terima</span>
-            <span className="text-[11px] text-slate-500 mt-1">100% kode, BAST &amp; SLA</span>
+          <div className="p-4 rounded-xl bg-indigo-50/80 border border-indigo-200">
+            <span className="block font-mono text-[10px] text-indigo-800 uppercase">Conversion Rate</span>
+            <span className="font-heading font-extrabold text-2xl text-indigo-700 mt-1 block">
+              {analytics?.totals.conversionRate ?? 0}%
+            </span>
+          </div>
+        </div>
+
+        {/* Daily Trend Bar Chart (Last 14 Days) */}
+        <div className="p-5 rounded-xl bg-ice border border-slate-200 space-y-3">
+          <div className="flex items-center justify-between">
+            <h4 className="font-heading font-bold text-sm text-navy">
+              Tren Masuknya Leads (14 Hari Terakhir)
+            </h4>
+            <span className="font-mono text-[11px] text-slate-500">Data Database Langsung</span>
+          </div>
+          <div className="grid grid-cols-14 gap-1.5 items-end h-32 pt-4">
+            {(analytics?.dailyTrend || []).map((day) => {
+              const heightPct = day.count === 0 ? 4 : Math.max(14, Math.round((day.count / dailyMax) * 100));
+              return (
+                <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1 group">
+                  <span className="font-mono text-[10px] font-bold text-navy opacity-80">
+                    {day.count > 0 ? day.count : ''}
+                  </span>
+                  <div className="w-full flex-1 flex items-end">
+                    <div
+                      title={`${day.date}: ${day.count} leads`}
+                      className={`w-full rounded-t-md transition-all ${
+                        day.count > 0 ? 'bg-blue group-hover:bg-navy' : 'bg-slate-200'
+                      }`}
+                      style={{ height: `${heightPct}%` }}
+                    />
+                  </div>
+                  <span className="font-mono text-[9px] text-slate-400">
+                    {day.date.slice(8)}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Visual Breakdown Charts: By Service, By Source, By Budget */}
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
+            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
+              <span className="material-symbols-outlined text-blue text-base">layers</span>
+              <span>Leads Berdasarkan Layanan</span>
+            </h4>
+            {renderHorizontalBars(
+              analytics?.byService || [],
+              'Belum ada data layanan pada rentang ini.',
+              'bg-blue'
+            )}
+          </div>
+
+          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
+            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
+              <span className="material-symbols-outlined text-indigo-600 text-base">hub</span>
+              <span>Leads Berdasarkan Sumber</span>
+            </h4>
+            {renderHorizontalBars(
+              analytics?.bySource || [],
+              'Belum ada data sumber pada rentang ini.',
+              'bg-indigo-600'
+            )}
+          </div>
+
+          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
+            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
+              <span className="material-symbols-outlined text-emerald-600 text-base">payments</span>
+              <span>Leads Berdasarkan Anggaran</span>
+            </h4>
+            {renderHorizontalBars(
+              analytics?.byBudget || [],
+              'Belum ada data anggaran pada rentang ini.',
+              'bg-emerald-600'
+            )}
           </div>
         </div>
       </div>
 
-      {/* KPI Summary Cards */}
+      {/* Operational KPI Summary Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Permintaan Baru
+              Permintaan Konsultasi
             </span>
             <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue flex items-center justify-center material-symbols-outlined text-lg">
               contact_support
@@ -282,47 +552,61 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       </div>
 
-      {/* Grid: Consultations & Projects */}
+      {/* Grid: Recent Leads & Active Projects */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left: Recent Consultations */}
+        {/* Left: Recent Leads */}
         <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <h3 className="font-heading font-bold text-lg text-navy">
-              Permintaan Konsultasi Terbaru
+              Leads Masuk Terbaru
             </h3>
             <button
-              onClick={() => onNavigate('/admin/consultations')}
+              onClick={() => onNavigate('/admin/leads')}
               className="text-xs font-mono text-blue hover:underline cursor-pointer"
             >
-              Semua Permintaan &rarr;
+              Semua Leads &rarr;
             </button>
           </div>
 
           <div className="divide-y divide-slate-100">
-            {(data?.recentConsultations || []).slice(0, 5).map((c) => (
-              <div key={c.id} className="py-3.5 flex items-center justify-between gap-4">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-xs text-blue font-bold">{c.id}</span>
-                    <span className="font-semibold text-sm text-navy">{c.name}</span>
+            {(data?.recentLeads || []).length === 0 ? (
+              <p className="py-6 text-center text-xs text-slate-400">
+                Belum ada leads masuk.
+              </p>
+            ) : (
+              (data?.recentLeads || []).slice(0, 6).map((lead) => (
+                <div key={lead.id} className="py-3.5 flex items-center justify-between gap-4">
+                  <div className="min-w-0">
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-xs text-blue font-bold">{lead.id}</span>
+                      <span className="font-semibold text-sm text-navy truncate">{lead.name}</span>
+                      {lead.company && (
+                        <span className="text-xs text-slate-400 truncate hidden sm:inline">
+                          ({lead.company})
+                        </span>
+                      )}
+                    </div>
+                    <span className="text-xs text-slate-500 block truncate">
+                      {lead.serviceInterest || lead.interestSource || 'Konsultasi Digital'} •{' '}
+                      {lead.source}
+                      {lead.budget ? ` • ${lead.budget}` : ''}
+                    </span>
                   </div>
-                  <span className="text-xs text-slate-500 block">
-                    {c.categoryName || c.category} • {c.budgetRange || c.budget}
-                  </span>
+                  <div className="flex items-center gap-2.5 shrink-0">
+                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-blue-soft text-blue font-semibold border border-blue-border">
+                      {lead.status}
+                    </span>
+                    <button
+                      onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                      className="p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
+                      aria-label={`Buka lead ${lead.name}`}
+                    >
+                      <span className="material-symbols-outlined text-lg">chevron_right</span>
+                    </button>
+                  </div>
                 </div>
-                <div className="flex items-center gap-3 shrink-0">
-                  <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-blue-soft text-blue font-semibold border border-blue-border">
-                    {c.status}
-                  </span>
-                  <button
-                    onClick={() => onNavigate(`/admin/consultations/${c.id}`)}
-                    className="p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-lg">chevron_right</span>
-                  </button>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
 

@@ -1,3 +1,23 @@
+export type DemoCategoryId =
+  | 'retail-ecommerce'
+  | 'automotive-workshop'
+  | 'transportation-rental'
+  | 'hotel-hospitality'
+  | 'food-beverage'
+  | 'travel-tourism'
+  | 'property-real-estate'
+  | 'health-wellness'
+  | 'education-learning'
+  | 'event-venue';
+
+export interface DemoCategoryMeta {
+  id: DemoCategoryId;
+  name: string;
+  shortName: string;
+  icon: string;
+  description: string;
+}
+
 export interface DemoProduct {
   id: string;
   name: string;
@@ -13,175 +33,928 @@ export interface DemoProduct {
 
 export interface DemoWebsiteConfig {
   slug: string;
+  demoNumber: number;
+  categoryId: DemoCategoryId;
   categoryTitle: string;
+  industryLabel: string;
   businessName: string;
   tagline: string;
+  shortDescription: string;
   heroHeadline: string;
   heroSubtitle: string;
   heroImage: string;
   accentColor: string;
   themeBadge: string;
   ctaActionLabel: string;
-  actionType: 'checkout' | 'order' | 'booking' | 'survey';
+  actionType: 'checkout' | 'order' | 'booking' | 'survey' | 'reservation' | 'learning' | 'event';
+  features: string[];
+  leadFormIndustry:
+    | 'Retail / E-commerce'
+    | 'Food & Beverage'
+    | 'Travel & Tourism'
+    | 'Property'
+    | 'Professional Services'
+    | 'Education'
+    | 'Healthcare'
+    | 'Other';
+  leadFormService:
+    | 'E-commerce Website'
+    | 'Custom Website / Web Application'
+    | 'Sistem Informasi / Dashboard'
+    | 'Website Company Profile';
+  leadCategoryKey: 'ecommerce' | 'webapp' | 'website' | 'marketplace';
   items: DemoProduct[];
   stats: { label: string; value: string }[];
 }
 
+export const DEMO_CATEGORIES: DemoCategoryMeta[] = [
+  {
+    id: 'retail-ecommerce',
+    name: 'Retail & E-commerce',
+    shortName: 'Retail & E-commerce',
+    icon: 'shopping_bag',
+    description: 'Toko online dengan varian, komparasi, keranjang, pengiriman & checkout.',
+  },
+  {
+    id: 'automotive-workshop',
+    name: 'Automotive & Workshop',
+    shortName: 'Automotive',
+    icon: 'car_repair',
+    description: 'Sistem booking servis kendaraan, pilih mekanik, detailing & riwayat servis.',
+  },
+  {
+    id: 'transportation-rental',
+    name: 'Transportation & Rental',
+    shortName: 'Transportasi',
+    icon: 'directions_car',
+    description: 'Penyewaan armada dengan hitung durasi & reservasi antar-jemput bandara.',
+  },
+  {
+    id: 'hotel-hospitality',
+    name: 'Hotel & Hospitality',
+    shortName: 'Hotel & Villa',
+    icon: 'hotel',
+    description: 'Pencarian ketersediaan kamar, kalender tanggal menginap & reservasi resort.',
+  },
+  {
+    id: 'food-beverage',
+    name: 'Food & Beverage',
+    shortName: 'F&B & Kafe',
+    icon: 'restaurant',
+    description: 'Menu digital interaktif, kustomisasi pesanan, reservasi meja & loyalty points.',
+  },
+  {
+    id: 'travel-tourism',
+    name: 'Travel & Tourism',
+    shortName: 'Travel & Tour',
+    icon: 'flight_takeoff',
+    description: 'Paket wisata multi-hari, itinerary, open/private trip & aktivitas outdoor.',
+  },
+  {
+    id: 'property-real-estate',
+    name: 'Property & Real Estate',
+    shortName: 'Properti',
+    icon: 'apartment',
+    description: 'Portal pencarian properti, simulasi KPR, komparasi & site plan interaktif.',
+  },
+  {
+    id: 'health-wellness',
+    name: 'Health & Wellness',
+    shortName: 'Klinik & Medis',
+    icon: 'medical_services',
+    description: 'Jadwal dokter, booking konsultasi cabang, perawatan gigi & nomor antrean.',
+  },
+  {
+    id: 'education-learning',
+    name: 'Education & Learning',
+    shortName: 'Edukasi & LMS',
+    icon: 'school',
+    description: 'Platform kursus online, modul video, kuis, sertifikat & placement test.',
+  },
+  {
+    id: 'event-venue',
+    name: 'Event & Venue',
+    shortName: 'Event & Venue',
+    icon: 'celebration',
+    description: 'Paket wedding organizer, kalkulator anggaran & reservasi ballroom/meeting.',
+  },
+];
+
 export const DEMO_WEBSITES: Record<string, DemoWebsiteConfig> = {
+  // =========================================================================
+  // KATEGORI 1 – RETAIL & E-COMMERCE (6 DEMOS)
+  // =========================================================================
   'toko-baju': {
     slug: 'toko-baju',
-    categoryTitle: 'Toko Baju & Fashion',
+    demoNumber: 1,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Fashion & Clothing Store',
+    industryLabel: 'Retail & E-commerce',
     businessName: 'AURA Atelier',
     tagline: 'Contemporary Minimalist Fashion & Daily Wear',
+    shortDescription: 'E-commerce fashion editorial dengan filter ukuran & warna, panduan ukuran, wishlist, ulasan pembeli, dan checkout.',
     heroHeadline: 'Koleksi Busana Minimalis untuk Gaya Hidup Modern',
     heroSubtitle: 'Bahan serat alami premium, potongan siluet elegan, dan kenyamanan maksimal sepanjang hari.',
     heroImage: 'https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#172554',
-    themeBadge: 'Fashion & Apparel',
+    accentColor: '#171717',
+    themeBadge: 'Fashion Editorial',
     ctaActionLabel: 'Lanjut ke Checkout Pesanan',
     actionType: 'checkout',
+    features: ['Filter Ukuran & Warna', 'Size Guide Interaktif', 'Wishlist & Ulasan', 'Cart & Checkout'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
     stats: [
       { label: 'Bahan', value: '100% Linen & Katun' },
       { label: 'Rating Pembeli', value: '4.9 / 5.0' },
-      { label: 'Garansi Ukuran', value: 'Tukar 7 Hari' }
+      { label: 'Garansi Ukuran', value: 'Tukar 7 Hari' },
     ],
     items: [
       {
         id: 'BAJU-01',
         name: 'Oversized Linen Resort Shirt',
-        category: 'Atasan Pria & Wanita',
+        category: 'New Arrivals',
         price: 349000,
-        image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=600&q=80',
+        image: 'https://images.unsplash.com/photo-1596755094514-f87e34085b2c?auto=format&fit=crop&w=700&q=80',
         description: 'Kemeja potongan oversized dari 100% French linen yang adem dan bernapas untuk iklim tropis.',
         options: [
           { name: 'Ukuran', choices: ['S', 'M', 'L', 'XL'] },
-          { name: 'Warna', choices: ['Oatmeal', 'Olive Sage', 'Pure White'] }
-        ]
+          { name: 'Warna', choices: ['Oatmeal', 'Olive Sage', 'Pure White'] },
+        ],
       },
       {
         id: 'BAJU-02',
         name: 'Tailored Structured Blazer',
-        category: 'Outerwear Formal',
+        category: 'Atelier Collection',
         price: 699000,
-        image: 'https://images.unsplash.com/photo-1584273143981-41c073dfe8f8?auto=format&fit=crop&w=600&q=80',
+        image: 'https://images.unsplash.com/photo-1584273143981-41c073dfe8f8?auto=format&fit=crop&w=700&q=80',
         description: 'Blazer formal berstruktur rapi dengan jahitan ganda dan furing sutra lembut.',
         options: [
           { name: 'Ukuran', choices: ['S', 'M', 'L'] },
-          { name: 'Warna', choices: ['Midnight Charcoal', 'Sand Taupe'] }
-        ]
+          { name: 'Warna', choices: ['Midnight Charcoal', 'Sand Taupe'] },
+        ],
       },
       {
         id: 'BAJU-03',
         name: 'Pleated Wide-Leg Trousers',
-        category: 'Bawahan',
+        category: 'Essential Bottoms',
         price: 429000,
-        image: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=600&q=80',
+        image: 'https://images.unsplash.com/photo-1509631179647-0177331693ae?auto=format&fit=crop&w=700&q=80',
         description: 'Celana kulot lipit dengan pinggang elastis tersembunyi untuk mobilitas tinggi.',
         options: [
-          { name: 'Ukuran', choices: ['M', 'L', 'XL'] },
-          { name: 'Warna', choices: ['Classic Black', 'Mocca'] }
-        ]
+          { name: 'Ukuran', choices: ['S', 'M', 'L', 'XL'] },
+          { name: 'Warna', choices: ['Classic Black', 'Mocca'] },
+        ],
       },
       {
         id: 'BAJU-04',
         name: 'Silk Slip Midi Dress',
-        category: 'Dress Wanita',
+        category: 'Evening Edit',
         price: 549000,
-        image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=600&q=80',
+        image: 'https://images.unsplash.com/photo-1515372039744-b8f02a3ae446?auto=format&fit=crop&w=700&q=80',
         description: 'Gaun midi sutra satin berkilau halus cocok untuk acara malam maupun kasual elegan.',
         options: [
           { name: 'Ukuran', choices: ['S', 'M', 'L'] },
-          { name: 'Warna', choices: ['Emerald Green', 'Champagne'] }
-        ]
-      }
-    ]
+          { name: 'Warna', choices: ['Emerald Green', 'Champagne'] },
+        ],
+      },
+    ],
   },
 
   'toko-sepatu': {
     slug: 'toko-sepatu',
-    categoryTitle: 'Toko Sepatu & Footwear',
+    demoNumber: 2,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Shoes & Footwear Store',
+    industryLabel: 'Retail & E-commerce',
     businessName: 'STRIDE Lab',
     tagline: 'High-Performance Urban & Athletic Footwear',
+    shortDescription: 'Toko sepatu modern dengan filter ukuran EU, stok real-time per ukuran, perbandingan sepatu, dan panduan ukuran.',
     heroHeadline: 'Langkah Lebih Jauh dengan Desain Ergonomis',
-    heroSubtitle: 'Bantalan responsif nitrogen-infused dan material knit elastis untuk aktivitas tanpa batas.',
+    heroSubtitle: 'Bantalan responsif nitrogen-infused dan material knit elastis untuk lari, kasual, hingga formal.',
     heroImage: 'https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#0284C7',
-    themeBadge: 'Footwear & Sportswear',
+    accentColor: '#FF5A1F',
+    themeBadge: 'Footwear Lab',
     ctaActionLabel: 'Lanjut ke Checkout Pesanan',
     actionType: 'checkout',
+    features: ['Filter Ukuran EU & Stok', 'Kategori Running/Casual/Formal', 'Perbandingan Produk', 'Size Guide CM/EU'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
     stats: [
       { label: 'Teknologi Sole', value: 'HyperCushion™' },
       { label: 'Bobot Rata-rata', value: '230 gram' },
-      { label: 'Uji Durabilitas', value: '800 KM Teruji' }
+      { label: 'Uji Durabilitas', value: '800 KM Teruji' },
     ],
     items: [
       {
         id: 'SPT-01',
         name: 'AeroGlide Carbon Runner Pro',
-        category: 'Running Shoes',
+        category: 'Running',
         price: 1299000,
-        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=600&q=80',
-        description: 'Sepatu lari pelat karbon dengan energi pantul tinggi untuk maraton dan lari harian.',
+        image: 'https://images.unsplash.com/photo-1542291026-7eec264c27ff?auto=format&fit=crop&w=700&q=80',
+        description: 'Sepatu lari pelat karbon dengan energi pantul tinggi untuk maraton dan tempo run.',
         options: [
           { name: 'Ukuran (EU)', choices: ['40', '41', '42', '43', '44'] },
-          { name: 'Colorway', choices: ['Neon Crimson', 'Volt Black'] }
-        ]
+          { name: 'Colorway', choices: ['Neon Crimson', 'Volt Black'] },
+        ],
       },
       {
         id: 'SPT-02',
         name: 'Monochrome Urban Court Sneaker',
-        category: 'Casual Lifestyle',
+        category: 'Casual',
         price: 899000,
-        image: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=600&q=80',
-        description: 'Sneaker kulit premium dengan siluet retro minimalis, mudah dipadukan dengan berbagai outfit.',
+        image: 'https://images.unsplash.com/photo-1525966222134-fcfa99b8ae77?auto=format&fit=crop&w=700&q=80',
+        description: 'Sneaker kulit premium dengan siluet retro minimalis untuk aktivitas urban harian.',
         options: [
           { name: 'Ukuran (EU)', choices: ['39', '40', '41', '42', '43'] },
-          { name: 'Colorway', choices: ['Triple White', 'Raw Vintage'] }
-        ]
+          { name: 'Colorway', choices: ['Triple White', 'Raw Vintage'] },
+        ],
       },
       {
         id: 'SPT-03',
-        name: 'TerraGrip Waterproof Trail Walker',
-        category: 'Outdoor & Trekking',
-        price: 1450000,
-        image: 'https://images.unsplash.com/photo-1608231387042-66d1773070a5?auto=format&fit=crop&w=600&q=80',
-        description: 'Outsole Vibram tahan licin di medan basah dengan membran waterproof bernapas.',
+        name: 'Milano Full-Grain Derby Oxford',
+        category: 'Formal',
+        price: 1550000,
+        image: 'https://images.unsplash.com/photo-1614252369475-531eba835eb1?auto=format&fit=crop&w=700&q=80',
+        description: 'Sepatu formal kulit sapi full-grain dengan insole memory foam ergonomis sepanjang hari.',
         options: [
-          { name: 'Ukuran (EU)', choices: ['41', '42', '43', '44', '45'] },
-          { name: 'Colorway', choices: ['Deep Olive', 'Earth Brown'] }
-        ]
+          { name: 'Ukuran (EU)', choices: ['40', '41', '42', '43', '44'] },
+          { name: 'Colorway', choices: ['Espresso Brown', 'Jet Black'] },
+        ],
       },
       {
         id: 'SPT-04',
-        name: 'Velocity Knit Slip-On Casual',
-        category: 'Daily Comfort',
-        price: 749000,
-        image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=600&q=80',
-        description: 'Slip-on rajut stretch tanpa tali, ringan dipakai berjalan seharian tanpa lelah.',
+        name: 'Velocity Knit Daily Trainer',
+        category: 'Running',
+        price: 949000,
+        image: 'https://images.unsplash.com/photo-1560769629-975ec94e6a86?auto=format&fit=crop&w=700&q=80',
+        description: 'Sepatu lari ringan berbahan engineered knit breathable untuk jarak 5K hingga half marathon.',
         options: [
           { name: 'Ukuran (EU)', choices: ['39', '40', '41', '42', '43'] },
-          { name: 'Colorway', choices: ['Storm Grey', 'Navy Blue'] }
-        ]
-      }
-    ]
+          { name: 'Colorway', choices: ['Storm Grey', 'Cobalt Blue'] },
+        ],
+      },
+    ],
   },
 
+  'elektronik': {
+    slug: 'elektronik',
+    demoNumber: 3,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Electronics & Gadget Store',
+    industryLabel: 'Retail & E-commerce',
+    businessName: 'TECHNOVA Store',
+    tagline: 'Authorized Flagship Tech, Audio & Workstation Store',
+    shortDescription: 'Toko gadget & elektronik dengan filter merek & spesifikasi teknis, matriks perbandingan, garansi, dan bundle aksesoris.',
+    heroHeadline: 'Perangkat Flagship Bergaransi Resmi & Spesifikasi Terverifikasi',
+    heroSubtitle: 'Bandingkan spesifikasi teknis secara presisi, pilih perlindungan garansi resmi, dan hemat dengan paket bundle aksesoris.',
+    heroImage: 'https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#2563EB',
+    themeBadge: 'Tech Flagship',
+    ctaActionLabel: 'Lanjut ke Checkout Gadget',
+    actionType: 'checkout',
+    features: ['Filter Merek & Spesifikasi', 'Matriks Perbandingan', 'Info Garansi Resmi', 'Bundle Aksesoris Hemat'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
+    stats: [
+      { label: 'Garansi', value: 'Resmi 1–2 Tahun' },
+      { label: 'Keaslian', value: '100% Authorized' },
+      { label: 'Pengiriman', value: 'Asuransi Penuh' },
+    ],
+    items: [
+      {
+        id: 'TEC-01',
+        name: 'NovaBook Pro 14 M-Series',
+        category: 'Laptop',
+        price: 21999000,
+        image: 'https://images.unsplash.com/photo-1517336714731-489689fd1ca8?auto=format&fit=crop&w=700&q=80',
+        description: 'Laptop workstation layar 14" Mini-LED 120Hz, RAM 16GB/32GB, baterai hingga 18 jam.',
+      },
+      {
+        id: 'TEC-02',
+        name: 'Aether X15 Ultra 5G',
+        category: 'Smartphone',
+        price: 15499000,
+        image: 'https://images.unsplash.com/photo-1511707171634-5f897ff02aa9?auto=format&fit=crop&w=700&q=80',
+        description: 'Flagship kamera periskop 200MP, layar AMOLED LTPO 120Hz, rangka titanium tahan air IP68.',
+      },
+      {
+        id: 'TEC-03',
+        name: 'SonicPulse ANC Studio Pro',
+        category: 'Audio',
+        price: 4499000,
+        image: 'https://images.unsplash.com/photo-1505740420928-5e560c06d30e?auto=format&fit=crop&w=700&q=80',
+        description: 'Headphone nirkabel Active Noise Cancelling adaptif, Hi-Res LDAC, daya tahan 40 jam.',
+      },
+      {
+        id: 'TEC-04',
+        name: 'ChronoWatch Titanium GPS',
+        category: 'Wearable',
+        price: 6299000,
+        image: 'https://images.unsplash.com/photo-1523275335684-37898b6baf30?auto=format&fit=crop&w=700&q=80',
+        description: 'Smartwatch dual-frequency GPS, sensor EKG, kaca safir anti-gores, ketahanan air 100m.',
+      },
+    ],
+  },
+
+  'supermarket': {
+    slug: 'supermarket',
+    demoNumber: 4,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Grocery & Supermarket',
+    industryLabel: 'Retail & E-commerce',
+    businessName: 'FRESHMART',
+    tagline: 'Same-Day Fresh Grocery & Daily Essentials Delivery',
+    shortDescription: 'Supermarket online segar dengan pilihan satuan kg/gram/liter/pcs, promo bundling, jadwal kirim, dan substitusi stok.',
+    heroHeadline: 'Belanja Kebutuhan Harian Segar Diantar Dalam 2 Jam',
+    heroSubtitle: 'Dipilih langsung oleh personal shopper terlatih dengan jaminan kesegaran, slot pengiriman fleksibel, dan opsi substitusi cerdas.',
+    heroImage: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#27864B',
+    themeBadge: 'Fresh Grocery',
+    ctaActionLabel: 'Lanjut ke Pengiriman',
+    actionType: 'checkout',
+    features: ['Satuan kg/gram/liter/pcs', 'Promo Bundling Hemat', 'Jadwal Slot Pengiriman', 'Substitusi Stok Habis'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
+    stats: [
+      { label: 'Antar Cepat', value: 'Slot 2 Jam' },
+      { label: 'Jaminan Segar', value: '100% Freshness' },
+      { label: 'Kategori', value: 'Sayur, Daging & Sembako' },
+    ],
+    items: [
+      {
+        id: 'GRC-01',
+        name: 'Alpukat Mentega Organik Malang',
+        category: 'Buah & Sayur',
+        price: 38000,
+        image: 'https://images.unsplash.com/photo-1523049673857-eb18f1d7b578?auto=format&fit=crop&w=700&q=80',
+        description: 'Alpukat mentega pulen bebas serat, tersedia pilihan matang siap konsumsi atau 2 hari lagi.',
+      },
+      {
+        id: 'GRC-02',
+        name: 'Fillet Salmon Norwegia Segar',
+        category: 'Daging & Seafood',
+        price: 115000,
+        image: 'https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?auto=format&fit=crop&w=700&q=80',
+        description: 'Potongan fillet segar dingin (chilled, bukan beku) kaya Omega-3 siap panggang atau sashimi.',
+      },
+      {
+        id: 'GRC-03',
+        name: 'Susu Segar Pasteurisasi Full Cream',
+        category: 'Susu & Telur',
+        price: 29500,
+        image: 'https://images.unsplash.com/photo-1550583724-b2692b85b150?auto=format&fit=crop&w=700&q=80',
+        description: '100% susu sapi segar dari peternakan dataran tinggi tanpa pengawet tambahan.',
+      },
+      {
+        id: 'GRC-04',
+        name: 'Beras Pandan Wangi Premium',
+        category: 'Sembako',
+        price: 89000,
+        image: 'https://images.unsplash.com/photo-1586201375761-83865001e31c?auto=format&fit=crop&w=700&q=80',
+        description: 'Beras pulen aromatik panen terbaru tanpa pemutih dan tanpa pewangi sintetis.',
+      },
+    ],
+  },
+
+  'skincare': {
+    slug: 'skincare',
+    demoNumber: 5,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Beauty & Skincare Store',
+    industryLabel: 'Retail & E-commerce',
+    businessName: 'Lumina Botanica',
+    tagline: 'Science-Backed Clean Dermatological Skincare',
+    shortDescription: 'E-commerce skincare dengan filter kebutuhan kulit, transparansi kandungan aktif, rekomendasi rutinitas, dan paket bundle.',
+    heroHeadline: 'Kilau Kulit Sehat Alami Didukung Riset Klinis',
+    heroSubtitle: 'Formulasi bersih terdaftar BPOM dengan konsentrasi bahan aktif terukur untuk kebutuhan kulit tropis.',
+    heroImage: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#59443D',
+    themeBadge: 'Clean Beauty',
+    ctaActionLabel: 'Lanjut ke Checkout Pembelian',
+    actionType: 'checkout',
+    features: ['Filter Kebutuhan Kulit', 'Info Bahan Aktif (INCI)', 'Rekomendasi Rutinitas', 'Paket Perawatan & Ulasan'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
+    stats: [
+      { label: 'Sertifikasi BPOM', value: 'Terdaftar Resmi' },
+      { label: 'Cruelty-Free', value: '100% Vegan' },
+      { label: 'Dermatologist', value: 'Tested Safe' },
+    ],
+    items: [
+      {
+        id: 'SKIN-01',
+        name: 'Barrier Defense Ceramide Gel Cream',
+        category: 'Skin Barrier',
+        price: 195000,
+        image: 'https://images.unsplash.com/photo-1608248597359-251f47c32bf1?auto=format&fit=crop&w=700&q=80',
+        description: 'Pelembap ringan dengan 5 jenis ceramide esensial dan Centella Asiatica untuk memperbaiki skin barrier.',
+        options: [{ name: 'Ukuran', choices: ['50 ml Jar', '100 ml Tube'] }],
+      },
+      {
+        id: 'SKIN-02',
+        name: '10% Niacinamide + Zinc Glowing Serum',
+        category: 'Brightening',
+        price: 175000,
+        image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=700&q=80',
+        description: 'Mencerahkan noda hitam bekas jerawat, mengontrol sebum berlebih, dan meratakan tekstur pori.',
+        options: [{ name: 'Ukuran Botol', choices: ['30 ml Pipet', '50 ml Jumbo'] }],
+      },
+      {
+        id: 'SKIN-03',
+        name: 'Invisible Dewy Sunscreen SPF 50+ PA++++',
+        category: 'Sun Protection',
+        price: 160000,
+        image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=700&q=80',
+        description: 'Tabir surya hibrid tanpa whitecast, cepat meresap, dan kaya antioksidan teh hijau Jeju.',
+        options: [{ name: 'Finishing', choices: ['Matte Oil-Control', 'Dewy Hydrating'] }],
+      },
+      {
+        id: 'SKIN-04',
+        name: 'Gentle Calming Oat Foaming Cleanser',
+        category: 'Kulit Sensitif',
+        price: 135000,
+        image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=700&q=80',
+        description: 'Sabun cuci muka pH 5.5 seimbang dengan ekstrak colloidal oatmeal murni, tidak bikin kulit ketarik.',
+        options: [{ name: 'Volume', choices: ['100 ml', '200 ml Refill'] }],
+      },
+    ],
+  },
+
+  'furniture': {
+    slug: 'furniture',
+    demoNumber: 6,
+    categoryId: 'retail-ecommerce',
+    categoryTitle: 'Furniture & Home Living',
+    industryLabel: 'Retail & E-commerce',
+    businessName: 'KAYU Living',
+    tagline: 'Handcrafted Solid Teak & Japandi Architectural Furniture',
+    shortDescription: 'Showroom furniture & interior dengan filter ruangan/material, pilihan finishing, dimensi detail, dan custom request.',
+    heroHeadline: 'Kehangatan Kayu Solid untuk Ruang Idaman Anda',
+    heroSubtitle: 'Dibuat dengan presisi pengrajin Jepara, kayu jati bersertifikat FSC, dimensi kustom, dan layanan konsultasi interior.',
+    heroImage: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#42382F',
+    themeBadge: 'Home & Interior',
+    ctaActionLabel: 'Lanjut ke Pemesanan Furniture',
+    actionType: 'checkout',
+    features: ['Filter Ruangan & Material', 'Pilihan Finishing & Dimensi', 'Custom Furniture Request', 'Estimasi Kirim & Konsultasi'],
+    leadFormIndustry: 'Retail / E-commerce',
+    leadFormService: 'E-commerce Website',
+    leadCategoryKey: 'ecommerce',
+    stats: [
+      { label: 'Bahan Kayu', value: 'Kayu Jati Grade A' },
+      { label: 'Garansi Rangka', value: '5 Tahun Resmi' },
+      { label: 'Finishing', value: 'Water-based Eco' },
+    ],
+    items: [
+      {
+        id: 'FRN-01',
+        name: 'Meja Makan Jati Scandinavian',
+        category: 'Ruang Makan',
+        price: 4800000,
+        image: 'https://images.unsplash.com/photo-1615066390971-03e4e1c36ddf?auto=format&fit=crop&w=700&q=80',
+        description: 'Meja makan solid tebal 4cm dengan sudut melengkung halus dan kaki kokoh bergaya Nordic.',
+        options: [
+          { name: 'Finishing Kayu', choices: ['Natural Matte', 'Walnut Dark', 'Bleached Teak'] },
+          { name: 'Dimensi', choices: ['180 x 90 x 75 cm', '220 x 100 x 75 cm'] },
+        ],
+      },
+      {
+        id: 'FRN-02',
+        name: 'Sofa Modular 3-Seater Cloud Linen',
+        category: 'Ruang Tamu',
+        price: 6200000,
+        image: 'https://images.unsplash.com/photo-1550254478-ead40cc54513?auto=format&fit=crop&w=700&q=80',
+        description: 'Sofa berbusa densitas tinggi dengan cover linen katun yang bisa dilepas-pasang untuk dicuci.',
+        options: [{ name: 'Warna Cover', choices: ['Sand Beige', 'Slate Grey', 'Forest Green'] }],
+      },
+      {
+        id: 'FRN-03',
+        name: 'Kursi Lounge Sandaran Rotan Alami',
+        category: 'Ruang Tamu',
+        price: 1650000,
+        image: 'https://images.unsplash.com/photo-1580481077195-c3a9a3229613?auto=format&fit=crop&w=700&q=80',
+        description: 'Kombinasi kayu jati tua dan anyaman rotan manual berkualitas ekspor, estetis di sudut baca.',
+        options: [{ name: 'Finishing', choices: ['Natural Teak', 'Honey Oak'] }],
+      },
+      {
+        id: 'FRN-04',
+        name: 'Meja Kerja Minimalis Solid Oak',
+        category: 'Ruang Kerja',
+        price: 3450000,
+        image: 'https://images.unsplash.com/photo-1518455027359-f3f8164ba6bd?auto=format&fit=crop&w=700&q=80',
+        description: 'Meja kerja dengan manajemen kabel tersembunyi dan 2 laci soft-close.',
+        options: [{ name: 'Dimensi', choices: ['140 x 70 x 75 cm', '160 x 75 x 75 cm'] }],
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 2 – AUTOMOTIVE & WORKSHOP (2 DEMOS)
+  // =========================================================================
+  'bengkel': {
+    slug: 'bengkel',
+    demoNumber: 7,
+    categoryId: 'automotive-workshop',
+    categoryTitle: 'Car Repair Workshop',
+    industryLabel: 'Automotive & Workshop',
+    businessName: 'AutoSpeed Garage',
+    tagline: 'Modern Diagnostic & Performance Auto Service Center',
+    shortDescription: 'Sistem booking bengkel: pilih merek, tipe & tahun mobil, keluhan, mekanik, estimasi biaya, dan riwayat servis.',
+    heroHeadline: 'Booking Servis Mobil Presisi dengan Scanner OBD-II',
+    heroSubtitle: 'Pilih kendaraan Anda, tentukan jenis servis atau keluhan, pilih mekanik bersertifikat, dan lihat estimasi biaya secara transparan.',
+    heroImage: 'https://images.unsplash.com/photo-1613214149922-f1809c99b414?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#D72638',
+    themeBadge: 'Auto Service Center',
+    ctaActionLabel: 'Booking Jadwal Servis',
+    actionType: 'booking',
+    features: ['Pilih Merek, Tipe & Tahun', 'Checklist Keluhan & Mekanik', 'Kalkulator Estimasi Biaya', 'Cek Riwayat Servis'],
+    leadFormIndustry: 'Other',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Garansi Servis', value: '30 Hari / 1.000 KM' },
+      { label: 'Scanner OBD-II', value: 'Multi-Brand' },
+      { label: 'Oli & Parts', value: '100% Genuine' },
+    ],
+    items: [
+      {
+        id: 'OTO-01',
+        name: 'Servis Berkala 10.000 KM',
+        category: 'Maintenance',
+        price: 750000,
+        image: 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?auto=format&fit=crop&w=700&q=80',
+        description: 'Ganti oli full synthetic, filter oli, cek rem 4 roda, scanner OBD-II, dan inspeksi 45 titik.',
+      },
+      {
+        id: 'OTO-02',
+        name: 'Tune-Up & Gurah Ruang Bakar',
+        category: 'Performa Mesin',
+        price: 520000,
+        image: 'https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=700&q=80',
+        description: 'Pembersihan throttle body, injektor, busi, dan decarbonizing ruang bakar untuk akselerasi optimal.',
+      },
+      {
+        id: 'OTO-03',
+        name: 'Servis Rem & Kuras Minyak Rem ABS',
+        category: 'Keselamatan',
+        price: 380000,
+        image: 'https://images.unsplash.com/photo-1487754180451-c456f719a1fc?auto=format&fit=crop&w=700&q=80',
+        description: 'Pembersihan kaliper rem, bleeding vacuum otomatis DOT-4, dan kalibrasi sensor ABS.',
+      },
+      {
+        id: 'OTO-04',
+        name: 'Spooring 3D, Balancing & Kaki-Kaki',
+        category: 'Suspensi',
+        price: 450000,
+        image: 'https://images.unsplash.com/photo-1530046339160-ce3e530c7d2f?auto=format&fit=crop&w=700&q=80',
+        description: 'Penyelarasan roda laser 3D, balancing 4 ban, serta inspeksi tie-rod, ball joint, dan shockbreaker.',
+      },
+    ],
+  },
+
+  'detailing': {
+    slug: 'detailing',
+    demoNumber: 8,
+    categoryId: 'automotive-workshop',
+    categoryTitle: 'Car Detailing & Car Wash',
+    industryLabel: 'Automotive & Workshop',
+    businessName: 'GlossPro Auto Care',
+    tagline: 'Signature Paint Correction & 9H Ceramic Coating Studio',
+    shortDescription: 'Studio car wash & auto detailing mewah dengan pilihan ukuran kendaraan, ceramic coating, add-on, dan membership.',
+    heroHeadline: 'Kilau Showroom Permanen dengan Proteksi 9H Ceramic',
+    heroSubtitle: 'Perawatan eksterior, deep interior detailing, dan proteksi cat berlapis untuk mobil kesayangan Anda.',
+    heroImage: 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#27B6C8',
+    themeBadge: 'Luxury Auto Spa',
+    ctaActionLabel: 'Booking Slot Detailing',
+    actionType: 'booking',
+    features: ['Car Wash & Ceramic Coating', 'Harga per Ukuran Mobil', 'Add-on & VIP Membership', 'Booking & Riwayat'],
+    leadFormIndustry: 'Other',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Proteksi Cat', value: '9H Nano Ceramic' },
+      { label: 'Garansi Kilau', value: 'Hingga 3 Tahun' },
+      { label: 'Ruang Studio', value: 'Dust-Free Bay' },
+    ],
+    items: [
+      {
+        id: 'GLS-01',
+        name: 'Signature Snow Wash & Wax',
+        category: 'Car Wash',
+        price: 150000,
+        image: 'https://images.unsplash.com/photo-1520340356584-f9917d1eea6f?auto=format&fit=crop&w=700&q=80',
+        description: 'Cuci pH-neutral foam, pembersihan velg, vakum kabin menyeluruh, dan spray sealant kilap.',
+      },
+      {
+        id: 'GLS-02',
+        name: 'Deep Interior Detailing & Steam',
+        category: 'Interior Detailing',
+        price: 750000,
+        image: 'https://images.unsplash.com/photo-1503376780353-7e6692767b70?auto=format&fit=crop&w=700&q=80',
+        description: 'Ekstraksi jok kain/kulit, perawatan leather conditioner, sanitasi AC uap panas, dan bebas bau.',
+      },
+      {
+        id: 'GLS-03',
+        name: '3-Step Exterior Paint Correction',
+        category: 'Exterior Detailing',
+        price: 1450000,
+        image: 'https://images.unsplash.com/photo-1605559424843-9e4c228bf1c2?auto=format&fit=crop&w=700&q=80',
+        description: 'Menghilangkan 90% swirl mark, jamur kaca, oksidasi kusam, dan mengembalikan kedalaman warna cat.',
+      },
+      {
+        id: 'GLS-04',
+        name: 'Platinum 9H Ceramic Coating (3 Layers)',
+        category: 'Ceramic Coating',
+        price: 3800000,
+        image: 'https://images.unsplash.com/photo-1552519507-da3b142c6e3d?auto=format&fit=crop&w=700&q=80',
+        description: 'Pelapisan kaca nano 3 lapis, efek daun talas ekstrem, anti-UV, dan garansi maintenance 3 tahun.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 3 – TRANSPORTATION & RENTAL (2 DEMOS)
+  // =========================================================================
+  'rental-mobil': {
+    slug: 'rental-mobil',
+    demoNumber: 9,
+    categoryId: 'transportation-rental',
+    categoryTitle: 'Car Rental',
+    industryLabel: 'Transportation & Rental',
+    businessName: 'DRIVEON Rent',
+    tagline: 'Flexible Self-Drive & Chauffeur Fleet Rental Platform',
+    shortDescription: 'Platform rental mobil lengkap dengan filter kapasitas & transmisi, opsi lepas kunci/driver, hitung durasi & total otomatis.',
+    heroHeadline: 'Sewa Armada Prima untuk Perjalanan Bisnis & Keluarga',
+    heroSubtitle: 'Pilih tanggal sewa, lepas kunci atau dengan pengemudi profesional, dan kalkulasi biaya transparan tanpa biaya tersembunyi.',
+    heroImage: 'https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#14213D',
+    themeBadge: 'Mobility Rental',
+    ctaActionLabel: 'Booking Armada',
+    actionType: 'reservation',
+    features: ['Filter Kapasitas & Transmisi', 'Lepas Kunci / Dengan Driver', 'Hitung Durasi & Total Otomatis', 'Lokasi Pengambilan'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Usia Armada', value: '< 3 Tahun' },
+      { label: 'Asuransi', value: 'All-Risk Ready' },
+      { label: 'Dukungan', value: 'Roadside 24/7' },
+    ],
+    items: [
+      {
+        id: 'RNT-01',
+        name: 'Honda Brio RS CVT',
+        category: 'City Car',
+        price: 350000,
+        image: 'https://images.unsplash.com/photo-1541899481282-d53bffe3c35d?auto=format&fit=crop&w=700&q=80',
+        description: 'Lincah & irit bahan bakar untuk mobilitas dalam kota, 4-5 penumpang.',
+      },
+      {
+        id: 'RNT-02',
+        name: 'Toyota Innova Zenix Hybrid',
+        category: 'MPV',
+        price: 750000,
+        image: 'https://images.unsplash.com/photo-1519641471654-76ce0107ad1b?auto=format&fit=crop&w=700&q=80',
+        description: 'Kabin luas 7 penumpang dengan captain seat, sunroof, dan efisiensi hybrid.',
+      },
+      {
+        id: 'RNT-03',
+        name: 'Mitsubishi Pajero Sport Dakar',
+        category: 'SUV',
+        price: 1150000,
+        image: 'https://images.unsplash.com/photo-1533473359331-0135ef1b58bf?auto=format&fit=crop&w=700&q=80',
+        description: 'SUV tangguh 7 penumpang bertenaga turbo diesel untuk perjalanan luar kota.',
+      },
+      {
+        id: 'RNT-04',
+        name: 'Hyundai IONIQ 5 Signature EV',
+        category: 'Electric',
+        price: 1450000,
+        image: 'https://images.unsplash.com/photo-1593941707882-a5bba14938c7?auto=format&fit=crop&w=700&q=80',
+        description: 'Mobil listrik premium bebas ganjil-genap dengan kabin ultra-senyap dan fast charging.',
+      },
+    ],
+  },
+
+  'airport-transfer': {
+    slug: 'airport-transfer',
+    demoNumber: 10,
+    categoryId: 'transportation-rental',
+    categoryTitle: 'Airport Transfer & Chauffeur',
+    industryLabel: 'Transportation & Rental',
+    businessName: 'PRIME Transfer',
+    tagline: 'Executive Airport Transfer & Private Chauffeur Service',
+    shortDescription: 'Layanan antar-jemput bandara eksekutif dengan input jadwal penerbangan, armada VIP, simulasi tarif, dan ringkasan perjalanan.',
+    heroHeadline: 'Layanan Antar-Jemput Bandara Eksekutif Tepat Waktu',
+    heroSubtitle: 'Pelacakan jadwal penerbangan otomatis, meet & greet di terminal kedatangan, dan armada kelas eksekutif berstandar korporat.',
+    heroImage: 'https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#C6A76B',
+    themeBadge: 'Executive Chauffeur',
+    ctaActionLabel: 'Pesan Transfer Bandara',
+    actionType: 'reservation',
+    features: ['Pilih Bandara & Flight No.', 'Simulasi Tarif Zona', 'Armada Sedan/Alphard/VIP', 'Ringkasan Perjalanan'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'On-Time Rate', value: '99.6%' },
+      { label: 'Gratis Tunggu', value: '60 Menit Kedatangan' },
+      { label: 'Pengemudi', value: 'Bilingual & Berjas' },
+    ],
+    items: [
+      {
+        id: 'TRF-01',
+        name: 'Executive Sedan (Camry / Accord)',
+        category: 'Executive',
+        price: 450000,
+        image: 'https://images.unsplash.com/photo-1555215695-3004980ad54e?auto=format&fit=crop&w=700&q=80',
+        description: 'Maksimal 3 penumpang & 2 koper besar, cocok untuk eksekutif dan perjalanan bisnis.',
+      },
+      {
+        id: 'TRF-02',
+        name: 'First Class MPV (Toyota Alphard)',
+        category: 'First Class',
+        price: 950000,
+        image: 'https://images.unsplash.com/photo-1563720223185-11003d516935?auto=format&fit=crop&w=700&q=80',
+        description: 'Kursi pilot mewah untuk 4 penumpang & 4 koper dengan Wi-Fi dan air mineral dingin.',
+      },
+      {
+        id: 'TRF-03',
+        name: 'Mercedes-Benz E-Class Chauffeur',
+        category: 'VIP Luxury',
+        price: 1350000,
+        image: 'https://images.unsplash.com/photo-1618843479313-40f8afb4b4d8?auto=format&fit=crop&w=700&q=80',
+        description: 'Standar protokol tamu VVIP, delegasi diplomatik, dan direksi perusahaan.',
+      },
+      {
+        id: 'TRF-04',
+        name: 'VIP Group Van (HiAce Premio Luxury)',
+        category: 'Group VIP',
+        price: 850000,
+        image: 'https://images.unsplash.com/photo-1544620347-c4fd4a3d5957?auto=format&fit=crop&w=700&q=80',
+        description: 'Hingga 9 penumpang dengan captain seat lega dan bagasi luas untuk rombongan.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 4 – HOTEL & HOSPITALITY (2 DEMOS)
+  // =========================================================================
+  'hotel-resort': {
+    slug: 'hotel-resort',
+    demoNumber: 11,
+    categoryId: 'hotel-hospitality',
+    categoryTitle: 'Hotel & Resort',
+    industryLabel: 'Hotel & Hospitality',
+    businessName: 'GRAND ARUNA Resort',
+    tagline: 'Five-Star Oceanfront Sanctuary & Luxury Hospitality',
+    shortDescription: 'Website reservasi hotel & resort mewah dengan cek tanggal check-in/out, simulasi ketersediaan kamar, dan booking summary.',
+    heroHeadline: 'Ketenangan Tepi Laut dalam Kemewahan Arsitektur Tropis',
+    heroSubtitle: 'Cek ketersediaan kamar secara instan berdasarkan tanggal menginap dan jumlah tamu, lengkap dengan pilihan paket sarapan.',
+    heroImage: 'https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#454C3B',
+    themeBadge: 'Luxury Resort',
+    ctaActionLabel: 'Reservasi Kamar',
+    actionType: 'reservation',
+    features: ['Check-in / Check-out & Tamu', 'Simulasi Ketersediaan Kamar', 'Detail & Fasilitas Kamar', 'Booking Summary Instan'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Rating Tamu', value: '4.9 / 5.0' },
+      { label: 'Lokasi', value: 'Nusa Dua, Bali' },
+      { label: 'Fasilitas', value: 'Private Beach & Spa' },
+    ],
+    items: [
+      {
+        id: 'HTL-01',
+        name: 'Deluxe Garden Terrace King',
+        category: 'Deluxe Room',
+        price: 1850000,
+        image: 'https://images.unsplash.com/photo-1611892440504-42a792e24d32?auto=format&fit=crop&w=700&q=80',
+        description: '48 m², balkon taman tropis, rain shower, bathtub marmer, Wi-Fi cepat.',
+      },
+      {
+        id: 'HTL-02',
+        name: 'Oceanfront Panorama Suite',
+        category: 'Suite',
+        price: 3450000,
+        image: 'https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?auto=format&fit=crop&w=700&q=80',
+        description: '78 m², pemandangan Samudra Hindia 180°, ruang tamu terpisah, akses Club Lounge.',
+      },
+      {
+        id: 'HTL-03',
+        name: 'Lagoon Direct-Pool Access Room',
+        category: 'Pool Access',
+        price: 2650000,
+        image: 'https://images.unsplash.com/photo-1590490360182-c33d57733427?auto=format&fit=crop&w=700&q=80',
+        description: '56 m², akses langsung dari teras pribadi ke kolam laguna air jernih.',
+      },
+      {
+        id: 'HTL-04',
+        name: 'Aruna Presidential Cliff Villa',
+        category: 'Presidential',
+        price: 8900000,
+        image: 'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?auto=format&fit=crop&w=700&q=80',
+        description: '185 m², 2 kamar tidur, infinity pool pribadi, layanan butler 24 jam.',
+      },
+    ],
+  },
+
+  'villa-homestay': {
+    slug: 'villa-homestay',
+    demoNumber: 12,
+    categoryId: 'hotel-hospitality',
+    categoryTitle: 'Villa & Homestay',
+    industryLabel: 'Hotel & Hospitality',
+    businessName: 'VILLA NATURE',
+    tagline: 'Private Tropical Sanctuary Villas & Curated Stays',
+    shortDescription: 'Portal booking villa & homestay dengan filter kapasitas & private pool, kalender ketersediaan visual, dan paket menginap.',
+    heroHeadline: 'Pelarian Privat di Tengah Hijau Alam Tropis',
+    heroSubtitle: 'Jelajahi koleksi villa berkolam renang pribadi, lihat kalender ketersediaan real-time, dan tambahkan pengalaman menginap eksklusif.',
+    heroImage: 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#263F35',
+    themeBadge: 'Tropical Villa',
+    ctaActionLabel: 'Reservasi Villa',
+    actionType: 'reservation',
+    features: ['Filter Kapasitas & Private Pool', 'Kalender Ketersediaan Visual', 'Galeri Properti Interaktif', 'Paket Menginap Tambahan'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Privasi', value: '100% Private Compound' },
+      { label: 'Lokasi', value: 'Ubud & Canggu' },
+      { label: 'Konfirmasi', value: 'Instan Online' },
+    ],
+    items: [
+      {
+        id: 'VLA-01',
+        name: 'Villa Sawah Serenity (2 Kamar)',
+        category: 'Ubud Valley',
+        price: 2400000,
+        image: 'https://images.unsplash.com/photo-1602002418082-a4443e081dd1?auto=format&fit=crop&w=700&q=80',
+        description: 'Private infinity pool menghadap terasering sawah, dapur lengkap, hingga 4 tamu.',
+      },
+      {
+        id: 'VLA-02',
+        name: 'Villa Canopy Forest Retreat (3 Kamar)',
+        category: 'Payangan',
+        price: 3650000,
+        image: 'https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=700&q=80',
+        description: 'Arsitektur bambu modern, jacuzzi hangat outdoor, hingga 6 tamu.',
+      },
+      {
+        id: 'VLA-03',
+        name: 'Villa Coral Breeze (4 Kamar)',
+        category: 'Canggu',
+        price: 4900000,
+        image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=700&q=80',
+        description: 'Kolam renang 14 meter, ruang cinema, area BBQ keluarga, hingga 8 tamu.',
+      },
+      {
+        id: 'VLA-04',
+        name: 'Bungalow Teak Honeymoon (1 Kamar)',
+        category: 'Ubud',
+        price: 1550000,
+        image: 'https://images.unsplash.com/photo-1571896349842-33c89424de2d?auto=format&fit=crop&w=700&q=80',
+        description: 'Plunge pool privat romantis dengan bathtub batu alam untuk 2 tamu.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 5 – FOOD & BEVERAGE (2 DEMOS)
+  // =========================================================================
   'restoran': {
     slug: 'restoran',
-    categoryTitle: 'Restoran & Kuliner',
-    businessName: 'Nusantara Bistro & Grill',
-    tagline: 'Modern Heritage Indonesian Dining Experience',
+    demoNumber: 13,
+    categoryId: 'food-beverage',
+    categoryTitle: 'Restaurant',
+    industryLabel: 'Food & Beverage',
+    businessName: 'Nusantara Bistro',
+    tagline: 'Modern Heritage Indonesian Dining & Table Reservation',
+    shortDescription: 'Website restoran modern dengan menu digital kustomisasi, mode Dine-in/Takeaway/Group Order, dan reservasi meja.',
     heroHeadline: 'Cita Rasa Nusantara Otentik Berstandar Bintang Lima',
-    heroSubtitle: 'Rempah asli pilihan, daging berkualitas tinggi, dan teknik masak slow-cooked tradisional.',
+    heroSubtitle: 'Pesan menu secara digital dengan kustomisasi rasa, buat pesanan grup, atau reservasi meja pilihan Anda secara online.',
     heroImage: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#059669',
-    themeBadge: 'Culinary & Dining',
+    accentColor: '#C83E32',
+    themeBadge: 'Fine Dining & Bistro',
     ctaActionLabel: 'Lanjut ke Pemesanan Menu',
     actionType: 'order',
+    features: ['Menu Digital & Kustomisasi', 'Dine-in, Takeaway & Group Order', 'Reservasi Meja & Waktu Makan', 'Keranjang & Checkout'],
+    leadFormIndustry: 'Food & Beverage',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
     stats: [
       { label: 'Sertifikasi', value: '100% Halal' },
       { label: 'Chef Experience', value: '15+ Tahun' },
-      { label: 'Waktu Penyajian', value: '15-20 Menit' }
+      { label: 'Kapasitas', value: '120 Kursi + VIP Room' },
     ],
     items: [
       {
@@ -189,375 +962,735 @@ export const DEMO_WEBSITES: Record<string, DemoWebsiteConfig> = {
         name: 'Wagyu Beef Rendang 48 Jam',
         category: 'Hidangan Utama',
         price: 185000,
-        image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=600&q=80',
+        image: 'https://images.unsplash.com/photo-1544025162-d76694265947?auto=format&fit=crop&w=700&q=80',
         description: 'Daging wagyu melt-in-mouth dimasak lambat 48 jam dengan karamelisasi santan kelapa murni.',
         options: [
           { name: 'Tingkat Pedas', choices: ['Sedang', 'Pedas Gurih', 'Ekstra Pedas'] },
-          { name: 'Nasi', choices: ['Nasi Putih Pandan', 'Nasi Jeruk Rempah (+Rp 10.000)'] }
-        ]
+          { name: 'Nasi', choices: ['Nasi Putih Pandan', 'Nasi Jeruk Rempah'] },
+        ],
       },
       {
         id: 'MENU-02',
         name: 'Ayam Betutu Asap Jimbaran',
         category: 'Hidangan Utama',
         price: 135000,
-        image: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=600&q=80',
-        description: 'Ayam kampung utuh dipanggang dengan balutan bumbu genep dan daun singkong aromatik.',
-        options: [
-          { name: 'Porsi', choices: ['Setengah Ekor', 'Satu Ekor (+Rp 110.000)'] }
-        ]
+        image: 'https://images.unsplash.com/photo-1598515214211-89d3c73ae83b?auto=format&fit=crop&w=700&q=80',
+        description: 'Ayam kampung utuh dipanggang dengan balutan bumbu genep dan sambal matah segar.',
+        options: [{ name: 'Porsi', choices: ['Setengah Ekor', 'Satu Ekor'] }],
       },
       {
         id: 'MENU-03',
         name: 'Sop Buntut Bakar Madu Rempah',
         category: 'Sup & Kuah',
         price: 165000,
-        image: 'https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=600&q=80',
-        description: 'Buntut sapi Australia panggang madu gurih disajikan dengan kuah kaldu rempah bening kaya rasa.',
-        options: [
-          { name: 'Kuah Kaldu', choices: ['Original Rempah', 'Pedas Asam Segar'] }
-        ]
+        image: 'https://images.unsplash.com/photo-1547928576-a4a33237cbc3?auto=format&fit=crop&w=700&q=80',
+        description: 'Buntut sapi Australia panggang madu gurih disajikan dengan kuah kaldu rempah bening.',
+        options: [{ name: 'Kuah Kaldu', choices: ['Original Rempah', 'Pedas Asam Segar'] }],
       },
       {
         id: 'MENU-04',
         name: 'Es Cendol Nangka Organik',
         category: 'Pencuci Mulut',
         price: 45000,
-        image: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=600&q=80',
-        description: 'Cendol daun pandan asli, santan segar peras pertama, gula aren kelapa organik, dan nangka madu.',
-        options: [
-          { name: 'Manis', choices: ['Normal', 'Less Sugar'] }
-        ]
-      }
-    ]
-  },
-
-  'skincare': {
-    slug: 'skincare',
-    categoryTitle: 'Skincare & Kecantikan',
-    businessName: 'Lumina Botanica',
-    tagline: 'Science-Backed Clean Dermatological Skincare',
-    heroHeadline: 'Kilau Kulit Sehat Alami Didukung Riset Klinis',
-    heroSubtitle: 'Bebas paraben, tanpa pewangi buatan, teruji dermatologis aman untuk kulit sensitif tropis.',
-    heroImage: 'https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#BE185D',
-    themeBadge: 'Beauty & Skincare',
-    ctaActionLabel: 'Lanjut ke Checkout Pembelian',
-    actionType: 'checkout',
-    stats: [
-      { label: 'Sertifikasi BPOM', value: 'Terdaftar Resmi' },
-      { label: 'Cruelty-Free', value: '100% Vegan' },
-      { label: 'Dermatologist', value: 'Tested Safe' }
+        image: 'https://images.unsplash.com/photo-1551024709-8f23befc6f87?auto=format&fit=crop&w=700&q=80',
+        description: 'Cendol daun pandan asli, santan segar peras pertama, gula aren organik, dan nangka madu.',
+        options: [{ name: 'Manis', choices: ['Normal', 'Less Sugar'] }],
+      },
     ],
-    items: [
-      {
-        id: 'SKIN-01',
-        name: 'Barrier Defense Ceramide Gel Cream',
-        category: 'Moisturizer',
-        price: 195000,
-        image: 'https://images.unsplash.com/photo-1608248597359-251f47c32bf1?auto=format&fit=crop&w=600&q=80',
-        description: 'Pelembap ringan dengan 5 jenis ceramide esensial dan Centella Asiatica untuk memperbaiki skin barrier.',
-        options: [
-          { name: 'Ukuran', choices: ['50 ml Jar', '100 ml Tube (+Rp 90.000)'] }
-        ]
-      },
-      {
-        id: 'SKIN-02',
-        name: '10% Niacinamide + Zinc Glowing Serum',
-        category: 'Serum Pencerah',
-        price: 175000,
-        image: 'https://images.unsplash.com/photo-1620916566398-39f1143ab7be?auto=format&fit=crop&w=600&q=80',
-        description: 'Mencerahkan noda hitam bekas jerawat, mengontrol sebum berlebih, dan meratakan tekstur pori.',
-        options: [
-          { name: 'Ukuran Botol', choices: ['30 ml Pipet', '50 ml Jumbo (+Rp 65.000)'] }
-        ]
-      },
-      {
-        id: 'SKIN-03',
-        name: 'Invisible Dewy Sunscreen SPF 50+ PA++++',
-        category: 'Sun Protection',
-        price: 160000,
-        image: 'https://images.unsplash.com/photo-1556228720-195a672e8a03?auto=format&fit=crop&w=600&q=80',
-        description: 'Tabir surya hibrid tanpa whitecast, cepat meresap, dan kaya antioksidan teh hijau Jeju.',
-        options: [
-          { name: 'Finishing', choices: ['Matte Oil-Control', 'Dewy Hydrating'] }
-        ]
-      },
-      {
-        id: 'SKIN-04',
-        name: 'Gentle Calming Oat Foaming Cleanser',
-        category: 'Pembersih Wajah',
-        price: 135000,
-        image: 'https://images.unsplash.com/photo-1570172619644-dfd03ed5d881?auto=format&fit=crop&w=600&q=80',
-        description: 'Sabun cuci muka pH 5.5 seimbang dengan ekstrak colloidal oatmeal murni, tidak bikin kulit kesat.',
-        options: [
-          { name: 'Volume', choices: ['100 ml', '200 ml Refill (+Rp 75.000)'] }
-        ]
-      }
-    ]
-  },
-
-  'furniture': {
-    slug: 'furniture',
-    categoryTitle: 'Furniture & Interior',
-    businessName: 'KAYU Living',
-    tagline: 'Handcrafted Solid Teak & Japandi Architectural Furniture',
-    heroHeadline: 'Kehangatan Kayu Solid untuk Ruang Idaman Anda',
-    heroSubtitle: 'Dibuat dengan presisi pengrajin Jepara, kayu jati bersertifikat FSC, dan garansi konstruksi 5 tahun.',
-    heroImage: 'https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#B45309',
-    themeBadge: 'Interior & Living',
-    ctaActionLabel: 'Lanjut ke Pemesanan Furniture',
-    actionType: 'checkout',
-    stats: [
-      { label: 'Bahan Kayu', value: 'Kayu Jati Grade A' },
-      { label: 'Garansi Rangka', value: '5 Tahun Resmi' },
-      { label: 'Finishing', value: 'Water-based Eco' }
-    ],
-    items: [
-      {
-        id: 'FRN-01',
-        name: 'Meja Makan Jati Scandinavian (6 Kursi)',
-        category: 'Ruang Makan',
-        price: 4800000,
-        image: 'https://images.unsplash.com/photo-1615066390971-03e4e1c36ddf?auto=format&fit=crop&w=600&q=80',
-        description: 'Meja makan solid tebal 4cm dengan sudut melengkung halus dan kaki kokoh bergaya Nordic.',
-        options: [
-          { name: 'Finishing Kayu', choices: ['Natural Matte', 'Walnut Dark', 'Bleached Teak'] },
-          { name: 'Panjang Meja', choices: ['180 cm (6 Kursi)', '220 cm (8 Kursi) (+Rp 1.200.000)'] }
-        ]
-      },
-      {
-        id: 'FRN-02',
-        name: 'Sofa Modular 3-Seater Cloud Linen',
-        category: 'Ruang Tamu',
-        price: 6200000,
-        image: 'https://images.unsplash.com/photo-1550254478-ead40cc54513?auto=format&fit=crop&w=600&q=80',
-        description: 'Sofa berbusa densitas tinggi dengan cover linen katun yang bisa dilepas-pasang untuk dicuci.',
-        options: [
-          { name: 'Warna Cover', choices: ['Sand Beige', 'Slate Grey', 'Forest Green'] }
-        ]
-      },
-      {
-        id: 'FRN-03',
-        name: 'Kursi Lounge Sandaran Rotan Alami',
-        category: 'Kursi Santai',
-        price: 1650000,
-        image: 'https://images.unsplash.com/photo-1580481077195-c3a9a3229613?auto=format&fit=crop&w=600&q=80',
-        description: 'Kombinasi kayu jati tua dan anyaman rotan manual berkualitas ekspor, estetis di sudut baca.',
-        options: [
-          { name: 'Bantalan Duduk', choices: ['Termasuk Cushion Katun', 'Tanpa Cushion'] }
-        ]
-      },
-      {
-        id: 'FRN-04',
-        name: 'Rak Buku Minimalis Modular Teak',
-        category: 'Penyimpanan & Display',
-        price: 2900000,
-        image: 'https://images.unsplash.com/photo-1594614271360-0ed9a570af1b?auto=format&fit=crop&w=600&q=80',
-        description: 'Rak terbuka 5 tingkat multifungsi untuk memajang buku, tanaman hias, dan pajangan seni.',
-        options: [
-          { name: 'Dimensi', choices: ['Tinggi 180 x Lebar 90 cm', 'Tinggi 180 x Lebar 120 cm (+Rp 650.000)'] }
-        ]
-      }
-    ]
-  },
-
-  'bengkel': {
-    slug: 'bengkel',
-    categoryTitle: 'Bengkel & Otomotif',
-    businessName: 'AutoSpeed Garage',
-    tagline: 'Modern Diagnostic & Performance Auto Workshop',
-    heroHeadline: 'Perawatan Mobil Presisi dengan Scanner Komputer',
-    heroSubtitle: 'Mekanik tersertifikasi, suku cadang original bergaransi, dan ruang tunggu ber-AC dengan Wi-Fi kencang.',
-    heroImage: 'https://images.unsplash.com/photo-1613214149922-f1809c99b414?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#DC2626',
-    themeBadge: 'Automotive & Repair',
-    ctaActionLabel: 'Lanjut ke Booking Servis',
-    actionType: 'booking',
-    stats: [
-      { label: 'Garansi Servis', value: '30 Hari / 1.000 KM' },
-      { label: 'Scanner OBD-II', value: 'Multi-Brand Diagnostic' },
-      { label: 'Oli & Parts', value: '100% Genuine' }
-    ],
-    items: [
-      {
-        id: 'OTO-01',
-        name: 'Paket Servis Berkala 10.000 KM',
-        category: 'Paket Servis Rutin',
-        price: 650000,
-        image: 'https://images.unsplash.com/photo-1486006920555-c77dce18193b?auto=format&fit=crop&w=600&q=80',
-        description: 'Ganti oli mesin, filter oli, cek rem 4 roda, tune-up busi, dan general inspection 45 titik.',
-        options: [
-          { name: 'Jenis Kendaraan', choices: ['Sedan / Hatchback', 'SUV / MPV', 'Mobil Diesel Turbo (+Rp 200.000)'] }
-        ]
-      },
-      {
-        id: 'OTO-02',
-        name: 'Tune-Up Karbon Gurah Ruang Bakar',
-        category: 'Performa Mesin',
-        price: 480000,
-        image: 'https://images.unsplash.com/photo-1580273916550-e323be2ae537?auto=format&fit=crop&w=600&q=80',
-        description: 'Membersihkan kerak deposit karbon di piston dan throttle body untuk mengembalikan tarikan mesin.',
-        options: [
-          { name: 'Kapasitas Mesin', choices: ['1.000cc - 1.500cc', '1.600cc - 2.500cc (+Rp 150.000)'] }
-        ]
-      },
-      {
-        id: 'OTO-03',
-        name: 'Servis Rem & Kuras Minyak Rem ABS',
-        category: 'Keselamatan & Rem',
-        price: 350000,
-        image: 'https://images.unsplash.com/photo-1487754180451-c456f719a1fc?auto=format&fit=crop&w=600&q=80',
-        description: 'Pembersihan rotor caliper rem, bleeding minyak rem dengan alat vacuum otomatis, cek sensor ABS.',
-        options: [
-          { name: 'Grade Minyak Rem', choices: ['DOT 3 Standard', 'DOT 4 High Temp (+Rp 80.000)'] }
-        ]
-      },
-      {
-        id: 'OTO-04',
-        name: 'Coating Nano Ceramic 3 Layers',
-        category: 'Auto Detailing',
-        price: 2500000,
-        image: 'https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=600&q=80',
-        description: 'Pelapisan kaca nano ceramic 9H tahan gores ringan, efek hydrophobic daun talas, kilau kaca 3 tahun.',
-        options: [
-          { name: 'Ukuran Mobil', choices: ['Small / Medium Car', 'Large / Luxury SUV (+Rp 700.000)'] }
-        ]
-      }
-    ]
-  },
-
-  'properti': {
-    slug: 'properti',
-    categoryTitle: 'Properti & Real Estate',
-    businessName: 'Grand Horizon Landmark',
-    tagline: 'Premium Residential, Private Villas & Commercial Spaces',
-    heroHeadline: 'Investasi Masa Depan di Lokasi Paling Bernilai',
-    heroSubtitle: 'Sertifikat Hak Milik (SHM) legal aman, akses tol langsung, fasilitas clubhouse, dan sistem keamanan 24 jam.',
-    heroImage: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#4338CA',
-    themeBadge: 'Real Estate & Living',
-    ctaActionLabel: 'Lanjut ke Jadwal Survei Lokasi',
-    actionType: 'survey',
-    stats: [
-      { label: 'Legalitas Dokumen', value: 'SHM & PBG Lengkap' },
-      { label: 'Fasilitas Kawasan', value: 'Smart Home Ready' },
-      { label: 'Kenaikan Nilai', value: '12% Per Tahun' }
-    ],
-    items: [
-      {
-        id: 'PROP-01',
-        name: 'Villa Sanctuary Sunset Ubud',
-        category: 'Private Resort Villa',
-        price: 3800000000,
-        image: 'https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=600&q=80',
-        description: 'Villa 3 kamar tidur dengan infinity pool pemandangan lembah sawah hijau abadi, full furnished.',
-        options: [
-          { name: 'Status Kepemilikan', choices: ['Freehold (SHM)', 'Leasehold 30 Tahun (Diskon 35%)'] },
-          { name: 'Tipe Survei', choices: ['Survei Langsung di Lokasi', 'Video Tour Online 360°'] }
-        ]
-      },
-      {
-        id: 'PROP-02',
-        name: 'Cluster Emerald BSD City 2 Lantai',
-        category: 'Rumah Tinggal Modern',
-        price: 2100000000,
-        image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=600&q=80',
-        description: 'Hunian kompak 4 KT + 3 KM, solar panel atap, garasi 2 mobil, 5 menit dari stasiun KRL & Mall.',
-        options: [
-          { name: 'Skema Pembayaran', choices: ['KPR Bank Rekanan (DP 10%)', 'Cash Keras (Diskon 5%)'] }
-        ]
-      },
-      {
-        id: 'PROP-03',
-        name: 'Senopati Luxury Skyline Penthouse',
-        category: 'Apartemen Mewah',
-        price: 7500000000,
-        image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=600&q=80',
-        description: 'Penthouse lantai atas dengan lift pribadi, balkon luas pemandangan SCBD, dan 3 private parking slots.',
-        options: [
-          { name: 'Kondisi Unit', choices: ['Fully Furnished Interior', 'Semi Furnished'] }
-        ]
-      },
-      {
-        id: 'PROP-04',
-        name: 'Green Valley Eco Residence',
-        category: 'Rumah Pertama Strategis',
-        price: 1350000000,
-        image: 'https://images.unsplash.com/photo-1568605117036-5fe5e7bab0b7?auto=format&fit=crop&w=600&q=80',
-        description: 'Kawasan asri berkonsep eco-green living dengan jogging track, danau buatan, dan security biometrik.',
-        options: [
-          { name: 'Tipe Unit', choices: ['Tipe 60/72 (2 Lantai)', 'Tipe 85/90 (3 KT) (+Rp 300.000.000)'] }
-        ]
-      }
-    ]
   },
 
   'kafe': {
     slug: 'kafe',
-    categoryTitle: 'Kafe & Coffee Shop',
+    demoNumber: 14,
+    categoryId: 'food-beverage',
+    categoryTitle: 'Coffee Shop & Cafe',
+    industryLabel: 'Food & Beverage',
     businessName: 'Kopi Seduh Jiwa',
-    tagline: 'Artisanal Roastery & Specialty Pastry Bar',
-    heroHeadline: 'Seduhan Kopi Berkualitas dari Biji Pilihan Petani Nusantara',
-    heroSubtitle: 'Dipanggang segar setiap minggu oleh Q-Grader, disajikan dengan pastry renyah mentega Prancis.',
+    tagline: 'Artisanal Roastery, Pre-Order Bar & Loyalty Club',
+    shortDescription: 'Aplikasi web coffee shop dengan kustomisasi ukuran gelas, level gula/es, extra shot/topping, jadwal pickup, dan loyalty points.',
+    heroHeadline: 'Racik Kopi Favorit Anda & Ambil Tanpa Antre',
+    heroSubtitle: 'Atur ukuran gelas, takaran gula, es, extra espresso, pilih waktu pickup, dan kumpulkan poin loyalti di setiap seduhan.',
     heroImage: 'https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80',
-    accentColor: '#78350F',
-    themeBadge: 'Cafe & Specialty Coffee',
+    accentColor: '#38251D',
+    themeBadge: 'Specialty Coffee',
     ctaActionLabel: 'Lanjut ke Pemesanan Kopi',
     actionType: 'order',
+    features: ['Custom Gelas, Gula, Es & Topping', 'Add-on Espresso & Oat Milk', 'Pre-order & Pickup Schedule', 'Membership & Loyalty Points'],
+    leadFormIndustry: 'Food & Beverage',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
     stats: [
-      { label: 'Asal Biji Kopi', value: 'Gayo, Kintamani, Toraja' },
-      { label: 'Metode Roasting', value: 'Small-Batch Drum' },
-      { label: 'Pilihan Susu', value: 'Dairy & Oat Milk' }
+      { label: 'Asal Biji', value: 'Gayo, Kintamani, Toraja' },
+      { label: 'Roasting', value: 'Small-Batch Weekly' },
+      { label: 'Member Reward', value: '+15 Poin / Cup' },
     ],
     items: [
       {
         id: 'KOP-01',
         name: 'Kopi Susu Gula Aren Spesial',
-        category: 'Espresso-Based',
+        category: 'Signature Espresso',
         price: 28000,
-        image: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=600&q=80',
-        description: 'Double shot espresso blend house, susu segar pasteurisasi, dan gula aren organik nira kelapa.',
-        options: [
-          { name: 'Pilihan Susu', choices: ['Susu Sapi Segar', 'Oat Milk (+Rp 8.000)'] },
-          { name: 'Tingkat Manis', choices: ['Normal', 'Less Sweet (50%)', 'Tanpa Gula'] },
-          { name: 'Es Batu', choices: ['Normal Ice', 'Less Ice'] }
-        ]
+        image: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?auto=format&fit=crop&w=700&q=80',
+        description: 'Double shot espresso house blend, susu segar pasteurisasi, dan gula aren organik.',
       },
       {
         id: 'KOP-02',
-        name: 'Manual Brew V60 Single Origin Gayo Anaerob',
+        name: 'Manual Brew V60 Gayo Anaerob',
         category: 'Filter Coffee',
         price: 38000,
-        image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=600&q=80',
-        description: 'Notes: Markisa manis, floral melati, dan aftertaste karamel yang bersih dan kompleks.',
-        options: [
-          { name: 'Penyajian', choices: ['Disajikan Panas (Hot Cup)', 'Disajikan Dingin (On the Rocks)'] }
-        ]
+        image: 'https://images.unsplash.com/photo-1514432324607-a09d9b4aefdd?auto=format&fit=crop&w=700&q=80',
+        description: 'Notes: Markisa manis, floral melati, dan aftertaste karamel yang bersih.',
       },
       {
         id: 'KOP-03',
-        name: 'Sparkling Cold Brew Citrus Tonic',
-        category: 'Signature Mocktail',
-        price: 35000,
-        image: 'https://images.unsplash.com/photo-1517256064527-09c73fc73e38?auto=format&fit=crop&w=600&q=80',
-        description: 'Seduhan kopi dingin 16 jam dipadu air tonik segar, perasan jeruk nipis, dan daun mint.',
-        options: [
-          { name: 'Tingkat Sodaan', choices: ['Normal Fizz', 'Extra Ice'] }
-        ]
+        name: 'Matcha Ceremonial Uji Latte',
+        category: 'Non-Coffee',
+        price: 36000,
+        image: 'https://images.unsplash.com/photo-1515823064-d6e0c04616a7?auto=format&fit=crop&w=700&q=80',
+        description: 'Bubuk matcha grade ceremonial Kyoto di-whisk lembut dengan pilihan susu segar atau oat.',
       },
       {
         id: 'KOP-04',
         name: 'French Butter Croissant',
         category: 'Artisan Pastry',
         price: 26000,
-        image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=600&q=80',
-        description: 'Croissant renyah berlapis dengan mentega Elle & Vire Prancis asli, dipanaskan hangat saat dipesan.',
-        options: [
-          { name: 'Penyajian', choices: ['Dihangatkan (Warm)', 'Suhu Ruangan'] }
-        ]
-      }
-    ]
-  }
+        image: 'https://images.unsplash.com/photo-1555507036-ab1f4038808a?auto=format&fit=crop&w=700&q=80',
+        description: 'Croissant renyah berlapis dengan mentega Prancis asli, dihangatkan saat pickup.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 6 – TRAVEL & TOURISM (2 DEMOS)
+  // =========================================================================
+  'travel-agency': {
+    slug: 'travel-agency',
+    demoNumber: 15,
+    categoryId: 'travel-tourism',
+    categoryTitle: 'Travel Agency & Tour Package',
+    industryLabel: 'Travel & Tourism',
+    businessName: 'EXPLORE Indonesia',
+    tagline: 'Curated Archipelago Journeys & Bespoke Tour Packages',
+    shortDescription: 'Portal paket wisata 1D/2D1N/3D2N lengkap dengan itinerary harian, pilihan Private/Open Trip, dan kalkulasi per peserta.',
+    heroHeadline: 'Jelajahi Keajaiban Nusantara Tanpa Repot Merencana',
+    heroSubtitle: 'Pilih paket wisata terkurasi 1D hingga 3D2N, bandingkan Open Trip atau Private Trip, dan hitung biaya rombongan secara instan.',
+    heroImage: 'https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#10243A',
+    themeBadge: 'Travel & Tours',
+    ctaActionLabel: 'Booking Paket Wisata',
+    actionType: 'reservation',
+    features: ['Paket 1D, 2D1N & 3D2N', 'Itinerary Harian Lengkap', 'Private Trip vs Open Trip', 'Kalkulasi Harga per Peserta'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Destinasi', value: '25+ Rute Nusantara' },
+      { label: 'Traveler', value: '18.000+ Puas' },
+      { label: 'Lisensi', value: 'ASITA Resmi' },
+    ],
+    items: [
+      {
+        id: 'TRV-01',
+        name: 'Labuan Bajo & Komodo Sailing 3D2N',
+        category: '3D2N',
+        price: 3850000,
+        image: 'https://images.unsplash.com/photo-1518548419970-58e3b4079ab2?auto=format&fit=crop&w=700&q=80',
+        description: 'Kapal phinisi ber-AC, Pulau Padar, Pink Beach, Pulau Komodo, snorkeling Manta Point.',
+      },
+      {
+        id: 'TRV-02',
+        name: 'Bromo Sunrise & Kawah Ijen 2D1N',
+        category: '2D1N',
+        price: 1650000,
+        image: 'https://images.unsplash.com/photo-1588668214407-6ea9a6d8c272?auto=format&fit=crop&w=700&q=80',
+        description: 'Jeep 4x4 Penanjakan, Kawah Bromo, hotel butik, dan fenomena Blue Fire Kawah Ijen.',
+      },
+      {
+        id: 'TRV-03',
+        name: 'Nusa Penida West & East Escape 1D',
+        category: '1D',
+        price: 750000,
+        image: 'https://images.unsplash.com/photo-1573790387438-4da905039392?auto=format&fit=crop&w=700&q=80',
+        description: 'Fastboat PP Sanur, Kelingking Beach, Diamond Beach, mobil pribadi + makan siang.',
+      },
+      {
+        id: 'TRV-04',
+        name: 'Yogyakarta Heritage & Culinary 2D1N',
+        category: '2D1N',
+        price: 1450000,
+        image: 'https://images.unsplash.com/photo-1584810359583-96fc3448beaa?auto=format&fit=crop&w=700&q=80',
+        description: 'Candi Borobudur, Prambanan sunset, Jeep Merapi, dan tur kuliner malam autentik.',
+      },
+    ],
+  },
+
+  'adventure-tour': {
+    slug: 'adventure-tour',
+    demoNumber: 16,
+    categoryId: 'travel-tourism',
+    categoryTitle: 'Adventure & Outdoor Tour',
+    industryLabel: 'Travel & Tourism',
+    businessName: 'ADVENTURE X',
+    tagline: 'Guided Expeditions, Hiking, Rafting & Wilderness Camps',
+    shortDescription: 'Platform ekspedisi outdoor (Hiking, Trekking, Rafting, Camping) dengan level kesulitan, kuota peserta, perlengkapan & profil pemandu.',
+    heroHeadline: 'Taklukkan Jalur Alam Liar Bersama Pemandu Bersertifikat',
+    heroSubtitle: 'Cek tingkat kesulitan jalur, sisa kuota keberangkatan, daftar perlengkapan wajib & sewa gear, lalu kunci slot ekspedisi Anda.',
+    heroImage: 'https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#244D3A',
+    themeBadge: 'Outdoor Expedition',
+    ctaActionLabel: 'Booking Aktivitas Outdoor',
+    actionType: 'reservation',
+    features: ['Hiking, Trekking, Rafting & Camp', 'Filter Tingkat Kesulitan', 'Kuota & Jadwal Keberangkatan', 'Checklist Gear & Info Pemandu'],
+    leadFormIndustry: 'Travel & Tourism',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Sertifikasi Guide', value: 'APGI & Rescue' },
+      { label: 'Safety Gear', value: 'Standar UIAA/CE' },
+      { label: 'Rasio Guide', value: '1 : 5 Peserta' },
+    ],
+    items: [
+      {
+        id: 'ADV-01',
+        name: 'Gunung Prau Golden Sunrise Trek',
+        category: 'Hiking',
+        price: 680000,
+        image: 'https://images.unsplash.com/photo-1551632811-561732d1e306?auto=format&fit=crop&w=700&q=80',
+        description: 'Pendakian ramah pemula 2.565 mdpl via Patak Banteng dengan tenda dan logistik lengkap.',
+      },
+      {
+        id: 'ADV-02',
+        name: 'Rinjani Summit Expedition 3D2N',
+        category: 'Trekking',
+        price: 2950000,
+        image: 'https://images.unsplash.com/photo-1454496522488-7a8e488e8606?auto=format&fit=crop&w=700&q=80',
+        description: 'Ekspedisi puncak 3.726 mdpl & Danau Segara Anak bersama porter dan tim medis lapangan.',
+      },
+      {
+        id: 'ADV-03',
+        name: 'Sungai Elo & Pekalen Grade III+ Rafting',
+        category: 'Rafting',
+        price: 495000,
+        image: 'https://images.unsplash.com/photo-1530866495561-507c9faab2ed?auto=format&fit=crop&w=700&q=80',
+        description: 'Arung jeram 12 km penuh adrenalin lengkap dengan helm, pelampung, rescue team & makan siang.',
+      },
+      {
+        id: 'ADV-04',
+        name: 'Ranca Upas Pine Forest Glamp-Camp',
+        category: 'Camping',
+        price: 550000,
+        image: 'https://images.unsplash.com/photo-1504280390367-361c6d9f38f4?auto=format&fit=crop&w=700&q=80',
+        description: 'Perkemahan hutan pinus dingin dengan api unggun, BBQ malam, dan stargazing session.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 7 – PROPERTY & REAL ESTATE (2 DEMOS)
+  // =========================================================================
+  'properti': {
+    slug: 'properti',
+    demoNumber: 17,
+    categoryId: 'property-real-estate',
+    categoryTitle: 'Property Marketplace',
+    industryLabel: 'Property & Real Estate',
+    businessName: 'Grand Horizon Property',
+    tagline: 'Verified Homes, Luxury Apartments & Mortgage Advisory Portal',
+    shortDescription: 'Portal properti dengan filter harga & lokasi, spesifikasi LT/LB/KT/KM, kalkulator cicilan KPR, komparasi, dan jadwal kunjungan.',
+    heroHeadline: 'Temukan Hunian & Aset Properti Terverifikasi Legalitasnya',
+    heroSubtitle: 'Bandingkan properti favorit secara berdampingan, hitung simulasi cicilan KPR bulanan, dan jadwalkan survei langsung.',
+    heroImage: 'https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#172B4D',
+    themeBadge: 'Property Portal',
+    ctaActionLabel: 'Lanjut ke Jadwal Survei Lokasi',
+    actionType: 'survey',
+    features: ['Filter Harga, Tipe & Lokasi', 'Simulasi Cicilan KPR', 'Bandingkan Properti', 'Jadwalkan Kunjungan'],
+    leadFormIndustry: 'Property',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'marketplace',
+    stats: [
+      { label: 'Legalitas', value: 'SHM & PBG Terverifikasi' },
+      { label: 'Bank KPR', value: '12+ Bank Rekanan' },
+      { label: 'Listing Aktif', value: '1.200+ Unit' },
+    ],
+    items: [
+      {
+        id: 'PROP-01',
+        name: 'Cluster Emerald BSD City 2 Lantai',
+        category: 'Rumah',
+        price: 2350000000,
+        image: 'https://images.unsplash.com/photo-1600596542815-ffad4c1539a9?auto=format&fit=crop&w=700&q=80',
+        description: 'Hunian modern 4 KT + 3 KM, LT 120 m² / LB 148 m², smart door lock, 5 menit ke stasiun.',
+      },
+      {
+        id: 'PROP-02',
+        name: 'Senopati Skyline Penthouse 3BR',
+        category: 'Apartemen',
+        price: 6800000000,
+        image: 'https://images.unsplash.com/photo-1512917774080-9991f1c4c750?auto=format&fit=crop&w=700&q=80',
+        description: 'Apartemen prestisius 185 m² dengan private lift, view SCBD, dan 2 slot parkir eksklusif.',
+      },
+      {
+        id: 'PROP-03',
+        name: 'Menteng Park Modern Classic House',
+        category: 'Rumah',
+        price: 4950000000,
+        image: 'https://images.unsplash.com/photo-1600607687939-ce8a6c25118c?auto=format&fit=crop&w=700&q=80',
+        description: 'Rumah bergaya tropis kontemporer LT 200 m² / LB 240 m² dengan kolam renang belakang.',
+      },
+      {
+        id: 'PROP-04',
+        name: 'South Quarter Executive Loft 2BR',
+        category: 'Apartemen',
+        price: 1750000000,
+        image: 'https://images.unsplash.com/photo-1560448204-e02f11c3d0e2?auto=format&fit=crop&w=700&q=80',
+        description: 'Unit loft 82 m² siap huni dekat MRT Fatmawati dengan fasilitas sky gym & co-working.',
+      },
+    ],
+  },
+
+  'developer-properti': {
+    slug: 'developer-properti',
+    demoNumber: 18,
+    categoryId: 'property-real-estate',
+    categoryTitle: 'Property Developer',
+    industryLabel: 'Property & Real Estate',
+    businessName: 'HORIZON Residence',
+    tagline: 'Masterplanned Luxury Township & Architectural Residences',
+    shortDescription: 'Website developer perumahan dengan site plan interaktif, ketersediaan kavling, tahapan konstruksi, dan booking unit.',
+    heroHeadline: 'Masterplan Kawasan Hunian Hijau Berkelas Arsitektural',
+    heroSubtitle: 'Eksplorasi peta site plan interaktif untuk melihat status ketersediaan unit, pantau progres pembangunan, dan simulasi skema bayar.',
+    heroImage: 'https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#252525',
+    themeBadge: 'Luxury Developer',
+    ctaActionLabel: 'Booking Unit & Konsultasi Sales',
+    actionType: 'survey',
+    features: ['Site Plan Interaktif per Kavling', 'Ketersediaan & Tipe Unit', 'Progres Tahapan Konstruksi', 'Simulasi Bayar & Booking Unit'],
+    leadFormIndustry: 'Property',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Luas Kawasan', value: '45 Hektar' },
+      { label: 'Ruang Hijau', value: '40% Open Park' },
+      { label: 'Serah Terima', value: 'Tepat Waktu' },
+    ],
+    items: [
+      {
+        id: 'DEV-01',
+        name: 'Tipe Aria 8x15 (3 KT)',
+        category: 'Cluster North',
+        price: 2150000000,
+        image: 'https://images.unsplash.com/photo-1600566753376-12c8ab7fb75b?auto=format&fit=crop&w=700&q=80',
+        description: 'LT 120 m² / LB 142 m², 2 lantai, high ceiling 3.8m, carport 2 mobil.',
+      },
+      {
+        id: 'DEV-02',
+        name: 'Tipe Solis 10x18 (4 KT + Attic)',
+        category: 'Cluster Lakeview',
+        price: 3650000000,
+        image: 'https://images.unsplash.com/photo-1600585154363-67eb9e2e2099?auto=format&fit=crop&w=700&q=80',
+        description: 'LT 180 m² / LB 235 m², 3 lantai dengan sky attic, menghadap danau buatan.',
+      },
+      {
+        id: 'DEV-03',
+        name: 'Tipe Veranda 12x22 (5 KT + Pool)',
+        category: 'Cluster Grand',
+        price: 5900000000,
+        image: 'https://images.unsplash.com/photo-1613490493576-7fde63acd811?auto=format&fit=crop&w=700&q=80',
+        description: 'LT 264 m² / LB 340 m², private pool, lift-ready shaft, solar roof panel.',
+      },
+      {
+        id: 'DEV-04',
+        name: 'Commercial Shophouse Boulevard',
+        category: 'Komersial',
+        price: 4200000000,
+        image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=700&q=80',
+        description: 'Ruko 3 lantai di jalan utama boulevard dengan area parkir luas.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 8 – HEALTH & WELLNESS (2 DEMOS)
+  // =========================================================================
+  'klinik-medis': {
+    slug: 'klinik-medis',
+    demoNumber: 19,
+    categoryId: 'health-wellness',
+    categoryTitle: 'Medical Clinic',
+    industryLabel: 'Health & Wellness',
+    businessName: 'MEDICARE Clinic',
+    tagline: 'Integrated Family Medicine & Outpatient Appointment Portal',
+    shortDescription: 'Portal reservasi klinik medis: pilih cabang, spesialisasi & jadwal dokter, estimasi biaya konsultasi, dan nomor antrean.',
+    heroHeadline: 'Jadwalkan Konsultasi Dokter Tanpa Menunggu Lama',
+    heroSubtitle: 'Pilih cabang klinik terdekat, lihat jadwal praktik dokter spesialis secara transparan, dan dapatkan nomor antrean simulasi instan.',
+    heroImage: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#247BA0',
+    themeBadge: 'Medical Clinic',
+    ctaActionLabel: 'Booking Konsultasi Dokter',
+    actionType: 'booking',
+    features: ['Daftar Dokter & Spesialisasi', 'Jadwal Praktik & Pilihan Cabang', 'Estimasi Biaya Konsultasi', 'Simulasi Nomor Antrean'],
+    leadFormIndustry: 'Healthcare',
+    leadFormService: 'Sistem Informasi / Dashboard',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Cabang Klinik', value: '4 Lokasi Utama' },
+      { label: 'Dokter Spesialis', value: '28+ Dokter Aktif' },
+      { label: 'Akreditasi', value: 'Paripurna Kemenkes' },
+    ],
+    items: [
+      {
+        id: 'MED-01',
+        name: 'Poli Umum & Medical Check-Up',
+        category: 'Poli Umum',
+        price: 150000,
+        image: 'https://images.unsplash.com/photo-1559839734-2b71ea197ec2?auto=format&fit=crop&w=700&q=80',
+        description: 'Konsultasi kesehatan menyeluruh, pemeriksaan tekanan darah, dan rujukan laboratorium.',
+      },
+      {
+        id: 'MED-02',
+        name: 'Poli Anak & Tumbuh Kembang',
+        category: 'Pediatri',
+        price: 275000,
+        image: 'https://images.unsplash.com/photo-1622253692010-333f2da6031d?auto=format&fit=crop&w=700&q=80',
+        description: 'Pemantauan gizi, imunisasi lengkap, dan konsultasi dokter spesialis anak ramah keluarga.',
+      },
+      {
+        id: 'MED-03',
+        name: 'Poli Penyakit Dalam',
+        category: 'Internis',
+        price: 325000,
+        image: 'https://images.unsplash.com/photo-1594824476967-48c8b964273f?auto=format&fit=crop&w=700&q=80',
+        description: 'Konsultasi metabolik, kolesterol, dan pengelolaan kesehatan dewasa jangka panjang.',
+      },
+      {
+        id: 'MED-04',
+        name: 'Poli Kulit & Estetika Medis',
+        category: 'Dermatologi',
+        price: 300000,
+        image: 'https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?auto=format&fit=crop&w=700&q=80',
+        description: 'Penanganan masalah kulit klinis oleh dokter Sp.DVE dengan peralatan medis terstandar.',
+      },
+    ],
+  },
+
+  'klinik-gigi': {
+    slug: 'klinik-gigi',
+    demoNumber: 20,
+    categoryId: 'health-wellness',
+    categoryTitle: 'Dental Clinic',
+    industryLabel: 'Health & Wellness',
+    businessName: 'DENTALUX',
+    tagline: 'Modern Aesthetic Dentistry & Painless Dental Care',
+    shortDescription: 'Website klinik gigi premium dengan katalog treatment, dokter gigi, paket perawatan, FAQ interaktif, dan booking jadwal.',
+    heroHeadline: 'Senyum Sehat & Estetis dengan Perawatan Gigi Modern',
+    heroSubtitle: 'Teknologi digital scanner 3D, sterilisasi autoclave berstandar Eropa, dan dokter gigi spesialis yang ramah.',
+    heroImage: 'https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#235B60',
+    themeBadge: 'Premium Dental',
+    ctaActionLabel: 'Booking Appointment Gigi',
+    actionType: 'booking',
+    features: ['Layanan & Paket Perawatan', 'Profil Dokter Gigi', 'Pilih Cabang & Jadwal', 'FAQ & Konfirmasi Booking'],
+    leadFormIndustry: 'Healthcare',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Sterilisasi', value: 'Class-B Autoclave' },
+      { label: 'Teknologi', value: '3D Intraoral Scan' },
+      { label: 'Rating Pasien', value: '4.95 / 5.0' },
+    ],
+    items: [
+      {
+        id: 'DNT-01',
+        name: 'Ultrasonic Scaling & Polishing',
+        category: 'Preventive',
+        price: 350000,
+        image: 'https://images.unsplash.com/photo-1606811841689-23dfddce3e95?auto=format&fit=crop&w=700&q=80',
+        description: 'Pembersihan karang gigi menyeluruh tanpa ngilu lengkap dengan stain polishing.',
+      },
+      {
+        id: 'DNT-02',
+        name: 'Laser In-Office Teeth Whitening',
+        category: 'Aesthetic',
+        price: 2200000,
+        image: 'https://images.unsplash.com/photo-1588776814546-1ffcf47267a5?auto=format&fit=crop&w=700&q=80',
+        description: 'Mencerahkan warna gigi 4–6 tingkat lebih putih dalam 1 kali kunjungan (60 menit).',
+      },
+      {
+        id: 'DNT-03',
+        name: 'Clear Aligner Orthodontics',
+        category: 'Orthodontic',
+        price: 14500000,
+        image: 'https://images.unsplash.com/photo-1598256989800-fe5f95da9787?auto=format&fit=crop&w=700&q=80',
+        description: 'Perataan gigi transparan lepas-pasang dirancang menggunakan simulasi 3D digital.',
+      },
+      {
+        id: 'DNT-04',
+        name: 'Porcelain Veneer Smile Makeover',
+        category: 'Aesthetic',
+        price: 4500000,
+        image: 'https://images.unsplash.com/photo-1609840114035-3c981b782dfe?auto=format&fit=crop&w=700&q=80',
+        description: 'Veneer porselen ultra-tipis tahan noda untuk bentuk senyum proporsional alami.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 9 – EDUCATION & LEARNING (2 DEMOS)
+  // =========================================================================
+  'kursus-online': {
+    slug: 'kursus-online',
+    demoNumber: 21,
+    categoryId: 'education-learning',
+    categoryTitle: 'Online Course & LMS',
+    industryLabel: 'Education & Learning',
+    businessName: 'SKILLUP Academy',
+    tagline: 'Interactive Career Accelerator & Modern SaaS LMS',
+    shortDescription: 'Platform LMS kursus online dengan katalog kelas, preview video belajar, progres modul, kuis interaktif, dan simulasi sertifikat.',
+    heroHeadline: 'Tingkatkan Keahlian Digital dengan Kurikulum Praktis',
+    heroSubtitle: 'Coba langsung pengalaman belajar interaktif: tonton sampel materi, selesaikan modul & kuis, hingga lihat pratinjau sertifikat kelulusan.',
+    heroImage: 'https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#3157C8',
+    themeBadge: 'SaaS LMS Platform',
+    ctaActionLabel: 'Daftar Kursus',
+    actionType: 'learning',
+    features: ['Preview Video & Modul Belajar', 'Pelacak Progres Interaktif', 'Simulasi Kuis & Nilai', 'Pratinjau Sertifikat Digital'],
+    leadFormIndustry: 'Education',
+    leadFormService: 'Sistem Informasi / Dashboard',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Alumni Aktif', value: '42.000+' },
+      { label: 'Mentor Praktisi', value: 'Top Tech Leaders' },
+      { label: 'Sertifikat', value: 'Terverifikasi ID' },
+    ],
+    items: [
+      {
+        id: 'LMS-01',
+        name: 'Full-Stack TypeScript & React Architecture',
+        category: 'Engineering',
+        price: 599000,
+        image: 'https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&w=700&q=80',
+        description: 'Bangun aplikasi web production-grade dengan React, API backend, dan database modern.',
+      },
+      {
+        id: 'LMS-02',
+        name: 'UI/UX Product Design Systems Mastery',
+        category: 'Design',
+        price: 499000,
+        image: 'https://images.unsplash.com/photo-1561070791-2526d30994b5?auto=format&fit=crop&w=700&q=80',
+        description: 'Riset pengguna, wireframe, design token, dan prototyping interaktif skala enterprise.',
+      },
+      {
+        id: 'LMS-03',
+        name: 'Data Analytics & Business Intelligence SQL',
+        category: 'Data',
+        price: 549000,
+        image: 'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&w=700&q=80',
+        description: 'Analisis data bisnis nyata menggunakan SQL, Python, dan dashboard visualisasi eksekutif.',
+      },
+      {
+        id: 'LMS-04',
+        name: 'Performance Digital Marketing & Funnel',
+        category: 'Marketing',
+        price: 449000,
+        image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?auto=format&fit=crop&w=700&q=80',
+        description: 'Strategi akuisisi leads, optimasi iklan berbayar, SEO, dan analitik konversi.',
+      },
+    ],
+  },
+
+  'kursus-bahasa': {
+    slug: 'kursus-bahasa',
+    demoNumber: 22,
+    categoryId: 'education-learning',
+    categoryTitle: 'Training & Language Center',
+    industryLabel: 'Education & Learning',
+    businessName: 'GLOBAL Learning',
+    tagline: 'Accredited International Language & Executive Training Center',
+    shortDescription: 'Lembaga pelatihan & bahasa dengan pilihan level, kelas online/offline, jadwal kelas, simulasi placement test, dan pendaftaran.',
+    heroHeadline: 'Kuasai Bahasa Global & Sertifikasi Internasional',
+    heroSubtitle: 'Ikuti simulasi Placement Test 1 menit untuk mengetahui level Anda, pilih kelas Online atau Offline, dan daftar sesuai jadwal.',
+    heroImage: 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#1E4E8C',
+    themeBadge: 'Language & Training',
+    ctaActionLabel: 'Daftar Program Kelas',
+    actionType: 'learning',
+    features: ['Simulasi Placement Test', 'Filter Level & Online/Offline', 'Matriks Jadwal & Pengajar', 'Pendaftaran Peserta'],
+    leadFormIndustry: 'Education',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Native & Certified', value: '35+ Pengajar' },
+      { label: 'Ukuran Kelas', value: 'Maks. 10 Peserta' },
+      { label: 'Kelulusan IELTS', value: 'Avg. Band 7.5' },
+    ],
+    items: [
+      {
+        id: 'TRN-01',
+        name: 'IELTS Intensive Preparation (Band 7.5+)',
+        category: 'English',
+        price: 2450000,
+        image: 'https://images.unsplash.com/photo-1456513080510-7bf3a84b82f8?auto=format&fit=crop&w=700&q=80',
+        description: '24 sesi intensif Listening, Reading, Writing & Speaking mock test mingguan.',
+      },
+      {
+        id: 'TRN-02',
+        name: 'Business English & Executive Presentation',
+        category: 'English',
+        price: 2100000,
+        image: 'https://images.unsplash.com/photo-1552664730-d307ca884978?auto=format&fit=crop&w=700&q=80',
+        description: 'Komunikasi negosiasi, rapat global, dan presentasi profesional untuk manajer.',
+      },
+      {
+        id: 'TRN-03',
+        name: 'Japanese Mastery JLPT N5 – N3',
+        category: 'Japanese',
+        price: 1950000,
+        image: 'https://images.unsplash.com/photo-1528164344705-47542687000d?auto=format&fit=crop&w=700&q=80',
+        description: 'Pembelajaran terstruktur Hiragana, Katakana, Kanji, dan percakapan kerja Jepang.',
+      },
+      {
+        id: 'TRN-04',
+        name: 'Mandarin Conversation & HSK Track',
+        category: 'Mandarin',
+        price: 2050000,
+        image: 'https://images.unsplash.com/photo-1503676260728-1c00da094a0b?auto=format&fit=crop&w=700&q=80',
+        description: 'Pelafalan nada akurat bersama pengajar lulusan Beijing untuk bisnis & studi.',
+      },
+    ],
+  },
+
+  // =========================================================================
+  // KATEGORI 10 – EVENT & VENUE (2 DEMOS)
+  // =========================================================================
+  'wedding-organizer': {
+    slug: 'wedding-organizer',
+    demoNumber: 23,
+    categoryId: 'event-venue',
+    categoryTitle: 'Wedding Organizer',
+    industryLabel: 'Event & Venue',
+    businessName: 'EVERAFTER Wedding',
+    tagline: 'Bespoke Wedding Planning, Editorial Styling & Celebration',
+    shortDescription: 'Website wedding organizer elegan dengan katalog venue, dekorasi, catering, fotografi, galeri, dan kalkulator budget pernikahan.',
+    heroHeadline: 'Merangkai Hari Pernikahan Impian Penuh Makna & Keindahan',
+    heroSubtitle: 'Susun paket pernikahan impian Anda: pilih venue, tema dekorasi, catering, dan dokumentasi, lalu hitung estimasi anggaran seketika.',
+    heroImage: 'https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#4D3D3A',
+    themeBadge: 'Luxury Wedding',
+    ctaActionLabel: 'Jadwalkan Konsultasi Wedding',
+    actionType: 'event',
+    features: ['Paket, Venue & Dekorasi', 'Catering & Fotografi', 'Kalkulator Budget Pernikahan', 'Jadwal Konsultasi & Booking'],
+    leadFormIndustry: 'Other',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'website',
+    stats: [
+      { label: 'Pernikahan Sukses', value: '340+ Pasangan' },
+      { label: 'Vendor Kurasi', value: '80+ Partner Premium' },
+      { label: 'Tim Lapangan', value: 'Dedicated Crew' },
+    ],
+    items: [
+      {
+        id: 'WED-01',
+        name: 'Intimate Garden Glasshouse (150 Pax)',
+        category: 'Intimate',
+        price: 95000000,
+        image: 'https://images.unsplash.com/photo-1511795409834-ef04bbd61622?auto=format&fit=crop&w=700&q=80',
+        description: 'Dekorasi floral segar, buffet & food stall 150 tamu, dokumentasi foto-video, dan 8 kru WO.',
+      },
+      {
+        id: 'WED-02',
+        name: 'Royal Grand Ballroom Package (500 Pax)',
+        category: 'Grand Ballroom',
+        price: 245000000,
+        image: 'https://images.unsplash.com/photo-1465495976277-4387d4b0b4c6?auto=format&fit=crop&w=700&q=80',
+        description: 'Ballroom bintang lima, pelaminan megah, live chamber orchestra, dan bridal suite 2 malam.',
+      },
+      {
+        id: 'WED-03',
+        name: 'Sunset Cliff Destination Wedding (100 Pax)',
+        category: 'Destination',
+        price: 165000000,
+        image: 'https://images.unsplash.com/photo-1519225421980-715cb0215aed?auto=format&fit=crop&w=700&q=80',
+        description: 'Upacara tepi tebing menghadap laut, seated gala dinner, fireworks, dan koordinator penuh.',
+      },
+      {
+        id: 'WED-04',
+        name: 'Heritage Traditional Akad & Resepsi (300 Pax)',
+        category: 'Traditional',
+        price: 145000000,
+        image: 'https://images.unsplash.com/photo-1520854221256-17451cc331bf?auto=format&fit=crop&w=700&q=80',
+        description: 'Rangkaian prosesi adat lengkap dengan MC adat, gamelan/akustik, dan catering Nusantara.',
+      },
+    ],
+  },
+
+  'event-venue': {
+    slug: 'event-venue',
+    demoNumber: 24,
+    categoryId: 'event-venue',
+    categoryTitle: 'Event Venue & Meeting Space',
+    industryLabel: 'Event & Venue',
+    businessName: 'GRAND HALL',
+    tagline: 'Premier Convention Center, Ballroom & Executive Meeting Suites',
+    shortDescription: 'Sistem reservasi venue & ruang meeting korporat dengan pilihan tata letak ruang, kalender ketersediaan, AV & catering.',
+    heroHeadline: 'Ruang Acara & Meeting Korporat Berstandar Internasional',
+    heroSubtitle: 'Pilih ruang sesuai kapasitas dan konfigurasi layout (Theater, Classroom, U-Shape, Banquet), lengkapi peralatan AV & catering, lalu reservasi.',
+    heroImage: 'https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1200&q=80',
+    accentColor: '#17243A',
+    themeBadge: 'Corporate Venue',
+    ctaActionLabel: 'Reservasi Ruang Acara',
+    actionType: 'event',
+    features: ['Meeting Room & Grand Ballroom', 'Konfigurasi Room Layout', 'Kalender Ketersediaan', 'Paket Meeting, AV & Catering'],
+    leadFormIndustry: 'Professional Services',
+    leadFormService: 'Custom Website / Web Application',
+    leadCategoryKey: 'webapp',
+    stats: [
+      { label: 'Kapasitas Maks.', value: '1.200 Delegasi' },
+      { label: 'Internet Dedicated', value: '1 Gbps Fiber' },
+      { label: 'Ruang Tersedia', value: '14 Hall & Suite' },
+    ],
+    items: [
+      {
+        id: 'VEN-01',
+        name: 'Grand Nusantara Ballroom',
+        category: 'Ballroom',
+        price: 45000000,
+        image: 'https://images.unsplash.com/photo-1519167758481-83f550bb49b3?auto=format&fit=crop&w=700&q=80',
+        description: 'Pillarless 1.100 m², ceiling 9m, LED videotron 12x4m, ideal untuk konferensi & gala dinner.',
+      },
+      {
+        id: 'VEN-02',
+        name: 'Executive Boardroom Summit',
+        category: 'Meeting Room',
+        price: 6500000,
+        image: 'https://images.unsplash.com/photo-1497366216548-37526070297c?auto=format&fit=crop&w=700&q=80',
+        description: 'Ruang direksi kedap suara untuk 24 orang dengan video conference 4K & barista service.',
+      },
+      {
+        id: 'VEN-03',
+        name: 'Skyline Conference Auditorium',
+        category: 'Auditorium',
+        price: 22000000,
+        image: 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?auto=format&fit=crop&w=700&q=80',
+        description: 'Kapasitas 300 kursi bertingkat, panggung akustik, ruang VIP speaker, dan foyer pameran.',
+      },
+      {
+        id: 'VEN-04',
+        name: 'Modular Training & Workshop Suite',
+        category: 'Meeting Room',
+        price: 9500000,
+        image: 'https://images.unsplash.com/photo-1517502884422-41eaead166d4?auto=format&fit=crop&w=700&q=80',
+        description: 'Ruang fleksibel hingga 80 peserta dengan dual projector, whiteboard magnetik & breakout area.',
+      },
+    ],
+  },
 };
+
+export const DEMO_LIST: DemoWebsiteConfig[] = Object.values(DEMO_WEBSITES).sort(
+  (a, b) => a.demoNumber - b.demoNumber
+);
+
+export function getDemosByCategory(categoryId: DemoCategoryId | 'all'): DemoWebsiteConfig[] {
+  if (categoryId === 'all') return DEMO_LIST;
+  return DEMO_LIST.filter((d) => d.categoryId === categoryId);
+}

@@ -1,104 +1,260 @@
 import React from 'react';
-import { type Language, translations } from '../../i18n';
+import { type Language } from '../../i18n';
 
 interface ServicesSectionProps {
   currentLang: Language;
   onOpenDetail: (key: string) => void;
+  onNavigate?: (path: string) => void;
 }
 
-export const ServicesSection: React.FC<ServicesSectionProps> = ({ currentLang, onOpenDetail }) => {
-  const t = translations[currentLang];
+export const ServicesSection: React.FC<ServicesSectionProps> = ({
+  currentLang,
+  onOpenDetail,
+  onNavigate,
+}) => {
+  const isId = currentLang === 'id';
 
   const services = [
     {
       key: 'website',
-      icon: 'web',
-      title: t.srv_1_title,
-      desc: t.srv_1_desc,
-      price: 'Rp 1.500.000',
+      icon: 'language',
+      pillar: 'Website Development',
+      title: 'Website Company Profile',
+      desc: isId
+        ? 'Hadirkan citra perusahaan yang kredibel dengan desain modern, struktur informasi jelas, dan formulir prospek terintegrasi.'
+        : 'Establish brand credibility with a crisp, fast corporate site structured for qualified inbound leads.',
     },
     {
       key: 'ecommerce',
       icon: 'shopping_bag',
-      title: t.srv_2_title,
-      desc: t.srv_2_desc,
-      price: 'Rp 4.500.000',
-    },
-    {
-      key: 'webapp',
-      icon: 'dashboard_customize',
-      title: t.srv_3_title,
-      desc: t.srv_3_desc,
-      price: 'Rp 8.000.000',
+      pillar: 'Website Development',
+      title: 'E-Commerce & Marketplace',
+      desc: isId
+        ? 'Platform jualan mandiri lengkap dengan manajemen katalog, varian produk, keranjang belanja, dan integrasi pembayaran.'
+        : 'Independent online storefront with catalog management, variants, cart, and integrated payment checkout.',
     },
     {
       key: 'marketplace',
       icon: 'calendar_month',
-      title: t.srv_4_title,
-      desc: t.srv_4_desc,
-      price: 'Rp 12.000.000',
+      pillar: 'Website Development',
+      title: 'Booking & Reservation System',
+      desc: isId
+        ? 'Otomatisasi pemesanan jadwal layanan, kamar, armada, atau ruang acara secara real-time tanpa bentrok.'
+        : 'Real-time scheduling and booking workflows for clinics, hospitality, rentals, and service businesses.',
+    },
+    {
+      key: 'webapp',
+      icon: 'dashboard_customize',
+      pillar: 'Website Development',
+      title: 'Custom Web Application',
+      desc: isId
+        ? 'Aplikasi web kustom seperti ERP, CRM, inventaris, dan portal klien yang dibangun khusus mengikuti SOP perusahaan.'
+        : 'Tailored internal systems—ERP, CRM, inventory, and client portals—engineered around your exact SOPs.',
     },
     {
       key: 'ai',
-      icon: 'smart_toy',
-      title: t.srv_5_title,
-      desc: t.srv_5_desc,
-      price: 'Rp 3.500.000',
+      icon: 'hub',
+      pillar: 'Website Development',
+      title: 'Business Digitalization',
+      desc: isId
+        ? 'Integrasikan alur kerja, persetujuan dokumen, dan pelaporan lintas divisi agar operasional lebih cepat dan terukur.'
+        : 'Connect approval workflows, automated notifications, and unified reporting across your business teams.',
     },
     {
       key: 'maintenance',
-      icon: 'cloud_sync',
-      title: t.srv_6_title,
-      desc: t.srv_6_desc,
-      price: 'Rp 1.500.000 /bln',
+      icon: 'campaign',
+      pillar: 'Digital Marketing',
+      title: 'SEO & Digital Marketing',
+      desc: isId
+        ? 'Pengelolaan Google Ads Management profesional, optimasi SEO, dan strategi akuisisi pelanggan terukur berbasis data.'
+        : 'Professional Google Ads Management, SEO optimization, and measurable digital growth campaigns.',
     },
   ];
 
   return (
-    <section id="layanan" className="py-20 bg-ice">
+    <section
+      id="layanan"
+      className="py-16 lg:py-20 bg-white border-t border-neutral-border"
+    >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-        {/* Section Header */}
-        <div className="max-w-2xl mb-12">
-          <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
-            {t.services_tag}
-          </span>
-          <h2 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight">
-            {t.services_title}
+        {/* Compact Section Header */}
+        <div className="max-w-3xl mb-8">
+          <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
+            {isId ? 'Tiga Kompetensi Bisnis Utama' : 'Three Core Business Lines'}
+          </p>
+          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-[34px] text-navy tracking-tight [text-wrap:balance]">
+            {isId
+              ? 'Tiga Pilar Layanan Teknologi & Pertumbuhan Digital'
+              : 'Three Core Pillars for Software Engineering & Digital Growth'}
           </h2>
-          <p className="text-neutral-muted text-base mt-2">
-            {t.services_subtitle}
+          <p className="text-neutral-muted text-sm sm:text-base mt-2 leading-relaxed">
+            {isId
+              ? 'Smart Tech Digital Indonesia memisahkan Website Development, Mobile Application Development, dan Digital Marketing secara jelas agar perusahaan Anda mendapatkan tim spesialis serta struktur harga yang transparan.'
+              : 'Smart Tech Digital Indonesia cleanly separates Website Development, Mobile Application Development, and Digital Marketing with dedicated specialists and transparent pricing.'}
           </p>
         </div>
 
-        {/* 6 Service Cards Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {services.map((s) => (
-            <div
-              key={s.key}
-              className="bg-white rounded-xl p-6 border border-neutral-border hover:border-blue shadow-xs hover:shadow-md flex flex-col justify-between transition-all group"
-            >
-              <div className="flex flex-col gap-4">
-                <div className="w-12 h-12 rounded-lg bg-blue-soft border border-blue-border flex items-center justify-center text-blue group-hover:bg-blue group-hover:text-white transition-all">
-                  <span className="material-symbols-outlined text-2xl">{s.icon}</span>
+        {/* Three Separated Core Pillar Cards */}
+        {onNavigate && (
+          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-10">
+            {/* Pillar 1: Website Development */}
+            <div className="rounded-2xl p-6 bg-[#F0F7FF] border border-slate-200 flex flex-col justify-between gap-5">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
+                  <span className="font-bold text-[#2F70F2]">01 · Website Development</span>
+                  <span className="text-slate-500">One-Time Project</span>
                 </div>
-                <div>
-                  <h3 className="font-heading font-bold text-xl text-navy">{s.title}</h3>
-                  <p className="text-neutral-muted text-sm mt-1.5 leading-relaxed">{s.desc}</p>
+                <h3 className="font-heading font-bold text-xl text-[#171E24] leading-snug">
+                  Website Development &amp; Custom Web Solutions
+                </h3>
+                <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
+                  Website company profile, e-commerce, sistem booking, admin dashboard, integrasi API, hingga aplikasi web enterprise custom.
+                </p>
+                <div className="mt-3 text-xs font-mono font-semibold text-[#171E24] tabular-nums">
+                  Mulai Rp2.900.000
                 </div>
               </div>
-              <div className="pt-6 mt-6 border-t border-neutral-border flex items-center justify-between">
-                <div>
-                  <span className="block font-mono text-[11px] text-neutral-muted uppercase">
-                    {t.start_from}
-                  </span>
-                  <span className="font-heading font-bold text-lg text-blue">{s.price}</span>
-                </div>
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
                 <button
-                  onClick={() => onOpenDetail(s.key)}
-                  className="inline-flex items-center gap-1 text-xs font-mono text-navy group-hover:text-blue font-semibold transition-colors cursor-pointer"
+                  type="button"
+                  onClick={() => onNavigate('/services/website-development')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <span>{t.btn_detail}</span>
-                  <span className="material-symbols-outlined text-sm">arrow_forward</span>
+                  <span>Services</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/pricing/website-development')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Pricing</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Pillar 2: Mobile Application Development */}
+            <div className="rounded-2xl p-6 bg-[#171E24] text-white border border-slate-800 flex flex-col justify-between gap-5">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
+                  <span className="font-bold text-[#00D2D3]">02 · Mobile Application</span>
+                  <span className="text-slate-400">Android &amp; iOS</span>
+                </div>
+                <h3 className="font-heading font-bold text-xl text-white leading-snug">
+                  Mobile Application Development
+                </h3>
+                <p className="text-xs sm:text-[13px] text-slate-300 mt-2 leading-relaxed">
+                  Pengembangan aplikasi Android &amp; iOS custom lengkap dengan UI/UX profesional, backend, database, admin dashboard, QA, dan publikasi store.
+                </p>
+                <div className="mt-3 text-xs font-mono font-semibold text-[#00D2D3] tabular-nums">
+                  Mulai Rp25.000.000
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/services/mobile-application-development')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Services</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/pricing/mobile-application-development')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Pricing</span>
+                </button>
+              </div>
+            </div>
+
+            {/* Pillar 3: Digital Marketing */}
+            <div className="rounded-2xl p-6 bg-[#E8FBFB]/70 border border-slate-200 flex flex-col justify-between gap-5">
+              <div>
+                <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
+                  <span className="font-bold text-[#00AEB0]">03 · Digital Marketing</span>
+                  <span className="text-slate-500">Management Fee Bulanan</span>
+                </div>
+                <h3 className="font-heading font-bold text-xl text-[#171E24] leading-snug">
+                  Digital Marketing &amp; Advertising Solutions
+                </h3>
+                <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
+                  Pengelolaan Google Ads Management (Search, Display, YouTube), SEO Management, dan strategi digital marketing — budget iklan terpisah langsung ke Google.
+                </p>
+                <div className="mt-3 text-xs font-mono font-semibold text-[#171E24] tabular-nums">
+                  Mulai Rp1.500.000 / bulan
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/services/digital-marketing')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Services</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/pricing/digital-marketing')}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>Pricing</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Clean 6-Item Solution Highlights Grid */}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {services.map((service) => (
+            <div
+              key={service.key}
+              className="group rounded-xl p-6 bg-ice/50 hover:bg-white border border-neutral-border hover:border-blue/60 transition-all duration-200 flex flex-col justify-between gap-5"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="w-10 h-10 rounded-lg bg-white border border-neutral-border flex items-center justify-center text-blue group-hover:bg-blue group-hover:text-white group-hover:border-blue transition-colors">
+                    <span className="material-symbols-outlined text-xl" aria-hidden="true">
+                      {service.icon}
+                    </span>
+                  </div>
+                  <span className="font-mono text-[10px] font-semibold text-slate-500">
+                    {service.pillar}
+                  </span>
+                </div>
+                <h3 className="font-heading font-bold text-lg text-navy leading-snug">
+                  {service.title}
+                </h3>
+                <p className="text-neutral-muted text-xs sm:text-[13px] leading-relaxed">
+                  {service.desc}
+                </p>
+              </div>
+
+              <div className="pt-3 border-t border-neutral-border/70">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (service.pillar === 'Digital Marketing' && onNavigate) {
+                      onNavigate('/services/digital-marketing');
+                    } else {
+                      onOpenDetail(service.key);
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer whitespace-nowrap"
+                >
+                  <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    arrow_forward
+                  </span>
                 </button>
               </div>
             </div>

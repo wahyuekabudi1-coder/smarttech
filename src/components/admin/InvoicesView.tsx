@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Invoice, Project, Client } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface InvoicesViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -37,7 +38,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const fetchList = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/invoices');
+      const res = await adminFetch('/api/admin/invoices');
       const data = await res.json();
       if (data.success) {
         setList(data.data || []);
@@ -52,8 +53,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const fetchProjectsAndClients = async () => {
     try {
       const [pRes, cRes] = await Promise.all([
-        fetch('/api/admin/projects'),
-        fetch('/api/admin/clients'),
+        adminFetch('/api/admin/projects'),
+        adminFetch('/api/admin/clients'),
       ]);
       const pData = await pRes.json();
       const cData = await cRes.json();
@@ -67,7 +68,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const fetchDetail = async (invId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/invoices/${invId}`);
+      const res = await adminFetch(`/api/admin/invoices/${invId}`);
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
@@ -96,7 +97,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const handleMarkPaid = async () => {
     if (!selected) return;
     try {
-      const res = await fetch(`/api/admin/invoices/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/invoices/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -121,7 +122,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       const url = mode === 'edit' && id ? `/api/admin/invoices/${id}` : '/api/admin/invoices';
       const method = mode === 'edit' ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -140,7 +141,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const handleDelete = async (invId: string) => {
     if (!confirm('Hapus tagihan ini?')) return;
     try {
-      const res = await fetch(`/api/admin/invoices/${invId}`, {
+      const res = await adminFetch(`/api/admin/invoices/${invId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

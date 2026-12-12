@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { DocumentItem } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface DocumentsViewProps {
   onToast: (title: string, msg: string) => void;
@@ -19,7 +20,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
   const fetchDocs = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/documents');
+      const res = await adminFetch('/api/admin/documents');
       const data = await res.json();
       if (data.success) {
         setDocs(data.data || []);
@@ -38,7 +39,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
   const handleAddDoc = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/admin/documents', {
+      const res = await adminFetch('/api/admin/documents', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -65,7 +66,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
   const handleDeleteDoc = async (docId: string) => {
     if (!confirm('Hapus dokumen ini dari arsip?')) return;
     try {
-      const res = await fetch(`/api/admin/documents/${docId}`, {
+      const res = await adminFetch(`/api/admin/documents/${docId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

@@ -79,28 +79,102 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
       );
     `);
 
-    // Normalized Leads table
+    // Normalized Leads table (with full 2-step lead capture, UTM, consent timestamps, and follow-up history)
     await client.query(`
       CREATE TABLE IF NOT EXISTS leads (
         id VARCHAR(64) PRIMARY KEY,
         name VARCHAR(255) NOT NULL,
+        company VARCHAR(255),
+        industry VARCHAR(128),
+        service_interest VARCHAR(128),
+        request_type VARCHAR(64),
+        description TEXT,
         email VARCHAR(255),
-        whatsapp VARCHAR(64) NOT NULL,
+        whatsapp VARCHAR(64) NOT NULL DEFAULT '',
         phone VARCHAR(64),
         address TEXT,
-        source VARCHAR(32) NOT NULL DEFAULT 'Website',
-        status VARCHAR(64) NOT NULL DEFAULT 'Baru',
+        budget VARCHAR(64),
+        timeline VARCHAR(64),
+        follow_up_preference VARCHAR(128),
+        source VARCHAR(64) NOT NULL DEFAULT 'Direct Traffic',
+        interest_source VARCHAR(255),
+        utm JSONB DEFAULT '{}'::jsonb,
+        landing_page TEXT,
+        referrer TEXT,
+        status VARCHAR(64) NOT NULL DEFAULT 'New Lead',
         assigned_marketing VARCHAR(128),
         next_follow_up_date VARCHAR(64),
-        consent_given BOOLEAN NOT NULL DEFAULT true,
+        next_follow_up_time VARCHAR(32),
+        consent_given BOOLEAN NOT NULL DEFAULT false,
+        communication_consent BOOLEAN NOT NULL DEFAULT false,
+        communication_consent_at TIMESTAMPTZ,
+        marketing_consent BOOLEAN NOT NULL DEFAULT false,
+        marketing_consent_at TIMESTAMPTZ,
+        submission_id VARCHAR(128),
         consultation_id VARCHAR(64),
         client_id VARCHAR(64),
         notes JSONB DEFAULT '[]'::jsonb,
         activities JSONB DEFAULT '[]'::jsonb,
+        follow_up_history JSONB DEFAULT '[]'::jsonb,
         created_at TIMESTAMPTZ DEFAULT NOW(),
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+
+    // Ensure seamless migration for pre-existing PostgreSQL databases
+    const leadAlterStatements = [
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS company VARCHAR(255)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS industry VARCHAR(128)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS service_interest VARCHAR(128)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS request_type VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS description TEXT`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS budget VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS timeline VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up_preference VARCHAR(128)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS interest_source VARCHAR(255)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS utm JSONB DEFAULT '{}'::jsonb`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS landing_page TEXT`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS referrer TEXT`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS next_follow_up_time VARCHAR(32)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS communication_consent BOOLEAN NOT NULL DEFAULT false`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS communication_consent_at TIMESTAMPTZ`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS marketing_consent BOOLEAN NOT NULL DEFAULT false`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS marketing_consent_at TIMESTAMPTZ`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS submission_id VARCHAR(128)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up_history JSONB DEFAULT '[]'::jsonb`,
+      `ALTER TABLE leads ALTER COLUMN source TYPE VARCHAR(64)`,
+    ];
+    for (const stmt of leadAlterStatements) {
+      await client.query(stmt);
+    }
+
+    // Indexes for fast CRM search, filtering, analytics, and idempotency
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_status ON leads (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_created_at ON leads (created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_source ON leads (source);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_service_interest ON leads (service_interest);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_budget ON leads (budget);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_whatsapp ON leads (whatsapp);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_email ON leads (email);`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_submission_id ON leads (submission_id) WHERE submission_id IS NOT NULL;`);
+
+    // Admin Notifications table (internal CRM alerts for incoming leads)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS admin_notifications (
+        id VARCHAR(64) PRIMARY KEY,
+        type VARCHAR(32) NOT NULL DEFAULT 'new_lead',
+        title VARCHAR(255) NOT NULL,
+        message TEXT NOT NULL,
+        lead_id VARCHAR(64) REFERENCES leads(id) ON DELETE SET NULL,
+        lead_name VARCHAR(255),
+        service_interest VARCHAR(128),
+        lead_source VARCHAR(64),
+        read BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_notifications_created_at ON admin_notifications (created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_notifications_read ON admin_notifications (read);`);
 
     // Consultations table
     await client.query(`
@@ -354,28 +428,118 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       for (const lead of adminData.leads) {
         await client.query(`
           INSERT INTO leads (
-            id, name, email, whatsapp, phone, address, source, status, assigned_marketing,
-            next_follow_up_date, consent_given, consultation_id, client_id, notes, activities, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+            id, name, company, industry, service_interest, request_type, description,
+            email, whatsapp, phone, address, budget, timeline, follow_up_preference,
+            source, interest_source, utm, landing_page, referrer,
+            status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+            consent_given, communication_consent, communication_consent_at,
+            marketing_consent, marketing_consent_at, submission_id,
+            consultation_id, client_id, notes, activities, follow_up_history,
+            created_at, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, $10, $11, $12, $13, $14,
+            $15, $16, $17, $18, $19,
+            $20, $21, $22, $23,
+            $24, $25, $26,
+            $27, $28, $29,
+            $30, $31, $32, $33, $34,
+            $35, $36
+          )
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
+            company = EXCLUDED.company,
+            industry = EXCLUDED.industry,
+            service_interest = EXCLUDED.service_interest,
+            request_type = EXCLUDED.request_type,
+            description = EXCLUDED.description,
             email = EXCLUDED.email,
             whatsapp = EXCLUDED.whatsapp,
             phone = EXCLUDED.phone,
             address = EXCLUDED.address,
+            budget = EXCLUDED.budget,
+            timeline = EXCLUDED.timeline,
+            follow_up_preference = EXCLUDED.follow_up_preference,
             source = EXCLUDED.source,
+            interest_source = EXCLUDED.interest_source,
+            utm = EXCLUDED.utm,
+            landing_page = EXCLUDED.landing_page,
+            referrer = EXCLUDED.referrer,
             status = EXCLUDED.status,
             assigned_marketing = EXCLUDED.assigned_marketing,
             next_follow_up_date = EXCLUDED.next_follow_up_date,
+            next_follow_up_time = EXCLUDED.next_follow_up_time,
+            communication_consent = EXCLUDED.communication_consent,
+            communication_consent_at = EXCLUDED.communication_consent_at,
+            marketing_consent = EXCLUDED.marketing_consent,
+            marketing_consent_at = EXCLUDED.marketing_consent_at,
+            consultation_id = EXCLUDED.consultation_id,
+            client_id = EXCLUDED.client_id,
             notes = EXCLUDED.notes,
             activities = EXCLUDED.activities,
+            follow_up_history = EXCLUDED.follow_up_history,
             updated_at = EXCLUDED.updated_at
         `, [
-          lead.id, lead.name, lead.email || null, lead.whatsapp, lead.phone || null, lead.address || null,
-          lead.source || 'Website', lead.status || 'Baru', lead.assignedMarketing || null, lead.nextFollowUpDate || null,
-          lead.consentGiven !== false, lead.consultationId || null, lead.clientId || null,
-          JSON.stringify(lead.notes || []), JSON.stringify(lead.activities || []),
-          lead.createdAt || new Date().toISOString(), lead.updatedAt || new Date().toISOString()
+          lead.id,
+          lead.name,
+          lead.company || null,
+          lead.industry || null,
+          lead.serviceInterest || null,
+          lead.requestType || null,
+          lead.description || null,
+          lead.email || null,
+          lead.whatsapp || '',
+          lead.phone || null,
+          lead.address || null,
+          lead.budget || null,
+          lead.timeline || null,
+          lead.followUpPreference || null,
+          lead.source || 'Direct Traffic',
+          lead.interestSource || null,
+          JSON.stringify(lead.utm || {}),
+          lead.landingPage || null,
+          lead.referrer || null,
+          lead.status || 'New Lead',
+          lead.assignedMarketing || null,
+          lead.nextFollowUpDate || null,
+          lead.nextFollowUpTime || null,
+          lead.consentGiven !== false,
+          lead.communicationConsent !== undefined ? Boolean(lead.communicationConsent) : lead.consentGiven !== false,
+          lead.communicationConsentAt || null,
+          Boolean(lead.marketingConsent),
+          lead.marketingConsentAt || null,
+          lead.submissionId || null,
+          lead.consultationId || null,
+          lead.clientId || null,
+          JSON.stringify(lead.notes || []),
+          JSON.stringify(lead.activities || []),
+          JSON.stringify(lead.followUpHistory || []),
+          lead.createdAt || new Date().toISOString(),
+          lead.updatedAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 1.5 Admin Notifications
+    if (Array.isArray(adminData.notifications)) {
+      for (const notif of adminData.notifications.slice(0, 100)) {
+        await client.query(`
+          INSERT INTO admin_notifications (
+            id, type, title, message, lead_id, lead_name, service_interest, lead_source, read, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          ON CONFLICT (id) DO UPDATE SET
+            read = EXCLUDED.read
+        `, [
+          notif.id,
+          notif.type || 'new_lead',
+          notif.title,
+          notif.message,
+          notif.leadId || null,
+          notif.leadName || null,
+          notif.serviceInterest || null,
+          notif.leadSource || null,
+          Boolean(notif.read),
+          notif.createdAt || new Date().toISOString(),
         ]);
       }
     }
@@ -557,5 +721,130 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
     if (shouldRelease) {
       client.release();
     }
+  }
+}
+
+/**
+ * Persists a newly created lead, its internal notification, and activity log atomically in a PostgreSQL transaction.
+ */
+export async function persistLeadTransaction(
+  lead: any,
+  notification: any,
+  activityLog: any,
+  fullStoreSnapshot: any
+): Promise<boolean> {
+  if (!pool) return false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    await client.query(`
+      INSERT INTO leads (
+        id, name, company, industry, service_interest, request_type, description,
+        email, whatsapp, phone, address, budget, timeline, follow_up_preference,
+        source, interest_source, utm, landing_page, referrer,
+        status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+        consent_given, communication_consent, communication_consent_at,
+        marketing_consent, marketing_consent_at, submission_id,
+        consultation_id, client_id, notes, activities, follow_up_history,
+        created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6, $7,
+        $8, $9, $10, $11, $12, $13, $14,
+        $15, $16, $17, $18, $19,
+        $20, $21, $22, $23,
+        $24, $25, $26,
+        $27, $28, $29,
+        $30, $31, $32, $33, $34,
+        $35, $36
+      )
+      ON CONFLICT (id) DO NOTHING
+    `, [
+      lead.id,
+      lead.name,
+      lead.company || null,
+      lead.industry || null,
+      lead.serviceInterest || null,
+      lead.requestType || null,
+      lead.description || null,
+      lead.email || null,
+      lead.whatsapp || '',
+      lead.phone || null,
+      lead.address || null,
+      lead.budget || null,
+      lead.timeline || null,
+      lead.followUpPreference || null,
+      lead.source || 'Direct Traffic',
+      lead.interestSource || null,
+      JSON.stringify(lead.utm || {}),
+      lead.landingPage || null,
+      lead.referrer || null,
+      lead.status || 'New Lead',
+      lead.assignedMarketing || null,
+      lead.nextFollowUpDate || null,
+      lead.nextFollowUpTime || null,
+      lead.consentGiven !== false,
+      Boolean(lead.communicationConsent),
+      lead.communicationConsentAt || null,
+      Boolean(lead.marketingConsent),
+      lead.marketingConsentAt || null,
+      lead.submissionId || null,
+      lead.consultationId || null,
+      lead.clientId || null,
+      JSON.stringify(lead.notes || []),
+      JSON.stringify(lead.activities || []),
+      JSON.stringify(lead.followUpHistory || []),
+      lead.createdAt || new Date().toISOString(),
+      lead.updatedAt || new Date().toISOString(),
+    ]);
+
+    if (notification) {
+      await client.query(`
+        INSERT INTO admin_notifications (
+          id, type, title, message, lead_id, lead_name, service_interest, lead_source, read, created_at
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+        ON CONFLICT (id) DO NOTHING
+      `, [
+        notification.id,
+        notification.type || 'new_lead',
+        notification.title,
+        notification.message,
+        notification.leadId || lead.id,
+        notification.leadName || lead.name,
+        notification.serviceInterest || lead.serviceInterest || null,
+        notification.leadSource || lead.source || null,
+        Boolean(notification.read),
+        notification.createdAt || new Date().toISOString(),
+      ]);
+    }
+
+    if (activityLog) {
+      await client.query(`
+        INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
+        VALUES ($1, $2, $3, $4, $5, $6)
+        ON CONFLICT (id) DO NOTHING
+      `, [
+        activityLog.id,
+        activityLog.timestamp || new Date().toISOString(),
+        activityLog.user,
+        activityLog.module,
+        activityLog.action,
+        activityLog.details || null,
+      ]);
+    }
+
+    await client.query(
+      'INSERT INTO app_state (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()',
+      ['admin_store', JSON.stringify(fullStoreSnapshot)]
+    );
+
+    await client.query('COMMIT');
+    return true;
+  } catch (err: any) {
+    await client.query('ROLLBACK');
+    console.error('[PostgreSQL] persistLeadTransaction rollback:', err.message);
+    return false;
+  } finally {
+    client.release();
   }
 }

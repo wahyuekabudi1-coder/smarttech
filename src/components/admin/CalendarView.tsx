@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { CalendarEvent } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface CalendarViewProps {
   onToast: (title: string, msg: string) => void;
@@ -21,7 +22,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
   const fetchEvents = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/admin/calendar');
+      const res = await adminFetch('/api/admin/calendar');
       const data = await res.json();
       if (data.success) {
         setEvents(data.data || []);
@@ -40,7 +41,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
   const handleAddEvent = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('/api/admin/calendar', {
+      const res = await adminFetch('/api/admin/calendar', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -69,7 +70,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
   const handleDeleteEvent = async (eventId: string) => {
     if (!confirm('Hapus agenda ini?')) return;
     try {
-      const res = await fetch(`/api/admin/calendar/${eventId}`, {
+      const res = await adminFetch(`/api/admin/calendar/${eventId}`, {
         method: 'DELETE',
       });
       const data = await res.json();

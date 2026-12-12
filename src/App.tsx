@@ -1,11 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import type { Language } from './i18n';
+import type { AdminNotification, LeadSourceCategory } from './types';
+import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
+import {
+  adminFetch,
+  clearAdminSession,
+  getAdminUser,
+  onAdminUnauthorized,
+  type AdminUserInfo,
+} from './lib/adminAuthClient';
+
 import { Header } from './components/public/Header';
 import { Hero } from './components/public/Hero';
 import { EngineeringBanner } from './components/public/EngineeringBanner';
 import { ServicesSection } from './components/public/ServicesSection';
 import { PortfolioSection } from './components/public/PortfolioSection';
-import { PricingSection } from './components/public/PricingSection';
+import { PricingSection, type SelectedPricingPayload } from './components/public/PricingSection';
+import {
+  DigitalMarketingPricingSection,
+  type SelectedDigitalMarketingPayload,
+} from './components/public/DigitalMarketingPricingSection';
+import {
+  MobileAppPricingSection,
+  type SelectedMobileAppPayload,
+} from './components/public/MobileAppPricingSection';
+import {
+  ServicesCategoryPage,
+  type SelectedServicePayload,
+} from './components/public/ServicesCategoryPage';
+import type { MobilePlatformOption } from './data/pricingPackages';
 import { AboutSection } from './components/public/AboutSection';
 import { InquirySection } from './components/public/InquirySection';
 import { Footer } from './components/public/Footer';
@@ -13,9 +36,10 @@ import { ServiceDetailModal } from './components/public/ServiceDetailModal';
 import { PortfolioDetailModal } from './components/public/PortfolioDetailModal';
 import { DemoShowcaseSection } from './components/public/DemoShowcaseSection';
 import { DemoWebsiteView } from './components/demo/DemoWebsiteView';
-import { ProcessStepsSection } from './components/public/ProcessStepsSection';
-import { TestimonialsSection } from './components/public/TestimonialsSection';
+import { DEMO_WEBSITES, type DemoWebsiteConfig } from './data/demoWebsites';
+import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
 
+import { AdminLogin } from './components/admin/AdminLogin';
 import { AdminLayout } from './components/admin/AdminLayout';
 import { DashboardView } from './components/admin/DashboardView';
 import { LeadsView } from './components/admin/LeadsView';
@@ -43,9 +67,29 @@ export const App: React.FC = () => {
   const [activeServiceKey, setActiveServiceKey] = useState<string | null>(null);
   const [activeProjectKey, setActiveProjectKey] = useState<string | null>(null);
 
-  // Inquiry Form pre-fills
+  // Inquiry Form pre-fills & Attribution
   const [prefillCategory, setPrefillCategory] = useState<string>('website');
+  const [prefillIndustry, setPrefillIndustry] = useState<string>('');
+  const [prefillServiceInterest, setPrefillServiceInterest] = useState<string>('');
   const [prefillMessage, setPrefillMessage] = useState<string>('');
+  const [prefillRequestType, setPrefillRequestType] = useState<string>('Konsultasi Proyek');
+  const [prefillLeadSource, setPrefillLeadSource] = useState<LeadSourceCategory | undefined>(undefined);
+  const [prefillInterestSource, setPrefillInterestSource] = useState<string>('');
+  const [prefillPackageName, setPrefillPackageName] = useState<string>('');
+  const [prefillPackagePrice, setPrefillPackagePrice] = useState<string>('');
+  const [prefillBudget, setPrefillBudget] = useState<string>('');
+  const [prefillIsEnterprise, setPrefillIsEnterprise] = useState<boolean>(false);
+  const [prefillServiceLine, setPrefillServiceLine] = useState<
+    'Website Development' | 'Mobile Application Development' | 'Digital Marketing' | ''
+  >('');
+  const [prefillServiceSubcategory, setPrefillServiceSubcategory] = useState<string>('');
+  const [prefillCampaignQuota, setPrefillCampaignQuota] = useState<string>('');
+  const [prefillSelectedPlatform, setPrefillSelectedPlatform] = useState<MobilePlatformOption | ''>('');
+
+  // Admin Auth & Notifications
+  const [adminUser, setAdminUser] = useState<AdminUserInfo | null>(() => getAdminUser());
+  const [adminNotifications, setAdminNotifications] = useState<AdminNotification[]>([]);
+  const [adminUnreadCount, setAdminUnreadCount] = useState<number>(0);
 
   // Portal State
   const [portalClient, setPortalClient] = useState<any>(null);
@@ -55,13 +99,16 @@ export const App: React.FC = () => {
   // Toast Queue
   const [toasts, setToasts] = useState<ToastData[]>([]);
 
-  const addToast = (title: string, message: string, type: 'success' | 'info' | 'error' = 'success') => {
-    const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
-    setToasts((prev) => [...prev, { id, title, message, type }]);
-    setTimeout(() => {
-      setToasts((prev) => prev.filter((t) => t.id !== id));
-    }, 4500);
-  };
+  const addToast = useCallback(
+    (title: string, message: string, type: 'success' | 'info' | 'error' = 'success') => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).substring(2, 6)}`;
+      setToasts((prev) => [...prev, { id, title, message, type }]);
+      setTimeout(() => {
+        setToasts((prev) => prev.filter((t) => t.id !== id));
+      }, 4500);
+    },
+    []
+  );
 
   const dismissToast = (id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -75,6 +122,11 @@ export const App: React.FC = () => {
     window.scrollTo(0, 0);
   };
 
+  // Initialize UTM & referrer attribution on first load
+  useEffect(() => {
+    initLeadAttribution();
+  }, []);
+
   useEffect(() => {
     const handlePopState = () => {
       setCurrentPath(window.location.pathname);
@@ -83,9 +135,288 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  const handleSelectPackage = (packageName: string, category: string) => {
+  // Route-level SEO metadata (Title & Meta Description)
+  useEffect(() => {
+    const clean = currentPath.replace(/\/$/, '') || '/';
+    let title = 'Smart Tech Digital Indonesia — Website, Mobile Application & Digital Marketing';
+    let desc =
+      'Smart Tech Digital Indonesia menyediakan layanan Website Development, Mobile Application Development (Android & iOS), dan Digital Marketing (Google Ads Management & SEO) dengan harga transparan.';
+
+    if (clean === '/services/website-development') {
+      title = 'Website Development Services | Smart Tech Digital Indonesia';
+      desc =
+        'Layanan pembuatan website profesional, e-commerce, sistem booking, dashboard admin, integrasi API, dan aplikasi web custom untuk bisnis di Indonesia.';
+    } else if (clean === '/services/mobile-application-development') {
+      title = 'Mobile Application Development Services (Android & iOS) | Smart Tech Digital Indonesia';
+      desc =
+        'Custom Android & iOS Application Development untuk bisnis dan perusahaan: UI/UX design, backend API, push notification, integrasi sistem, dan publikasi App Store & Google Play.';
+    } else if (clean === '/services/digital-marketing') {
+      title = 'Digital Marketing & Google Ads Services | Smart Tech Digital Indonesia';
+      desc =
+        'Layanan Google Ads Management, Google Search Ads, Display Ads, YouTube Ads, SEO Management, dan strategi digital marketing terukur untuk bisnis Anda.';
+    } else if (clean === '/pricing/website-development' || clean === '/pricing' || clean === '/harga') {
+      title = 'Website Development Pricing | Smart Tech Digital Indonesia';
+      desc =
+        'Daftar harga paket pembuatan website Essential (Rp2.900.000), Professional (Rp5.900.000), Business (Rp11.900.000), dan Enterprise (Mulai Rp25.000.000).';
+    } else if (clean === '/pricing/mobile-application-development') {
+      title = 'Mobile Application Development Pricing (Android & iOS) | Smart Tech Digital Indonesia';
+      desc =
+        'Paket pengembangan aplikasi mobile Android & iOS: Business Starter (Rp25.000.000), Business Professional (Rp45.000.000), Enterprise Professional (Rp75.000.000), dan Enterprise Custom Solution (Mulai Rp125.000.000).';
+    } else if (clean === '/pricing/digital-marketing') {
+      title = 'Google Ads Management Pricing — Digital Marketing | Smart Tech Digital Indonesia';
+      desc =
+        'Paket jasa pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included) untuk 1 hingga 20 campaign.';
+    } else if (clean === '/konsultasi' || clean === '/kontak') {
+      title = 'Konsultasi Website, Aplikasi Mobile & Digital Marketing | Smart Tech Digital Indonesia';
+      desc =
+        'Jadwalkan konsultasi proyek Website Development, Mobile Application Development, atau strategi Google Ads Management bersama tim Smart Tech Digital Indonesia.';
+    } else if (clean === '/about') {
+      title = 'Tentang Kami | Smart Tech Digital Indonesia';
+      desc =
+        'Kenali Smart Tech Digital Indonesia, partner pengembangan website, aplikasi mobile Android & iOS, sistem bisnis custom, dan digital marketing terukur di Indonesia.';
+    } else if (clean === '/demos') {
+      title = '24 Demo Website Bisnis Interaktif | Smart Tech Digital Indonesia';
+      desc =
+        'Jelajahi 24 website demo industri lengkap dengan desain kustom dan alur transaksi interaktif karya Smart Tech Digital Indonesia.';
+    }
+
+    document.title = title;
+    const metaDesc = document.querySelector('meta[name="description"]');
+    if (metaDesc) {
+      metaDesc.setAttribute('content', desc);
+    }
+  }, [currentPath]);
+
+  // Subscribe to global 401 handler for Admin session expiry
+  useEffect(() => {
+    return onAdminUnauthorized(() => {
+      setAdminUser(null);
+      setAdminNotifications([]);
+      setAdminUnreadCount(0);
+      addToast('Sesi Admin Berakhir', 'Silakan login kembali untuk mengakses dashboard admin.', 'info');
+    });
+  }, [addToast]);
+
+  // Fetch & poll admin notifications while authenticated on /admin/*
+  const fetchAdminNotifications = useCallback(async () => {
+    if (!adminUser) return;
+    try {
+      const res = await adminFetch('/api/admin/notifications');
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data.success) {
+        setAdminNotifications(data.data || []);
+        setAdminUnreadCount(data.unreadCount || 0);
+      }
+    } catch {
+      // ignore transient network errors
+    }
+  }, [adminUser]);
+
+  useEffect(() => {
+    if (!adminUser || !currentPath.startsWith('/admin')) return;
+    fetchAdminNotifications();
+    const timer = setInterval(fetchAdminNotifications, 25000);
+    return () => clearInterval(timer);
+  }, [adminUser, currentPath, fetchAdminNotifications]);
+
+  const handleMarkAllNotificationsRead = async () => {
+    try {
+      await adminFetch('/api/admin/notifications/mark-read', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ all: true }),
+      });
+      fetchAdminNotifications();
+    } catch {
+      // ignore
+    }
+  };
+
+  const handleNotificationClick = async (notif: AdminNotification) => {
+    try {
+      if (!notif.read) {
+        await adminFetch('/api/admin/notifications/mark-read', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ id: notif.id }),
+        });
+        fetchAdminNotifications();
+      }
+    } catch {
+      // ignore
+    }
+    if (notif.leadId) {
+      navigate(`/admin/leads/${notif.leadId}`);
+    }
+  };
+
+  const handleAdminLogout = async () => {
+    try {
+      await adminFetch('/api/admin/auth/logout', { method: 'POST' });
+    } catch {
+      // ignore
+    }
+    clearAdminSession();
+    setAdminUser(null);
+    setAdminNotifications([]);
+    setAdminUnreadCount(0);
+    addToast('Logout Berhasil', 'Sesi administrator telah diakhiri dengan aman.', 'info');
+  };
+
+  const handleSelectPackage = (
+    packageName: string,
+    category: string,
+    source: LeadSourceCategory = 'Pricing',
+    requestType = 'Minta Penawaran Harga'
+  ) => {
+    recordLeadTouchpoint(source, packageName);
+    setPrefillServiceLine('Website Development');
+    setPrefillServiceSubcategory(packageName);
+    setPrefillCampaignQuota('');
+    setPrefillSelectedPlatform('');
     setPrefillCategory(category);
-    setPrefillMessage(`Saya tertarik dengan paket ${packageName}. Mohon informasi estimasi jadwal pengerjaan dan detail scope.`);
+    setPrefillServiceInterest('');
+    setPrefillPackageName('');
+    setPrefillPackagePrice('');
+    setPrefillBudget('');
+    setPrefillIsEnterprise(false);
+    setPrefillRequestType(requestType);
+    setPrefillLeadSource(source);
+    setPrefillInterestSource(packageName);
+    setPrefillMessage(
+      `Saya tertarik dengan ${packageName}. Mohon informasi estimasi jadwal pengerjaan dan detail scope.`
+    );
+    navigate('/konsultasi');
+  };
+
+  const handleSelectPricingPackage = (selection: SelectedPricingPayload) => {
+    const isCustomConsult = selection.packageId === 'custom';
+    const label = isCustomConsult
+      ? selection.packageName
+      : `Website Development — Paket ${selection.packageName} (${selection.priceDisplay})`;
+
+    recordLeadTouchpoint('Pricing', label);
+    setPrefillServiceLine('Website Development');
+    setPrefillServiceSubcategory('Website Development');
+    setPrefillCampaignQuota('');
+    setPrefillSelectedPlatform('');
+    setPrefillCategory(selection.category);
+    setPrefillServiceInterest(selection.serviceInterestLabel);
+    setPrefillPackageName(isCustomConsult ? '' : selection.packageName);
+    setPrefillPackagePrice(isCustomConsult ? '' : selection.priceDisplay);
+    setPrefillBudget(selection.budgetOption || '');
+    setPrefillIsEnterprise(Boolean(selection.isEnterprise));
+    setPrefillRequestType(selection.requestType);
+    setPrefillLeadSource('Pricing');
+    setPrefillInterestSource(label);
+    setPrefillMessage(
+      selection.isEnterprise
+        ? `Permintaan Penawaran Enterprise Website Development (${selection.priceDisplay}). Silakan lengkapi kebutuhan sistem, jenis integrasi, dan gambaran proyek perusahaan Anda di bawah ini.`
+        : isCustomConsult
+        ? 'Permintaan konsultasi pemilihan paket Website Development yang paling sesuai dengan kebutuhan bisnis.'
+        : `Website Development — Paket ${selection.packageName} (${selection.priceDisplay}). Anda tetap dapat menyesuaikan layanan atau menambahkan fitur tambahan di bawah ini.`
+    );
+    navigate('/konsultasi');
+  };
+
+  const handleSelectMobileAppPackage = (selection: SelectedMobileAppPayload) => {
+    const isCustomConsult = selection.packageId === 'custom';
+    const label = isCustomConsult
+      ? `Mobile Application Development — Konsultasi (${selection.selectedPlatform})`
+      : `Mobile Application Development — ${selection.packageName} (${selection.selectedPlatform} · ${selection.priceDisplay})`;
+
+    recordLeadTouchpoint('Pricing', label);
+    setPrefillServiceLine('Mobile Application Development');
+    setPrefillServiceSubcategory('Mobile Application Development');
+    setPrefillCampaignQuota('');
+    setPrefillSelectedPlatform(selection.selectedPlatform);
+    setPrefillCategory('webapp');
+    setPrefillServiceInterest('Mobile Application Development');
+    setPrefillPackageName(isCustomConsult ? '' : selection.packageName);
+    setPrefillPackagePrice(isCustomConsult ? '' : selection.priceDisplay);
+    setPrefillBudget(selection.budgetOption || '');
+    setPrefillIsEnterprise(Boolean(selection.isEnterprise));
+    setPrefillRequestType(selection.requestType);
+    setPrefillLeadSource('Pricing');
+    setPrefillInterestSource(label);
+    setPrefillMessage(
+      isCustomConsult
+        ? `Konsultasi Mobile Application Development (${selection.selectedPlatform}). Mohon jelaskan alur bisnis, integrasi sistem, dan platform target perusahaan Anda.`
+        : `Mobile Application Development — ${selection.packageName} untuk platform ${selection.selectedPlatform} (${selection.priceDisplay}). Catatan: Development Fee Only — Third-Party Costs Not Included.`
+    );
+    navigate('/konsultasi');
+  };
+
+  const handleSelectDigitalMarketingPackage = (selection: SelectedDigitalMarketingPayload) => {
+    const isCustomConsult = selection.packageId === 'custom';
+    const label = isCustomConsult
+      ? 'Digital Marketing — Konsultasi Google Ads Management'
+      : `Digital Marketing — Google Ads Management Paket ${selection.packageName} (${selection.priceDisplay} · ${selection.campaignQuota})`;
+
+    recordLeadTouchpoint('Pricing', label);
+    setPrefillServiceLine('Digital Marketing');
+    setPrefillServiceSubcategory(selection.subcategory || 'Google Ads Management');
+    setPrefillCampaignQuota(isCustomConsult ? '' : selection.campaignQuota);
+    setPrefillSelectedPlatform('');
+    setPrefillCategory('marketing');
+    setPrefillServiceInterest('Digital Marketing');
+    setPrefillPackageName(isCustomConsult ? '' : selection.packageName);
+    setPrefillPackagePrice(isCustomConsult ? '' : selection.priceDisplay);
+    setPrefillBudget(
+      selection.packageId === 'dm-starter'
+        ? 'Di bawah Rp3 juta'
+        : selection.packageId === 'dm-professional'
+        ? 'Di bawah Rp3 juta'
+        : selection.packageId === 'dm-business'
+        ? 'Rp3–5 juta'
+        : selection.packageId === 'dm-enterprise'
+        ? 'Rp5–10 juta'
+        : ''
+    );
+    setPrefillIsEnterprise(false);
+    setPrefillRequestType(isCustomConsult ? 'Konsultasi Proyek' : 'Minta Penawaran Harga');
+    setPrefillLeadSource('Pricing');
+    setPrefillInterestSource(label);
+    setPrefillMessage(
+      isCustomConsult
+        ? 'Konsultasi strategi Digital Marketing & Google Ads Management. Management Fee Only — Advertising Budget dibayarkan langsung ke Google oleh klien.'
+        : `Google Ads Management — Paket ${selection.packageName} (${selection.priceDisplay}, ${selection.campaignQuota}). Catatan: Management Fee Only — Advertising Budget Not Included (dibayarkan terpisah langsung ke Google).`
+    );
+    navigate('/konsultasi');
+  };
+
+  const handleSelectServiceItem = (payload: SelectedServicePayload) => {
+    const label = `${payload.serviceLine} — ${payload.serviceSubcategory}`;
+    recordLeadTouchpoint('Services', label);
+    setPrefillServiceLine(payload.serviceLine);
+    setPrefillServiceSubcategory(payload.serviceSubcategory);
+    setPrefillCampaignQuota('');
+    setPrefillSelectedPlatform(
+      payload.serviceLine === 'Mobile Application Development' ? 'Android + iOS' : ''
+    );
+    setPrefillCategory(
+      payload.serviceLine === 'Digital Marketing'
+        ? 'marketing'
+        : payload.serviceLine === 'Mobile Application Development'
+          ? 'webapp'
+          : 'website'
+    );
+    setPrefillServiceInterest(payload.serviceInterestLabel);
+    setPrefillPackageName('');
+    setPrefillPackagePrice('');
+    setPrefillBudget('');
+    setPrefillIsEnterprise(false);
+    setPrefillRequestType('Konsultasi Proyek');
+    setPrefillLeadSource('Services');
+    setPrefillInterestSource(label);
+    setPrefillMessage(
+      payload.serviceLine === 'Digital Marketing'
+        ? `Konsultasi layanan ${payload.serviceSubcategory} (Digital Marketing). Mohon lengkapi detail bisnis dan estimasi advertising budget terpisah di bawah ini.`
+        : payload.serviceLine === 'Mobile Application Development'
+          ? `Konsultasi layanan ${payload.serviceSubcategory} (Mobile Application Development). Mohon pilih platform target (Android, iOS, atau Android + iOS) dan jelaskan kebutuhan bisnis Anda.`
+          : `Konsultasi layanan ${payload.serviceSubcategory} (Website Development). Mohon ceritakan gambaran proyek dan kebutuhan utama perusahaan Anda.`
+    );
     navigate('/konsultasi');
   };
 
@@ -132,8 +463,8 @@ export const App: React.FC = () => {
     );
   }
 
-  // 1.5 Interactive Business Demo Websites (Zero Modal Full Page)
-  if (cleanPath.startsWith('/demo')) {
+  // 1.5 Interactive Business Demo Websites (Zero Modal Full Page — Free Access Without Form)
+  if (cleanPath.startsWith('/demo') && cleanPath !== '/demos') {
     const parts = cleanPath.split('/').filter(Boolean); // e.g. ['demo', 'toko-baju', 'checkout']
     const slug = parts[1] || 'toko-baju';
     const subView = parts[2] || '';
@@ -144,9 +475,21 @@ export const App: React.FC = () => {
           slug={slug}
           subView={subView}
           onNavigate={navigate}
-          onConsultFullStack={(demoSlug, businessName, categoryTitle) => {
-            setPrefillCategory('website');
-            setPrefillMessage(`Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`);
+          onConsultFullStack={(demoSlug, businessName, categoryTitle, requestType = 'Konsultasi Proyek') => {
+            const cfg = DEMO_WEBSITES[demoSlug];
+            const demoInterestLabel = `Demo: ${categoryTitle} (${businessName})`;
+            recordLeadTouchpoint('Demo Showcase', demoInterestLabel);
+            setPrefillCategory(cfg?.leadCategoryKey || 'website');
+            setPrefillIndustry(cfg?.leadFormIndustry || '');
+            setPrefillServiceInterest(cfg?.leadFormService || '');
+            setPrefillRequestType(requestType);
+            setPrefillLeadSource('Demo Showcase');
+            setPrefillInterestSource(demoInterestLabel);
+            setPrefillMessage(
+              requestType === 'Minta Demo'
+                ? `Permintaan Demo Khusus terinspirasi dari ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Bisnis'}).`
+                : `Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`
+            );
             navigate('/konsultasi');
           }}
           logoVersion={logoVersion}
@@ -156,8 +499,24 @@ export const App: React.FC = () => {
     );
   }
 
-  // 2. Admin Workspace
+  // 2. Admin Workspace (Protected by Server-Side Admin Authentication)
   if (cleanPath.startsWith('/admin')) {
+    if (!adminUser) {
+      return (
+        <>
+          <AdminLogin
+            onAuthenticated={(user) => {
+              setAdminUser(user);
+              addToast('Login Berhasil', `Selamat datang di Smart Tech CRM, ${user.name}.`);
+            }}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          />
+          <Toast toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
     let adminView = 'dashboard';
     let breadcrumbs = [{ label: 'Admin', path: '/admin/dashboard' }];
     let subContent = null;
@@ -308,6 +667,12 @@ export const App: React.FC = () => {
           breadcrumbs={breadcrumbs}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          adminUser={adminUser}
+          onLogout={handleAdminLogout}
+          notifications={adminNotifications}
+          unreadCount={adminUnreadCount}
+          onMarkAllRead={handleMarkAllNotificationsRead}
+          onNotificationClick={handleNotificationClick}
         >
           {subContent}
         </AdminLayout>
@@ -347,13 +712,17 @@ export const App: React.FC = () => {
               <button
                 type="button"
                 onClick={() => {
+                  recordLeadTouchpoint('Portfolio', 'Halaman Portfolio Smart Tech');
                   setPrefillCategory('webapp');
+                  setPrefillRequestType('Konsultasi Proyek');
+                  setPrefillLeadSource('Portfolio');
+                  setPrefillInterestSource('Portfolio Smart Tech');
                   setPrefillMessage('Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portfolio Smart Tech.');
                   navigate('/konsultasi');
                 }}
                 className="inline-flex items-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
               >
-                <span>Konsultasikan Kebutuhan Anda</span>
+                <span>Diskusikan Kebutuhan Anda</span>
                 <span className="material-symbols-outlined text-base">arrow_forward</span>
               </button>
             </div>
@@ -364,10 +733,15 @@ export const App: React.FC = () => {
         <PortfolioDetailModal
           projectKey={activeProjectKey}
           onClose={() => setActiveProjectKey(null)}
-          onDiscussArchitecture={() => {
+          onDiscussArchitecture={(projectTitle, projectCategory) => {
+            const label = projectTitle ? `Portfolio: ${projectTitle} (${projectCategory})` : 'Portfolio Smart Tech';
+            recordLeadTouchpoint('Portfolio', label);
             setActiveProjectKey(null);
             setPrefillCategory('webapp');
-            setPrefillMessage('Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portfolio Smart Tech.');
+            setPrefillRequestType('Konsultasi Proyek');
+            setPrefillLeadSource('Portfolio');
+            setPrefillInterestSource(label);
+            setPrefillMessage(`Tertarik mendiskusikan implementasi sistem serupa dengan ${label}.`);
             navigate('/konsultasi');
           }}
         />
@@ -380,18 +754,34 @@ export const App: React.FC = () => {
   // 4. Dedicated Public Route: About / Tentang Kami
   if (cleanPath === '/about') {
     return (
-      <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+      <div className="bg-white text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
         <Header
           currentLang={currentLang}
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
         />
-        <main className="pt-24 pb-16">
+        <main className="pt-16">
           <AboutSection
             currentLang={currentLang}
-            onConsult={() => {
+            onNavigate={navigate}
+            onConsult={(requestType = 'Konsultasi Proyek', interestContext = 'Halaman About Us') => {
+              recordLeadTouchpoint('Consultation', interestContext);
+              setPrefillServiceLine('Website Development');
+              setPrefillServiceSubcategory('');
+              setPrefillCampaignQuota('');
+              setPrefillSelectedPlatform('');
+              setPrefillPackageName('');
+              setPrefillPackagePrice('');
+              setPrefillBudget('');
+              setPrefillIsEnterprise(false);
               setPrefillCategory('website');
+              setPrefillRequestType(requestType);
+              setPrefillLeadSource('Consultation');
+              setPrefillInterestSource(interestContext);
+              setPrefillMessage(
+                'Saya ingin berdiskusi dengan tim Smart Tech Digital Indonesia mengenai kebutuhan solusi digital bisnis kami.'
+              );
               navigate('/konsultasi');
             }}
           />
@@ -402,7 +792,151 @@ export const App: React.FC = () => {
     );
   }
 
-  // 5. Dedicated Public Route: Konsultasi / Form Leads
+  // 4.2 Dedicated Public Routes: Services — Website Development, Mobile Application Development & Digital Marketing
+  if (cleanPath === '/services/website-development' || cleanPath === '/services') {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main>
+          <ServicesCategoryPage
+            category="website-development"
+            currentLang={currentLang}
+            onSelectService={handleSelectServiceItem}
+            onNavigate={navigate}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  if (cleanPath === '/services/mobile-application-development') {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main>
+          <ServicesCategoryPage
+            category="mobile-application"
+            currentLang={currentLang}
+            onSelectService={handleSelectServiceItem}
+            onNavigate={navigate}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  if (cleanPath === '/services/digital-marketing') {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main>
+          <ServicesCategoryPage
+            category="digital-marketing"
+            currentLang={currentLang}
+            onSelectService={handleSelectServiceItem}
+            onNavigate={navigate}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  // 4.5 Dedicated SEO Public Routes: Website Development, Mobile Application & Digital Marketing Pricing
+  if (
+    cleanPath === '/pricing/website-development' ||
+    cleanPath === '/pricing' ||
+    cleanPath === '/harga'
+  ) {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main className="pt-16">
+          <PricingSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onSelectPackage={handleSelectPricingPackage}
+            asPage={true}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  if (cleanPath === '/pricing/mobile-application-development') {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main className="pt-16">
+          <MobileAppPricingSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onSelectPackage={handleSelectMobileAppPackage}
+            asPage={true}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  if (cleanPath === '/pricing/digital-marketing') {
+    return (
+      <div className="bg-[#F0F7FF] text-[#171E24] font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main className="pt-16">
+          <DigitalMarketingPricingSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onSelectPackage={handleSelectDigitalMarketingPackage}
+            asPage={true}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  // 5. Dedicated Public Route: Konsultasi / Form Leads 2 Tahap
   if (cleanPath === '/konsultasi' || cleanPath === '/kontak') {
     return (
       <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
@@ -416,7 +950,20 @@ export const App: React.FC = () => {
           <InquirySection
             currentLang={currentLang}
             prefillCategory={prefillCategory}
+            prefillIndustry={prefillIndustry}
+            prefillServiceInterest={prefillServiceInterest}
             prefillMessage={prefillMessage}
+            prefillRequestType={prefillRequestType}
+            prefillLeadSource={prefillLeadSource}
+            prefillInterestSource={prefillInterestSource}
+            prefillPackageName={prefillPackageName}
+            prefillPackagePrice={prefillPackagePrice}
+            prefillBudget={prefillBudget}
+            prefillIsEnterprise={prefillIsEnterprise}
+            prefillServiceLine={prefillServiceLine}
+            prefillServiceSubcategory={prefillServiceSubcategory}
+            prefillCampaignQuota={prefillCampaignQuota}
+            prefillSelectedPlatform={prefillSelectedPlatform}
             onSuccessToast={addToast}
           />
         </main>
@@ -426,20 +973,63 @@ export const App: React.FC = () => {
     );
   }
 
-  // 6. Default: Public Homepage
-  // Urutan Wajib:
-  // 1. Header / menu navigasi
-  // 2. Hero utama yang sudah ada
-  // 3. Bagian kepercayaan: "100% Hak Milik", "NDA Resmi", "Sah Terjamin"
-  // 4. Inspirasi Website Bisnis Siap Coba
-  // 5. Enam Solusi Digital Bisnis Anda
-  // 6. Bagian empat langkah mudah dari ide hingga rilis
-  // 7. Pilihan Paket (tepat setelah empat langkah)
-  // 8. Testimoni pelanggan (carousel otomatis)
-  // 9. Footer
+  const handleConsultSimilarDemo = (demo: DemoWebsiteConfig) => {
+    const demoInterestLabel = `Demo: ${demo.categoryTitle} (${demo.businessName})`;
+    recordLeadTouchpoint('Demo Showcase', demoInterestLabel);
+    setPrefillCategory(demo.leadCategoryKey);
+    setPrefillIndustry(demo.leadFormIndustry);
+    setPrefillServiceInterest(demo.leadFormService);
+    setPrefillRequestType('Konsultasi Proyek');
+    setPrefillLeadSource('Demo Showcase');
+    setPrefillInterestSource(demoInterestLabel);
+    setPrefillMessage(
+      `Tertarik mengembangkan website bisnis seperti Demo #${String(demo.demoNumber).padStart(2, '0')}: ${demo.categoryTitle} (${demo.businessName}).`
+    );
+    navigate('/konsultasi');
+  };
+
+  const handleRequestCustomDemo = () => {
+    setPrefillCategory('webapp');
+    setPrefillIndustry('');
+    setPrefillServiceInterest('Custom Website / Web Application');
+    setPrefillRequestType('Minta Demo');
+    setPrefillLeadSource('Demo Showcase');
+    setPrefillInterestSource('Permintaan Demo Khusus — Demo Showcase');
+    setPrefillMessage(
+      'Saya ingin meminta demo website khusus yang disesuaikan dengan alur bisnis kami.'
+    );
+    navigate('/konsultasi');
+  };
+
+  // 5.5 Dedicated Public Route: Full 24-Demo Catalog (/demos)
+  if (cleanPath === '/demos') {
+    return (
+      <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <main className="pt-16">
+          <DemoShowcaseSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onConsultSimilar={handleConsultSimilarDemo}
+            onRequestCustomDemo={handleRequestCustomDemo}
+            compactHomepage={false}
+          />
+        </main>
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  // 6. Default: Public Homepage (8-Section Redesigned Structure)
   return (
     <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
-      {/* 1. Header */}
+      {/* Section 1 — Header / Navigation */}
       <Header
         currentLang={currentLang}
         onSetLang={setCurrentLang}
@@ -447,47 +1037,50 @@ export const App: React.FC = () => {
         logoVersion={logoVersion}
       />
 
-      {/* 2. Hero */}
-      <Hero
-        currentLang={currentLang}
-        onNavigate={navigate}
-      />
+      <main>
+        {/* Section 2 — Hero Section */}
+        <Hero currentLang={currentLang} onNavigate={navigate} />
 
-      {/* 3. Kepercayaan (100% Hak Milik, NDA Resmi, Sah Terjamin) */}
-      <EngineeringBanner />
+        {/* Section 3 — Trust Bar */}
+        <EngineeringBanner />
 
-      {/* 4. Inspirasi Website Bisnis Siap Coba */}
-      <DemoShowcaseSection
-        currentLang={currentLang}
-        onNavigate={navigate}
-      />
+        {/* Section 4 — Website Demo Showcase */}
+        <DemoShowcaseSection
+          currentLang={currentLang}
+          onNavigate={navigate}
+          onConsultSimilar={handleConsultSimilarDemo}
+          onRequestCustomDemo={handleRequestCustomDemo}
+          compactHomepage={true}
+        />
 
-      {/* 5. Enam Solusi Digital Bisnis Anda */}
-      <ServicesSection
-        currentLang={currentLang}
-        onOpenDetail={(key) => setActiveServiceKey(key)}
-      />
+        {/* Section 5 — Layanan & Solusi Digital */}
+        <ServicesSection
+          currentLang={currentLang}
+          onOpenDetail={(key) => setActiveServiceKey(key)}
+          onNavigate={navigate}
+        />
 
-      {/* 6. Empat langkah mudah dari ide hingga rilis */}
-      <ProcessStepsSection currentLang={currentLang} />
+        {/* Section 6 — Pricing / Pilihan Paket (4-Column Horizontal Grid) */}
+        <PricingSection
+          currentLang={currentLang}
+          onNavigate={navigate}
+          onSelectPackage={handleSelectPricingPackage}
+        />
 
-      {/* 7. Pilihan Paket (tepat setelah section empat langkah) */}
-      <PricingSection
-        currentLang={currentLang}
-        onSelectPackage={handleSelectPackage}
-      />
+        {/* Section 7 — Work Process + Client Testimonials (Unified Section) */}
+        <ProcessTestimonialsSection currentLang={currentLang} />
+      </main>
 
-      {/* 8. Testimoni pelanggan — carousel otomatis */}
-      <TestimonialsSection />
-
-      {/* 9. Footer */}
+      {/* Section 8 — Footer */}
       <Footer onNavigate={navigate} logoVersion={logoVersion} />
 
       {/* Service Detail Modal */}
       <ServiceDetailModal
         serviceKey={activeServiceKey}
         onClose={() => setActiveServiceKey(null)}
-        onSelectService={(title, cat) => handleSelectPackage(title, cat)}
+        onSelectService={(title, cat) =>
+          handleSelectPackage(title, cat, 'Services', 'Konsultasi Proyek')
+        }
       />
 
       <Toast toasts={toasts} onDismiss={dismissToast} />

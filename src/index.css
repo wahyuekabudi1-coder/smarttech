@@ -2,9 +2,14 @@
 
 @theme {
   --color-ice: #F5F8FF;
+  --color-ice-brand: #F0F7FF;
   --color-surface: #FFFFFF;
   --color-navy: #172554;
+  --color-charcoal: #171E24;
   --color-blue: #2563EB;
+  --color-tech-blue: #2F70F2;
+  --color-tech-blue-hover: #255ED4;
+  --color-digital-cyan: #00D2D3;
   --color-blue-hover: #1D4ED8;
   --color-blue-soft: #EFF6FF;
   --color-blue-border: #BFDBFE;

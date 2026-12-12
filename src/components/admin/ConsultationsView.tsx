@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Consultation } from '../../types';
+import { adminFetch } from '../../lib/adminAuthClient';
 
 interface ConsultationsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -49,7 +50,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
       if (statusFilter) q.append('status', statusFilter);
       if (priorityFilter) q.append('priority', priorityFilter);
 
-      const res = await fetch(`/api/admin/consultations?${q.toString()}`);
+      const res = await adminFetch(`/api/admin/consultations?${q.toString()}`);
       const data = await res.json();
       if (data.success) {
         setList(data.data || []);
@@ -64,7 +65,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
   const fetchDetail = async (consultationId: string) => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/admin/consultations/${consultationId}`);
+      const res = await adminFetch(`/api/admin/consultations/${consultationId}`);
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
@@ -93,7 +94,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
   const handleUpdateStatus = async (newStatus: string) => {
     if (!selected) return;
     try {
-      const res = await fetch(`/api/admin/consultations/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/consultations/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -115,7 +116,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
   const handleSaveNotes = async () => {
     if (!selected) return;
     try {
-      const res = await fetch(`/api/admin/consultations/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/consultations/${selected.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -139,7 +140,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
       const url = mode === 'edit' && id ? `/api/admin/consultations/${id}` : '/api/admin/consultations';
       const method = mode === 'edit' ? 'PUT' : 'POST';
 
-      const res = await fetch(url, {
+      const res = await adminFetch(url, {
         method,
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(formData),
@@ -158,7 +159,7 @@ export const ConsultationsView: React.FC<ConsultationsViewProps> = ({
   const handleDelete = async (consultationId: string) => {
     if (!confirm('Apakah Anda yakin ingin menghapus permintaan ini?')) return;
     try {
-      const res = await fetch(`/api/admin/consultations/${consultationId}`, {
+      const res = await adminFetch(`/api/admin/consultations/${consultationId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
