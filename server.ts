@@ -11,6 +11,7 @@ import {
   verifyAdminLogin,
   revokeAdminSessionByToken,
   extractAdminSessionToken,
+  extractAllAdminSessionTokens,
   verifyAdminSessionToken,
   setAdminSessionCookie,
   clearAdminSessionCookie,
@@ -675,17 +676,61 @@ app.post('/api/admin/auth/logout', async (req: Request, res: Response) => {
     });
   }
 
-  const { token } = extractAdminSessionToken(req);
-  if (token) {
-    await revokeAdminSessionByToken(token, 'logout');
+  const candidates = extractAllAdminSessionTokens(req);
+  let actorEmail = 'admin@smarttech.id';
+  for (const c of candidates) {
+    const check = await verifyAdminSessionToken(c.token).catch(() => null);
+    if (check?.valid && check.session?.email) {
+      actorEmail = check.session.email;
+    }
+    await revokeAdminSessionByToken(c.token, 'logout');
   }
   clearAdminSessionCookie(req, res);
 
-  const adminUser = (req as any).adminUser;
-  if (adminUser?.email) {
-    adminStore.logActivity(adminUser.email, 'Auth', 'Logout Admin', 'Keluar dari CRM Dashboard');
+  if (candidates.length > 0) {
+    adminStore.logActivity(actorEmail, 'Auth', 'Logout Admin', 'Keluar dari CRM Dashboard', {
+      skipNormalizedSync: true,
+    });
   }
   res.json({ success: true, message: 'Berhasil keluar dari sesi admin.' });
+});
+
+app.post('/api/admin/auth/lockout', requireAdminAuth, async (req: Request, res: Response) => {
+  try {
+    const adminUser = (req as any).adminUser;
+    const candidates = extractAllAdminSessionTokens(req);
+    const activeToken = (req as any).adminSessionToken as string | undefined;
+    const tokensToRevoke = new Set<string>(candidates.map((c) => c.token));
+    if (activeToken) tokensToRevoke.add(activeToken);
+
+    for (const token of tokensToRevoke) {
+      await revokeAdminSessionByToken(token, 'lockout', { strict: true });
+    }
+
+    clearAdminSessionCookie(req, res);
+    if (adminUser?.email) {
+      adminStore.logActivity(
+        adminUser.email,
+        'Auth',
+        'Lockout Admin',
+        'Dashboard Admin dikunci secara manual oleh administrator',
+        { skipNormalizedSync: true }
+      );
+    }
+
+    res.json({
+      success: true,
+      locked: true,
+      message: 'Dashboard Admin telah dikunci. Silakan login kembali untuk membuka akses.',
+    });
+  } catch (err: any) {
+    console.error('[AdminAuth] Failed manual lockout:', err?.message || 'unknown error');
+    res.status(503).json({
+      success: false,
+      code: 'ADMIN_AUTH_UNAVAILABLE',
+      error: 'Gagal mengunci sesi admin karena database sementara tidak tersedia. Silakan coba lagi.',
+    });
+  }
 });
 
 app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) => {

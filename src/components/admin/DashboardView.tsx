@@ -51,31 +51,36 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const [activeTab, setActiveTab] = useState<OverviewSubTab>(initialTab);
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState('');
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  useEffect(() => {
-    let active = true;
-    const fetchDashboard = async () => {
-      try {
-        const res = await adminFetch('/api/admin/dashboard');
-        const json = await res.json();
-        if (active && json.success && json.data) {
-          setData(json.data);
-        }
-      } catch {
-        // handled cleanly by empty state
-      } finally {
-        if (active) setLoading(false);
+  const loadDashboard = React.useCallback(async () => {
+    setLoading(true);
+    setFetchError('');
+    try {
+      const res = await adminFetch('/api/admin/dashboard');
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && json?.data) {
+        setData(json.data);
+      } else if (res.status !== 401) {
+        setFetchError(
+          json?.error ||
+            'Gagal memuat ringkasan dashboard dari server. Periksa koneksi atau coba lagi.'
+        );
       }
-    };
-    fetchDashboard();
-    return () => {
-      active = false;
-    };
+    } catch {
+      setFetchError('Koneksi ke server terputus saat memuat dashboard. Silakan coba lagi.');
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
 
   const kpi = data?.kpi || {
     totalLeads: 0,
@@ -236,8 +241,47 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 />
               ))}
             </div>
+          ) : fetchError && !data ? (
+            <div className="bg-white rounded-2xl border border-amber-200 p-6 sm:p-8 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center mx-auto">
+                <span className="material-symbols-outlined text-2xl">cloud_off</span>
+              </div>
+              <h2 className="font-heading font-bold text-base text-[#171E24]">
+                Data Dashboard Sementara Tidak Tersedia
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 max-w-md mx-auto leading-relaxed">
+                {fetchError}
+              </p>
+              <button
+                type="button"
+                onClick={() => loadDashboard()}
+                className="min-h-[42px] px-5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
           ) : (
             <div className="space-y-6">
+              {fetchError && (
+                <div
+                  role="alert"
+                  className="bg-amber-50 border border-amber-200 rounded-xl px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                >
+                  <div className="flex items-start gap-2.5 text-xs text-amber-900">
+                    <span className="material-symbols-outlined text-base text-amber-700 shrink-0 mt-0.5">
+                      warning
+                    </span>
+                    <span>{fetchError}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => loadDashboard()}
+                    className="min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-amber-300 hover:bg-amber-100 text-amber-900 text-xs font-semibold cursor-pointer shrink-0 self-start sm:self-auto"
+                  >
+                    Coba Lagi
+                  </button>
+                </div>
+              )}
               {/* 1. RINGKASAN BISNIS (8 Focused Decision Metrics) */}
               <section aria-label="Ringkasan Bisnis">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">

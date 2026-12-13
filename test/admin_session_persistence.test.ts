@@ -368,9 +368,204 @@ async function runTests() {
     }
 
     // =========================================================================
-    // F. FRONTEND ARCHITECTURE ASSERTIONS (App.tsx & AdminLogin.tsx)
+    // F. MANUAL LOCKOUT FLOW, POST-LOCKOUT REJECTION, RE-LOGIN & MULTI-COOKIE RESILIENCE
+    // =========================================================================
+    const { lockoutAdminSession } = await import('../src/lib/adminAuthClient.ts');
+
+    // Unauthenticated lockout must fail with 401
+    const unauthLockoutRes = await fetch(`${baseUrl}/api/admin/auth/lockout`, {
+      method: 'POST',
+    });
+    assert.equal(unauthLockoutRes.status, 401);
+
+    // Login again to get fresh session
+    const lockLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-Proto': 'https',
+        'X-Requested-With': 'SmartTechAdminLogin',
+      },
+      body: JSON.stringify({
+        email: 'admin@smarttech.id',
+        password: process.env.ADMIN_PASSWORD,
+      }),
+    });
+    assert.equal(lockLoginRes.status, 200);
+    const lockLoginJson = await lockLoginRes.json();
+    const lockCookiePair = extractCookiePair(
+      lockLoginRes.headers.get('set-cookie'),
+      ADMIN_SESSION_COOKIE_NAME
+    );
+
+    // Wait 1.2s and confirm session stays active across all menus without auto-lockout
+    await new Promise((r) => setTimeout(r, 1200));
+    for (const menuEp of [
+      '/api/admin/leads',
+      '/api/admin/clients',
+      '/api/admin/proposals',
+      '/api/admin/projects',
+      '/api/admin/invoices',
+      '/api/admin/demo-approvals',
+      '/api/admin/settings',
+    ]) {
+      const res = await fetch(`${baseUrl}${menuEp}`, { headers: { Cookie: lockCookiePair } });
+      assert.equal(res.status, 200, `Menu ${menuEp} must remain accessible after waiting`);
+    }
+
+    // Duplicate/stale cookie shadowing resilience: valid cookie + stale cookie must still succeed
+    const dupCookieRes = await fetch(`${baseUrl}/api/admin/auth/me`, {
+      headers: {
+        Cookie: `${ADMIN_SESSION_COOKIE_NAME}=stale.invalid.sig; ${lockCookiePair}; ${ADMIN_SESSION_COOKIE_NAME}=another.old.token`,
+      },
+    });
+    assert.equal(dupCookieRes.status, 200, 'Stale duplicate cookie must not shadow active session');
+
+    // Verify manual Lockout revokes session with reason='lockout' and clears cookie
+    const lockoutRes = await fetch(`${baseUrl}/api/admin/auth/lockout`, {
+      method: 'POST',
+      headers: {
+        Cookie: lockCookiePair,
+        'X-Forwarded-Proto': 'https',
+        'X-Requested-With': 'SmartTechAdminClient',
+      },
+    });
+    assert.equal(lockoutRes.status, 200);
+    const lockoutJson = await lockoutRes.json();
+    assert.equal(lockoutJson.success, true);
+    assert.equal(lockoutJson.locked, true);
+    const lockoutSetCookie = lockoutRes.headers.get('set-cookie') || '';
+    assert.ok(lockoutSetCookie.includes('Max-Age=0'), 'Lockout must clear cookie');
+
+    const storedLockedSess = adminStore.findAdminSessionByTokenHash(sha256Hex(lockLoginJson.token));
+    assert.ok(storedLockedSess?.revokedAt, 'Locked session must have revokedAt set');
+    assert.equal(storedLockedSess?.revokeReason, 'lockout');
+
+    // Post-lockout access attempt must be denied with 401 ADMIN_SESSION_REVOKED
+    const postLockMe = await fetch(`${baseUrl}/api/admin/auth/me`, {
+      headers: { Cookie: lockCookiePair },
+    });
+    assert.equal(postLockMe.status, 401);
+    const postLockBody = await postLockMe.json();
+    assert.equal(postLockBody.code, 'ADMIN_SESSION_REVOKED');
+    assert.ok(postLockBody.error.includes('Lockout') || postLockBody.error.includes('dikunci'));
+
+    const postLockDash = await fetch(`${baseUrl}/api/admin/dashboard`, {
+      headers: { Cookie: lockCookiePair },
+    });
+    assert.equal(postLockDash.status, 401);
+
+    // Re-login after Lockout creates a new active session and opens dashboard
+    const reloginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Forwarded-Proto': 'https',
+        'X-Requested-With': 'SmartTechAdminLogin',
+      },
+      body: JSON.stringify({
+        email: 'admin@smarttech.id',
+        password: process.env.ADMIN_PASSWORD,
+      }),
+    });
+    assert.equal(reloginRes.status, 200);
+    const reloginCookie = extractCookiePair(
+      reloginRes.headers.get('set-cookie'),
+      ADMIN_SESSION_COOKIE_NAME
+    );
+    const afterReloginDash = await fetch(`${baseUrl}/api/admin/dashboard`, {
+      headers: { Cookie: reloginCookie },
+    });
+    assert.equal(afterReloginDash.status, 200, 'Re-login after Lockout must restore full access');
+
+    // lockoutAdminSession() client helper must NOT clear admin user on 503 outage
+    const origFetchLockout = globalThis.fetch;
+    try {
+      setAdminUser({ email: 'admin@smarttech.id', name: 'Admin', role: 'admin' });
+      globalThis.fetch = (async () =>
+        new Response(JSON.stringify({ success: false, code: 'ADMIN_AUTH_UNAVAILABLE', error: 'DB down' }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/json' },
+        })) as typeof fetch;
+      const outageLockout = await lockoutAdminSession();
+      assert.equal(outageLockout.success, false);
+      assert.equal(outageLockout.status, 503);
+      assert.ok(getAdminUser(), '503 during lockout must preserve current user state until confirmed');
+    } finally {
+      clearAdminSession();
+      globalThis.fetch = origFetchLockout;
+    }
+
+    // =========================================================================
+    // G. SERVERLESS WITHOUT DATABASE_URL GUARD & VERCEL api/index.ts HANDLER
+    // =========================================================================
+    const serverlessNoDbScript = `
+      import assert from 'node:assert/strict';
+      process.env.NODE_ENV = 'production';
+      process.env.VERCEL = '1';
+      process.env.VERCEL_ENV = 'production';
+      process.env.SESSION_SECRET = ${JSON.stringify(sharedSecret)};
+      process.env.ADMIN_EMAIL = 'admin@smarttech.id';
+      process.env.ADMIN_PASSWORD = 'AdminSessionTestPass#2026!';
+      delete process.env.DATABASE_URL;
+      const { app } = await import('./server.ts');
+      const srv = app.listen(0);
+      const { port } = srv.address();
+      try {
+        const loginRes = await fetch('http://127.0.0.1:' + port + '/api/admin/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email: 'admin@smarttech.id', password: process.env.ADMIN_PASSWORD }),
+        });
+        assert.equal(loginRes.status, 503, 'Serverless without DATABASE_URL must return 503 instead of creating ephemeral broken sessions');
+        const body = await loginRes.json();
+        assert.equal(body.code, 'ADMIN_AUTH_UNAVAILABLE');
+      } finally {
+        srv.close();
+      }
+    `;
+    const noDbCheck = spawnSync(
+      process.execPath,
+      ['--import', 'tsx', '--input-type=module', '-e', serverlessNoDbScript],
+      { cwd: process.cwd(), encoding: 'utf8' }
+    );
+    assert.equal(
+      noDbCheck.status,
+      0,
+      `Serverless no-DB guard failed: ${noDbCheck.stderr || noDbCheck.stdout}`
+    );
+
+    // Verify Vercel api/index.ts handler URL normalization + Express delegation
+    const { default: vercelHandler } = await import('../api/index.ts');
+    const http = await import('node:http');
+    const vercelServer = http.createServer((req, res) => vercelHandler(req, res));
+    await new Promise<void>((resolve) => vercelServer.listen(0, resolve));
+    const vercelPort = (vercelServer.address() as AddressInfo).port;
+    try {
+      const vRes1 = await fetch(`http://127.0.0.1:${vercelPort}/api/admin/auth/me`, {
+        headers: { Cookie: reloginCookie },
+      });
+      assert.equal(vRes1.status, 200, 'Vercel handler must serve /api/admin/auth/me with session cookie');
+      const vRes2 = await fetch(`http://127.0.0.1:${vercelPort}/admin/auth/me`, {
+        headers: { Cookie: reloginCookie },
+      });
+      assert.equal(vRes2.status, 200, 'Vercel handler must normalize /admin/auth/me -> /api/admin/auth/me');
+    } finally {
+      vercelServer.close();
+    }
+
+    // =========================================================================
+    // H. FRONTEND ARCHITECTURE ASSERTIONS (App.tsx, AdminLayout.tsx, DashboardView.tsx)
     // =========================================================================
     const appSrc = fs.readFileSync(path.join(process.cwd(), 'src/App.tsx'), 'utf8');
+    const layoutSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/admin/AdminLayout.tsx'),
+      'utf8'
+    );
+    const dashSrc = fs.readFileSync(
+      path.join(process.cwd(), 'src/components/admin/DashboardView.tsx'),
+      'utf8'
+    );
     const authClientSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/lib/adminAuthClient.ts'),
       'utf8'
@@ -381,19 +576,24 @@ async function runTests() {
     );
 
     assert.ok(appSrc.includes('checkAdminSessionStatus'));
+    assert.ok(appSrc.includes('handleAdminLockout'));
     assert.ok(appSrc.includes("'checking' | 'authenticated' | 'unauthenticated' | 'error'"));
     assert.ok(appSrc.includes('Memeriksa Sesi Administrator...'));
     assert.ok(appSrc.includes('isFetchingNotifsRef'));
     assert.ok(appSrc.includes("adminAuthState !== 'authenticated'"));
+    assert.ok(layoutSrc.includes('Apakah Anda yakin ingin mengunci Dashboard Admin?'));
+    assert.ok(layoutSrc.includes('Lockout'));
+    assert.ok(dashSrc.includes('Coba Lagi'));
     assert.ok(authClientSrc.includes('ADMIN_SESSION_EXPIRED'));
     assert.ok(authClientSrc.includes('ADMIN_SESSION_REVOKED'));
     assert.ok(authClientSrc.includes('ADMIN_AUTH_REQUIRED'));
     assert.ok(authClientSrc.includes('ADMIN_SESSION_INVALID'));
+    assert.ok(authClientSrc.includes('lockoutAdminSession'));
     assert.ok(!authClientSrc.includes('inMemoryAdminToken'), 'Client must not store tokens in JS memory');
     assert.ok(authClientSrc.includes("credentials: init.credentials || 'same-origin'"));
     assert.ok(adminLoginSrc.includes("credentials: 'same-origin'"));
 
-    console.log('✅ All Admin Session Persistence, Serverless & Error Handling tests passed!');
+    console.log('✅ All Admin Session Persistence, Manual Lockout, Serverless & Error Handling tests passed!');
   } finally {
     server.close();
     if (originalEnv.NODE_ENV === undefined) delete process.env.NODE_ENV;

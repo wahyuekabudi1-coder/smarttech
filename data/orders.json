@@ -78401,5 +78401,28 @@
     "createdAt": "2026-12-13T06:47:02.472Z",
     "expiresAt": "2026-12-13T07:47:02.472Z",
     "notes": "Artopay Sandbox: YES"
+  },
+  {
+    "orderId": "TP-1797145427580-708",
+    "customerName": "Audit Test Client",
+    "customerEmail": "audit@smarttech.id",
+    "items": [
+      {
+        "id": "SRV-01",
+        "name": "Security Audit Service",
+        "price": 10000000,
+        "quantity": 1
+      }
+    ],
+    "baseAmount": 10000000,
+    "uniqueCode": 714,
+    "grossAmount": 10000714,
+    "currency": "IDR",
+    "status": "PENDING",
+    "paymentId": "AP-PAY-TP-1797145427580-708",
+    "paymentUrl": "https://checkout-sandbox.artopay.id/pay/AP-PAY-TP-1797145427580-708",
+    "createdAt": "2026-12-13T07:03:47.578Z",
+    "expiresAt": "2026-12-13T08:03:47.578Z",
+    "notes": "Artopay Sandbox: YES"
   }
 ]

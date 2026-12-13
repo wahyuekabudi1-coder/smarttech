@@ -155,3 +155,58 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
 
   return res;
 }
+
+export interface AdminLockoutResult {
+  success: boolean;
+  status?: number;
+  code?: string;
+  message?: string;
+}
+
+export async function lockoutAdminSession(): Promise<AdminLockoutResult> {
+  try {
+    const res = await fetch('/api/admin/auth/lockout', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'SmartTechAdminClient',
+      },
+    });
+    const payload = await res.json().catch(() => null);
+    if (res.ok && payload?.success) {
+      clearAdminSession();
+      return {
+        success: true,
+        status: res.status,
+        message:
+          payload?.message ||
+          'Dashboard Admin telah dikunci. Silakan login kembali untuk membuka akses.',
+      };
+    }
+
+    if (res.status === 401 && ADMIN_AUTH_TERMINAL_CODES.has(payload?.code || '')) {
+      clearAdminSession();
+      return {
+        success: true,
+        status: 401,
+        code: payload?.code,
+        message: payload?.error || 'Sesi admin telah berakhir.',
+      };
+    }
+
+    return {
+      success: false,
+      status: res.status,
+      code: payload?.code || `HTTP_${res.status}`,
+      message:
+        payload?.error ||
+        'Gagal mengunci Dashboard Admin karena server sementara tidak tersedia. Silakan coba lagi.',
+    };
+  } catch {
+    return {
+      success: false,
+      code: 'NETWORK_ERROR',
+      message: 'Koneksi ke server terputus saat mengunci Dashboard Admin. Silakan coba lagi.',
+    };
+  }
+}

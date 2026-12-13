@@ -140,10 +140,18 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             {sessionNotice && !error && (
               <div
                 role="status"
-                className="p-3 rounded-xl bg-[#F0F7FF] border border-[#2F70F2]/25 text-[#171E24] text-xs flex items-start gap-2"
+                className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                  /dikunci|lockout/i.test(sessionNotice)
+                    ? 'bg-amber-50 border-amber-200 text-amber-900'
+                    : 'bg-[#F0F7FF] border-[#2F70F2]/25 text-[#171E24]'
+                }`}
               >
-                <span className="material-symbols-outlined text-base text-[#2F70F2] shrink-0 mt-0.5">
-                  info
+                <span
+                  className={`material-symbols-outlined text-base shrink-0 mt-0.5 ${
+                    /dikunci|lockout/i.test(sessionNotice) ? 'text-amber-700' : 'text-[#2F70F2]'
+                  }`}
+                >
+                  {/dikunci|lockout/i.test(sessionNotice) ? 'lock' : 'info'}
                 </span>
                 <span className="leading-relaxed">{sessionNotice}</span>
               </div>

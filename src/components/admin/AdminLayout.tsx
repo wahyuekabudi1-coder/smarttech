@@ -22,6 +22,7 @@ interface AdminLayoutProps {
   logoVersion: number;
   adminUser?: AdminUserInfo | null;
   onLogout?: () => void;
+  onLockout?: () => Promise<boolean | void> | void;
   notifications?: AdminNotification[];
   unreadCount?: number;
   pendingDemoApprovalsCount?: number;
@@ -45,6 +46,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   logoVersion,
   adminUser,
   onLogout,
+  onLockout,
   notifications = [],
   unreadCount = 0,
   pendingDemoApprovalsCount = 0,
@@ -54,16 +56,36 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
+  const [confirmLockoutOpen, setConfirmLockoutOpen] = useState(false);
+  const [lockoutSubmitting, setLockoutSubmitting] = useState(false);
 
-  // Close mobile drawer on Escape
+  // Close mobile drawer or Lockout confirmation on Escape
   useEffect(() => {
-    if (!sidebarOpen) return;
+    if (!sidebarOpen && !confirmLockoutOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSidebarOpen(false);
+      if (e.key === 'Escape') {
+        setSidebarOpen(false);
+        if (!lockoutSubmitting) {
+          setConfirmLockoutOpen(false);
+        }
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [sidebarOpen]);
+  }, [sidebarOpen, confirmLockoutOpen, lockoutSubmitting]);
+
+  const handleConfirmLockout = async () => {
+    if (!onLockout || lockoutSubmitting) return;
+    setLockoutSubmitting(true);
+    try {
+      const ok = await onLockout();
+      if (ok !== false) {
+        setConfirmLockoutOpen(false);
+      }
+    } finally {
+      setLockoutSubmitting(false);
+    }
+  };
 
   // Exactly 6 primary business-oriented admin menus
   const navItems: SidebarNavItem[] = [
@@ -244,17 +266,33 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </p>
             </div>
           </div>
-          {onLogout && (
-            <button
-              type="button"
-              onClick={onLogout}
-              title="Keluar dari Admin"
-              aria-label="Keluar dari Admin"
-              className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
-            >
-              <span className="material-symbols-outlined text-lg">logout</span>
-            </button>
-          )}
+          <div className="flex items-center gap-1 shrink-0">
+            {onLockout && (
+              <button
+                type="button"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  setConfirmLockoutOpen(true);
+                }}
+                title="Lockout — Kunci Dashboard Admin"
+                aria-label="Lockout Dashboard Admin"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-amber-300 hover:text-amber-200 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-lg">lock</span>
+              </button>
+            )}
+            {onLogout && (
+              <button
+                type="button"
+                onClick={onLogout}
+                title="Keluar dari Admin"
+                aria-label="Keluar dari Admin"
+                className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
+              >
+                <span className="material-symbols-outlined text-lg">logout</span>
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </>
@@ -517,6 +555,21 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               )}
             </div>
 
+            {onLockout && (
+              <button
+                type="button"
+                onClick={() => setConfirmLockoutOpen(true)}
+                aria-label="Lockout"
+                data-testid="admin-lockout-btn"
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  lock
+                </span>
+                <span className="hidden sm:inline">Lockout</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={() => onNavigate('/admin/leads/new')}
@@ -533,6 +586,62 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         {/* Page Content */}
         <div className="p-4 sm:p-6 lg:p-8 flex-1 min-w-0">{children}</div>
       </main>
+
+      {/* Manual Lockout Confirmation Dialog */}
+      {confirmLockoutOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#171E24]/60 backdrop-blur-[1px]"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="lockout-dialog-title"
+        >
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full overflow-hidden">
+            <div className="p-5 sm:p-6 space-y-4">
+              <div className="flex items-start gap-3">
+                <div className="w-11 h-11 rounded-xl bg-amber-50 border border-amber-200 text-amber-700 flex items-center justify-center shrink-0">
+                  <span className="material-symbols-outlined text-2xl">lock</span>
+                </div>
+                <div className="min-w-0 space-y-1">
+                  <h3
+                    id="lockout-dialog-title"
+                    className="font-heading font-bold text-base text-[#171E24]"
+                  >
+                    Lockout Dashboard Admin
+                  </h3>
+                  <p className="text-sm font-medium text-[#171E24]">
+                    Apakah Anda yakin ingin mengunci Dashboard Admin?
+                  </p>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    Sesi administrator aktif akan diakhiri dan Anda harus memasukkan kembali email serta password untuk membuka dashboard.
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-slate-100">
+                <button
+                  type="button"
+                  disabled={lockoutSubmitting}
+                  onClick={() => setConfirmLockoutOpen(false)}
+                  className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  Batal
+                </button>
+                <button
+                  type="button"
+                  disabled={lockoutSubmitting}
+                  onClick={handleConfirmLockout}
+                  className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-60 inline-flex items-center gap-1.5"
+                >
+                  <span className="material-symbols-outlined text-base">
+                    {lockoutSubmitting ? 'progress_activity' : 'lock'}
+                  </span>
+                  <span>{lockoutSubmitting ? 'Mengunci...' : 'Ya, Kunci Dashboard'}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

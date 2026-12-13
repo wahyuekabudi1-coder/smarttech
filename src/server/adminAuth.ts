@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { pool, ensureAdminSessionsTable } from './db.ts';
+import { pool, ensureAdminSessionsTable, isServerlessRuntime } from './db.ts';
 import { adminStore, type StoredAdminSession } from './adminStore.ts';
 
 export interface AdminUserSession {
@@ -121,6 +121,12 @@ export function validateAuthStartupConfig(): void {
       '[AdminAuth] CRITICAL CONFIGURATION ERROR: ADMIN_EMAIL dan ADMIN_PASSWORD wajib dikonfigurasi di Vercel Environment Variables.'
     );
   }
+  if (isServerlessRuntime() && process.env.NODE_ENV !== 'test' && !pool) {
+    warnedStartupConfig = true;
+    console.error(
+      '[AdminAuth] CRITICAL CONFIGURATION ERROR: DATABASE_URL wajib dikonfigurasi di Vercel Environment Variables untuk penyimpanan sesi admin.'
+    );
+  }
 }
 
 export function checkLoginRateLimit(req: Request): { allowed: boolean; retryAfterSec?: number } {
@@ -174,11 +180,18 @@ export function safeEqualDigest(a: string, b: string): boolean {
   return crypto.timingSafeEqual(digA, digB);
 }
 
-export async function ensureAdminAuthReady(): Promise<void> {
-  await adminStore.waitForReady();
+export async function ensureAdminAuthReady(options?: { needStore?: boolean }): Promise<void> {
   if (pool) {
-    await ensureAdminSessionsTable();
+    const ok = await ensureAdminSessionsTable();
+    if (!ok) {
+      throw new Error('Tabel admin_sessions PostgreSQL tidak dapat diakses.');
+    }
+    if (options?.needStore) {
+      await adminStore.waitForReady();
+    }
+    return;
   }
+  await adminStore.waitForReady();
 }
 
 function resolveSigningSecretOrThrow(): string {
@@ -200,17 +213,29 @@ function resolveSigningSecretOrThrow(): string {
 export async function getAdminAuthStatus(): Promise<{
   configured: boolean;
   sessionSecretConfigured: boolean;
+  databaseConfigured: boolean;
   sessionConfigError?: string;
 }> {
-  await ensureAdminAuthReady();
+  if (!pool) {
+    await adminStore.waitForReady();
+  }
   const secretCheck = validateSessionSecretConfig();
   const envCfg = getEnvAdminConfig();
   const hasStoredFallback = !isProductionAuthEnvironment() && Boolean(adminStore.getAdminCredential());
+  const serverlessNeedsDb =
+    isServerlessRuntime() && process.env.NODE_ENV !== 'test' && !pool;
+
+  let configError = secretCheck.valid ? undefined : secretCheck.error;
+  if (!configError && serverlessNeedsDb) {
+    configError =
+      'Database PostgreSQL (DATABASE_URL) belum dikonfigurasi di Vercel Environment Variables.';
+  }
 
   return {
     configured: Boolean(envCfg || hasStoredFallback),
     sessionSecretConfigured: secretCheck.valid,
-    ...(secretCheck.valid ? {} : { sessionConfigError: secretCheck.error }),
+    databaseConfigured: Boolean(pool),
+    ...(configError ? { sessionConfigError: configError } : {}),
   };
 }
 
@@ -251,6 +276,10 @@ export async function createAdminSession(params: {
   session: AdminUserSession;
   expiresAt: string;
 }> {
+  if (isServerlessRuntime() && process.env.NODE_ENV !== 'test' && !pool) {
+    throw new Error('DATABASE_URL belum dikonfigurasi untuk menyimpan sesi admin.');
+  }
+
   await ensureAdminAuthReady();
   const now = Date.now();
   const { rawToken, tokenHash, payload } = buildSignedSessionToken({
@@ -281,12 +310,15 @@ export async function createAdminSession(params: {
   };
 
   if (pool) {
-    await ensureAdminSessionsTable();
+    const tableReady = await ensureAdminSessionsTable();
+    if (!tableReady) {
+      throw new Error('Tabel admin_sessions PostgreSQL tidak tersedia.');
+    }
     await pool.query(
       `INSERT INTO admin_sessions (
         id, admin_email, admin_name, role, token_hash, credential_version,
-        ip_address, user_agent, created_at, expires_at, last_activity_at
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+        ip_address, user_agent, created_at, expires_at, last_activity_at, revoked_at, revoke_reason
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL)`,
       [
         sessionRecord.id,
         sessionRecord.adminEmail,
@@ -342,8 +374,8 @@ export function issueAdminToken(user: { email: string; name: string }): string {
         pool!.query(
           `INSERT INTO admin_sessions (
             id, admin_email, admin_name, role, token_hash, credential_version,
-            created_at, expires_at, last_activity_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            created_at, expires_at, last_activity_at, revoked_at, revoke_reason
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, NULL)
           ON CONFLICT (token_hash) DO NOTHING`,
           [
             sessionRecord.id,
@@ -387,7 +419,27 @@ export async function verifyAdminLogin(
     };
   }
 
-  await ensureAdminAuthReady();
+  if (isServerlessRuntime() && process.env.NODE_ENV !== 'test' && !pool) {
+    return {
+      success: false,
+      statusCode: 503,
+      code: 'ADMIN_AUTH_UNAVAILABLE',
+      error:
+        'Konfigurasi database belum lengkap: DATABASE_URL wajib diatur di Vercel Environment Variables untuk menyimpan sesi admin.',
+    };
+  }
+
+  try {
+    await ensureAdminAuthReady({ needStore: !pool });
+  } catch (err: any) {
+    console.error('[AdminAuth] Database unavailable during login prep:', err?.message || 'unknown');
+    return {
+      success: false,
+      statusCode: 503,
+      code: 'ADMIN_AUTH_UNAVAILABLE',
+      error: 'Database sementara tidak tersedia. Silakan coba beberapa saat lagi.',
+    };
+  }
 
   const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
   const rawPassword = typeof password === 'string' ? password : '';
@@ -420,7 +472,9 @@ export async function verifyAdminLogin(
         name: 'Administrator Smart Tech',
         req,
       });
-      adminStore.logActivity(envCfg.email, 'Auth', 'Login Admin', 'Masuk ke CRM Dashboard Smart Tech');
+      adminStore.logActivity(envCfg.email, 'Auth', 'Login Admin', 'Masuk ke CRM Dashboard Smart Tech', {
+        skipNormalizedSync: true,
+      });
       return {
         success: true,
         token: created.token,
@@ -450,6 +504,7 @@ export async function verifyAdminLogin(
   }
 
   // 2. Local preview / development fallback (scrypt hash only, never plaintext)
+  await adminStore.waitForReady();
   const storedCred = adminStore.getAdminCredential();
   if (!storedCred) {
     return {
@@ -479,7 +534,13 @@ export async function verifyAdminLogin(
       name: storedCred.name || 'Administrator Smart Tech',
       req,
     });
-    adminStore.logActivity(storedCred.email, 'Auth', 'Login Admin', 'Masuk ke CRM Dashboard Smart Tech');
+    adminStore.logActivity(
+      storedCred.email,
+      'Auth',
+      'Login Admin',
+      'Masuk ke CRM Dashboard Smart Tech',
+      { skipNormalizedSync: true }
+    );
     return {
       success: true,
       token: created.token,
@@ -501,19 +562,29 @@ export async function verifyAdminLogin(
   }
 }
 
-export async function revokeAdminSessionByToken(token: string, reason = 'logout'): Promise<void> {
+export async function revokeAdminSessionByToken(
+  token: string,
+  reason = 'logout',
+  options?: { strict?: boolean }
+): Promise<void> {
   if (!token || typeof token !== 'string') return;
   const tokenHash = sha256Hex(token.trim());
   adminStore.revokeAdminSessionByTokenHash(tokenHash, reason);
   if (pool) {
     try {
-      await ensureAdminSessionsTable();
+      const ok = await ensureAdminSessionsTable();
+      if (!ok) {
+        throw new Error('Tabel admin_sessions tidak tersedia.');
+      }
       await pool.query(
         'UPDATE admin_sessions SET revoked_at = NOW(), revoke_reason = $1 WHERE token_hash = $2 AND revoked_at IS NULL',
         [reason, tokenHash]
       );
     } catch (err: any) {
       console.error('[AdminAuth] Failed revoking session in PostgreSQL:', err.message);
+      if (options?.strict) {
+        throw err;
+      }
     }
   }
 }
@@ -552,11 +623,19 @@ function parseSignedTokenParts(token: string): { payload: AdminUserSession } | n
   }
 }
 
+function getRevokedMessage(reason?: string | null): string {
+  if (reason === 'lockout') {
+    return 'Dashboard Admin telah dikunci (Lockout). Silakan login kembali untuk membuka akses.';
+  }
+  return 'Sesi admin telah diakhiri. Silakan login kembali.';
+}
+
 export async function verifyAdminSessionToken(token: string): Promise<{
   valid: boolean;
   statusCode?: number;
   code?: AdminAuthErrorCode;
   error?: string;
+  revokeReason?: string | null;
   session?: AdminUserSession;
   expiresAt?: string;
   lastActivityAt?: string;
@@ -571,7 +650,17 @@ export async function verifyAdminSessionToken(token: string): Promise<{
     };
   }
 
-  await ensureAdminAuthReady();
+  try {
+    await ensureAdminAuthReady({ needStore: !pool });
+  } catch (err: any) {
+    console.error('[AdminAuth] Session store check unavailable:', err?.message || 'unknown');
+    return {
+      valid: false,
+      statusCode: 503,
+      code: 'ADMIN_AUTH_UNAVAILABLE',
+      error: 'Layanan verifikasi sesi sementara tidak tersedia. Silakan coba beberapa saat lagi.',
+    };
+  }
 
   const parsed = parseSignedTokenParts(token);
   if (!parsed) {
@@ -598,9 +687,12 @@ export async function verifyAdminSessionToken(token: string): Promise<{
 
   if (pool) {
     try {
-      await ensureAdminSessionsTable();
+      const tableOk = await ensureAdminSessionsTable();
+      if (!tableOk) {
+        throw new Error('admin_sessions table unavailable');
+      }
       const res = await pool.query(
-        `SELECT id, admin_email, admin_name, role, expires_at, last_activity_at, revoked_at
+        `SELECT id, admin_email, admin_name, role, expires_at, last_activity_at, revoked_at, revoke_reason
          FROM admin_sessions
          WHERE token_hash = $1
          LIMIT 1`,
@@ -631,7 +723,8 @@ export async function verifyAdminSessionToken(token: string): Promise<{
           valid: false,
           statusCode: 401,
           code: 'ADMIN_SESSION_REVOKED',
-          error: 'Sesi admin telah diakhiri. Silakan login kembali.',
+          revokeReason: row.revoke_reason || null,
+          error: getRevokedMessage(row.revoke_reason),
         };
       }
 
@@ -684,7 +777,7 @@ export async function verifyAdminSessionToken(token: string): Promise<{
     }
   }
 
-  // Fallback for local dev/test without PostgreSQL
+  // Fallback for local non-serverless dev/test without PostgreSQL
   const stored = adminStore.findAdminSessionByTokenHash(tokenHash);
   if (!stored) {
     return {
@@ -707,7 +800,8 @@ export async function verifyAdminSessionToken(token: string): Promise<{
       valid: false,
       statusCode: 401,
       code: 'ADMIN_SESSION_REVOKED',
-      error: 'Sesi admin telah diakhiri. Silakan login kembali.',
+      revokeReason: stored.revokeReason || null,
+      error: getRevokedMessage(stored.revokeReason),
     };
   }
   const expMs = Date.parse(stored.expiresAt);
@@ -742,24 +836,29 @@ export async function verifyAdminSessionToken(token: string): Promise<{
   };
 }
 
-function parseCookies(req: Request): Record<string, string> {
+function extractCookieValuesByName(req: Request, cookieName: string): string[] {
   const header = req.headers.cookie;
-  if (!header || typeof header !== 'string') return {};
-  const result: Record<string, string> = {};
+  if (!header || typeof header !== 'string') return [];
+  const values: string[] = [];
   for (const part of header.split(';')) {
     const idx = part.indexOf('=');
     if (idx === -1) continue;
     const key = part.slice(0, idx).trim();
-    const val = part.slice(idx + 1).trim();
-    if (key) {
-      try {
-        result[key] = decodeURIComponent(val);
-      } catch {
-        result[key] = val;
-      }
+    if (key !== cookieName) continue;
+    const rawVal = part.slice(idx + 1).trim();
+    if (!rawVal) continue;
+    let decoded = rawVal;
+    try {
+      decoded = decodeURIComponent(rawVal);
+    } catch {
+      decoded = rawVal;
+    }
+    const clean = decoded.trim();
+    if (clean && !values.includes(clean)) {
+      values.push(clean);
     }
   }
-  return result;
+  return values;
 }
 
 export function extractBearerToken(req: Request): string | null {
@@ -771,25 +870,42 @@ export function extractBearerToken(req: Request): string | null {
   return null;
 }
 
+export function extractAllAdminSessionTokens(
+  req: Request
+): Array<{ token: string; source: 'cookie' | 'bearer' }> {
+  const candidates: Array<{ token: string; source: 'cookie' | 'bearer' }> = [];
+  const cookieTokens = extractCookieValuesByName(req, ADMIN_SESSION_COOKIE_NAME);
+  for (const token of cookieTokens) {
+    candidates.push({ token, source: 'cookie' });
+  }
+  const bearer = extractBearerToken(req);
+  if (bearer && !candidates.some((c) => c.token === bearer)) {
+    candidates.push({ token: bearer, source: 'bearer' });
+  }
+  return candidates;
+}
+
 export function extractAdminSessionToken(req: Request): {
   token: string | null;
   source: 'cookie' | 'bearer' | null;
 } {
-  const cookies = parseCookies(req);
-  const cookieToken = cookies[ADMIN_SESSION_COOKIE_NAME];
-  if (typeof cookieToken === 'string' && cookieToken.trim().length > 0) {
-    return { token: cookieToken.trim(), source: 'cookie' };
-  }
-  const bearer = extractBearerToken(req);
-  if (bearer) {
-    return { token: bearer, source: 'bearer' };
+  const all = extractAllAdminSessionTokens(req);
+  if (all.length > 0) {
+    return all[0];
   }
   return { token: null, source: null };
 }
 
 function isHttpsRequest(req: Request): boolean {
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
-  return proto.includes('https') || Boolean(req.secure) || isProductionAuthEnvironment();
+  const xfProto = String(req.headers['x-forwarded-proto'] || '').toLowerCase();
+  const xfSsl = String(req.headers['x-forwarded-ssl'] || '').toLowerCase();
+  const reqProto = String(req.protocol || '').toLowerCase();
+  return (
+    xfProto.includes('https') ||
+    xfSsl === 'on' ||
+    reqProto === 'https' ||
+    Boolean(req.secure)
+  );
 }
 
 export function setAdminSessionCookie(req: Request, res: Response, token: string): void {
@@ -861,8 +977,8 @@ const MUTATING_METHODS = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 
 export async function requireAdminAuth(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { token, source } = extractAdminSessionToken(req);
-    if (!token) {
+    const candidates = extractAllAdminSessionTokens(req);
+    if (candidates.length === 0) {
       const secretCheck = validateSessionSecretConfig();
       if (!secretCheck.valid) {
         res.status(503).json({
@@ -880,7 +996,7 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
       return;
     }
 
-    if (source === 'cookie' && MUTATING_METHODS.has(req.method.toUpperCase())) {
+    if (candidates.some((c) => c.source === 'cookie') && MUTATING_METHODS.has(req.method.toUpperCase())) {
       if (!verifyAdminCsrf(req)) {
         res.status(403).json({
           success: false,
@@ -891,22 +1007,34 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
       }
     }
 
-    const result = await verifyAdminSessionToken(token);
-    if (!result.valid || !result.session) {
-      res.status(result.statusCode || 401).json({
-        success: false,
-        code: result.code || 'ADMIN_SESSION_INVALID',
-        error: result.error || 'Sesi admin tidak valid atau telah berakhir. Silakan login kembali.',
-      });
-      return;
+    let fallbackFailure: Awaited<ReturnType<typeof verifyAdminSessionToken>> | null = null;
+    for (const candidate of candidates) {
+      const result = await verifyAdminSessionToken(candidate.token);
+      if (result.valid && result.session) {
+        (req as any).adminUser = result.session;
+        (req as any).adminSessionToken = candidate.token;
+        (req as any).adminSessionMeta = {
+          expiresAt: result.expiresAt,
+          lastActivityAt: result.lastActivityAt,
+        };
+        next();
+        return;
+      }
+      if (!fallbackFailure || result.statusCode === 503 || result.code === 'ADMIN_SESSION_REVOKED') {
+        fallbackFailure = result;
+      }
+      if (result.statusCode === 503) {
+        break;
+      }
     }
 
-    (req as any).adminUser = result.session;
-    (req as any).adminSessionMeta = {
-      expiresAt: result.expiresAt,
-      lastActivityAt: result.lastActivityAt,
-    };
-    next();
+    res.status(fallbackFailure?.statusCode || 401).json({
+      success: false,
+      code: fallbackFailure?.code || 'ADMIN_SESSION_INVALID',
+      error:
+        fallbackFailure?.error ||
+        'Sesi admin tidak valid atau telah berakhir. Silakan login kembali.',
+    });
   } catch (err) {
     next(err);
   }

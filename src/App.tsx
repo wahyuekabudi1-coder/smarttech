@@ -7,6 +7,7 @@ import {
   checkAdminSessionStatus,
   clearAdminSession,
   getAdminUser,
+  lockoutAdminSession,
   onAdminUnauthorized,
   type AdminUserInfo,
 } from './lib/adminAuthClient';
@@ -390,6 +391,32 @@ export const App: React.FC = () => {
     setAdminUnreadCount(0);
     setPendingDemoApprovalsCount(0);
     addToast('Logout Berhasil', 'Sesi administrator telah diakhiri dengan aman.', 'info');
+  };
+
+  const handleAdminLockout = async (): Promise<boolean> => {
+    const result = await lockoutAdminSession();
+    if (!result.success) {
+      addToast(
+        'Gagal Mengunci Dashboard',
+        result.message || 'Server atau database sementara tidak tersedia. Silakan coba lagi.',
+        'error'
+      );
+      return false;
+    }
+
+    adminAuthenticatedRef.current = false;
+    setAdminUser(null);
+    setAdminAuthState('unauthenticated');
+    setAdminSessionNotice(
+      result.message ||
+        'Dashboard Admin telah dikunci (Lockout). Silakan login kembali untuk membuka akses.'
+    );
+    setAdminSessionError('');
+    setAdminNotifications([]);
+    setAdminUnreadCount(0);
+    setPendingDemoApprovalsCount(0);
+    addToast('Dashboard Dikunci', 'Akses Dashboard Admin telah dikunci secara manual.', 'info');
+    return true;
   };
 
   const handleSelectPackage = (
@@ -1230,6 +1257,7 @@ export const App: React.FC = () => {
           logoVersion={logoVersion}
           adminUser={adminUser}
           onLogout={handleAdminLogout}
+          onLockout={handleAdminLockout}
           notifications={adminNotifications}
           unreadCount={adminUnreadCount}
           pendingDemoApprovalsCount={pendingDemoApprovalsCount}

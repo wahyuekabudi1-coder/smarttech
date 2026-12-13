@@ -437,18 +437,26 @@ export class AdminStore {
       await this.pgInitPromise;
     }
     try {
-      const res = await pool.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
-      if (res.rows.length > 0 && res.rows[0].value) {
-        const row = res.rows[0];
-        const rowTime = row.updated_at ? new Date(row.updated_at).getTime() : 0;
+      const metaRes = await pool.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
+      if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
+        const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
         if (rowTime > this.lastSyncTime) {
-          const pgData = row.value;
-          if (pgData && Array.isArray(pgData.consultations)) {
-            this.data = pgData;
-            this.lastSyncTime = rowTime;
-            try {
-              fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
-            } catch (_) {}
+          const res = await pool.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
+          if (res.rows.length > 0 && res.rows[0].value) {
+            const pgData = res.rows[0].value;
+            if (pgData && Array.isArray(pgData.consultations)) {
+              const preservedSessions = this.data.adminSessions;
+              this.data = pgData;
+              if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
+                this.data.adminSessions = preservedSessions;
+              }
+              this.lastSyncTime = res.rows[0].updated_at
+                ? new Date(res.rows[0].updated_at).getTime()
+                : rowTime;
+              try {
+                fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
+              } catch (_) {}
+            }
           }
         }
       }
@@ -474,6 +482,9 @@ export class AdminStore {
         }
         if (!parsed.notifications || !Array.isArray(parsed.notifications)) {
           parsed.notifications = [];
+        }
+        if (!parsed.adminSessions || !Array.isArray(parsed.adminSessions)) {
+          parsed.adminSessions = [];
         }
         let needsPersist = false;
         if (
@@ -519,7 +530,7 @@ export class AdminStore {
     return initial;
   }
 
-  private saveData(dataToSave?: AdminStoreData) {
+  private saveData(dataToSave?: AdminStoreData, options?: { skipNormalizedSync?: boolean }) {
     const target = dataToSave || this.data;
     try {
       fs.writeFileSync(STORE_FILE, JSON.stringify(target, null, 2), 'utf8');
@@ -538,8 +549,9 @@ export class AdminStore {
         if (res.rows[0]?.updated_at) {
           this.lastSyncTime = new Date(res.rows[0].updated_at).getTime();
         }
-        // Asynchronously synchronize normalized relational tables
-        await syncNormalizedTables(target);
+        if (!options?.skipNormalizedSync) {
+          await syncNormalizedTables(target);
+        }
       }).catch((err: any) => {
         console.error('[AdminStore] PostgreSQL persist error:', err.message);
       }).finally(() => {
@@ -548,7 +560,13 @@ export class AdminStore {
     }
   }
 
-  public logActivity(user: string, module: ActivityLog['module'], action: string, details: string) {
+  public logActivity(
+    user: string,
+    module: ActivityLog['module'],
+    action: string,
+    details: string,
+    options?: { skipNormalizedSync?: boolean }
+  ) {
     const entry: ActivityLog = {
       id: `LOG-${Date.now().toString(36)}-${Math.random().toString(36).substr(2, 4)}`,
       timestamp: new Date().toISOString(),
@@ -561,7 +579,18 @@ export class AdminStore {
     if (this.data.activityLogs.length > 200) {
       this.data.activityLogs = this.data.activityLogs.slice(0, 200);
     }
-    this.saveData();
+    const skipNormalized = options?.skipNormalizedSync ?? module === 'Auth';
+    this.saveData(undefined, { skipNormalizedSync: skipNormalized });
+    if (pool && skipNormalized) {
+      pool
+        .query(
+          `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
+           VALUES ($1, $2, $3, $4, $5, $6)
+           ON CONFLICT (id) DO NOTHING`,
+          [entry.id, entry.timestamp, entry.user, entry.module, entry.action, entry.details || null]
+        )
+        .catch(() => undefined);
+    }
     return entry;
   }
 

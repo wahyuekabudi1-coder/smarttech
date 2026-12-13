@@ -23,17 +23,45 @@ function isValidPostgresUrl(urlStr: string): boolean {
   }
 }
 
-export const databaseUrl = process.env.DATABASE_URL || '';
+export function isServerlessRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.env.NOW_REGION ||
+      process.env.AWS_LAMBDA_FUNCTION_NAME ||
+      process.env.FUNCTION_NAME
+  );
+}
+
+export const databaseUrl = (
+  process.env.DATABASE_URL ||
+  process.env.POSTGRES_URL ||
+  process.env.POSTGRES_PRISMA_URL ||
+  process.env.DATABASE_URL_UNPOOLED ||
+  ''
+).trim();
 
 export const isPostgresConfigured = isValidPostgresUrl(databaseUrl);
+
+function shouldUseSsl(urlStr: string): false | { rejectUnauthorized: boolean } {
+  const lower = urlStr.toLowerCase();
+  if (
+    lower.includes('localhost') ||
+    lower.includes('127.0.0.1') ||
+    lower.includes('sslmode=disable')
+  ) {
+    return false;
+  }
+  return { rejectUnauthorized: false };
+}
 
 let pool: pg.Pool | null = null;
 if (isPostgresConfigured) {
   try {
     pool = new Pool({
       connectionString: databaseUrl,
-      ssl: databaseUrl.includes('localhost') ? false : { rejectUnauthorized: false },
-      max: 10,
+      ssl: shouldUseSsl(databaseUrl),
+      max: isServerlessRuntime() ? 4 : 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
     });
