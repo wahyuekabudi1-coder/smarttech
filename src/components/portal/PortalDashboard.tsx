@@ -150,21 +150,21 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     </span>
                     <span className="font-mono text-xs text-neutral-muted">{project.status}</span>
                   </div>
-                  <h1 className="font-heading font-extrabold text-2xl sm:text-3xl text-navy">
+                  <h1 className="type-h1 text-navy">
                     {project.title}
                   </h1>
                 </div>
-                <div className="text-right sm:self-center">
-                  <span className="block text-xs font-mono text-neutral-muted">Estimasi Rilis</span>
-                  <span className="font-heading font-bold text-base text-navy">{project.deadline}</span>
+                <div className="text-left sm:text-right sm:self-center">
+                  <span className="block text-xs text-neutral-muted">Estimasi Rilis</span>
+                  <span className="font-metric font-bold text-base text-navy">{project.deadline}</span>
                 </div>
               </div>
 
               {/* Progress Bar Strip */}
               <div>
-                <div className="flex justify-between text-xs font-mono mb-1.5">
+                <div className="flex justify-between items-baseline text-xs mb-1.5">
                   <span className="text-neutral-muted">Progres Pengembangan Keseluruhan</span>
-                  <span className="text-blue font-bold">{project.progressPercentage}%</span>
+                  <span className="font-metric text-sm text-blue font-extrabold">{project.progressPercentage}%</span>
                 </div>
                 <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
                   <div

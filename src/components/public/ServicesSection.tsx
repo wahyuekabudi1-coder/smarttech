@@ -82,7 +82,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
             {isId ? 'Tiga Kompetensi Bisnis Utama' : 'Three Core Business Lines'}
           </p>
-          <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-[34px] text-navy tracking-tight [text-wrap:balance]">
+          <h2 className="type-h2 text-navy">
             {isId
               ? 'Tiga Pilar Layanan Teknologi & Pertumbuhan Digital'
               : 'Three Core Pillars for Software Engineering & Digital Growth'}
@@ -110,25 +110,25 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
                   Website company profile, e-commerce, sistem booking, admin dashboard, integrasi API, hingga aplikasi web enterprise custom.
                 </p>
-                <div className="mt-3 text-xs font-mono font-semibold text-[#171E24] tabular-nums">
+                <div className="mt-3 text-sm font-metric font-bold text-[#171E24]">
                   Mulai Rp2.900.000
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
                 <button
                   type="button"
                   onClick={() => onNavigate('/services/website-development')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('/pricing/website-development')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
                 </button>
@@ -148,25 +148,25 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 <p className="text-xs sm:text-[13px] text-slate-300 mt-2 leading-relaxed">
                   Pengembangan aplikasi Android &amp; iOS custom lengkap dengan UI/UX profesional, backend, database, admin dashboard, QA, dan publikasi store.
                 </p>
-                <div className="mt-3 text-xs font-mono font-semibold text-[#00D2D3] tabular-nums">
+                <div className="mt-3 text-sm font-metric font-bold text-[#00D2D3]">
                   Mulai Rp25.000.000
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-white/10">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-white/10">
                 <button
                   type="button"
                   onClick={() => onNavigate('/services/mobile-application-development')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('/pricing/mobile-application-development')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
                 </button>
@@ -186,25 +186,25 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
                   Pengelolaan Google Ads Management (Search, Display, YouTube), SEO Management, dan strategi digital marketing — budget iklan terpisah langsung ke Google.
                 </p>
-                <div className="mt-3 text-xs font-mono font-semibold text-[#171E24] tabular-nums">
+                <div className="mt-3 text-sm font-metric font-bold text-[#171E24]">
                   Mulai Rp1.500.000 / bulan
                 </div>
               </div>
-              <div className="flex flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
                 <button
                   type="button"
                   onClick={() => onNavigate('/services/digital-marketing')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate('/pricing/digital-marketing')}
-                  className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
                 </button>
@@ -249,10 +249,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                       onOpenDetail(service.key);
                     }
                   }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer whitespace-nowrap"
+                  className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
                 >
                   <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>

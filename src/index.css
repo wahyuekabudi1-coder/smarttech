@@ -1,5 +1,73 @@
 @import "tailwindcss";
 
+/* ============================================================================
+   CLS-Safe Metric-Adjusted Fallback Font Faces
+   Matches Manrope & Inter glyph metrics closely during font-display: swap
+   ============================================================================ */
+@font-face {
+  font-family: 'Manrope Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Segoe UI');
+  size-adjust: 105%;
+  ascent-override: 101%;
+  descent-override: 28%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: 'Inter Fallback';
+  src: local('Arial'), local('Helvetica Neue'), local('Segoe UI');
+  size-adjust: 107%;
+  ascent-override: 90%;
+  descent-override: 22%;
+  line-gap-override: 0%;
+}
+
+/* ============================================================================
+   Smart Tech Digital Indonesia — Standardized Typography System (CSS Variables)
+   - Manrope: All headings, hero titles, section titles, and key metrics/numbers
+   - Inter: Body copy, navigation, buttons, forms, tables, CRM, and dashboard UI
+   ============================================================================ */
+:root {
+  /* Font Family Tokens */
+  --font-heading: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', 'Inter Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-metric: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+
+  /* Fluid Responsive Type Scale via clamp() — Smartphone-first legibility */
+  --text-hero: clamp(1.875rem, 1.25rem + 2.6vw, 3.375rem);      /* 30px -> 54px */
+  --text-display: clamp(1.625rem, 1.15rem + 2vw, 2.75rem);      /* 26px -> 44px */
+  --text-h1: clamp(1.5rem, 1.15rem + 1.5vw, 2.25rem);           /* 24px -> 36px */
+  --text-h2: clamp(1.3125rem, 1.05rem + 1.1vw, 1.875rem);       /* 21px -> 30px */
+  --text-h3: clamp(1.125rem, 0.98rem + 0.65vw, 1.375rem);       /* 18px -> 22px */
+  --text-h4: clamp(1rem, 0.94rem + 0.3vw, 1.125rem);            /* 16px -> 18px */
+  --text-lead: clamp(0.9375rem, 0.88rem + 0.3vw, 1.125rem);     /* 15px -> 18px */
+  --text-body: clamp(0.875rem, 0.85rem + 0.15vw, 1rem);         /* 14px -> 16px */
+  --text-body-sm: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);  /* 13px -> 14px */
+  --text-caption: clamp(0.75rem, 0.73rem + 0.08vw, 0.8125rem);  /* 12px -> 13px */
+  --text-metric: clamp(1.375rem, 1.05rem + 1.35vw, 2.25rem);    /* 22px -> 36px */
+  --text-metric-sm: clamp(1.125rem, 0.95rem + 0.75vw, 1.5rem);  /* 18px -> 24px */
+
+  /* Line Height Tokens */
+  --leading-hero: 1.12;
+  --leading-heading: 1.22;
+  --leading-subhead: 1.32;
+  --leading-body: 1.65;
+  --leading-ui: 1.45;
+
+  /* Letter Spacing Tokens */
+  --tracking-hero: -0.03em;
+  --tracking-heading: -0.02em;
+  --tracking-metric: -0.025em;
+  --tracking-ui: -0.005em;
+
+  /* Font Weight Tokens (Strict 400–800 set) */
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+  --weight-extrabold: 800;
+}
+
 @theme {
   --color-ice: #F5F8FF;
   --color-ice-brand: #F0F7FF;
@@ -16,9 +84,196 @@
   --color-neutral-border: #E2E8F0;
   --color-neutral-muted: #64748B;
   --color-neutral-subtle: #F1F5F9;
-  --font-heading: 'Plus Jakarta Sans', sans-serif;
-  --font-body: 'Inter', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+
+  /* Standardized Tailwind Font Family Bindings */
+  --font-heading: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-display: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-metric: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-body: 'Inter', 'Inter Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Inter', 'Inter Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-serif: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'Inter', 'Inter Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+@layer base {
+  *,
+  *::before,
+  *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    max-width: 100%;
+    overflow-x: clip;
+    scroll-padding-top: 5rem;
+    font-family: var(--font-body);
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  body {
+    max-width: 100%;
+    overflow-x: clip;
+    font-family: var(--font-body);
+    line-height: var(--leading-body);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  /* Enforce Manrope across ALL headings globally (Public, Demos, Portals, CRM, Dashboards) */
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
+    font-family: var(--font-heading);
+    letter-spacing: var(--tracking-heading);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  /* Enforce Inter across ALL UI controls, forms, navigation, and data tables */
+  nav,
+  button,
+  input,
+  select,
+  textarea,
+  label,
+  table,
+  th,
+  td {
+    font-family: var(--font-body);
+  }
+
+  table,
+  th,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+
+  img,
+  svg,
+  video {
+    max-width: 100%;
+  }
+
+  button,
+  a {
+    max-width: 100%;
+  }
+
+  /* Prevent iOS Safari zoom on inputs & keep mobile form text crisp */
+  @media (max-width: 639px) {
+    input:not([type="checkbox"]):not([type="radio"]),
+    select,
+    textarea {
+      font-size: 16px;
+    }
+  }
+}
+
+@layer components {
+  /* Fluid clamp() Typography Utilities */
+  .type-hero {
+    font-family: var(--font-heading);
+    font-size: var(--text-hero);
+    line-height: var(--leading-hero);
+    letter-spacing: var(--tracking-hero);
+    font-weight: var(--weight-extrabold);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .type-display {
+    font-family: var(--font-heading);
+    font-size: var(--text-display);
+    line-height: 1.15;
+    letter-spacing: var(--tracking-hero);
+    font-weight: var(--weight-extrabold);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .type-h1 {
+    font-family: var(--font-heading);
+    font-size: var(--text-h1);
+    line-height: var(--leading-heading);
+    letter-spacing: var(--tracking-heading);
+    font-weight: var(--weight-extrabold);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .type-h2 {
+    font-family: var(--font-heading);
+    font-size: var(--text-h2);
+    line-height: var(--leading-heading);
+    letter-spacing: var(--tracking-heading);
+    font-weight: var(--weight-bold);
+    text-wrap: balance;
+    overflow-wrap: break-word;
+  }
+
+  .type-h3 {
+    font-family: var(--font-heading);
+    font-size: var(--text-h3);
+    line-height: var(--leading-subhead);
+    letter-spacing: -0.015em;
+    font-weight: var(--weight-bold);
+    overflow-wrap: break-word;
+  }
+
+  .type-lead {
+    font-family: var(--font-body);
+    font-size: var(--text-lead);
+    line-height: var(--leading-body);
+  }
+
+  .type-body {
+    font-family: var(--font-body);
+    font-size: var(--text-body);
+    line-height: var(--leading-body);
+  }
+
+  /* Manrope Key Metric & Pricing Numerals (tabular alignment, zero jitter) */
+  .type-metric {
+    font-family: var(--font-metric);
+    font-size: var(--text-metric);
+    line-height: 1.15;
+    letter-spacing: var(--tracking-metric);
+    font-weight: var(--weight-extrabold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .type-metric-sm {
+    font-family: var(--font-metric);
+    font-size: var(--text-metric-sm);
+    line-height: 1.2;
+    letter-spacing: var(--tracking-metric);
+    font-weight: var(--weight-bold);
+    font-variant-numeric: tabular-nums;
+  }
+
+  .font-metric {
+    font-family: var(--font-metric);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: var(--tracking-metric);
+  }
+
+  /* Standardize legacy demo typography helper classes onto Manrope */
+  .font-serif-editorial,
+  .font-display-sport {
+    font-family: var(--font-heading);
+    letter-spacing: var(--tracking-heading);
+  }
+}
+
+/* Safe-area utility for notched mobile devices */
+.safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 /* Custom scrollbar */
@@ -35,10 +290,4 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #2563EB;
-}
-
-.glass-header {
-  background: rgba(23, 37, 84, 0.95);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
 }

@@ -167,25 +167,25 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
         {onNavigate && (
           <div className="flex justify-center mb-7">
-            <div className="inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+            <div className="grid grid-cols-1 sm:inline-flex items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/website-development')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center"
               >
                 Website Development Pricing
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/mobile-application-development')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
               >
                 Mobile Application Development Pricing
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/digital-marketing')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
               >
                 Digital Marketing Pricing
               </button>
@@ -202,7 +202,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             </span>
             <span className="text-[#171E24]/70">Smart Tech Digital Indonesia</span>
           </div>
-          <HeadingTag className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight [text-wrap:balance]">
+          <HeadingTag className="type-display text-[#171E24]">
             {isId
               ? 'Website Development Pricing — Paket Transparan untuk Bisnis Anda'
               : 'Website Development Pricing — Transparent Project Packages'}
@@ -299,7 +299,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                           {prefix}
                         </span>
                       )}
-                      <span className="font-heading font-extrabold text-[24px] xl:text-[26px] text-[#171E24] tracking-tight tabular-nums whitespace-nowrap">
+                      <span className="font-metric font-extrabold text-[24px] xl:text-[26px] text-[#171E24] whitespace-nowrap">
                         {amount}
                       </span>
                     </div>
@@ -343,7 +343,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => emitPackageSelection(pkg)}
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                    className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 text-center ${
                       isPopular
                         ? 'bg-[#2F70F2] hover:bg-[#255ED4] text-white shadow-xs'
                         : isEnterprise
@@ -351,7 +351,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                         : 'bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2]'
                     }`}
                   >
-                    <span className="truncate">{pkg.ctaLabel}</span>
+                    <span>{pkg.ctaLabel}</span>
                     <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
@@ -360,12 +360,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   <button
                     type="button"
                     onClick={() => setActivePackageId(pkg.id)}
-                    className="w-full py-1.5 text-[12px] font-medium text-slate-500 hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap flex items-center justify-center gap-1"
+                    className="w-full min-h-[40px] py-1.5 text-[12px] font-medium text-slate-500 hover:text-[#2F70F2] transition-colors cursor-pointer flex items-center justify-center gap-1"
                   >
                     <span>
                       View All Features ({pkg.allFeatures.length})
                     </span>
-                    <span className="material-symbols-outlined text-[14px]" aria-hidden="true">
+                    <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
                       open_in_new
                     </span>
                   </button>
@@ -619,10 +619,10 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/digital-marketing')}
-                className="self-start sm:self-auto inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center sm:text-left"
               >
                 <span>Butuh Jasa Google Ads? Lihat Digital Marketing Pricing</span>
-                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
               </button>
@@ -862,15 +862,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             </div>
 
             {/* Modal Sticky Footer CTA */}
-            <div className="px-5 sm:px-7 py-4 border-t border-slate-200 bg-[#F0F7FF]/70 flex flex-col sm:flex-row items-center justify-between gap-3">
+            <div className="px-4 sm:px-7 py-4 border-t border-slate-200 bg-[#F0F7FF]/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-600 text-center sm:text-left">
                 Tertarik dengan <strong className="text-[#171E24]">Paket {activePackage.name} ({activePackage.priceDisplay})</strong>? Lanjutkan ke formulir konsultasi.
               </div>
-              <div className="flex items-center gap-2.5 shrink-0">
+              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActivePackageId(null)}
-                  className="px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer"
                 >
                   Tutup
                 </button>
@@ -881,10 +881,10 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     setActivePackageId(null);
                     emitPackageSelection(selected);
                   }}
-                  className="px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
+                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <span>{activePackage.ctaLabel}</span>
-                  <span className="material-symbols-outlined text-[15px]">arrow_forward</span>
+                  <span className="material-symbols-outlined text-[15px] shrink-0">arrow_forward</span>
                 </button>
               </div>
             </div>

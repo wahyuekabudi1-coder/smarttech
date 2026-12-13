@@ -68,7 +68,7 @@ async function runSmokeTests() {
 
     // Di Vercel, route /demo/fashion disajikan melalui SPA fallback (index.html)
     assert(html.includes('id="root"'), 'SPA index.html harus memiliki root container');
-    assert(html.includes('Plus+Jakarta+Sans'), 'Font heading Plus Jakarta Sans harus terdaftar');
+    assert(html.includes('Manrope') && html.includes('Inter'), 'Font Manrope dan Inter harus terdaftar');
 
     // Verifikasi konfigurasi vercel.json rewrites melindungi SPA fallback
     const vercelConfig = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'));

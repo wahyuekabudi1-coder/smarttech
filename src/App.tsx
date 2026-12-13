@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, Suspense } from 'react';
 import type { Language } from './i18n';
 import type { AdminNotification, LeadSourceCategory } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
@@ -35,22 +35,50 @@ import { Footer } from './components/public/Footer';
 import { ServiceDetailModal } from './components/public/ServiceDetailModal';
 import { PortfolioDetailModal } from './components/public/PortfolioDetailModal';
 import { DemoShowcaseSection } from './components/public/DemoShowcaseSection';
-import { DemoWebsiteView } from './components/demo/DemoWebsiteView';
+import { DemoAccessGate } from './components/public/DemoAccessGate';
+import { PrivacyPolicyView } from './components/public/PrivacyPolicyView';
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from './data/demoWebsites';
+
+// Private demo bundles are strictly lazy-loaded ONLY inside DemoAccessGate after server authorization
+const DemoWebsiteView = React.lazy(() =>
+  import('./components/demo/DemoWebsiteView').then((m) => ({ default: m.DemoWebsiteView }))
+);
+const ElaneBoutiqueApp = React.lazy(() =>
+  import('./components/elane-boutique/ElaneBoutiqueApp').then((m) => ({
+    default: m.ElaneBoutiqueApp,
+  }))
+);
+const TumpangGoApp = React.lazy(() =>
+  import('./components/mobile-demos/TumpangGoApp').then((m) => ({ default: m.TumpangGoApp }))
+);
+const MarketplaceApp = React.lazy(() =>
+  import('./components/mobile-demos/MarketplaceApp').then((m) => ({ default: m.MarketplaceApp }))
+);
+
+const DemoBundleLoadingFallback: React.FC = () => (
+  <div className="min-h-screen bg-[#F0F7FF] flex items-center justify-center p-6 font-sans">
+    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center">
+      <div className="w-10 h-10 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto mb-4" />
+      <div className="text-sm font-bold text-[#171E24]">Memuat Private Demo...</div>
+    </div>
+  </div>
+);
+import type { MobileAppShowcaseItem } from './data/mobileDemos';
 import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
 
 import { AdminLogin } from './components/admin/AdminLogin';
-import { AdminLayout } from './components/admin/AdminLayout';
+import { AdminLayout, type AdminPrimarySection } from './components/admin/AdminLayout';
 import { DashboardView } from './components/admin/DashboardView';
+import { LeadsSalesHubView } from './components/admin/LeadsSalesHubView';
+import { ProjectsHubView } from './components/admin/ProjectsHubView';
+import { FinanceHubView } from './components/admin/FinanceHubView';
+import { WebsiteDemoHubView } from './components/admin/WebsiteDemoHubView';
 import { LeadsView } from './components/admin/LeadsView';
 import { ConsultationsView } from './components/admin/ConsultationsView';
 import { ClientsView } from './components/admin/ClientsView';
 import { ProposalsView } from './components/admin/ProposalsView';
 import { ProjectsView } from './components/admin/ProjectsView';
 import { InvoicesView } from './components/admin/InvoicesView';
-import { CalendarView } from './components/admin/CalendarView';
-import { DocumentsView } from './components/admin/DocumentsView';
-import { ReportsView } from './components/admin/ReportsView';
 import { SettingsView } from './components/admin/SettingsView';
 
 import { PortalLogin } from './components/portal/PortalLogin';
@@ -59,7 +87,9 @@ import { PortalDashboard } from './components/portal/PortalDashboard';
 import { Toast, type ToastData } from './components/common/Toast';
 
 export const App: React.FC = () => {
-  const [currentPath, setCurrentPath] = useState(window.location.pathname || '/');
+  const [currentPath, setCurrentPath] = useState(
+    `${window.location.pathname || '/'}${window.location.search || ''}`
+  );
   const [currentLang, setCurrentLang] = useState<Language>('id');
   const [logoVersion, setLogoVersion] = useState<number>(Date.now());
 
@@ -90,11 +120,15 @@ export const App: React.FC = () => {
   const [adminUser, setAdminUser] = useState<AdminUserInfo | null>(() => getAdminUser());
   const [adminNotifications, setAdminNotifications] = useState<AdminNotification[]>([]);
   const [adminUnreadCount, setAdminUnreadCount] = useState<number>(0);
+  const [pendingDemoApprovalsCount, setPendingDemoApprovalsCount] = useState<number>(0);
 
   // Portal State
   const [portalClient, setPortalClient] = useState<any>(null);
   const [portalProject, setPortalProject] = useState<any>(null);
   const [portalAccessCode, setPortalAccessCode] = useState<string>('');
+
+  // Server-signed Demo Access Session Token (held strictly in memory + HttpOnly cookie)
+  const [demoAccessToken, setDemoAccessToken] = useState<string | null>(null);
 
   // Toast Queue
   const [toasts, setToasts] = useState<ToastData[]>([]);
@@ -115,7 +149,8 @@ export const App: React.FC = () => {
   };
 
   const navigate = (path: string) => {
-    if (window.location.pathname !== path) {
+    const currentFull = `${window.location.pathname}${window.location.search}`;
+    if (currentFull !== path) {
       window.history.pushState(null, '', path);
     }
     setCurrentPath(path);
@@ -129,7 +164,7 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     const handlePopState = () => {
-      setCurrentPath(window.location.pathname);
+      setCurrentPath(`${window.location.pathname}${window.location.search}`);
     };
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
@@ -137,7 +172,10 @@ export const App: React.FC = () => {
 
   // Route-level SEO metadata (Title & Meta Description)
   useEffect(() => {
-    const clean = currentPath.replace(/\/$/, '') || '/';
+    const clean = currentPath.split('?')[0].replace(/\/$/, '') || '/';
+    if (clean === '/elane-boutique' || clean.startsWith('/elane-boutique/')) {
+      return;
+    }
     let title = 'Smart Tech Digital Indonesia — Website, Mobile Application & Digital Marketing';
     let desc =
       'Smart Tech Digital Indonesia menyediakan layanan Website Development, Mobile Application Development (Android & iOS), dan Digital Marketing (Google Ads Management & SEO) dengan harga transparan.';
@@ -175,9 +213,9 @@ export const App: React.FC = () => {
       desc =
         'Kenali Smart Tech Digital Indonesia, partner pengembangan website, aplikasi mobile Android & iOS, sistem bisnis custom, dan digital marketing terukur di Indonesia.';
     } else if (clean === '/demos') {
-      title = '24 Demo Website Bisnis Interaktif | Smart Tech Digital Indonesia';
+      title = 'Demo Website & Demo Aplikasi Interaktif | Smart Tech Digital Indonesia';
       desc =
-        'Jelajahi 24 website demo industri lengkap dengan desain kustom dan alur transaksi interaktif karya Smart Tech Digital Indonesia.';
+        'Jelajahi koleksi Demo Website lintas industri serta Demo Aplikasi Mobile (TumpangGo Super App & Marketplace E-Commerce) karya Smart Tech Digital Indonesia.';
     }
 
     document.title = title;
@@ -207,6 +245,7 @@ export const App: React.FC = () => {
       if (data.success) {
         setAdminNotifications(data.data || []);
         setAdminUnreadCount(data.unreadCount || 0);
+        setPendingDemoApprovalsCount(data.pendingDemoApprovalsCount || 0);
       }
     } catch {
       // ignore transient network errors
@@ -421,7 +460,103 @@ export const App: React.FC = () => {
   };
 
   // Route Parsing
-  const cleanPath = currentPath.replace(/\/$/, '') || '/';
+  const cleanPath = currentPath.split('?')[0].replace(/\/$/, '') || '/';
+
+  // 0.4 Privacy Policy & Data Deletion Portal
+  if (cleanPath === '/privacy' || cleanPath === '/privacy-policy') {
+    return (
+      <>
+        <PrivacyPolicyView onNavigate={navigate} logoVersion={logoVersion} />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  // 0.5 Standalone Custom Fashion Rental & Online Boutique Demo (ÉLANE BOUTIQUE — Gated by Server-Verified Private Demo Access)
+  if (cleanPath === '/elane-boutique' || cleanPath.startsWith('/elane-boutique/')) {
+    return (
+      <>
+        <DemoAccessGate
+          slugOrAlias="fashion-boutique"
+          demoToken={demoAccessToken}
+          onTokenIssued={setDemoAccessToken}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        >
+          {() => (
+            <Suspense fallback={<DemoBundleLoadingFallback />}>
+              <ElaneBoutiqueApp
+                currentPath={currentPath}
+                onNavigate={navigate}
+              />
+            </Suspense>
+          )}
+        </DemoAccessGate>
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  // 0.6 Standalone Mobile App Demos (Protected by Server-Verified Private Demo Access — No Direct URL Bypass)
+  if (cleanPath === '/app-demo/tumpanggo' || cleanPath === '/app-demo/marketplace') {
+    const appSlug = cleanPath === '/app-demo/tumpanggo' ? 'tumpanggo' : 'marketplace-app';
+    return (
+      <>
+        <DemoAccessGate
+          slugOrAlias={appSlug}
+          demoToken={demoAccessToken}
+          onTokenIssued={setDemoAccessToken}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        >
+          {() => (
+            <Suspense fallback={<DemoBundleLoadingFallback />}>
+              {appSlug === 'tumpanggo' ? (
+                <TumpangGoApp
+                  onNavigate={navigate}
+                  onConsultMobileApp={(appName) => {
+                    recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                    setPrefillServiceLine('Mobile Application Development');
+                    setPrefillServiceSubcategory('Mobile Application Development');
+                    setPrefillSelectedPlatform('Android + iOS');
+                    setPrefillCategory('webapp');
+                    setPrefillServiceInterest('Mobile Application Development');
+                    setPrefillRequestType('Konsultasi Proyek');
+                    setPrefillLeadSource('Demo Showcase');
+                    setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                    setPrefillMessage(
+                      `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`
+                    );
+                    navigate('/konsultasi');
+                  }}
+                />
+              ) : (
+                <MarketplaceApp
+                  onNavigate={navigate}
+                  onConsultMobileApp={(appName) => {
+                    recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                    setPrefillServiceLine('Mobile Application Development');
+                    setPrefillServiceSubcategory('Mobile Application Development');
+                    setPrefillSelectedPlatform('Android + iOS');
+                    setPrefillCategory('webapp');
+                    setPrefillServiceInterest('Mobile Application Development');
+                    setPrefillRequestType('Konsultasi Proyek');
+                    setPrefillLeadSource('Demo Showcase');
+                    setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                    setPrefillMessage(
+                      `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`
+                    );
+                    navigate('/konsultasi');
+                  }}
+                />
+              )}
+            </Suspense>
+          )}
+        </DemoAccessGate>
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
 
   // 1. Client Portal
   if (cleanPath === '/portal' || cleanPath === '/portal/login') {
@@ -463,37 +598,117 @@ export const App: React.FC = () => {
     );
   }
 
-  // 1.5 Interactive Business Demo Websites (Zero Modal Full Page — Free Access Without Form)
+  // 1.5 Interactive Business Demo Websites (Mandatory Server-Verified Registration Gate)
   if (cleanPath.startsWith('/demo') && cleanPath !== '/demos') {
-    const parts = cleanPath.split('/').filter(Boolean); // e.g. ['demo', 'toko-baju', 'checkout']
+    const parts = cleanPath.split('/').filter(Boolean); // e.g. ['demo', 'fashion-boutique', 'wedding-collection']
     const slug = parts[1] || 'toko-baju';
     const subView = parts[2] || '';
+    const querySuffix = currentPath.includes('?') ? `?${currentPath.split('?')[1]}` : '';
 
     return (
       <>
-        <DemoWebsiteView
-          slug={slug}
-          subView={subView}
+        <DemoAccessGate
+          slugOrAlias={slug}
+          demoToken={demoAccessToken}
+          onTokenIssued={setDemoAccessToken}
           onNavigate={navigate}
-          onConsultFullStack={(demoSlug, businessName, categoryTitle, requestType = 'Konsultasi Proyek') => {
-            const cfg = DEMO_WEBSITES[demoSlug];
-            const demoInterestLabel = `Demo: ${categoryTitle} (${businessName})`;
-            recordLeadTouchpoint('Demo Showcase', demoInterestLabel);
-            setPrefillCategory(cfg?.leadCategoryKey || 'website');
-            setPrefillIndustry(cfg?.leadFormIndustry || '');
-            setPrefillServiceInterest(cfg?.leadFormService || '');
-            setPrefillRequestType(requestType);
-            setPrefillLeadSource('Demo Showcase');
-            setPrefillInterestSource(demoInterestLabel);
-            setPrefillMessage(
-              requestType === 'Minta Demo'
-                ? `Permintaan Demo Khusus terinspirasi dari ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Bisnis'}).`
-                : `Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`
-            );
-            navigate('/konsultasi');
-          }}
           logoVersion={logoVersion}
-        />
+        >
+          {(resolvedDemo) => {
+            if (resolvedDemo.targetRoute === '/elane-boutique') {
+              const restSegments = parts.slice(2).join('/');
+              const mappedElanePath = restSegments
+                ? `/elane-boutique/${restSegments}${querySuffix}`
+                : `/elane-boutique${querySuffix}`;
+              return (
+                <Suspense fallback={<DemoBundleLoadingFallback />}>
+                  <ElaneBoutiqueApp
+                    currentPath={mappedElanePath}
+                    onNavigate={navigate}
+                  />
+                </Suspense>
+              );
+            }
+
+            if (resolvedDemo.targetRoute === '/app-demo/tumpanggo') {
+              return (
+                <Suspense fallback={<DemoBundleLoadingFallback />}>
+                  <TumpangGoApp
+                    onNavigate={navigate}
+                    onConsultMobileApp={(appName) => {
+                      recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                      setPrefillServiceLine('Mobile Application Development');
+                      setPrefillServiceSubcategory('Mobile Application Development');
+                      setPrefillSelectedPlatform('Android + iOS');
+                      setPrefillCategory('webapp');
+                      setPrefillServiceInterest('Mobile Application Development');
+                      setPrefillRequestType('Konsultasi Proyek');
+                      setPrefillLeadSource('Demo Showcase');
+                      setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                      setPrefillMessage(
+                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`
+                      );
+                      navigate('/konsultasi');
+                    }}
+                  />
+                </Suspense>
+              );
+            }
+
+            if (resolvedDemo.targetRoute === '/app-demo/marketplace') {
+              return (
+                <Suspense fallback={<DemoBundleLoadingFallback />}>
+                  <MarketplaceApp
+                    onNavigate={navigate}
+                    onConsultMobileApp={(appName) => {
+                      recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                      setPrefillServiceLine('Mobile Application Development');
+                      setPrefillServiceSubcategory('Mobile Application Development');
+                      setPrefillSelectedPlatform('Android + iOS');
+                      setPrefillCategory('webapp');
+                      setPrefillServiceInterest('Mobile Application Development');
+                      setPrefillRequestType('Konsultasi Proyek');
+                      setPrefillLeadSource('Demo Showcase');
+                      setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                      setPrefillMessage(
+                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`
+                      );
+                      navigate('/konsultasi');
+                    }}
+                  />
+                </Suspense>
+              );
+            }
+
+            return (
+              <Suspense fallback={<DemoBundleLoadingFallback />}>
+                <DemoWebsiteView
+                  slug={resolvedDemo.slug}
+                  subView={subView}
+                  onNavigate={navigate}
+                  onConsultFullStack={(demoSlug, businessName, categoryTitle, requestType = 'Konsultasi Proyek') => {
+                    const cfg = DEMO_WEBSITES[demoSlug];
+                    const demoInterestLabel = `Demo: ${categoryTitle} (${businessName})`;
+                    recordLeadTouchpoint('Demo Showcase', demoInterestLabel);
+                    setPrefillCategory(cfg?.leadCategoryKey || 'website');
+                    setPrefillIndustry(cfg?.leadFormIndustry || '');
+                    setPrefillServiceInterest(cfg?.leadFormService || '');
+                    setPrefillRequestType(requestType);
+                    setPrefillLeadSource('Demo Showcase');
+                    setPrefillInterestSource(demoInterestLabel);
+                    setPrefillMessage(
+                      requestType === 'Minta Demo'
+                        ? `Permintaan Demo Khusus terinspirasi dari ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Bisnis'}).`
+                        : `Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`
+                    );
+                    navigate('/konsultasi');
+                  }}
+                  logoVersion={logoVersion}
+                />
+              </Suspense>
+            );
+          }}
+        </DemoAccessGate>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -517,147 +732,337 @@ export const App: React.FC = () => {
       );
     }
 
-    let adminView = 'dashboard';
-    let breadcrumbs = [{ label: 'Admin', path: '/admin/dashboard' }];
-    let subContent = null;
+    let adminView: AdminPrimarySection = 'overview';
+    let breadcrumbs = [{ label: 'Control Center', path: '/admin/dashboard' }];
+    let subContent: React.ReactNode = null;
+    const queryParams = new URLSearchParams(currentPath.includes('?') ? currentPath.split('?')[1] : '');
+    const leadFilterParam = queryParams.get('filter');
 
     if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
-      adminView = 'dashboard';
-      breadcrumbs.push({ label: 'Dashboard', path: '/admin/dashboard' });
+      adminView = 'overview';
+      breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
       subContent = (
         <DashboardView
+          initialTab="summary"
           onNavigate={navigate}
-          onLogoUpdated={(v) => {
-            setLogoVersion(v);
-            addToast('Logo Diperbarui', 'Logo resmi Smart Tech baru berhasil diterapkan.');
-          }}
-          logoVersion={logoVersion}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath === '/admin/calendar') {
+      adminView = 'overview';
+      breadcrumbs.push(
+        { label: 'Overview', path: '/admin/dashboard' },
+        { label: 'Jadwal Penting', path: '/admin/calendar' }
+      );
+      subContent = (
+        <DashboardView
+          initialTab="schedule"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath === '/admin/reports') {
+      adminView = 'overview';
+      breadcrumbs.push(
+        { label: 'Overview', path: '/admin/dashboard' },
+        { label: 'Laporan Bisnis', path: '/admin/reports' }
+      );
+      subContent = (
+        <DashboardView
+          initialTab="reports"
+          onNavigate={navigate}
+          onToast={addToast}
         />
       );
     } else if (cleanPath === '/admin/leads') {
-      adminView = 'leads';
-      breadcrumbs.push({ label: 'Leads', path: '/admin/leads' });
-      subContent = <LeadsView mode="list" onNavigate={navigate} onToast={addToast} />;
+      adminView = 'leads-sales';
+      const activeSalesTab =
+        leadFilterParam === 'new'
+          ? 'new-leads'
+          : leadFilterParam === 'followup'
+          ? 'followup'
+          : 'all-leads';
+      breadcrumbs.push({ label: 'Leads & Sales', path: '/admin/leads' });
+      if (activeSalesTab === 'new-leads') {
+        breadcrumbs.push({ label: 'New Leads', path: '/admin/leads?filter=new' });
+      } else if (activeSalesTab === 'followup') {
+        breadcrumbs.push({ label: 'Follow-up', path: '/admin/leads?filter=followup' });
+      }
+      subContent = (
+        <LeadsSalesHubView
+          activeTab={activeSalesTab}
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/leads/new') {
-      adminView = 'leads';
-      breadcrumbs.push({ label: 'Leads', path: '/admin/leads' }, { label: 'Baru', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Lead Baru', path: cleanPath }
+      );
       subContent = <LeadsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)!;
-      adminView = 'leads';
-      breadcrumbs.push({ label: 'Leads', path: '/admin/leads' }, { label: 'Edit', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Edit Lead', path: cleanPath }
+      );
       subContent = <LeadsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)$/)!;
-      adminView = 'leads';
-      breadcrumbs.push({ label: 'Leads', path: '/admin/leads' }, { label: match[1], path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <LeadsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/demo-approvals') {
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Demo Requests', path: '/admin/demo-approvals' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="demo-requests"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
+    } else if (cleanPath === '/admin/demo-leads') {
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Sales Pipeline', path: '/admin/demo-leads' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="pipeline"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/consultations') {
-      adminView = 'consultations';
-      breadcrumbs.push({ label: 'Permintaan Konsultasi', path: '/admin/consultations' });
-      subContent = <ConsultationsView mode="list" onNavigate={navigate} onToast={addToast} />;
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Consultations', path: '/admin/consultations' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="consultations"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/consultations/new') {
-      adminView = 'consultations';
-      breadcrumbs.push({ label: 'Permintaan Konsultasi', path: '/admin/consultations' }, { label: 'Baru', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Konsultasi Baru', path: cleanPath }
+      );
       subContent = <ConsultationsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/consultations\/([^/]+)\/edit$/)!;
-      adminView = 'consultations';
-      breadcrumbs.push({ label: 'Permintaan Konsultasi', path: '/admin/consultations' }, { label: 'Edit', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Edit Konsultasi', path: cleanPath }
+      );
       subContent = <ConsultationsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/consultations\/([^/]+)$/)!;
-      adminView = 'consultations';
-      breadcrumbs.push({ label: 'Permintaan Konsultasi', path: '/admin/consultations' }, { label: match[1], path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <ConsultationsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/clients') {
-      adminView = 'clients';
-      breadcrumbs.push({ label: 'Calon Klien & Klien', path: '/admin/clients' });
-      subContent = <ClientsView mode="list" onNavigate={navigate} onToast={addToast} />;
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Clients', path: '/admin/clients' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="clients"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/clients/new') {
-      adminView = 'clients';
-      breadcrumbs.push({ label: 'Calon Klien & Klien', path: '/admin/clients' }, { label: 'Baru', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: 'Klien Baru', path: cleanPath }
+      );
       subContent = <ClientsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/clients\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/clients\/([^/]+)\/edit$/)!;
-      adminView = 'clients';
-      breadcrumbs.push({ label: 'Calon Klien & Klien', path: '/admin/clients' }, { label: 'Edit', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: 'Edit Klien', path: cleanPath }
+      );
       subContent = <ClientsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/clients\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/clients\/([^/]+)$/)!;
-      adminView = 'clients';
-      breadcrumbs.push({ label: 'Calon Klien & Klien', path: '/admin/clients' }, { label: match[1], path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <ClientsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/proposals') {
-      adminView = 'proposals';
-      breadcrumbs.push({ label: 'Proposal & Penawaran', path: '/admin/proposals' });
-      subContent = <ProposalsView mode="list" onNavigate={navigate} onToast={addToast} />;
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: 'Proposals', path: '/admin/proposals' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="proposals"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/proposals/new') {
-      adminView = 'proposals';
-      breadcrumbs.push({ label: 'Proposal & Penawaran', path: '/admin/proposals' }, { label: 'Baru', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/proposals' },
+        { label: 'Proposal Baru', path: cleanPath }
+      );
       subContent = <ProposalsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/proposals\/([^/]+)\/edit$/)!;
-      adminView = 'proposals';
-      breadcrumbs.push({ label: 'Proposal & Penawaran', path: '/admin/proposals' }, { label: 'Edit', path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/proposals' },
+        { label: 'Edit Proposal', path: cleanPath }
+      );
       subContent = <ProposalsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/proposals\/([^/]+)$/)!;
-      adminView = 'proposals';
-      breadcrumbs.push({ label: 'Proposal & Penawaran', path: '/admin/proposals' }, { label: match[1], path: cleanPath });
+      adminView = 'leads-sales';
+      breadcrumbs.push(
+        { label: 'Leads & Sales', path: '/admin/proposals' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <ProposalsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects') {
       adminView = 'projects';
-      breadcrumbs.push({ label: 'Proyek', path: '/admin/projects' });
-      subContent = <ProjectsView mode="list" onNavigate={navigate} onToast={addToast} />;
+      breadcrumbs.push({ label: 'Projects', path: '/admin/projects' });
+      subContent = <ProjectsHubView activeTab="projects" onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/projects/clients') {
+      adminView = 'projects';
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: 'Klien Proyek', path: '/admin/projects/clients' }
+      );
+      subContent = <ProjectsHubView activeTab="clients" onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/documents') {
+      adminView = 'projects';
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: 'Dokumen Proyek', path: '/admin/documents' }
+      );
+      subContent = <ProjectsHubView activeTab="documents" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/new') {
       adminView = 'projects';
-      breadcrumbs.push({ label: 'Proyek', path: '/admin/projects' }, { label: 'Baru', path: cleanPath });
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: 'Proyek Baru', path: cleanPath }
+      );
       subContent = <ProjectsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/projects\/([^/]+)\/edit$/)!;
       adminView = 'projects';
-      breadcrumbs.push({ label: 'Proyek', path: '/admin/projects' }, { label: 'Edit', path: cleanPath });
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: 'Edit Proyek', path: cleanPath }
+      );
       subContent = <ProjectsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/projects\/([^/]+)$/)!;
       adminView = 'projects';
-      breadcrumbs.push({ label: 'Proyek', path: '/admin/projects' }, { label: match[1], path: cleanPath });
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <ProjectsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
-    } else if (cleanPath === '/admin/invoices') {
-      adminView = 'invoices';
-      breadcrumbs.push({ label: 'Tagihan & Pembayaran', path: '/admin/invoices' });
-      subContent = <InvoicesView mode="list" onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/finance' || cleanPath === '/admin/invoices') {
+      adminView = 'finance';
+      breadcrumbs.push({ label: 'Finance', path: '/admin/finance' });
+      subContent = <FinanceHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/invoices/new') {
-      adminView = 'invoices';
-      breadcrumbs.push({ label: 'Tagihan & Pembayaran', path: '/admin/invoices' }, { label: 'Baru', path: cleanPath });
+      adminView = 'finance';
+      breadcrumbs.push(
+        { label: 'Finance', path: '/admin/finance' },
+        { label: 'Invoice Baru', path: cleanPath }
+      );
       subContent = <InvoicesView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/invoices\/([^/]+)\/edit$/)!;
-      adminView = 'invoices';
-      breadcrumbs.push({ label: 'Tagihan & Pembayaran', path: '/admin/invoices' }, { label: 'Edit', path: cleanPath });
+      adminView = 'finance';
+      breadcrumbs.push(
+        { label: 'Finance', path: '/admin/finance' },
+        { label: 'Edit Invoice', path: cleanPath }
+      );
       subContent = <InvoicesView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/invoices\/([^/]+)$/)!;
-      adminView = 'invoices';
-      breadcrumbs.push({ label: 'Tagihan & Pembayaran', path: '/admin/invoices' }, { label: match[1], path: cleanPath });
+      adminView = 'finance';
+      breadcrumbs.push(
+        { label: 'Finance', path: '/admin/finance' },
+        { label: match[1], path: cleanPath }
+      );
       subContent = <InvoicesView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
-    } else if (cleanPath === '/admin/calendar') {
-      adminView = 'calendar';
-      breadcrumbs.push({ label: 'Jadwal', path: '/admin/calendar' });
-      subContent = <CalendarView onToast={addToast} />;
-    } else if (cleanPath === '/admin/documents') {
-      adminView = 'documents';
-      breadcrumbs.push({ label: 'Dokumen', path: '/admin/documents' });
-      subContent = <DocumentsView onToast={addToast} />;
-    } else if (cleanPath === '/admin/reports') {
-      adminView = 'reports';
-      breadcrumbs.push({ label: 'Laporan', path: '/admin/reports' });
-      subContent = <ReportsView />;
+    } else if (cleanPath === '/admin/website-demo' || cleanPath === '/admin/demos') {
+      adminView = 'website-demo';
+      breadcrumbs.push({ label: 'Website & Demo', path: '/admin/website-demo' });
+      subContent = <WebsiteDemoHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
-      breadcrumbs.push({ label: 'Pengaturan', path: '/admin/settings' });
-      subContent = <SettingsView onToast={addToast} />;
+      breadcrumbs.push({ label: 'Settings', path: '/admin/settings' });
+      subContent = (
+        <SettingsView
+          sectionMode="settings"
+          adminUser={adminUser}
+          logoVersion={logoVersion}
+          onLogoUpdated={(v) => {
+            setLogoVersion(v);
+            addToast('Logo Diperbarui', 'Logo resmi Smart Tech baru berhasil diterapkan.');
+          }}
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
+    } else {
+      // Fallback for any unknown /admin/* route -> Overview Control Center
+      adminView = 'overview';
+      breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
+      subContent = (
+        <DashboardView
+          initialTab="summary"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
     }
 
     return (
@@ -671,6 +1076,7 @@ export const App: React.FC = () => {
           onLogout={handleAdminLogout}
           notifications={adminNotifications}
           unreadCount={adminUnreadCount}
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
           onMarkAllRead={handleMarkAllNotificationsRead}
           onNotificationClick={handleNotificationClick}
         >
@@ -937,7 +1343,7 @@ export const App: React.FC = () => {
   }
 
   // 5. Dedicated Public Route: Konsultasi / Form Leads 2 Tahap
-  if (cleanPath === '/konsultasi' || cleanPath === '/kontak') {
+  if (cleanPath === '/konsultasi' || cleanPath === '/kontak' || cleanPath === '/consultation') {
     return (
       <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
         <Header
@@ -1001,7 +1407,23 @@ export const App: React.FC = () => {
     navigate('/konsultasi');
   };
 
-  // 5.5 Dedicated Public Route: Full 24-Demo Catalog (/demos)
+  const handleConsultMobileAppDemo = (app: MobileAppShowcaseItem) => {
+    setPrefillServiceLine('Mobile Application Development');
+    setPrefillServiceSubcategory('Mobile Application Development');
+    setPrefillSelectedPlatform('Android + iOS');
+    setPrefillCategory('webapp');
+    setPrefillIndustry('');
+    setPrefillServiceInterest('Mobile Application Development');
+    setPrefillRequestType('Konsultasi Proyek');
+    setPrefillLeadSource('Demo Showcase');
+    setPrefillInterestSource(`Demo Aplikasi: ${app.name}`);
+    setPrefillMessage(
+      `Tertarik mengembangkan aplikasi mobile seperti ${app.name} (${app.subtitle}).`
+    );
+    navigate('/konsultasi');
+  };
+
+  // 5.5 Dedicated Public Route: Full Demo Showcase (/demos — Demo Website & Demo Aplikasi)
   if (cleanPath === '/demos') {
     return (
       <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
@@ -1016,6 +1438,7 @@ export const App: React.FC = () => {
             currentLang={currentLang}
             onNavigate={navigate}
             onConsultSimilar={handleConsultSimilarDemo}
+            onConsultMobileApp={handleConsultMobileAppDemo}
             onRequestCustomDemo={handleRequestCustomDemo}
             compactHomepage={false}
           />
@@ -1044,11 +1467,12 @@ export const App: React.FC = () => {
         {/* Section 3 — Trust Bar */}
         <EngineeringBanner />
 
-        {/* Section 4 — Website Demo Showcase */}
+        {/* Section 4 — Demo Website & Demo Aplikasi Showcase */}
         <DemoShowcaseSection
           currentLang={currentLang}
           onNavigate={navigate}
           onConsultSimilar={handleConsultSimilarDemo}
+          onConsultMobileApp={handleConsultMobileAppDemo}
           onRequestCustomDemo={handleRequestCustomDemo}
           compactHomepage={true}
         />

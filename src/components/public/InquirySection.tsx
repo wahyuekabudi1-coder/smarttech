@@ -673,14 +673,21 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           {/* Left Column: Heading, Structured Process & Official Email Only (No Public WhatsApp) */}
           <div className="lg:col-span-5 space-y-6">
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block">
-              {t.contact_tag}
+              Project Consultation
             </span>
-            <h1 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight leading-tight">
-              {t.contact_title}
+            <h1 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight leading-tight text-balance">
+              Let&apos;s Discuss Your Project
             </h1>
             <p className="text-neutral-muted text-base leading-relaxed">
-              {t.contact_subtitle}
+              Tell us about your business needs and the digital solution you&apos;re looking for. Our team will review your requirements and get back to you.
             </p>
+            <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-slate-600">
+              <span>Website Development</span>
+              <span aria-hidden="true" className="text-blue">·</span>
+              <span>Mobile Application Development</span>
+              <span aria-hidden="true" className="text-blue">·</span>
+              <span>Digital Marketing</span>
+            </div>
 
             {/* Structured Consultation Assurance */}
             <div className="bg-white rounded-2xl border border-neutral-border p-5 space-y-3.5 shadow-xs">
@@ -1123,7 +1130,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSwitchServiceLine('Website Development')}
-                            className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                               !isDigitalMarketing && !isMobileApp
                                 ? 'bg-[#2F70F2] border-[#2F70F2] text-white'
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
@@ -1134,7 +1141,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSwitchServiceLine('Mobile Application Development')}
-                            className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                               isMobileApp
                                 ? 'bg-[#2F70F2] border-[#2F70F2] text-white'
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
@@ -1145,7 +1152,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           <button
                             type="button"
                             onClick={() => handleSwitchServiceLine('Digital Marketing')}
-                            className={`px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                            className={`min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                               isDigitalMarketing
                                 ? 'bg-[#2F70F2] border-[#2F70F2] text-white'
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
@@ -1206,7 +1213,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             <span className="block text-xs font-semibold text-[#171E24] mb-1.5">
                               Platform Aplikasi Target
                             </span>
-                            <div className="grid grid-cols-3 gap-2">
+                            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               {MOBILE_PLATFORM_OPTIONS.map((platform) => {
                                 const active =
                                   (formData.selectedPlatform || 'Android + iOS') === platform;
@@ -1215,7 +1222,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                     key={platform}
                                     type="button"
                                     onClick={() => handleSelectMobilePlatform(platform)}
-                                    className={`px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+                                    className={`min-h-[44px] px-2.5 py-2 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
                                       active
                                         ? 'bg-[#171E24] border-[#171E24] text-white'
                                         : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
@@ -1464,10 +1471,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       <button
                         type="button"
                         onClick={handleNextStep}
-                        className="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-7 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
+                        className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-7 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
                       >
                         <span>Lanjutkan</span>
-                        <span className="material-symbols-outlined text-base">arrow_forward</span>
+                        <span className="material-symbols-outlined text-base shrink-0">arrow_forward</span>
                       </button>
                     </div>
                   </div>
@@ -1667,33 +1674,33 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             : 'bg-slate-50 border-slate-200'
                         }`}
                       >
-                        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <label className="flex items-start gap-3 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             name="communicationConsent"
                             checked={formData.communicationConsent}
                             onChange={handleChange}
-                            className="mt-0.5 h-4 w-4 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
+                            className="mt-0.5 h-5 w-5 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
                           />
                           <span className="text-xs text-slate-700 leading-relaxed">
                             <strong className="text-navy">Persetujuan Komunikasi Permintaan *</strong> — Saya menyetujui bahwa data di atas digunakan oleh tim Smart Tech untuk memproses dan menindaklanjuti permintaan konsultasi, demo, atau penawaran saya.
                           </span>
                         </label>
                         {fieldErrors.communicationConsent && (
-                          <p className="text-[11px] text-red-600 mt-1.5 pl-6">
+                          <p className="text-[11px] text-red-600 mt-1.5 pl-8">
                             {fieldErrors.communicationConsent}
                           </p>
                         )}
                       </div>
 
                       <div className="p-3.5 rounded-xl border border-slate-200 bg-white">
-                        <label className="flex items-start gap-2.5 cursor-pointer select-none">
+                        <label className="flex items-start gap-3 cursor-pointer select-none">
                           <input
                             type="checkbox"
                             name="marketingConsent"
                             checked={formData.marketingConsent}
                             onChange={handleChange}
-                            className="mt-0.5 h-4 w-4 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
+                            className="mt-0.5 h-5 w-5 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
                           />
                           <span className="text-xs text-slate-600 leading-relaxed">
                             <strong className="text-navy">Persetujuan Informasi Pemasaran (Opsional)</strong> — Saya bersedia menerima informasi promo, studi kasus, dan pembaruan layanan digital dari Smart Tech secara berkala.
@@ -1703,25 +1710,25 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     </div>
 
                     {/* Step 2 Buttons: Kembali & Kirim Permintaan */}
-                    <div className="pt-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div className="pt-2 pb-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={handlePrevStep}
                         disabled={isSubmitting}
-                        className="inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
+                        className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
                       >
-                        <span className="material-symbols-outlined text-base">arrow_back</span>
+                        <span className="material-symbols-outlined text-base shrink-0">arrow_back</span>
                         <span>Kembali</span>
                       </button>
 
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="flex-1 sm:flex-initial inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-8 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-full sm:flex-initial min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-8 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {isSubmitting ? (
                           <>
-                            <span className="material-symbols-outlined animate-spin text-base">
+                            <span className="material-symbols-outlined animate-spin text-base shrink-0">
                               progress_activity
                             </span>
                             <span>Mengirim Permintaan...</span>
@@ -1729,7 +1736,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         ) : (
                           <>
                             <span>Kirim Permintaan</span>
-                            <span className="material-symbols-outlined text-base">send</span>
+                            <span className="material-symbols-outlined text-base shrink-0">send</span>
                           </>
                         )}
                       </button>

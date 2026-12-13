@@ -5,7 +5,7 @@ export const translations = {
     nav_services: 'Layanan',
     nav_portfolio: 'Portfolio',
     nav_pricing: 'Harga',
-    nav_about: 'About',
+    nav_about: 'About Us',
     btn_portal: 'Portal / Admin',
     btn_consult: 'Ajukan Konsultasi',
     hero_badge: 'Kemitraan Rekayasa Digital Premium',
@@ -44,15 +44,15 @@ export const translations = {
     process_tag: '04 • Alur Cepat',
     process_title: '4 Langkah Mudah Dari Ide Sampai Rilis',
     process_subtitle: 'Alur kerja yang transparan dan teratur tanpa birokrasi berbelit.',
-    contact_tag: '05 • Mulai Proyek',
-    contact_title: 'Siap Mewujudkan Ide Anda?',
-    contact_subtitle: 'Sampaikan kebutuhan sistem Anda. Technical Lead kami akan menganalisis kebutuhan teknis dan merespons dalam 1x24 jam kerja.'
+    contact_tag: 'Project Consultation',
+    contact_title: "Let's Discuss Your Project",
+    contact_subtitle: "Tell us about your business needs and the digital solution you're looking for. Our team will review your requirements and get back to you."
   },
   en: {
     nav_services: 'Services',
     nav_portfolio: 'Portfolio',
     nav_pricing: 'Pricing',
-    nav_about: 'About',
+    nav_about: 'About Us',
     btn_portal: 'Portal / Admin',
     btn_consult: 'Request Consultation',
     hero_badge: 'Premium Digital Engineering Partner',
@@ -91,8 +91,8 @@ export const translations = {
     process_tag: '04 • Streamlined Workflow',
     process_title: '4 Clear Steps From Idea to Launch',
     process_subtitle: 'Transparent, structured engineering milestones without unnecessary friction.',
-    contact_tag: '05 • Start Project',
-    contact_title: 'Ready to Bring Your Idea to Life?',
-    contact_subtitle: 'Tell us your system goals. Our Technical Leads will assess feasibility and respond within 24 business hours.'
+    contact_tag: 'Project Consultation',
+    contact_title: "Let's Discuss Your Project",
+    contact_subtitle: "Tell us about your business needs and the digital solution you're looking for. Our team will review your requirements and get back to you."
   }
 };

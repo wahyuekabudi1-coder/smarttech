@@ -61,14 +61,13 @@ assert.ok(
 );
 console.log('✓ Test 2: Exact Homepage section sequence & /demos catalog route verified');
 
-// 3. Header: exact 6-menu order (Home, Services, Pricing, Demo Website, About, Contact) with dropdowns, sticky, active state, Konsultasi CTA, no portal leak
+// 3. Header: exact 5-menu order (Home, Services, Pricing, Demo Website, About Us) without Contact, with dropdowns, sticky, active state, Consultation CTA, no portal leak
 const navOrder = [
   "label: 'Home'",
   "label: 'Services'",
   "label: 'Pricing'",
-  "label: 'Demo Website'",
-  "label: 'About'",
-  "label: 'Contact'",
+  "label: 'Demo Website & Aplikasi'",
+  "label: 'About Us'",
 ];
 let prevNavPos = -1;
 for (const token of navOrder) {
@@ -76,6 +75,12 @@ for (const token of navOrder) {
   assert.ok(pos > prevNavPos, `Header menu item ${token} must appear in exact required order`);
   prevNavPos = pos;
 }
+assert.ok(
+  !headerSrc.includes("label: 'Contact'") &&
+    !headerSrc.includes("label: 'Contact Us'") &&
+    !headerSrc.includes("label: 'Get in Touch'"),
+  'Header must not include Contact, Contact Us, or Get in Touch menu item'
+);
 for (const dropdownLabel of [
   "label: 'Website Development'",
   "label: 'Mobile Application Development'",
@@ -91,15 +96,21 @@ assert.ok(
     headerSrc.includes('fixed top-0') &&
     headerSrc.includes('aria-current') &&
     headerSrc.includes('aria-haspopup="menu"') &&
-    headerSrc.includes('Konsultasi') &&
+    headerSrc.includes('Consultation') &&
     headerSrc.includes('#inspirasi'),
-  'Header must be compact sticky bar with dropdowns, active state, Konsultasi CTA, and #inspirasi link'
+  'Header must be compact sticky bar with dropdowns, active state, Consultation CTA, and #inspirasi link'
 );
 assert.ok(
   !headerSrc.includes('btn_portal') && !headerSrc.includes("onNavigate('/portal')"),
   'Header must not expose direct portal links'
 );
-console.log('✓ Test 3: Header 6-menu exact order with Services & Pricing dropdowns, active state, and Konsultasi CTA verified');
+const inquirySrc = read('src/components/public/InquirySection.tsx');
+assert.ok(
+  inquirySrc.includes("Let&apos;s Discuss Your Project") &&
+    inquirySrc.includes("Tell us about your business needs and the digital solution you&apos;re looking for. Our team will review your requirements and get back to you."),
+  'Consultation form must display "Let\'s Discuss Your Project" heading and description'
+);
+console.log('✓ Test 3: Header 5-menu exact order (without Contact), 3+3 dropdowns, About Us, Consultation CTA & form heading verified');
 
 // 4. Hero: strong CTAs, interactive preview, no telemetry clutter
 assert.ok(

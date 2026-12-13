@@ -1,14 +1,51 @@
+export type DemoSalesPipelineStatus =
+  | 'New Demo Request'
+  | 'Demo Access Granted'
+  | 'Demo Viewed'
+  | 'Follow-up Required'
+  | 'Contacted'
+  | 'Interested'
+  | 'Qualified'
+  | 'Proposal Sent'
+  | 'Negotiation'
+  | 'Converted / Won'
+  | 'Lost / Not Interested';
+
+export type DemoApprovalStatus =
+  | 'Pending Approval'
+  | 'Under Review'
+  | 'Approved'
+  | 'Rejected';
+
+export type DemoAccessCodeStatus =
+  | 'Not Issued'
+  | 'Active'
+  | 'Redeemed'
+  | 'Expired'
+  | 'Revoked'
+  | 'Replaced';
+
+export type DemoAccessStatus =
+  | 'Not Granted'
+  | 'Awaiting Redemption'
+  | 'Active'
+  | 'Expiring Soon'
+  | 'Expired'
+  | 'Revoked'
+  | 'Extended';
+
 export type LeadStatus =
+  | DemoSalesPipelineStatus
+  | 'New'
   | 'New Lead'
   | 'Uncontacted'
-  | 'Contacted'
   | 'Waiting for Response'
   | 'Consultation Scheduled'
   | 'Consultation Completed'
-  | 'Proposal Sent'
-  | 'Negotiation'
+  | 'Converted'
   | 'Won'
   | 'Lost'
+  | 'Not Interested'
   | 'Not Qualified'
   // Legacy statuses preserved for backward compatibility with existing records/tests
   | 'Baru'
@@ -20,6 +57,7 @@ export type LeadStatus =
   | 'Menjadi Klien';
 
 export type LeadSourceCategory =
+  | 'Website Demo Registration'
   | 'Homepage'
   | 'Services'
   | 'Pricing'
@@ -107,17 +145,50 @@ export interface Lead {
   submissionId?: string;
   consultationId?: string;
   clientId?: string;
+  website?: string;
+  demoId?: string;
+  demoName?: string;
+  demoSlug?: string;
+  demoUrl?: string;
+  registrationDate?: string;
+  registrationTime?: string;
+  accessStatus?: DemoAccessStatus | 'Granted';
+  demoAccessHistory?: Array<{
+    registrationId: string;
+    demoId: string;
+    demoName: string;
+    demoSlug: string;
+    demoUrl: string;
+    registeredAt: string;
+    grantedAt?: string;
+    expiresAt?: string;
+    selectedService?: string;
+  }>;
   createdAt: string;
   updatedAt: string;
 }
 
 export interface AdminNotification {
   id: string;
-  type: 'new_lead' | 'follow_up_due' | 'system';
+  type:
+    | 'new_lead'
+    | 'follow_up_due'
+    | 'system'
+    | 'demo_pending_approval'
+    | 'demo_approved'
+    | 'demo_rejected'
+    | 'demo_expiring'
+    | 'demo_expired'
+    | 'demo_accessed';
   title: string;
   message: string;
   leadId?: string;
   leadName?: string;
+  requestId?: string;
+  demoId?: string;
+  demoName?: string;
+  whatsapp?: string;
+  expiresAt?: string;
   serviceInterest?: string;
   leadSource?: string;
   read: boolean;
@@ -339,9 +410,242 @@ export interface ActivityLog {
   id: string;
   timestamp: string;
   user: string;
-  module: 'Lead' | 'Consultation' | 'Client' | 'Proposal' | 'Project' | 'Invoice' | 'Settings' | 'Portal' | 'Auth';
+  module:
+    | 'Lead'
+    | 'Consultation'
+    | 'Client'
+    | 'Proposal'
+    | 'Project'
+    | 'Invoice'
+    | 'Settings'
+    | 'Portal'
+    | 'Auth'
+    | 'Demo';
   action: string;
   details: string;
+}
+
+export interface ManagedDemo {
+  id: string; // e.g., DEMO001
+  name: string;
+  category: string;
+  shortDescription: string;
+  slug: string; // canonical unique slug, e.g., fashion-boutique
+  aliases?: string[]; // short shareable aliases, e.g., ['restaurant'] -> restoran
+  targetRoute: string; // internal SPA render key or '/elane-boutique'
+  thumbnail: string;
+  accentColor?: string;
+  active: boolean;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DemoAccessExtensionRecord {
+  id: string;
+  extendedBy: string;
+  extendedAt: string; // UTC ISO
+  previousExpiresAt: string; // UTC ISO
+  newExpiresAt: string; // UTC ISO
+  addedHours: number;
+  reason: string;
+}
+
+export interface DemoApprovalAuditEntry {
+  id: string;
+  timestamp: string; // UTC ISO
+  actor: string;
+  action:
+    | 'Submitted'
+    | 'Marked Under Review'
+    | 'Approved'
+    | 'Rejected'
+    | 'Code Generated'
+    | 'Code Regenerated'
+    | 'Code Redeemed'
+    | 'Code Expired'
+    | 'Extended'
+    | 'Revoked'
+    | 'Admin Note Added'
+    | 'Sales Assigned';
+  note?: string;
+}
+
+export interface DemoAccessCodeRecord {
+  id: string; // e.g. DCODE-...
+  requestId: string;
+  leadId: string;
+  demoId: string;
+  demoSlug: string;
+  email: string;
+  codeHash: string; // Salted SHA-256 hash ONLY — NEVER plaintext!
+  codeSalt: string;
+  status: Exclude<DemoAccessCodeStatus, 'Not Issued'>;
+  issuedAt: string; // UTC ISO
+  issuedBy: string;
+  expiresAt: string; // UTC ISO (default issuedAt + 24h)
+  redeemedAt?: string; // UTC ISO
+  revokedAt?: string; // UTC ISO
+  note?: string;
+}
+
+export interface DemoAccessSessionRecord {
+  id: string; // e.g. DSESS-...
+  requestId: string;
+  leadId: string;
+  codeId: string;
+  demoId: string;
+  demoSlug: string;
+  status: 'Active' | 'Expired' | 'Revoked';
+  startedAt: string; // UTC ISO (code redemption timestamp)
+  expiresAt: string; // UTC ISO (startedAt + 168h default)
+  lastAccessedAt?: string; // UTC ISO
+  revokedAt?: string; // UTC ISO
+  accessCount: number;
+}
+
+export interface DemoCustomerNotificationRecord {
+  status: 'sent' | 'recorded_in_system';
+  channel: 'email' | 'system';
+  type: 'pending_approval' | 'approved' | 'rejected';
+  message: string;
+  updatedAt: string; // UTC ISO
+  provider?: string;
+}
+
+export interface DemoRegistrationRecord {
+  id: string; // Request ID, e.g. DREQ-2026-0001
+  leadId: string;
+  sessionId?: string; // Server-side opaque session identifier (never placed in URL)
+  activeSessionId?: string; // ID of active DemoAccessSessionRecord created ONLY on code redemption
+  accessGrantTokenHash?: string; // SHA-256 hash of unique access code / grant token
+  fullName: string;
+  email: string;
+  whatsapp: string;
+  businessName: string;
+  businessCategory: string;
+  businessWebsite?: string;
+  selectedService: string;
+  demoId: string;
+  demoName: string;
+  demoSlug: string;
+  demoUrl: string;
+  registrationDate: string; // YYYY-MM-DD (UTC)
+  registrationTime: string; // HH:mm:ss (UTC)
+  registeredAt: string; // UTC ISO
+  // Separated Approval Lifecycle (Pending Approval | Under Review | Approved | Rejected)
+  approvalStatus: DemoApprovalStatus;
+  reviewedAt?: string;
+  reviewedBy?: string;
+  approvedAt?: string; // UTC ISO — set ONLY when admin approves
+  approvedBy?: string;
+  rejectedAt?: string; // UTC ISO — set ONLY when admin rejects
+  rejectedBy?: string;
+  rejectionReason?: string;
+  adminNotes?: Array<{ id: string; date: string; author: string; content: string }>;
+  approvalHistory?: DemoApprovalAuditEntry[];
+  customerNotification?: DemoCustomerNotificationRecord;
+  // Separated Access Code Lifecycle (Hash-only in storage; default 24h redemption window)
+  codeStatus?: DemoAccessCodeStatus;
+  activeCodeId?: string;
+  codeIssuedAt?: string; // UTC ISO
+  codeIssuedBy?: string;
+  codeExpiresAt?: string; // UTC ISO (redemption deadline)
+  codeRedeemedAt?: string; // UTC ISO (when prospect activated code)
+  demoDurationHours?: number; // Default 168 (7 × 24h)
+  // Separated Demo Access Session Validity (168h timer starts ONLY when code is redeemed!)
+  demoAccessStartedAt?: string; // UTC ISO (set ONLY on code redemption)
+  grantedAt?: string; // UTC ISO (set ONLY when session becomes active on redemption)
+  expiresAt?: string; // UTC ISO (demoAccessStartedAt + 168h, undefined until redeemed)
+  accessStatus: DemoAccessStatus;
+  firstAccessedAt?: string; // UTC ISO
+  lastAccessedAt?: string; // UTC ISO
+  totalAccessCount: number;
+  revokedAt?: string;
+  revokedBy?: string;
+  revokeReason?: string;
+  extensions: DemoAccessExtensionRecord[];
+  salesPic?: string;
+  pipelineStatus: DemoSalesPipelineStatus;
+  notifiedExpiringSoonAt?: string;
+  notifiedExpiredAt?: string;
+  notifiedFirstAccessAt?: string;
+  leadSource: 'Website Demo Registration';
+  consentStatus: 'Consented';
+  isRepeatContact: boolean;
+}
+
+export type DemoAnalyticsEventType =
+  | 'link_opened'
+  | 'registration_viewed'
+  | 'registration_completed'
+  | 'demo_access_granted'
+  | 'demo_access_rejected'
+  | 'demo_accessed';
+
+export interface DemoAnalyticsEvent {
+  id: string;
+  eventType: DemoAnalyticsEventType;
+  demoId: string;
+  demoSlug: string;
+  visitorKey: string;
+  leadId?: string;
+  date: string; // YYYY-MM-DD
+  timestamp: string;
+}
+
+export interface DataDeletionRequest {
+  id: string;
+  email: string;
+  whatsapp?: string;
+  reason?: string;
+  status: 'Pending Review' | 'Completed';
+  requestedAt: string;
+}
+
+export interface DemoLeadsAnalyticsSummary {
+  totalDemoVisitors: number;
+  totalRegistrations: number;
+  totalDemoRequests: number;
+  totalUniqueLeads: number;
+  pendingApprovalCount: number;
+  underReviewCount: number;
+  approvedRequestsCount: number;
+  rejectedRequestsCount: number;
+  activeDemoAccess: number;
+  expiringWithin24Hours: number;
+  expiredDemoAccess: number;
+  revokedDemoAccess: number;
+  totalDemoViewed: number;
+  followUpRequired: number;
+  leadsContacted: number;
+  interestedLeads: number;
+  proposalsSent: number;
+  convertedClients: number;
+  conversionRate: number;
+  topDemo: {
+    demoId: string;
+    demoName: string;
+    demoSlug: string;
+    registrations: number;
+  } | null;
+  registrationsByDemo: Array<{
+    demoId: string;
+    demoName: string;
+    demoSlug: string;
+    visitors: number;
+    registrations: number;
+    viewedCount: number;
+    activeCount: number;
+    expiredCount: number;
+    convertedCount: number;
+    conversionRate: number;
+  }>;
+  registrationsByDate: Array<{
+    date: string;
+    registrations: number;
+    visitors: number;
+  }>;
+  eventCounts: Record<DemoAnalyticsEventType, number>;
 }
 
 export interface DashboardSummary {
@@ -360,9 +664,35 @@ export interface DashboardSummary {
     totalLeads?: number;
     newLeads?: number;
     unfollowedLeads?: number;
+    followUpPending?: number;
+    pendingDemoApprovals?: number;
     unreadNotifications?: number;
   };
+  followUps?: Array<{
+    id: string;
+    type: string;
+    title: string;
+    client: string;
+    priority: string;
+    url: string;
+    time: string;
+  }>;
+  pendingDemoRequests?: Array<{
+    id: string;
+    leadId: string;
+    fullName: string;
+    businessName: string;
+    demoName: string;
+    demoSlug: string;
+    whatsapp: string;
+    approvalStatus: DemoApprovalStatus;
+    registeredAt: string;
+  }>;
+  followUpLeads?: Lead[];
+  pendingProposalsList?: Proposal[];
+  unpaidInvoicesList?: Invoice[];
   recentLeads?: Lead[];
+  recentActivity?: ActivityLog[];
   recentConsultations: Consultation[];
   activeProjects?: Project[];
   activeProjectsList?: Project[];

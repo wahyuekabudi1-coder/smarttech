@@ -1,6 +1,114 @@
 {
   "consultations": [
     {
+      "id": "CNS-2026-087",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "createdAt": "2026-12-13T02:19:32.167Z",
+      "updatedAt": "2026-12-13T02:19:32.167Z",
+      "history": [
+        {
+          "date": "2026-12-13T02:19:32.167Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-086",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-13T02:19:31.883Z",
+      "updatedAt": "2026-12-13T02:19:31.943Z",
+      "history": [
+        {
+          "date": "2026-12-13T02:19:31.883Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-048",
+      "projectId": "PRJ-2026-46"
+    },
+    {
+      "id": "CNS-2026-085",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "createdAt": "2026-12-13T02:19:03.027Z",
+      "updatedAt": "2026-12-13T02:19:03.027Z",
+      "history": [
+        {
+          "date": "2026-12-13T02:19:03.027Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-084",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-13T02:19:02.768Z",
+      "updatedAt": "2026-12-13T02:19:02.820Z",
+      "history": [
+        {
+          "date": "2026-12-13T02:19:02.768Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-047",
+      "projectId": "PRJ-2026-45"
+    },
+    {
       "id": "CNS-2026-083",
       "name": "Ir. Rahmat Hidayat",
       "email": "rahmat@inovasimaju.id",
@@ -2322,6 +2430,40 @@
   ],
   "clients": [
     {
+      "id": "CLI-047",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -3600",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-13T02:19:31.899Z",
+      "updatedAt": "2026-12-13T02:19:31.943Z"
+    },
+    {
+      "id": "CLI-046",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -3642",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-13T02:19:02.780Z",
+      "updatedAt": "2026-12-13T02:19:02.820Z"
+    },
+    {
       "id": "CLI-045",
       "name": "Dr. Hendra Gunawan",
       "company": "PT Medika Inovasi Digital",
@@ -3111,6 +3253,112 @@
     }
   ],
   "proposals": [
+    {
+      "id": "PROP-2026-048",
+      "consultationId": "CNS-2026-086",
+      "clientId": "CLI-047",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-13",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-13T02:19:31.911Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-13T02:19:31.911Z",
+      "updatedAt": "2026-12-13T02:19:31.942Z",
+      "approvedAt": "2026-12-13T02:19:31.942Z"
+    },
+    {
+      "id": "PROP-2026-047",
+      "consultationId": "CNS-2026-084",
+      "clientId": "CLI-046",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-13",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-13T02:19:02.790Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-13T02:19:02.790Z",
+      "updatedAt": "2026-12-13T02:19:02.819Z",
+      "approvedAt": "2026-12-13T02:19:02.819Z"
+    },
     {
       "id": "PROP-2026-046",
       "consultationId": "CNS-2026-082",
@@ -5561,6 +5809,282 @@
     }
   ],
   "projects": [
+    {
+      "id": "PRJ-2026-46",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-047",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-048",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-13",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-46-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-20",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-46-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2026-12-31",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-46-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-17",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-46-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-27",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-46-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-13"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-46-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-16"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-46-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-27"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/public/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-13",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-13T02:19:31.994Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-13T02:19:31.943Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-048 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-13T02:19:31.943Z",
+      "updatedAt": "2026-12-13T02:19:31.994Z"
+    },
+    {
+      "id": "PRJ-2026-45",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-046",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-047",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-13",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-45-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-20",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-45-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2026-12-31",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-45-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-17",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-45-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-27",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-45-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-13"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-45-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-16"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-45-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-27"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/public/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-13",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-13T02:19:02.868Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-13T02:19:02.820Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-047 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-13T02:19:02.820Z",
+      "updatedAt": "2026-12-13T02:19:02.868Z"
+    },
     {
       "id": "PRJ-2026-44",
       "name": "Hospital Information & Telemedicine Platform",
@@ -11687,6 +12211,80 @@
   ],
   "invoices": [
     {
+      "id": "INV-2026-092",
+      "invoiceNumber": "INV-2026-092",
+      "projectId": "PRJ-2026-46",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-047",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "notes": "",
+      "createdAt": "2026-12-13T02:19:31.967Z",
+      "updatedAt": "2026-12-13T02:19:31.979Z",
+      "paidAt": "2026-12-13T02:19:31.979Z"
+    },
+    {
+      "id": "INV-2026-091",
+      "invoiceNumber": "INV-2026-091",
+      "projectId": "PRJ-2026-46",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-047",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-20",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-13T02:19:31.943Z",
+      "updatedAt": "2026-12-13T02:19:31.943Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-048."
+    },
+    {
+      "id": "INV-2026-090",
+      "invoiceNumber": "INV-2026-090",
+      "projectId": "PRJ-2026-45",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-046",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "notes": "",
+      "createdAt": "2026-12-13T02:19:02.843Z",
+      "updatedAt": "2026-12-13T02:19:02.854Z",
+      "paidAt": "2026-12-13T02:19:02.854Z"
+    },
+    {
+      "id": "INV-2026-089",
+      "invoiceNumber": "INV-2026-089",
+      "projectId": "PRJ-2026-45",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-046",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-20",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-13T02:19:02.820Z",
+      "updatedAt": "2026-12-13T02:19:02.820Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-047."
+    },
+    {
       "id": "INV-2026-088",
       "invoiceNumber": "INV-2026-088",
       "projectId": "PRJ-2026-44",
@@ -13415,6 +14013,326 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxlbqswt-ek1c",
+      "timestamp": "2026-12-13T04:09:03.197Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-060 (Siti Rahmawati) -> siti@sentosakuliner.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxlbqswd-drik",
+      "timestamp": "2026-12-13T04:09:03.181Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-060 - Siti Rahmawati (PT Sentosa Kuliner) • Layanan: Custom Website / Web Application • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxlbpgtu-nuoz",
+      "timestamp": "2026-12-13T04:08:00.882Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-059 (Siti Rahmawati) -> siti@sentosakuliner.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxlbpgtg-iz35",
+      "timestamp": "2026-12-13T04:08:00.868Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-059 - Siti Rahmawati (PT Sentosa Kuliner) • Layanan: Custom Website / Web Application • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxlbj7qd-pj9q",
+      "timestamp": "2026-12-13T04:03:09.157Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Setujui Pengajuan Demo",
+      "details": "DREQ-2026-0001 (Tumpang Go — Fashion Rental & Boutique (ÉLANE BOUTIQUE)) disetujui. Masa aktif 168 jam berakhir 20 Des 2026, 11.03 WIB."
+    },
+    {
+      "id": "LOG-mxlbimha-8hj3",
+      "timestamp": "2026-12-13T04:02:41.614Z",
+      "user": "admin@smarttech.id",
+      "module": "Auth",
+      "action": "Login Admin",
+      "details": "Masuk ke CRM Dashboard Smart Tech"
+    },
+    {
+      "id": "LOG-mxlbih2o-upbv",
+      "timestamp": "2026-12-13T04:02:34.608Z",
+      "user": "admin@smarttech.id",
+      "module": "Auth",
+      "action": "Generate Password Sementara Admin",
+      "details": "Password sementara pengujian Portal Admin dibuat dan disimpan dalam bentuk hash aman (scrypt)."
+    },
+    {
+      "id": "LOG-mxlbhzwx-uffr",
+      "timestamp": "2026-12-13T04:02:12.369Z",
+      "user": "Demo Access Gate",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-058 - Tumpang Go (wewe) • Layanan: Website Development • Sumber: Website Demo Registration"
+    },
+    {
+      "id": "LOG-mxl7u59x-8bxx",
+      "timestamp": "2026-12-13T02:19:40.725Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-057 (Siti Rahmawati) -> siti@sentosakuliner.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxl7u59j-mkyh",
+      "timestamp": "2026-12-13T02:19:40.711Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-057 - Siti Rahmawati (PT Sentosa Kuliner) • Layanan: Custom Website / Web Application • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxl7tyor-drbp",
+      "timestamp": "2026-12-13T02:19:32.187Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-087"
+    },
+    {
+      "id": "LOG-mxl7tyo7-ei9z",
+      "timestamp": "2026-12-13T02:19:32.167Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-087: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxl7tyo1-7dul",
+      "timestamp": "2026-12-13T02:19:32.161Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-056 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxl7tyng-xyea",
+      "timestamp": "2026-12-13T02:19:32.140Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-056 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxl7tyna-b1ry",
+      "timestamp": "2026-12-13T02:19:32.134Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-056 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxl7tyn3-icoa",
+      "timestamp": "2026-12-13T02:19:32.127Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-056 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxl7tymv-l619",
+      "timestamp": "2026-12-13T02:19:32.119Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-056 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxl7tyje-ubiw",
+      "timestamp": "2026-12-13T02:19:31.994Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-46: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxl7tyiz-zi1t",
+      "timestamp": "2026-12-13T02:19:31.979Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-092: Status Lunas"
+    },
+    {
+      "id": "LOG-mxl7tyio-3y56",
+      "timestamp": "2026-12-13T02:19:31.968Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-092: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxl7tyid-1n5e",
+      "timestamp": "2026-12-13T02:19:31.957Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-46: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxl7tyhz-aeq2",
+      "timestamp": "2026-12-13T02:19:31.943Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-048 -> Proyek PRJ-2026-46 & Invoice INV-2026-091"
+    },
+    {
+      "id": "LOG-mxl7tyhj-ya61",
+      "timestamp": "2026-12-13T02:19:31.927Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-048: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxl7tygr-fa1p",
+      "timestamp": "2026-12-13T02:19:31.899Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-047: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxl7tygb-y7ei",
+      "timestamp": "2026-12-13T02:19:31.883Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-086: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
+      "id": "LOG-mxl7tc77-keeq",
+      "timestamp": "2026-12-13T02:19:03.043Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-085"
+    },
+    {
+      "id": "LOG-mxl7tc6r-ujfs",
+      "timestamp": "2026-12-13T02:19:03.027Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-085: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxl7tc6l-eevy",
+      "timestamp": "2026-12-13T02:19:03.021Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-055 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxl7tc64-vsqv",
+      "timestamp": "2026-12-13T02:19:03.004Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-055 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxl7tc5y-novn",
+      "timestamp": "2026-12-13T02:19:02.998Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-055 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxl7tc5t-9tvv",
+      "timestamp": "2026-12-13T02:19:02.993Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-055 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxl7tc5m-n4d4",
+      "timestamp": "2026-12-13T02:19:02.986Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-055 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxl7tc2c-4fcu",
+      "timestamp": "2026-12-13T02:19:02.868Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-45: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxl7tc1y-6ip1",
+      "timestamp": "2026-12-13T02:19:02.854Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-090: Status Lunas"
+    },
+    {
+      "id": "LOG-mxl7tc1n-aeem",
+      "timestamp": "2026-12-13T02:19:02.843Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-090: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxl7tc1d-ccd5",
+      "timestamp": "2026-12-13T02:19:02.833Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-45: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxl7tc10-yi11",
+      "timestamp": "2026-12-13T02:19:02.820Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-047 -> Proyek PRJ-2026-45 & Invoice INV-2026-089"
+    },
+    {
+      "id": "LOG-mxl7tc0m-jb7x",
+      "timestamp": "2026-12-13T02:19:02.806Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-047: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxl7tbzw-2idd",
+      "timestamp": "2026-12-13T02:19:02.780Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-046: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxl7tbzk-ibut",
+      "timestamp": "2026-12-13T02:19:02.768Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-084: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
       "id": "LOG-mxjyvmm5-qqnr",
       "timestamp": "2026-12-12T05:21:07.133Z",
       "user": "Sarah Wijaya",
@@ -14693,326 +15611,6 @@
       "module": "Lead",
       "action": "Perubahan Status Lead",
       "details": "LEAD-2026-042 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxjtxw3p-zrs6",
-      "timestamp": "2026-12-12T03:02:54.661Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-042 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxjtxw0t-v0rp",
-      "timestamp": "2026-12-12T03:02:54.557Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-34: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxjtxw0m-gm6s",
-      "timestamp": "2026-12-12T03:02:54.551Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-068: Status Lunas"
-    },
-    {
-      "id": "LOG-mxjtxw0g-q867",
-      "timestamp": "2026-12-12T03:02:54.544Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-068: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxjtxw02-bacv",
-      "timestamp": "2026-12-12T03:02:54.530Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-34: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxjtxvzt-rs5z",
-      "timestamp": "2026-12-12T03:02:54.521Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-036 -> Proyek PRJ-2026-34 & Invoice INV-2026-067"
-    },
-    {
-      "id": "LOG-mxjtxvzc-jy13",
-      "timestamp": "2026-12-12T03:02:54.504Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-036: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxjtxvyp-8w91",
-      "timestamp": "2026-12-12T03:02:54.481Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-035: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxjtxvye-f9qc",
-      "timestamp": "2026-12-12T03:02:54.470Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-062: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxjtnhg6-jzta",
-      "timestamp": "2026-12-12T02:54:49.110Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-041 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxjtnhfw-zjlu",
-      "timestamp": "2026-12-12T02:54:49.100Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-041 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxjtnehf-3l8b",
-      "timestamp": "2026-12-12T02:54:45.267Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-061"
-    },
-    {
-      "id": "LOG-mxjtneh3-pjz5",
-      "timestamp": "2026-12-12T02:54:45.255Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-061: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxjtnegx-ktun",
-      "timestamp": "2026-12-12T02:54:45.249Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-040 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxjtnegn-kgaw",
-      "timestamp": "2026-12-12T02:54:45.239Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-040 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxjtnegk-a4ib",
-      "timestamp": "2026-12-12T02:54:45.236Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-040 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxjtnegg-wowo",
-      "timestamp": "2026-12-12T02:54:45.232Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-040 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxjtnegc-t8o5",
-      "timestamp": "2026-12-12T02:54:45.227Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-040 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxjtnece-u7av",
-      "timestamp": "2026-12-12T02:54:45.086Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-33: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxjtnec7-q0au",
-      "timestamp": "2026-12-12T02:54:45.079Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-066: Status Lunas"
-    },
-    {
-      "id": "LOG-mxjtnec0-kjao",
-      "timestamp": "2026-12-12T02:54:45.072Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-066: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxjtnebt-fpbj",
-      "timestamp": "2026-12-12T02:54:45.065Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-33: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxjtnebh-3plb",
-      "timestamp": "2026-12-12T02:54:45.053Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-035 -> Proyek PRJ-2026-33 & Invoice INV-2026-065"
-    },
-    {
-      "id": "LOG-mxjtneag-wgya",
-      "timestamp": "2026-12-12T02:54:45.016Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-035: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxjtne9t-ek60",
-      "timestamp": "2026-12-12T02:54:44.993Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-034: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxjtne9j-uh2b",
-      "timestamp": "2026-12-12T02:54:44.983Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-060: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxjt4ppl-7gld",
-      "timestamp": "2026-12-12T02:40:13.353Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-039 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxjt4ppd-v8a4",
-      "timestamp": "2026-12-12T02:40:13.344Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-039 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxjt4mx0-341i",
-      "timestamp": "2026-12-12T02:40:09.732Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-059"
-    },
-    {
-      "id": "LOG-mxjt4mwn-5ysr",
-      "timestamp": "2026-12-12T02:40:09.719Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-059: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxjt4mwj-spf9",
-      "timestamp": "2026-12-12T02:40:09.715Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-038 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxjt4mw9-bdyr",
-      "timestamp": "2026-12-12T02:40:09.705Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-038 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxjt4mw6-kr2h",
-      "timestamp": "2026-12-12T02:40:09.702Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-038 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxjt4mw3-nc1r",
-      "timestamp": "2026-12-12T02:40:09.699Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-038 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxjt4mvy-lf0a",
-      "timestamp": "2026-12-12T02:40:09.693Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-038 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxjt4msz-yvil",
-      "timestamp": "2026-12-12T02:40:09.587Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-32: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxjt4mst-gjeu",
-      "timestamp": "2026-12-12T02:40:09.581Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-064: Status Lunas"
-    },
-    {
-      "id": "LOG-mxjt4msm-zcfk",
-      "timestamp": "2026-12-12T02:40:09.574Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-064: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxjt4msb-t5yo",
-      "timestamp": "2026-12-12T02:40:09.563Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-32: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxjt4ms3-9ixv",
-      "timestamp": "2026-12-12T02:40:09.555Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-034 -> Proyek PRJ-2026-32 & Invoice INV-2026-063"
     }
   ],
   "settings": {
@@ -15052,6 +15650,449 @@
     ]
   },
   "leads": [
+    {
+      "id": "LEAD-2026-060",
+      "name": "Siti Rahmawati",
+      "company": "PT Sentosa Kuliner",
+      "industry": "Food & Beverage",
+      "serviceInterest": "Custom Website / Web Application",
+      "requestType": "Minta Demo",
+      "description": "Membutuhkan sistem pemesanan online multi-cabang dan dashboard laporan.",
+      "email": "siti@sentosakuliner.id",
+      "whatsapp": "081344556677",
+      "phone": "",
+      "address": "",
+      "budget": "Rp20–50 juta",
+      "timeline": "Dalam 1 bulan",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "interestSource": "Demo: Restoran & Kuliner (Nusantara Bistro)",
+      "utm": {
+        "utm_source": "google",
+        "utm_medium": "cpc",
+        "utm_campaign": "q4_demo_fnb"
+      },
+      "landingPage": "/demo/restoran",
+      "referrer": "https://www.google.com/",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797134943180",
+          "date": "2026-12-13T04:09:03.180Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T04:09:03.189Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-060) -> siti@sentosakuliner.id"
+        },
+        {
+          "date": "2026-12-13T04:09:03.181Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Layanan: Custom Website / Web Application • Ketertarikan: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxlbqswl-i44a",
+          "date": "2026-12-13T04:09:03.189Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "siti@sentosakuliner.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-060)",
+          "message": "Halo Siti Rahmawati,\n\nTerima kasih telah menghubungi Smart Tech terkait Minta Demo untuk layanan Custom Website / Web Application.\n\nNomor Referensi Permintaan: LEAD-2026-060\nPerusahaan / Bisnis: PT Sentosa Kuliner\nLayanan Diminati: Custom Website / Web Application\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T04:09:03.180Z",
+      "marketingConsent": false,
+      "submissionId": "sub-test-1797134943177",
+      "createdAt": "2026-12-13T04:09:03.181Z",
+      "updatedAt": "2026-12-13T04:09:03.189Z"
+    },
+    {
+      "id": "LEAD-2026-059",
+      "name": "Siti Rahmawati",
+      "company": "PT Sentosa Kuliner",
+      "industry": "Food & Beverage",
+      "serviceInterest": "Custom Website / Web Application",
+      "requestType": "Minta Demo",
+      "description": "Membutuhkan sistem pemesanan online multi-cabang dan dashboard laporan.",
+      "email": "siti@sentosakuliner.id",
+      "whatsapp": "081344556677",
+      "phone": "",
+      "address": "",
+      "budget": "Rp20–50 juta",
+      "timeline": "Dalam 1 bulan",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "interestSource": "Demo: Restoran & Kuliner (Nusantara Bistro)",
+      "utm": {
+        "utm_source": "google",
+        "utm_medium": "cpc",
+        "utm_campaign": "q4_demo_fnb"
+      },
+      "landingPage": "/demo/restoran",
+      "referrer": "https://www.google.com/",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797134880867",
+          "date": "2026-12-13T04:08:00.867Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T04:08:00.876Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-059) -> siti@sentosakuliner.id"
+        },
+        {
+          "date": "2026-12-13T04:08:00.868Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Layanan: Custom Website / Web Application • Ketertarikan: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxlbpgtn-lcbc",
+          "date": "2026-12-13T04:08:00.875Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "siti@sentosakuliner.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-059)",
+          "message": "Halo Siti Rahmawati,\n\nTerima kasih telah menghubungi Smart Tech terkait Minta Demo untuk layanan Custom Website / Web Application.\n\nNomor Referensi Permintaan: LEAD-2026-059\nPerusahaan / Bisnis: PT Sentosa Kuliner\nLayanan Diminati: Custom Website / Web Application\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T04:08:00.867Z",
+      "marketingConsent": false,
+      "submissionId": "sub-test-1797134880864",
+      "createdAt": "2026-12-13T04:08:00.868Z",
+      "updatedAt": "2026-12-13T04:08:00.876Z"
+    },
+    {
+      "id": "LEAD-2026-058",
+      "name": "Tumpang Go",
+      "company": "wewe",
+      "industry": "E-Commerce & Fashion Rental",
+      "serviceInterest": "Website Development",
+      "requestType": "Pengajuan Demo: Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "description": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DEMO001 · https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique). Status: Pending Approval. Kebutuhan: Website Development.",
+      "email": "tumpanggo@gmail.com",
+      "whatsapp": "08524539855",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website Demo Registration",
+      "interestSource": "DEMO001: Fashion Rental & Boutique (ÉLANE BOUTIQUE) (fashion-boutique)",
+      "utm": {},
+      "landingPage": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+      "referrer": "",
+      "status": "Demo Access Granted",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [],
+      "activities": [
+        {
+          "date": "2026-12-13T04:03:09.149Z",
+          "user": "Administrator Smart Tech",
+          "action": "Pengajuan Demo Disetujui (Approved)",
+          "note": "Akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DREQ-2026-0001) aktif selama 168 jam hingga 20 Des 2026, 11.03 WIB. Sales dapat mulai menghubungi prospek."
+        },
+        {
+          "date": "2026-12-13T04:02:12.369Z",
+          "user": "Demo Access Gate",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website Demo Registration\" • Layanan: Website Development • Ketertarikan: DEMO001: Fashion Rental & Boutique (ÉLANE BOUTIQUE) (fashion-boutique)"
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T04:02:12.368Z",
+      "marketingConsent": false,
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "demoSlug": "fashion-boutique",
+      "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+      "registrationDate": "2026-12-13",
+      "registrationTime": "04:02:12",
+      "accessStatus": "Active",
+      "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0001",
+          "demoId": "DEMO001",
+          "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+          "demoSlug": "fashion-boutique",
+          "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+          "registeredAt": "2026-12-13T04:02:12.368Z",
+          "selectedService": "Website Development",
+          "grantedAt": "2026-12-13T04:03:09.149Z",
+          "expiresAt": "2026-12-20T04:03:09.149Z"
+        }
+      ],
+      "createdAt": "2026-12-13T04:02:12.369Z",
+      "updatedAt": "2026-12-13T04:03:09.149Z"
+    },
+    {
+      "id": "LEAD-2026-057",
+      "name": "Siti Rahmawati",
+      "company": "PT Sentosa Kuliner",
+      "industry": "Food & Beverage",
+      "serviceInterest": "Custom Website / Web Application",
+      "requestType": "Minta Demo",
+      "description": "Membutuhkan sistem pemesanan online multi-cabang dan dashboard laporan.",
+      "email": "siti@sentosakuliner.id",
+      "whatsapp": "081344556677",
+      "phone": "",
+      "address": "",
+      "budget": "Rp20–50 juta",
+      "timeline": "Dalam 1 bulan",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "interestSource": "Demo: Restoran & Kuliner (Nusantara Bistro)",
+      "utm": {
+        "utm_source": "google",
+        "utm_medium": "cpc",
+        "utm_campaign": "q4_demo_fnb"
+      },
+      "landingPage": "/demo/restoran",
+      "referrer": "https://www.google.com/",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797128380710",
+          "date": "2026-12-13T02:19:40.710Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T02:19:40.718Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-057) -> siti@sentosakuliner.id"
+        },
+        {
+          "date": "2026-12-13T02:19:40.711Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Layanan: Custom Website / Web Application • Ketertarikan: Demo: Restoran & Kuliner (Nusantara Bistro)"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxl7u59q-o7kw",
+          "date": "2026-12-13T02:19:40.718Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "siti@sentosakuliner.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-057)",
+          "message": "Halo Siti Rahmawati,\n\nTerima kasih telah menghubungi Smart Tech terkait Minta Demo untuk layanan Custom Website / Web Application.\n\nNomor Referensi Permintaan: LEAD-2026-057\nPerusahaan / Bisnis: PT Sentosa Kuliner\nLayanan Diminati: Custom Website / Web Application\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T02:19:40.710Z",
+      "marketingConsent": false,
+      "submissionId": "sub-test-1797128380693",
+      "createdAt": "2026-12-13T02:19:40.711Z",
+      "updatedAt": "2026-12-13T02:19:40.718Z"
+    },
+    {
+      "id": "LEAD-2026-056",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxl7tynu-09z0",
+          "date": "2026-12-13T02:19:32.154Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T02:19:32.181Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-087"
+        },
+        {
+          "date": "2026-12-13T02:19:32.154Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "date": "2026-12-13T02:19:32.127Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "date": "2026-12-13T02:19:32.127Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "date": "2026-12-13T02:19:32.127Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "date": "2026-12-13T02:19:32.119Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T02:19:32.119Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-087",
+      "createdAt": "2026-12-13T02:19:32.119Z",
+      "updatedAt": "2026-12-13T02:19:32.181Z"
+    },
+    {
+      "id": "LEAD-2026-055",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxl7tc6f-qlmu",
+          "date": "2026-12-13T02:19:03.015Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T02:19:03.037Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-085"
+        },
+        {
+          "date": "2026-12-13T02:19:03.015Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "date": "2026-12-13T02:19:02.993Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "date": "2026-12-13T02:19:02.993Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "date": "2026-12-13T02:19:02.993Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "date": "2026-12-13T02:19:02.986Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T02:19:02.986Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-085",
+      "createdAt": "2026-12-13T02:19:02.986Z",
+      "updatedAt": "2026-12-13T02:19:03.037Z"
+    },
     {
       "id": "LEAD-2026-054",
       "name": "Ir. Rahmat Hidayat",
@@ -18495,6 +19536,111 @@
   ],
   "notifications": [
     {
+      "id": "NTF-mxlbqswd-qjru",
+      "type": "new_lead",
+      "title": "New Lead: Siti Rahmawati (PT Sentosa Kuliner)",
+      "message": "Minta Demo untuk Custom Website / Web Application via Demo Showcase.",
+      "leadId": "LEAD-2026-060",
+      "leadName": "Siti Rahmawati",
+      "serviceInterest": "Custom Website / Web Application",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-13T04:09:03.181Z"
+    },
+    {
+      "id": "NTF-mxlbpgtg-m0x6",
+      "type": "new_lead",
+      "title": "New Lead: Siti Rahmawati (PT Sentosa Kuliner)",
+      "message": "Minta Demo untuk Custom Website / Web Application via Demo Showcase.",
+      "leadId": "LEAD-2026-059",
+      "leadName": "Siti Rahmawati",
+      "serviceInterest": "Custom Website / Web Application",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-13T04:08:00.868Z"
+    },
+    {
+      "id": "NTF-mxlbj7q6-678i",
+      "type": "demo_approved",
+      "title": "Demo Disetujui: Tumpang Go",
+      "message": "Pengajuan demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" telah disetujui oleh Administrator Smart Tech. Berlaku 168 jam hingga 20 Des 2026, 11.03 WIB. Tim Sales dapat mulai follow-up.",
+      "leadId": "LEAD-2026-058",
+      "leadName": "Tumpang Go",
+      "requestId": "DREQ-2026-0001",
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "whatsapp": "08524539855",
+      "expiresAt": "2026-12-20T04:03:09.149Z",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-13T04:03:09.150Z"
+    },
+    {
+      "id": "NTF-mxlbhzx4-8rgj",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Tumpang Go",
+      "message": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DREQ-2026-0001) dari wewe menunggu persetujuan admin.",
+      "leadId": "LEAD-2026-058",
+      "leadName": "Tumpang Go",
+      "requestId": "DREQ-2026-0001",
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "whatsapp": "08524539855",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-13T04:02:12.376Z"
+    },
+    {
+      "id": "NTF-mxlbhzwx-sxof",
+      "type": "new_lead",
+      "title": "New Lead: Tumpang Go (wewe)",
+      "message": "Pengajuan Demo: Fashion Rental & Boutique (ÉLANE BOUTIQUE) untuk Website Development via Website Demo Registration.",
+      "leadId": "LEAD-2026-058",
+      "leadName": "Tumpang Go",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-13T04:02:12.369Z"
+    },
+    {
+      "id": "NTF-mxl7u59j-ce55",
+      "type": "new_lead",
+      "title": "New Lead: Siti Rahmawati (PT Sentosa Kuliner)",
+      "message": "Minta Demo untuk Custom Website / Web Application via Demo Showcase.",
+      "leadId": "LEAD-2026-057",
+      "leadName": "Siti Rahmawati",
+      "serviceInterest": "Custom Website / Web Application",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-13T02:19:40.711Z"
+    },
+    {
+      "id": "NTF-mxl7tymv-r73w",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-056",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-13T02:19:32.119Z"
+    },
+    {
+      "id": "NTF-mxl7tc5m-boyl",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-055",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-13T02:19:02.986Z"
+    },
+    {
       "id": "NTF-mxjyvmk8-xdfq",
       "type": "new_lead",
       "title": "New Lead: Ir. Rahmat Hidayat",
@@ -19772,5 +20918,790 @@
       "isActive": true
     }
   ],
-  "serviceCatalogVersion": 2
+  "serviceCatalogVersion": 2,
+  "demoRegistry": [
+    {
+      "id": "DEMO001",
+      "name": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "category": "E-Commerce & Fashion Rental",
+      "shortDescription": "A premium custom fashion boutique website featuring Wedding Collection, Party Wear & Family Collection, Chinese Traditional Wear, online shopping cart, and 3-session rental appointment booking.",
+      "slug": "fashion-boutique",
+      "aliases": [
+        "elane-boutique",
+        "fashion-rental"
+      ],
+      "targetRoute": "/elane-boutique",
+      "thumbnail": "/src/assets/images/elane_hero_editorial_1797127873114.jpg",
+      "accentColor": "#6D263D",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO002",
+      "name": "Fashion & Clothing Store — AURA Atelier",
+      "category": "Retail & E-commerce",
+      "shortDescription": "E-commerce fashion editorial dengan filter ukuran & warna, panduan ukuran, wishlist, ulasan pembeli, dan checkout.",
+      "slug": "toko-baju",
+      "aliases": [
+        "fashion-store"
+      ],
+      "targetRoute": "/demo/toko-baju",
+      "thumbnail": "https://images.unsplash.com/photo-1490481651871-ab68de25d43d?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#171717",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO003",
+      "name": "Shoes & Footwear Store — STRIDE Lab",
+      "category": "Retail & E-commerce",
+      "shortDescription": "Toko sepatu modern dengan filter ukuran EU, stok real-time per ukuran, perbandingan sepatu, dan panduan ukuran.",
+      "slug": "toko-sepatu",
+      "aliases": [],
+      "targetRoute": "/demo/toko-sepatu",
+      "thumbnail": "https://images.unsplash.com/photo-1552346154-21d32810aba3?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#FF5A1F",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO004",
+      "name": "Electronics & Gadget Store — TECHNOVA Store",
+      "category": "Retail & E-commerce",
+      "shortDescription": "Toko gadget & elektronik dengan filter merek & spesifikasi teknis, matriks perbandingan, garansi, dan bundle aksesoris.",
+      "slug": "elektronik",
+      "aliases": [],
+      "targetRoute": "/demo/elektronik",
+      "thumbnail": "https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#2563EB",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO005",
+      "name": "Grocery & Supermarket — FRESHMART",
+      "category": "Retail & E-commerce",
+      "shortDescription": "Supermarket online segar dengan pilihan satuan kg/gram/liter/pcs, promo bundling, jadwal kirim, dan substitusi stok.",
+      "slug": "supermarket",
+      "aliases": [],
+      "targetRoute": "/demo/supermarket",
+      "thumbnail": "https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#27864B",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO006",
+      "name": "Beauty & Skincare Store — Lumina Botanica",
+      "category": "Retail & E-commerce",
+      "shortDescription": "E-commerce skincare dengan filter kebutuhan kulit, transparansi kandungan aktif, rekomendasi rutinitas, dan paket bundle.",
+      "slug": "skincare",
+      "aliases": [],
+      "targetRoute": "/demo/skincare",
+      "thumbnail": "https://images.unsplash.com/photo-1522337360788-8b13dee7a37e?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#59443D",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO007",
+      "name": "Furniture & Home Living — KAYU Living",
+      "category": "Retail & E-commerce",
+      "shortDescription": "Showroom furniture & interior dengan filter ruangan/material, pilihan finishing, dimensi detail, dan custom request.",
+      "slug": "furniture",
+      "aliases": [],
+      "targetRoute": "/demo/furniture",
+      "thumbnail": "https://images.unsplash.com/photo-1555041469-a586c61ea9bc?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#42382F",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO008",
+      "name": "Car Repair Workshop — AutoSpeed Garage",
+      "category": "Automotive & Workshop",
+      "shortDescription": "Sistem booking bengkel: pilih merek, tipe & tahun mobil, keluhan, mekanik, estimasi biaya, dan riwayat servis.",
+      "slug": "bengkel",
+      "aliases": [],
+      "targetRoute": "/demo/bengkel",
+      "thumbnail": "https://images.unsplash.com/photo-1613214149922-f1809c99b414?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#D72638",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO009",
+      "name": "Car Detailing & Car Wash — GlossPro Auto Care",
+      "category": "Automotive & Workshop",
+      "shortDescription": "Studio car wash & auto detailing mewah dengan pilihan ukuran kendaraan, ceramic coating, add-on, dan membership.",
+      "slug": "detailing",
+      "aliases": [],
+      "targetRoute": "/demo/detailing",
+      "thumbnail": "https://images.unsplash.com/photo-1607860108855-64acf2078ed9?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#27B6C8",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO010",
+      "name": "Car Rental — DRIVEON Rent",
+      "category": "Transportation & Rental",
+      "shortDescription": "Platform rental mobil lengkap dengan filter kapasitas & transmisi, opsi lepas kunci/driver, hitung durasi & total otomatis.",
+      "slug": "rental-mobil",
+      "aliases": [],
+      "targetRoute": "/demo/rental-mobil",
+      "thumbnail": "https://images.unsplash.com/photo-1549317661-bd32c8ce0db2?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#14213D",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO011",
+      "name": "Airport Transfer & Chauffeur — PRIME Transfer",
+      "category": "Transportation & Rental",
+      "shortDescription": "Layanan antar-jemput bandara eksekutif dengan input jadwal penerbangan, armada VIP, simulasi tarif, dan ringkasan perjalanan.",
+      "slug": "airport-transfer",
+      "aliases": [],
+      "targetRoute": "/demo/airport-transfer",
+      "thumbnail": "https://images.unsplash.com/photo-1449965408869-eaa3f722e40d?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#C6A76B",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO012",
+      "name": "Hotel & Resort — GRAND ARUNA Resort",
+      "category": "Hotel & Hospitality",
+      "shortDescription": "Website reservasi hotel & resort mewah dengan cek tanggal check-in/out, simulasi ketersediaan kamar, dan booking summary.",
+      "slug": "hotel-resort",
+      "aliases": [
+        "hotel"
+      ],
+      "targetRoute": "/demo/hotel-resort",
+      "thumbnail": "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#454C3B",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO013",
+      "name": "Villa & Homestay — VILLA NATURE",
+      "category": "Hotel & Hospitality",
+      "shortDescription": "Portal booking villa & homestay dengan filter kapasitas & private pool, kalender ketersediaan visual, dan paket menginap.",
+      "slug": "villa-homestay",
+      "aliases": [],
+      "targetRoute": "/demo/villa-homestay",
+      "thumbnail": "https://images.unsplash.com/photo-1580587771525-78b9dba3b914?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#263F35",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO014",
+      "name": "Restaurant — Nusantara Bistro",
+      "category": "Food & Beverage",
+      "shortDescription": "Website restoran modern dengan menu digital kustomisasi, mode Dine-in/Takeaway/Group Order, dan reservasi meja.",
+      "slug": "restoran",
+      "aliases": [
+        "restaurant"
+      ],
+      "targetRoute": "/demo/restoran",
+      "thumbnail": "https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#C83E32",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO015",
+      "name": "Coffee Shop & Cafe — Kopi Seduh Jiwa",
+      "category": "Food & Beverage",
+      "shortDescription": "Aplikasi web coffee shop dengan kustomisasi ukuran gelas, level gula/es, extra shot/topping, jadwal pickup, dan loyalty points.",
+      "slug": "kafe",
+      "aliases": [],
+      "targetRoute": "/demo/kafe",
+      "thumbnail": "https://images.unsplash.com/photo-1501339847302-ac426a4a7cbb?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#38251D",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO016",
+      "name": "Travel Agency & Tour Package — EXPLORE Indonesia",
+      "category": "Travel & Tourism",
+      "shortDescription": "Portal paket wisata 1D/2D1N/3D2N lengkap dengan itinerary harian, pilihan Private/Open Trip, dan kalkulasi per peserta.",
+      "slug": "travel-agency",
+      "aliases": [],
+      "targetRoute": "/demo/travel-agency",
+      "thumbnail": "https://images.unsplash.com/photo-1537996194471-e657df975ab4?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#10243A",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO017",
+      "name": "Adventure & Outdoor Tour — ADVENTURE X",
+      "category": "Travel & Tourism",
+      "shortDescription": "Platform ekspedisi outdoor (Hiking, Trekking, Rafting, Camping) dengan level kesulitan, kuota peserta, perlengkapan & profil pemandu.",
+      "slug": "adventure-tour",
+      "aliases": [],
+      "targetRoute": "/demo/adventure-tour",
+      "thumbnail": "https://images.unsplash.com/photo-1464822759023-fed622ff2c3b?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#244D3A",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO018",
+      "name": "Property Marketplace — Grand Horizon Property",
+      "category": "Property & Real Estate",
+      "shortDescription": "Portal properti dengan filter harga & lokasi, spesifikasi LT/LB/KT/KM, kalkulator cicilan KPR, komparasi, dan jadwal kunjungan.",
+      "slug": "properti",
+      "aliases": [],
+      "targetRoute": "/demo/properti",
+      "thumbnail": "https://images.unsplash.com/photo-1600585154340-be6161a56a0c?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#172B4D",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO019",
+      "name": "Property Developer — HORIZON Residence",
+      "category": "Property & Real Estate",
+      "shortDescription": "Website developer perumahan dengan site plan interaktif, ketersediaan kavling, tahapan konstruksi, dan booking unit.",
+      "slug": "developer-properti",
+      "aliases": [
+        "company-profile"
+      ],
+      "targetRoute": "/demo/developer-properti",
+      "thumbnail": "https://images.unsplash.com/photo-1600585154526-990dced4db0d?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#252525",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO020",
+      "name": "Medical Clinic — MEDICARE Clinic",
+      "category": "Health & Wellness",
+      "shortDescription": "Portal reservasi klinik medis: pilih cabang, spesialisasi & jadwal dokter, estimasi biaya konsultasi, dan nomor antrean.",
+      "slug": "klinik-medis",
+      "aliases": [],
+      "targetRoute": "/demo/klinik-medis",
+      "thumbnail": "https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#247BA0",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO021",
+      "name": "Dental Clinic — DENTALUX",
+      "category": "Health & Wellness",
+      "shortDescription": "Website klinik gigi premium dengan katalog treatment, dokter gigi, paket perawatan, FAQ interaktif, dan booking jadwal.",
+      "slug": "klinik-gigi",
+      "aliases": [],
+      "targetRoute": "/demo/klinik-gigi",
+      "thumbnail": "https://images.unsplash.com/photo-1629909613654-28e377c37b09?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#235B60",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO022",
+      "name": "Online Course & LMS — SKILLUP Academy",
+      "category": "Education & Learning",
+      "shortDescription": "Platform LMS kursus online dengan katalog kelas, preview video belajar, progres modul, kuis interaktif, dan simulasi sertifikat.",
+      "slug": "kursus-online",
+      "aliases": [],
+      "targetRoute": "/demo/kursus-online",
+      "thumbnail": "https://images.unsplash.com/photo-1522202176988-66273c2fd55f?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#3157C8",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO023",
+      "name": "Training & Language Center — GLOBAL Learning",
+      "category": "Education & Learning",
+      "shortDescription": "Lembaga pelatihan & bahasa dengan pilihan level, kelas online/offline, jadwal kelas, simulasi placement test, dan pendaftaran.",
+      "slug": "kursus-bahasa",
+      "aliases": [],
+      "targetRoute": "/demo/kursus-bahasa",
+      "thumbnail": "https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#1E4E8C",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO024",
+      "name": "Wedding Organizer — EVERAFTER Wedding",
+      "category": "Event & Venue",
+      "shortDescription": "Website wedding organizer elegan dengan katalog venue, dekorasi, catering, fotografi, galeri, dan kalkulator budget pernikahan.",
+      "slug": "wedding-organizer",
+      "aliases": [
+        "wedding"
+      ],
+      "targetRoute": "/demo/wedding-organizer",
+      "thumbnail": "https://images.unsplash.com/photo-1519741497674-611481863552?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#4D3D3A",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO025",
+      "name": "Event Venue & Meeting Space — GRAND HALL",
+      "category": "Event & Venue",
+      "shortDescription": "Sistem reservasi venue & ruang meeting korporat dengan pilihan tata letak ruang, kalender ketersediaan, AV & catering.",
+      "slug": "event-venue",
+      "aliases": [
+        "event",
+        "venue-event"
+      ],
+      "targetRoute": "/demo/event-venue",
+      "thumbnail": "https://images.unsplash.com/photo-1505373877841-8d25f7d46678?auto=format&fit=crop&w=1200&q=80",
+      "accentColor": "#17243A",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO026",
+      "name": "TumpangGo — Local Business Super App",
+      "category": "Demo Aplikasi · Local Super App",
+      "shortDescription": "Aplikasi super-app ekosistem lokal dengan 3 layanan terintegrasi: Tumpang Food (pesan makan UMKM), Tumpang Pay (PPOB pulsa, data, PLN, tagihan), dan Tumpang Niaga (marketplace produk UMKM).",
+      "slug": "tumpanggo",
+      "aliases": [
+        "tumpang-go",
+        "local-super-app",
+        "tumpanggo-app"
+      ],
+      "targetRoute": "/app-demo/tumpanggo",
+      "thumbnail": "/src/assets/images/tumpanggo_app_showcase_1797130702453.jpg",
+      "accentColor": "#047857",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    },
+    {
+      "id": "DEMO027",
+      "name": "Marketplace & E-Commerce Application",
+      "category": "Demo Aplikasi · Marketplace & E-Commerce",
+      "shortDescription": "Demo aplikasi mobile marketplace multi-vendor lengkap: Beranda, Kategori, Pencarian, Detail Produk, Keranjang, Checkout, Simulasi Pembayaran, Riwayat Pesanan, Profil, Dashboard Penjual, dan Dashboard Admin.",
+      "slug": "marketplace-app",
+      "aliases": [
+        "marketplace-ecommerce",
+        "ecommerce-app",
+        "marketplace-mobile"
+      ],
+      "targetRoute": "/app-demo/marketplace",
+      "thumbnail": "/src/assets/images/marketplace_app_showcase_1797130703584.jpg",
+      "accentColor": "#2563EB",
+      "active": true,
+      "createdAt": "2026-12-13T03:06:59.007Z",
+      "updatedAt": "2026-12-13T03:06:59.007Z"
+    }
+  ],
+  "demoRegistrations": [
+    {
+      "id": "DREQ-2026-0001",
+      "leadId": "LEAD-2026-058",
+      "sessionId": "a8a3941f924f0c94f179d308f244b0c8",
+      "fullName": "Tumpang Go",
+      "email": "tumpanggo@gmail.com",
+      "whatsapp": "08524539855",
+      "businessName": "wewe",
+      "businessCategory": "E-Commerce & Fashion Rental",
+      "selectedService": "Website Development",
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "demoSlug": "fashion-boutique",
+      "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+      "registrationDate": "2026-12-13",
+      "registrationTime": "04:02:12",
+      "registeredAt": "2026-12-13T04:02:12.368Z",
+      "approvalStatus": "Approved",
+      "grantedAt": "2026-12-13T04:03:09.149Z",
+      "expiresAt": "2026-12-20T04:03:09.149Z",
+      "accessStatus": "Active",
+      "totalAccessCount": 0,
+      "extensions": [],
+      "adminNotes": [],
+      "approvalHistory": [
+        {
+          "id": "AUD-MXLBJ7Q5",
+          "timestamp": "2026-12-13T04:03:09.149Z",
+          "actor": "Administrator Smart Tech",
+          "action": "Approved",
+          "note": "Disetujui untuk akses 168 jam hingga 20 Des 2026, 11.03 WIB."
+        },
+        {
+          "id": "AUD-MXLBHZX4",
+          "timestamp": "2026-12-13T04:02:12.368Z",
+          "actor": "Tumpang Go",
+          "action": "Submitted",
+          "note": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" dikirim. Menunggu persetujuan admin."
+        }
+      ],
+      "customerNotification": {
+        "status": "recorded_in_system",
+        "channel": "system",
+        "type": "approved",
+        "message": "Pengajuan demo Anda telah disetujui. Anda sekarang dapat mengakses demo Smart Tech selama maksimal 7 × 24 jam sejak akses diberikan.",
+        "updatedAt": "2026-12-13T04:03:09.149Z"
+      },
+      "salesPic": "Belum Ditugaskan",
+      "pipelineStatus": "Demo Access Granted",
+      "leadSource": "Website Demo Registration",
+      "consentStatus": "Consented",
+      "isRepeatContact": false,
+      "approvedAt": "2026-12-13T04:03:09.149Z",
+      "approvedBy": "Administrator Smart Tech",
+      "accessGrantTokenHash": "3f3e8b540241652e654deb96ea4914dad8f05480e573d529afd05effca9ba2bc"
+    }
+  ],
+  "demoAnalyticsEvents": [
+    {
+      "id": "DEVT-mxlbomg8-cmku",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO011",
+      "demoSlug": "airport-transfer",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:07:21.512Z"
+    },
+    {
+      "id": "DEVT-mxlbomab-psl4",
+      "eventType": "link_opened",
+      "demoId": "DEMO011",
+      "demoSlug": "airport-transfer",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:07:21.299Z"
+    },
+    {
+      "id": "DEVT-mxlbnsqt-271k",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO022",
+      "demoSlug": "kursus-online",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:06:43.013Z"
+    },
+    {
+      "id": "DEVT-mxlbnsnt-hdtn",
+      "eventType": "link_opened",
+      "demoId": "DEMO022",
+      "demoSlug": "kursus-online",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:06:42.905Z"
+    },
+    {
+      "id": "DEVT-mxlbn5xh-zs3b",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO027",
+      "demoSlug": "marketplace-app",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:06:13.445Z"
+    },
+    {
+      "id": "DEVT-mxlbn5u2-oc20",
+      "eventType": "link_opened",
+      "demoId": "DEMO027",
+      "demoSlug": "marketplace-app",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:06:13.322Z"
+    },
+    {
+      "id": "DEVT-mxlbjjyq-8keh",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:03:25.010Z"
+    },
+    {
+      "id": "DEVT-mxlbjjve-zhhx",
+      "eventType": "link_opened",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:03:24.890Z"
+    },
+    {
+      "id": "DEVT-mxlbj7q6-lj8u",
+      "eventType": "demo_access_granted",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "a8a3941f924f0c94f179d308f244b0c8",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:03:09.150Z"
+    },
+    {
+      "id": "DEVT-mxlbhzx4-vzna",
+      "eventType": "registration_completed",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "leadId": "LEAD-2026-058",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:02:12.376Z"
+    },
+    {
+      "id": "DEVT-mxlbhfwc-r38h",
+      "eventType": "registration_viewed",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:01:46.428Z"
+    },
+    {
+      "id": "DEVT-mxlbhfvy-3ujx",
+      "eventType": "link_opened",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T04:01:46.414Z"
+    },
+    {
+      "id": "DEVT-mxl9izgm-p29a",
+      "eventType": "registration_viewed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T03:06:59.206Z"
+    },
+    {
+      "id": "DEVT-mxl9izgb-i5q2",
+      "eventType": "link_opened",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "v_mxl8lx0j_vzkhh48i",
+      "date": "2026-12-13",
+      "timestamp": "2026-12-13T03:06:59.195Z"
+    }
+  ],
+  "dataDeletionRequests": [],
+  "adminCredential": {
+    "email": "admin@smarttech.id",
+    "name": "Administrator Smart Tech",
+    "salt": "bab7eff3c9bd0745959231c9cd128b94",
+    "hash": "60192ad515be2ca5b260b7175b9685ab555df03715cf84cb4ba8931fdbfd65833a9ab5d0e2ec0ef78097024ae8991be075fef69ea16f35a0bfaefdab2c517759",
+    "createdAt": "2026-12-13T04:02:34.599Z"
+  },
+  "mobileAppPackages": [
+    {
+      "id": "mobile-starter",
+      "serviceCategory": "mobile-application",
+      "order": 1,
+      "name": "Business Starter",
+      "shortName": "Business Starter",
+      "defaultPlatform": "Android",
+      "startingPrice": 25000000,
+      "priceDisplay": "Rp25.000.000",
+      "billingPeriod": "one-time",
+      "platformPrices": {
+        "Android": {
+          "price": 25000000,
+          "display": "Rp25.000.000"
+        },
+        "iOS": {
+          "price": 30000000,
+          "display": "Rp30.000.000"
+        },
+        "Android + iOS": {
+          "price": 38000000,
+          "display": "Rp38.000.000"
+        }
+      },
+      "description": "Aplikasi mobile custom profesional untuk bisnis yang memulai kanal Android dengan backend, database, dan admin dashboard dasar.",
+      "features": [
+        "Custom mobile application",
+        "Maksimal 10–12 layar",
+        "Custom UI/UX design",
+        "Login dan registrasi pengguna",
+        "Backend dan database",
+        "Dashboard admin dasar",
+        "Basic API integration",
+        "Application testing",
+        "Bantuan publikasi Google Play Store"
+      ],
+      "isPopular": false,
+      "isActive": true,
+      "ctaLabel": "Get Started",
+      "requestType": "Konsultasi Proyek",
+      "budgetOption": "Rp20–50 juta"
+    },
+    {
+      "id": "mobile-professional",
+      "serviceCategory": "mobile-application",
+      "order": 2,
+      "name": "Business Professional",
+      "shortName": "Business Professional",
+      "defaultPlatform": "Android + iOS",
+      "startingPrice": 45000000,
+      "priceDisplay": "Rp45.000.000",
+      "billingPeriod": "one-time",
+      "platformPrices": {
+        "Android": {
+          "price": 35000000,
+          "display": "Rp35.000.000"
+        },
+        "iOS": {
+          "price": 38000000,
+          "display": "Rp38.000.000"
+        },
+        "Android + iOS": {
+          "price": 45000000,
+          "display": "Rp45.000.000"
+        }
+      },
+      "description": "Solusi aplikasi Android + iOS terstruktur dengan sistem multi-user, push notification, integrasi API, dan reporting untuk bisnis berkembang.",
+      "features": [
+        "Maksimal 20 layar",
+        "Professional UI/UX design",
+        "Custom backend dan database",
+        "Admin dashboard",
+        "Multi-user system",
+        "Push notification",
+        "API integration",
+        "Basic reporting and analytics",
+        "Application testing",
+        "Bantuan publikasi Google Play Store dan Apple App Store"
+      ],
+      "isPopular": false,
+      "isActive": true,
+      "ctaLabel": "Get Started",
+      "requestType": "Konsultasi Proyek",
+      "budgetOption": "Rp20–50 juta"
+    },
+    {
+      "id": "mobile-enterprise-pro",
+      "serviceCategory": "mobile-application",
+      "order": 3,
+      "name": "Enterprise Professional",
+      "shortName": "Enterprise Professional",
+      "defaultPlatform": "Android + iOS",
+      "startingPrice": 75000000,
+      "priceDisplay": "Rp75.000.000",
+      "billingPeriod": "one-time",
+      "platformPrices": {
+        "Android": {
+          "price": 60000000,
+          "display": "Rp60.000.000"
+        },
+        "iOS": {
+          "price": 65000000,
+          "display": "Rp65.000.000"
+        },
+        "Android + iOS": {
+          "price": 75000000,
+          "display": "Rp75.000.000"
+        }
+      },
+      "description": "Arsitektur aplikasi mobile Android + iOS skala perusahaan dengan multi-role access, payment gateway, notifikasi real-time, dan dashboard lengkap.",
+      "features": [
+        "Maksimal 35 layar",
+        "Advanced UI/UX design",
+        "Multi-role dan multi-level access",
+        "Custom backend architecture",
+        "Complete admin dashboard",
+        "Payment gateway integration",
+        "Real-time notification",
+        "External system integration",
+        "Reporting and analytics",
+        "Advanced application testing",
+        "Deployment dan publikasi aplikasi"
+      ],
+      "isPopular": true,
+      "badgeLabel": "MOST POPULAR",
+      "isActive": true,
+      "ctaLabel": "Discuss Your Project",
+      "requestType": "Minta Penawaran Harga",
+      "budgetOption": "Rp50–100 juta"
+    },
+    {
+      "id": "mobile-enterprise-custom",
+      "serviceCategory": "mobile-application",
+      "order": 4,
+      "name": "Enterprise Custom Solution",
+      "shortName": "Enterprise Custom",
+      "defaultPlatform": "Android + iOS",
+      "startingPrice": 125000000,
+      "priceDisplay": "Mulai Rp125.000.000",
+      "billingPeriod": "one-time",
+      "platformPrices": {
+        "Android": {
+          "price": null,
+          "display": "Custom"
+        },
+        "iOS": {
+          "price": null,
+          "display": "Custom"
+        },
+        "Android + iOS": {
+          "price": 125000000,
+          "display": "Mulai Rp125.000.000"
+        }
+      },
+      "description": "Pengembangan aplikasi mobile sepenuhnya custom untuk perusahaan dengan multi-cabang, integrasi ERP/CRM, tracking real-time, dan keamanan lanjutan.",
+      "features": [
+        "Fully customized application development",
+        "Custom system architecture",
+        "Advanced multi-role system",
+        "Multi-branch management",
+        "ERP/CRM integration",
+        "Real-time tracking",
+        "Complex transaction management",
+        "Custom backend infrastructure",
+        "Advanced security implementation",
+        "Technical documentation",
+        "Deployment and technical assistance"
+      ],
+      "isPopular": false,
+      "isActive": true,
+      "ctaLabel": "Request a Consultation",
+      "requestType": "Minta Penawaran Harga",
+      "budgetOption": "Di atas Rp100 juta",
+      "commercialNote": "Harga akhir ditentukan berdasarkan analisis kebutuhan, arsitektur, dan kompleksitas sistem."
+    }
+  ]
 }

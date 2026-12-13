@@ -163,7 +163,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
             <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
               {isId ? 'Proses Kerja Terstruktur' : 'Structured Work Process'}
             </p>
-            <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-[34px] text-navy tracking-tight [text-wrap:balance]">
+            <h2 className="type-h2 text-navy">
               {isId
                 ? 'Empat Langkah Jelas dari Konsultasi Hingga Peluncuran'
                 : 'Four Clear Steps from Discovery to Launch'}
@@ -179,7 +179,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 relative">
               {steps.map((step) => (
                 <div key={step.number} className="space-y-2.5">
-                  <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-ice border border-neutral-border font-mono text-xs font-bold text-blue">
+                  <div className="inline-flex items-center justify-center w-8 h-8 rounded-lg bg-ice border border-neutral-border font-metric text-xs font-bold text-blue">
                     {step.number}
                   </div>
                   <h3 className="font-heading font-bold text-base text-navy leading-snug pt-1">
@@ -223,7 +223,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                   setPageIndex((prev) => (prev - 1 + totalPages) % totalPages)
                 }
                 aria-label="Testimoni sebelumnya"
-                className="w-9 h-9 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
+                className="w-11 h-11 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-lg">chevron_left</span>
               </button>
@@ -231,7 +231,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                 type="button"
                 onClick={() => setPageIndex((prev) => (prev + 1) % totalPages)}
                 aria-label="Testimoni berikutnya"
-                className="w-9 h-9 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
+                className="w-11 h-11 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-lg">chevron_right</span>
               </button>

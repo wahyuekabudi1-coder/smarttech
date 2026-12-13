@@ -94,14 +94,15 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({ currentLang,
                   <h3 className="font-heading font-bold text-xl text-navy">{p.title}</h3>
                   <p className="text-neutral-muted text-sm mt-1">{p.desc}</p>
                 </div>
-                <div className="flex items-center justify-between pt-2 border-t border-neutral-border">
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-neutral-border">
                   <span className="font-mono text-xs text-blue font-semibold">{p.stat}</span>
                   <button
+                    type="button"
                     onClick={() => onOpenProject(p.key)}
-                    className="inline-flex items-center gap-1.5 text-xs font-mono text-navy hover:text-blue font-semibold cursor-pointer"
+                    className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-mono text-navy hover:text-blue font-semibold cursor-pointer"
                   >
                     <span>{t.btn_view_project}</span>
-                    <span className="material-symbols-outlined text-sm">open_in_new</span>
+                    <span className="material-symbols-outlined text-sm shrink-0">open_in_new</span>
                   </button>
                 </div>
               </div>

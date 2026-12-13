@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +13,37 @@ import type {
   Lead,
   AdminNotification,
   LeadAnalyticsData,
+  ManagedDemo,
+  DemoApprovalStatus,
+  DemoAccessStatus,
+  DemoAccessCodeStatus,
+  DemoAccessCodeRecord,
+  DemoAccessSessionRecord,
+  DemoSalesPipelineStatus,
+  DemoAccessExtensionRecord,
+  DemoApprovalAuditEntry,
+  DemoCustomerNotificationRecord,
+  DemoRegistrationRecord,
+  DemoAnalyticsEvent,
+  DemoAnalyticsEventType,
+  DataDeletionRequest,
+  DemoLeadsAnalyticsSummary,
 } from '../types.ts';
+import { DEMO_LIST } from '../data/demoWebsites.ts';
+import {
+  DEMO_ACCESS_DURATION_HOURS,
+  DEMO_SESSION_TTL_MS,
+  DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
+  DEMO_EXPIRING_SOON_WINDOW_MS,
+  formatJakartaDateTime,
+  generateSecureDemoAccessCode,
+  normalizeAccessCodeInput,
+  verifyDemoAccessCodeHash,
+  buildWhatsAppAccessCodeTemplate,
+  buildWhatsAppDeepLink,
+  revokeDemoSession,
+  isDemoSessionRevoked,
+} from './demoAccessAuth.ts';
 import {
   PRICING_PACKAGES,
   MOBILE_APP_PACKAGES,
@@ -63,7 +94,17 @@ export interface ActivityLog {
   id: string;
   timestamp: string;
   user: string;
-  module: 'Lead' | 'Consultation' | 'Client' | 'Proposal' | 'Project' | 'Invoice' | 'Settings' | 'Portal' | 'Auth';
+  module:
+    | 'Lead'
+    | 'Consultation'
+    | 'Client'
+    | 'Proposal'
+    | 'Project'
+    | 'Invoice'
+    | 'Settings'
+    | 'Portal'
+    | 'Auth'
+    | 'Demo';
   action: string;
   details: string;
 }
@@ -282,6 +323,7 @@ export interface SystemSettings {
   };
   artopaySandbox: boolean;
   defaultDpPercentage: number;
+  enablePortalDemoAccess?: boolean;
   teamMembers: Array<{ name: string; role: string; email: string }>;
 }
 
@@ -289,6 +331,7 @@ export interface AdminStoreData {
   leads: Lead[];
   notifications?: AdminNotification[];
   adminCredential?: StoredAdminCredential | null;
+  clientTestCredential?: StoredAdminCredential | null;
   consultations: Consultation[];
   clients: Client[];
   proposals: Proposal[];
@@ -304,6 +347,12 @@ export interface AdminStoreData {
   pricingVersion?: number;
   serviceCatalog?: ServiceCatalogItem[];
   serviceCatalogVersion?: number;
+  demoRegistry?: ManagedDemo[];
+  demoRegistrations?: DemoRegistrationRecord[];
+  demoAccessCodes?: DemoAccessCodeRecord[];
+  demoAccessSessions?: DemoAccessSessionRecord[];
+  demoAnalyticsEvents?: DemoAnalyticsEvent[];
+  dataDeletionRequests?: DataDeletionRequest[];
 }
 
 // ============================================================================
@@ -581,7 +630,45 @@ export class AdminStore {
       });
     }
 
-    const activeProjectsList = this.data.projects.filter(p => p.status !== 'Selesai').slice(0, 4);
+    const activeProjectsList = this.data.projects
+      .filter(p => {
+        const st = String(p.status);
+        return st !== 'Selesai' && st !== 'Handover Selesai';
+      })
+      .slice(0, 5);
+
+    const demoRegs = this.data.demoRegistrations || [];
+    const pendingDemoRequests = demoRegs
+      .filter(r => r.approvalStatus === 'Pending Approval' || r.approvalStatus === 'Under Review')
+      .sort((a, b) => new Date(b.registeredAt).getTime() - new Date(a.registeredAt).getTime());
+
+    const followUpStatuses = new Set([
+      'New Lead',
+      'New',
+      'Uncontacted',
+      'Baru',
+      'Belum Dihubungi',
+      'Follow-up Required',
+      'Waiting for Response',
+      'Follow-up Lagi',
+    ]);
+    const followUpLeads = allLeads
+      .filter(l => followUpStatuses.has(l.status))
+      .slice(0, 6);
+
+    const pendingProposalsList = this.data.proposals
+      .filter(p => p.status === 'Terkirim' || p.status === 'Revisi Klien')
+      .slice(0, 5);
+
+    const unpaidInvoicesList = this.data.invoices
+      .filter(i => {
+        const st = String(i.status);
+        return st === 'Menunggu Pembayaran' || st === 'Terlambat' || st === 'Jatuh Tempo';
+      })
+      .sort((a, b) => String(a.dueDate || '9999').localeCompare(String(b.dueDate || '9999')))
+      .slice(0, 5);
+
+    const upcomingEvents = (this.data.calendarEvents || []).slice(0, 5);
 
     return {
       kpi: {
@@ -599,14 +686,31 @@ export class AdminStore {
         totalLeads: allLeads.length,
         newLeads: unfollowedLeads,
         unfollowedLeads,
+        followUpPending: allLeads.filter(l => followUpStatuses.has(l.status)).length,
+        pendingDemoApprovals: pendingDemoRequests.length,
         unreadNotifications: unreadNotifications.length
       },
       followUps,
+      pendingDemoRequests: pendingDemoRequests.slice(0, 5).map(r => ({
+        id: r.id,
+        leadId: r.leadId,
+        fullName: r.fullName,
+        businessName: r.businessName,
+        demoName: r.demoName,
+        demoSlug: r.demoSlug,
+        whatsapp: r.whatsapp,
+        approvalStatus: r.approvalStatus,
+        registeredAt: r.registeredAt,
+      })),
+      followUpLeads,
+      pendingProposalsList,
+      unpaidInvoicesList,
       recentLeads: allLeads.slice(0, 6),
       recentActivity: this.data.activityLogs.slice(0, 8),
       recentConsultations: this.data.consultations.slice(0, 5),
       activeProjects: activeProjectsList.map(p => ({ ...p, title: (p as any).title || p.name })),
       activeProjectsList,
+      upcomingEvents,
       unreadNotifications: unreadNotifications.slice(0, 10)
     };
   }
@@ -620,6 +724,15 @@ export class AdminStore {
 
   public setAdminCredential(cred: StoredAdminCredential): void {
     this.data.adminCredential = cred;
+    this.saveData();
+  }
+
+  public getClientTestCredential(): StoredAdminCredential | null {
+    return this.data.clientTestCredential || null;
+  }
+
+  public setClientTestCredential(cred: StoredAdminCredential): void {
+    this.data.clientTestCredential = cred;
     this.saveData();
   }
 
@@ -768,6 +881,15 @@ export class AdminStore {
       submissionId: payload.submissionId || undefined,
       consultationId: payload.consultationId,
       clientId: payload.clientId,
+      website: (payload.website || '').trim() || undefined,
+      demoId: payload.demoId,
+      demoName: payload.demoName,
+      demoSlug: payload.demoSlug,
+      demoUrl: payload.demoUrl,
+      registrationDate: payload.registrationDate,
+      registrationTime: payload.registrationTime,
+      accessStatus: payload.accessStatus,
+      demoAccessHistory: payload.demoAccessHistory,
       createdAt: now,
       updatedAt: now
     };
@@ -2829,6 +2951,2607 @@ export class AdminStore {
         updatedAt: new Date(Date.now() - 3600 * 1000 * 18).toISOString(),
       }
     ];
+  }
+
+  // ============================================================================
+  // DEMO ACCESS GATE, REGISTRY, LEAD DEDUPLICATION & ANALYTICS
+  // ============================================================================
+
+  private normalizeWhatsAppCanonical(raw: string): string {
+    const digits = String(raw || '').replace(/\D/g, '');
+    if (!digits) return '';
+    if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+    if (digits.startsWith('8')) return `62${digits}`;
+    return digits;
+  }
+
+  private buildDefaultDemoRegistry(): ManagedDemo[] {
+    const now = new Date().toISOString();
+    const aliasMap: Record<string, string[]> = {
+      restoran: ['restaurant'],
+      'hotel-resort': ['hotel'],
+      'event-venue': ['event', 'venue-event'],
+      'wedding-organizer': ['wedding'],
+      'developer-properti': ['company-profile'],
+      'toko-baju': ['fashion-store'],
+    };
+
+    const items: ManagedDemo[] = [
+      {
+        id: 'DEMO001',
+        name: 'Fashion Rental & Boutique (ÉLANE BOUTIQUE)',
+        category: 'E-Commerce & Fashion Rental',
+        shortDescription:
+          'A premium custom fashion boutique website featuring Wedding Collection, Party Wear & Family Collection, Chinese Traditional Wear, online shopping cart, and 3-session rental appointment booking.',
+        slug: 'fashion-boutique',
+        aliases: ['elane-boutique', 'fashion-rental'],
+        targetRoute: '/elane-boutique',
+        thumbnail: '/src/assets/images/elane_hero_editorial_1797127873114.jpg',
+        accentColor: '#6D263D',
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+    ];
+
+    DEMO_LIST.forEach((demo, idx) => {
+      const num = idx + 2;
+      items.push({
+        id: `DEMO${String(num).padStart(3, '0')}`,
+        name: `${demo.categoryTitle} — ${demo.businessName}`,
+        category: demo.industryLabel,
+        shortDescription: demo.shortDescription,
+        slug: demo.slug,
+        aliases: aliasMap[demo.slug] || [],
+        targetRoute: `/demo/${demo.slug}`,
+        thumbnail: demo.heroImage,
+        accentColor: demo.accentColor,
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      });
+    });
+
+    // Flagship Mobile Application Demos (Demo Aplikasi)
+    items.push(
+      {
+        id: 'DEMO026',
+        name: 'TumpangGo — Local Business Super App',
+        category: 'Demo Aplikasi · Local Super App',
+        shortDescription:
+          'Aplikasi super-app ekosistem lokal dengan 3 layanan terintegrasi: Tumpang Food (pesan makan UMKM), Tumpang Pay (PPOB pulsa, data, PLN, tagihan), dan Tumpang Niaga (marketplace produk UMKM).',
+        slug: 'tumpanggo',
+        aliases: ['tumpang-go', 'local-super-app', 'tumpanggo-app'],
+        targetRoute: '/app-demo/tumpanggo',
+        thumbnail: '/src/assets/images/tumpanggo_app_showcase_1797130702453.jpg',
+        accentColor: '#047857',
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      },
+      {
+        id: 'DEMO027',
+        name: 'Marketplace & E-Commerce Application',
+        category: 'Demo Aplikasi · Marketplace & E-Commerce',
+        shortDescription:
+          'Demo aplikasi mobile marketplace multi-vendor lengkap: Beranda, Kategori, Pencarian, Detail Produk, Keranjang, Checkout, Simulasi Pembayaran, Riwayat Pesanan, Profil, Dashboard Penjual, dan Dashboard Admin.',
+        slug: 'marketplace-app',
+        aliases: ['marketplace-ecommerce', 'ecommerce-app', 'marketplace-mobile'],
+        targetRoute: '/app-demo/marketplace',
+        thumbnail: '/src/assets/images/marketplace_app_showcase_1797130703584.jpg',
+        accentColor: '#2563EB',
+        active: true,
+        createdAt: now,
+        updatedAt: now,
+      }
+    );
+
+    return items;
+  }
+
+  private ensureDemoCollections(): void {
+    const defaults = this.buildDefaultDemoRegistry();
+    if (!Array.isArray(this.data.demoRegistry) || this.data.demoRegistry.length === 0) {
+      this.data.demoRegistry = defaults;
+    } else {
+      // Ensure required flagship demos (fashion-boutique, tumpanggo, marketplace-app) always exist
+      const requiredSlugs = ['fashion-boutique', 'tumpanggo', 'marketplace-app'];
+      for (const reqSlug of requiredSlugs) {
+        if (!this.data.demoRegistry.some((d) => d.slug === reqSlug)) {
+          const found = defaults.find((d) => d.slug === reqSlug);
+          if (found) {
+            if (reqSlug === 'fashion-boutique') {
+              this.data.demoRegistry.unshift(found);
+            } else {
+              this.data.demoRegistry.push(found);
+            }
+          }
+        }
+      }
+      // Ensure canonical short aliases remain present for seeded demos
+      const defaultBySlug = new Map(defaults.map((d) => [d.slug, d]));
+      for (const existing of this.data.demoRegistry) {
+        const def = defaultBySlug.get(existing.slug);
+        if (def && Array.isArray(def.aliases) && def.aliases.length > 0) {
+          existing.aliases = Array.from(new Set([...(existing.aliases || []), ...def.aliases]));
+        }
+      }
+    }
+    if (!Array.isArray(this.data.demoRegistrations)) {
+      this.data.demoRegistrations = [];
+    }
+    if (!Array.isArray(this.data.demoAccessCodes)) {
+      this.data.demoAccessCodes = [];
+    }
+    if (!Array.isArray(this.data.demoAccessSessions)) {
+      this.data.demoAccessSessions = [];
+    }
+    if (!Array.isArray(this.data.demoAnalyticsEvents)) {
+      this.data.demoAnalyticsEvents = [];
+    }
+    if (!Array.isArray(this.data.dataDeletionRequests)) {
+      this.data.dataDeletionRequests = [];
+    }
+  }
+
+  public resolveDemoBySlug(rawSlug: string): ManagedDemo | undefined {
+    this.ensureDemoCollections();
+    const cleaned = String(rawSlug || '')
+      .trim()
+      .toLowerCase()
+      .replace(/^\/+|\/+$/g, '');
+    if (!cleaned) return undefined;
+
+    return this.data.demoRegistry!.find(
+      (d) =>
+        d.slug.toLowerCase() === cleaned ||
+        (Array.isArray(d.aliases) &&
+          d.aliases.some((a) => a.toLowerCase() === cleaned))
+    );
+  }
+
+  public getManagedDemos(includeInactive = true): Array<
+    ManagedDemo & {
+      registrationsCount: number;
+      visitorsCount: number;
+      conversionRate: number;
+    }
+  > {
+    this.ensureDemoCollections();
+    const regs = this.data.demoRegistrations!;
+    const events = this.data.demoAnalyticsEvents!;
+
+    const list = includeInactive
+      ? this.data.demoRegistry!
+      : this.data.demoRegistry!.filter((d) => d.active);
+
+    return list.map((demo) => {
+      const demoRegs = regs.filter(
+        (r) => r.demoId === demo.id || r.demoSlug === demo.slug
+      );
+      const uniqueVisitors = new Set(
+        events
+          .filter(
+            (e) =>
+              (e.demoId === demo.id || e.demoSlug === demo.slug) &&
+              (e.eventType === 'link_opened' || e.eventType === 'registration_viewed')
+          )
+          .map((e) => e.visitorKey)
+      );
+      const visitorsCount = Math.max(uniqueVisitors.size, demoRegs.length);
+      const registrationsCount = demoRegs.length;
+      const conversionRate =
+        visitorsCount > 0
+          ? Number(((registrationsCount / visitorsCount) * 100).toFixed(1))
+          : 0;
+
+      return {
+        ...demo,
+        registrationsCount,
+        visitorsCount,
+        conversionRate,
+      };
+    });
+  }
+
+  public createManagedDemo(
+    payload: {
+      name: string;
+      category: string;
+      shortDescription: string;
+      slug: string;
+      thumbnail?: string;
+      targetRoute?: string;
+      accentColor?: string;
+      active?: boolean;
+    },
+    actor = 'Admin'
+  ): { success: boolean; demo?: ManagedDemo; error?: string } {
+    this.ensureDemoCollections();
+    const cleanSlug = payload.slug
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9-]+/g, '-')
+      .replace(/^-+|-+$/g, '');
+
+    if (!cleanSlug || cleanSlug.length < 2) {
+      return { success: false, error: 'Slug demo harus terdiri dari huruf kecil, angka, atau tanda hubung.' };
+    }
+    if (this.resolveDemoBySlug(cleanSlug)) {
+      return { success: false, error: `Slug "${cleanSlug}" sudah digunakan oleh demo lain.` };
+    }
+
+    const existingNums = this.data.demoRegistry!.map((d) => {
+      const m = d.id.match(/(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    });
+    const nextNum = Math.max(this.data.demoRegistry!.length, ...existingNums) + 1;
+    const now = new Date().toISOString();
+
+    const demo: ManagedDemo = {
+      id: `DEMO${String(nextNum).padStart(3, '0')}`,
+      name: payload.name.trim(),
+      category: payload.category.trim(),
+      shortDescription: payload.shortDescription.trim(),
+      slug: cleanSlug,
+      aliases: [],
+      targetRoute: (payload.targetRoute || `/demo/${cleanSlug}`).trim(),
+      thumbnail:
+        (payload.thumbnail || '').trim() ||
+        '/src/assets/images/elane_hero_editorial_1797127873114.jpg',
+      accentColor: (payload.accentColor || '').trim() || '#2F70F2',
+      active: payload.active !== false,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.data.demoRegistry!.push(demo);
+    this.logActivity(
+      actor,
+      'Demo',
+      'Tambah Demo Baru',
+      `${demo.id} — ${demo.name} (/demo/${demo.slug})`
+    );
+    this.saveData();
+    return { success: true, demo };
+  }
+
+  public updateManagedDemo(
+    id: string,
+    payload: Partial<ManagedDemo>,
+    actor = 'Admin'
+  ): { success: boolean; demo?: ManagedDemo; error?: string } {
+    this.ensureDemoCollections();
+    const demo = this.data.demoRegistry!.find((d) => d.id === id);
+    if (!demo) {
+      return { success: false, error: 'Demo tidak ditemukan.' };
+    }
+
+    if (typeof payload.slug === 'string' && payload.slug.trim()) {
+      const cleanSlug = payload.slug
+        .trim()
+        .toLowerCase()
+        .replace(/[^a-z0-9-]+/g, '-')
+        .replace(/^-+|-+$/g, '');
+      if (!cleanSlug || cleanSlug.length < 2) {
+        return { success: false, error: 'Format slug tidak valid.' };
+      }
+      const conflict = this.resolveDemoBySlug(cleanSlug);
+      if (conflict && conflict.id !== demo.id) {
+        return { success: false, error: `Slug "${cleanSlug}" sudah digunakan oleh ${conflict.name}.` };
+      }
+      demo.slug = cleanSlug;
+    }
+
+    if (typeof payload.name === 'string' && payload.name.trim()) {
+      demo.name = payload.name.trim();
+    }
+    if (typeof payload.category === 'string' && payload.category.trim()) {
+      demo.category = payload.category.trim();
+    }
+    if (typeof payload.shortDescription === 'string') {
+      demo.shortDescription = payload.shortDescription.trim();
+    }
+    if (typeof payload.thumbnail === 'string' && payload.thumbnail.trim()) {
+      demo.thumbnail = payload.thumbnail.trim();
+    }
+    if (typeof payload.active === 'boolean') {
+      demo.active = payload.active;
+    }
+
+    demo.updatedAt = new Date().toISOString();
+    this.logActivity(
+      actor,
+      'Demo',
+      'Perbarui Konfigurasi Demo',
+      `${demo.id} — ${demo.name} (/demo/${demo.slug}, aktif: ${demo.active ? 'Ya' : 'Tidak'})`
+    );
+    this.saveData();
+    return { success: true, demo };
+  }
+
+  public recordDemoAnalyticsEvent(params: {
+    eventType: DemoAnalyticsEventType;
+    demoId: string;
+    demoSlug: string;
+    visitorKey: string;
+    leadId?: string;
+  }): DemoAnalyticsEvent {
+    this.ensureDemoCollections();
+    const now = new Date();
+    const event: DemoAnalyticsEvent = {
+      id: `DEVT-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
+      eventType: params.eventType,
+      demoId: params.demoId,
+      demoSlug: params.demoSlug,
+      visitorKey: params.visitorKey,
+      leadId: params.leadId,
+      date: now.toISOString().slice(0, 10),
+      timestamp: now.toISOString(),
+    };
+
+    this.data.demoAnalyticsEvents!.unshift(event);
+    if (this.data.demoAnalyticsEvents!.length > 10000) {
+      this.data.demoAnalyticsEvents = this.data.demoAnalyticsEvents!.slice(0, 10000);
+    }
+    this.saveData();
+    return event;
+  }
+
+  // ==========================================================================
+  // 168-HOUR DEMO ACCESS LIFECYCLE, EXPIRATION & SALES PIPELINE ENGINE
+  // ==========================================================================
+  private normalizePipelineStatus(raw?: string): DemoSalesPipelineStatus {
+    const valid: DemoSalesPipelineStatus[] = [
+      'New Demo Request',
+      'Demo Access Granted',
+      'Demo Viewed',
+      'Follow-up Required',
+      'Contacted',
+      'Interested',
+      'Qualified',
+      'Proposal Sent',
+      'Negotiation',
+      'Converted / Won',
+      'Lost / Not Interested',
+    ];
+    if (raw && valid.includes(raw as DemoSalesPipelineStatus)) {
+      return raw as DemoSalesPipelineStatus;
+    }
+    if (raw === 'Converted' || raw === 'Won' || raw === 'Menjadi Klien') return 'Converted / Won';
+    if (raw === 'Lost' || raw === 'Not Interested' || raw === 'Tidak Tertarik') return 'Lost / Not Interested';
+    if (raw === 'Tertarik') return 'Interested';
+    if (raw === 'Sudah Dihubungi') return 'Contacted';
+    return 'Demo Access Granted';
+  }
+
+  public evaluateDemoGrantStatus(
+    reg: DemoRegistrationRecord,
+    nowMs = Date.now()
+  ): {
+    approvalStatus: DemoApprovalStatus;
+    codeStatus: DemoAccessCodeStatus;
+    accessStatus: DemoAccessStatus;
+    remainingMs: number;
+    codeRemainingMs: number;
+    grantedAt?: string;
+    demoAccessStartedAt?: string;
+    expiresAt?: string;
+  } {
+    const approvalStatus: DemoApprovalStatus =
+      reg.approvalStatus ||
+      (reg.grantedAt ? 'Approved' : 'Pending Approval');
+
+    // Strictly NO active demo access unless Admin has explicitly approved the request
+    if (approvalStatus !== 'Approved') {
+      return {
+        approvalStatus,
+        codeStatus: reg.codeStatus || 'Not Issued',
+        accessStatus: 'Not Granted',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+        grantedAt: undefined,
+        demoAccessStartedAt: undefined,
+        expiresAt: undefined,
+      };
+    }
+
+    // Evaluate Access Code redemption status
+    let codeStatus: DemoAccessCodeStatus = reg.codeStatus || (reg.grantedAt ? 'Redeemed' : 'Not Issued');
+    let codeRemainingMs = 0;
+    if (codeStatus === 'Active' && reg.codeExpiresAt) {
+      const codeExpMs = Date.parse(reg.codeExpiresAt);
+      if (Number.isFinite(codeExpMs)) {
+        codeRemainingMs = Math.max(0, codeExpMs - nowMs);
+        if (codeRemainingMs <= 0) {
+          codeStatus = 'Expired';
+        }
+      }
+    }
+
+    if (reg.revokedAt) {
+      return {
+        approvalStatus,
+        codeStatus: codeStatus === 'Active' ? 'Revoked' : codeStatus,
+        accessStatus: 'Revoked',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+        grantedAt: reg.grantedAt,
+        demoAccessStartedAt: reg.demoAccessStartedAt,
+        expiresAt: reg.expiresAt,
+      };
+    }
+
+    // CRITICAL: Do NOT start or grant demo access merely because Admin clicked Approve!
+    // Access activates ONLY after the prospect redeems their valid access code.
+    const startedAt = reg.demoAccessStartedAt || reg.codeRedeemedAt || (reg.codeStatus === undefined ? reg.grantedAt : undefined);
+    if (!startedAt) {
+      return {
+        approvalStatus,
+        codeStatus,
+        accessStatus: 'Awaiting Redemption',
+        remainingMs: 0,
+        codeRemainingMs,
+        grantedAt: undefined,
+        demoAccessStartedAt: undefined,
+        expiresAt: undefined,
+      };
+    }
+
+    const durationHours = reg.demoDurationHours || DEMO_ACCESS_DURATION_HOURS;
+    const startedMs = Date.parse(startedAt) || nowMs;
+    const expiresAt =
+      reg.expiresAt || new Date(startedMs + durationHours * 60 * 60 * 1000).toISOString();
+    const expiresMs = Date.parse(expiresAt) || startedMs + durationHours * 60 * 60 * 1000;
+
+    const remainingMs = Math.max(0, expiresMs - nowMs);
+    if (remainingMs <= 0) {
+      return {
+        approvalStatus,
+        codeStatus: 'Redeemed',
+        accessStatus: 'Expired',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+        grantedAt: startedAt,
+        demoAccessStartedAt: startedAt,
+        expiresAt,
+      };
+    }
+    if (remainingMs <= DEMO_EXPIRING_SOON_WINDOW_MS) {
+      return {
+        approvalStatus,
+        codeStatus: 'Redeemed',
+        accessStatus: 'Expiring Soon',
+        remainingMs,
+        codeRemainingMs: 0,
+        grantedAt: startedAt,
+        demoAccessStartedAt: startedAt,
+        expiresAt,
+      };
+    }
+    if (Array.isArray(reg.extensions) && reg.extensions.length > 0) {
+      return {
+        approvalStatus,
+        codeStatus: 'Redeemed',
+        accessStatus: 'Extended',
+        remainingMs,
+        codeRemainingMs: 0,
+        grantedAt: startedAt,
+        demoAccessStartedAt: startedAt,
+        expiresAt,
+      };
+    }
+    return {
+      approvalStatus,
+      codeStatus: 'Redeemed',
+      accessStatus: 'Active',
+      remainingMs,
+      codeRemainingMs: 0,
+      grantedAt: startedAt,
+      demoAccessStartedAt: startedAt,
+      expiresAt,
+    };
+  }
+
+  public syncDemoExpirationNotifications(nowMs = Date.now()): void {
+    this.ensureDemoCollections();
+    const regs = this.data.demoRegistrations!;
+    const codes = this.data.demoAccessCodes!;
+    const sessions = this.data.demoAccessSessions!;
+    const nowIso = new Date(nowMs).toISOString();
+    let changed = false;
+
+    // 1. Auto-expire unredeemed codes past their redemption window (default 24h)
+    for (const codeRec of codes) {
+      if (codeRec.status === 'Active' && codeRec.expiresAt && nowMs >= Date.parse(codeRec.expiresAt)) {
+        codeRec.status = 'Expired';
+        changed = true;
+      }
+    }
+
+    // 2. Auto-expire active demo sessions past their 168h server clock deadline
+    for (const sess of sessions) {
+      if (sess.status === 'Active' && sess.expiresAt && nowMs >= Date.parse(sess.expiresAt)) {
+        sess.status = 'Expired';
+        changed = true;
+      }
+    }
+
+    const earlyPipelineStages = new Set<DemoSalesPipelineStatus>([
+      'New Demo Request',
+      'Demo Access Granted',
+      'Demo Viewed',
+    ]);
+
+    for (const reg of regs) {
+      if (!reg.approvalStatus) {
+        reg.approvalStatus = reg.grantedAt ? 'Approved' : 'Pending Approval';
+        changed = true;
+      }
+      if (!Array.isArray(reg.extensions)) {
+        reg.extensions = [];
+        changed = true;
+      }
+      if (!Array.isArray(reg.adminNotes)) {
+        reg.adminNotes = [];
+        changed = true;
+      }
+      if (!Array.isArray(reg.approvalHistory)) {
+        reg.approvalHistory = [];
+        changed = true;
+      }
+      if (typeof reg.totalAccessCount !== 'number') {
+        reg.totalAccessCount = 0;
+        changed = true;
+      }
+      if (!reg.pipelineStatus) {
+        reg.pipelineStatus =
+          reg.approvalStatus === 'Approved' ? 'Demo Access Granted' : 'New Demo Request';
+        changed = true;
+      }
+
+      const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
+      if (reg.accessStatus !== evalRes.accessStatus) {
+        reg.accessStatus = evalRes.accessStatus;
+        changed = true;
+      }
+      if (reg.codeStatus !== evalRes.codeStatus) {
+        reg.codeStatus = evalRes.codeStatus;
+        changed = true;
+      }
+
+      const lead = this.getLeadById(reg.leadId);
+      if (lead && lead.demoSlug === reg.demoSlug && lead.accessStatus !== evalRes.accessStatus) {
+        lead.accessStatus = evalRes.accessStatus;
+        changed = true;
+      }
+
+      // Never run demo expiration notifications unless approved AND code was actually redeemed
+      if (evalRes.approvalStatus !== 'Approved' || !evalRes.expiresAt || !evalRes.demoAccessStartedAt) {
+        continue;
+      }
+
+      // Condition A: Expiring Soon (<= 24 hours left)
+      if (evalRes.accessStatus === 'Expiring Soon' && !reg.notifiedExpiringSoonAt) {
+        reg.notifiedExpiringSoonAt = nowIso;
+        const expWib = formatJakartaDateTime(evalRes.expiresAt);
+        this.createNotification({
+          type: 'demo_expiring',
+          title: `Demo Akan Berakhir: ${reg.fullName}`,
+          message: `Akses demo "${reg.demoName}" (${reg.whatsapp}) berakhir pada ${expWib}. Segera lakukan follow-up Sales.`,
+          leadId: reg.leadId,
+          leadName: reg.fullName,
+          requestId: reg.id,
+          demoId: reg.demoId,
+          demoName: reg.demoName,
+          whatsapp: reg.whatsapp,
+          expiresAt: evalRes.expiresAt,
+          serviceInterest: reg.selectedService,
+          leadSource: 'Website Demo Registration',
+        });
+        if (earlyPipelineStages.has(reg.pipelineStatus)) {
+          reg.pipelineStatus = 'Follow-up Required';
+          if (lead && earlyPipelineStages.has(this.normalizePipelineStatus(lead.status))) {
+            lead.status = 'Follow-up Required';
+            lead.updatedAt = nowIso;
+          }
+        }
+        changed = true;
+      }
+
+      // Condition B: Expired (> 168 hours passed since code redemption)
+      // Note: Expiration NEVER marks the sales pipeline as Lost!
+      if (evalRes.accessStatus === 'Expired' && !reg.notifiedExpiredAt) {
+        reg.notifiedExpiredAt = nowIso;
+        const expWib = formatJakartaDateTime(evalRes.expiresAt);
+        this.createNotification({
+          type: 'demo_expired',
+          title: `Demo Sudah Berakhir: ${reg.fullName}`,
+          message: `Masa akses 7 hari demo "${reg.demoName}" (${reg.whatsapp}) telah berakhir pada ${expWib}. Hubungi calon klien untuk penawaran lanjutan.`,
+          leadId: reg.leadId,
+          leadName: reg.fullName,
+          requestId: reg.id,
+          demoId: reg.demoId,
+          demoName: reg.demoName,
+          whatsapp: reg.whatsapp,
+          expiresAt: evalRes.expiresAt,
+          serviceInterest: reg.selectedService,
+          leadSource: 'Website Demo Registration',
+        });
+        if (earlyPipelineStages.has(reg.pipelineStatus)) {
+          reg.pipelineStatus = 'Follow-up Required';
+          if (lead && earlyPipelineStages.has(this.normalizePipelineStatus(lead.status))) {
+            lead.status = 'Follow-up Required';
+            lead.updatedAt = nowIso;
+          }
+        }
+        if (lead) {
+          lead.activities.unshift({
+            date: nowIso,
+            user: 'System',
+            action: 'Masa Akses Demo Berakhir (168 Jam)',
+            note: `Akses demo "${reg.demoName}" (${reg.id}) otomatis kedaluwarsa. Siap untuk follow-up Sales.`,
+          });
+        }
+        changed = true;
+      }
+    }
+
+    if (changed) {
+      this.saveData();
+    }
+  }
+
+  public getDemoRegistrationById(requestId: string): DemoRegistrationRecord | undefined {
+    this.ensureDemoCollections();
+    return this.data.demoRegistrations!.find((r) => r.id === requestId);
+  }
+
+  public getPendingDemoApprovalsCount(): number {
+    this.ensureDemoCollections();
+    return this.data.demoRegistrations!.filter((r) => {
+      const st = r.approvalStatus || (r.grantedAt ? 'Approved' : 'Pending Approval');
+      return st === 'Pending Approval' || st === 'Under Review';
+    }).length;
+  }
+
+  public findDemoRequestByIdAndEmail(
+    requestId: string,
+    email: string,
+    canonicalSlug: string
+  ): DemoRegistrationRecord | null {
+    this.ensureDemoCollections();
+    const cleanId = (requestId || '').trim().toUpperCase();
+    const cleanEmail = (email || '').trim().toLowerCase();
+    if (!cleanId || !cleanEmail) return null;
+
+    const reg = this.data.demoRegistrations!.find(
+      (r) => r.id.toUpperCase() === cleanId && r.demoSlug === canonicalSlug
+    );
+    if (!reg) return null;
+
+    const a = Buffer.from(reg.email.trim().toLowerCase(), 'utf8');
+    const b = Buffer.from(cleanEmail, 'utf8');
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+      return null;
+    }
+    return reg;
+  }
+
+  public verifyDemoGrantAccess(
+    requestId: string,
+    canonicalSlug: string,
+    nowMs = Date.now(),
+    expectedSessionId?: string
+  ): {
+    allowed: boolean;
+    approvalStatus: DemoApprovalStatus | 'NotFound';
+    codeStatus: DemoAccessCodeStatus | 'NotFound';
+    accessStatus: DemoAccessStatus | 'NotFound';
+    remainingMs: number;
+    codeRemainingMs: number;
+    registration?: DemoRegistrationRecord;
+  } {
+    this.syncDemoExpirationNotifications(nowMs);
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg || reg.demoSlug !== canonicalSlug) {
+      return {
+        allowed: false,
+        approvalStatus: 'NotFound',
+        codeStatus: 'NotFound',
+        accessStatus: 'NotFound',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+      };
+    }
+
+    const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
+
+    // If a session record exists, also verify it hasn't been revoked or mismatched
+    let sessionValid = true;
+    if (
+      (expectedSessionId && isDemoSessionRevoked(expectedSessionId)) ||
+      (reg.activeSessionId && isDemoSessionRevoked(reg.activeSessionId))
+    ) {
+      sessionValid = false;
+    }
+    if (reg.activeSessionId) {
+      const sess = (this.data.demoAccessSessions || []).find((s) => s.id === reg.activeSessionId);
+      if (sess) {
+        if (sess.status !== 'Active' || sess.revokedAt || sess.demoSlug !== canonicalSlug) {
+          sessionValid = false;
+        }
+        if (expectedSessionId && sess.id !== expectedSessionId && reg.sessionId !== expectedSessionId) {
+          sessionValid = false;
+        }
+      }
+    }
+
+    const allowed =
+      sessionValid &&
+      evalRes.approvalStatus === 'Approved' &&
+      (evalRes.accessStatus === 'Active' ||
+        evalRes.accessStatus === 'Expiring Soon' ||
+        evalRes.accessStatus === 'Extended');
+
+    return {
+      allowed,
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
+      accessStatus: evalRes.accessStatus,
+      remainingMs: evalRes.remainingMs,
+      codeRemainingMs: evalRes.codeRemainingMs,
+      registration: reg,
+    };
+  }
+
+  public markDemoRequestUnderReview(
+    requestId: string,
+    actor = 'Admin'
+  ): { success: boolean; registration?: DemoRegistrationRecord; error?: string } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+    if (reg.approvalStatus === 'Approved') {
+      return { success: false, error: 'Pengajuan ini sudah disetujui sebelumnya.' };
+    }
+    if (reg.approvalStatus === 'Rejected') {
+      return { success: false, error: 'Pengajuan ini sudah ditolak.' };
+    }
+
+    const nowIso = new Date().toISOString();
+    reg.approvalStatus = 'Under Review';
+    reg.reviewedAt = nowIso;
+    reg.reviewedBy = actor;
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: nowIso,
+      actor,
+      action: 'Marked Under Review',
+      note: 'Admin sedang memeriksa kelayakan pengajuan akses demo.',
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: 'Pengajuan Demo Ditinjau (Under Review)',
+        note: `Pengajuan ${reg.id} (${reg.demoName}) sedang ditinjau oleh ${actor}.`,
+      });
+    }
+
+    this.logActivity(actor, 'Demo', 'Tinjau Pengajuan Demo', `${reg.id} (${reg.fullName} — ${reg.demoName}) ditandai Under Review.`);
+    this.saveData();
+    return { success: true, registration: reg };
+  }
+
+  /**
+   * Internal helper to invalidate all unredeemed active codes for a request
+   * and issue a brand-new CSPRNG code (storing ONLY its salted SHA-256 hash).
+   */
+  private issueCodeForRequest(
+    reg: DemoRegistrationRecord,
+    actor: string,
+    nowMs: number,
+    codeExpirationHours: number,
+    note?: string
+  ): {
+    plaintextCode: string;
+    codeRecord: DemoAccessCodeRecord;
+    whatsappMessage: string;
+    whatsappUrl: string;
+    replacedCount: number;
+  } {
+    this.ensureDemoCollections();
+    const nowIso = new Date(nowMs).toISOString();
+    let replacedCount = 0;
+
+    // Cancel any previous unused Active codes for this request
+    for (const existing of this.data.demoAccessCodes!) {
+      if (existing.requestId === reg.id && existing.status === 'Active') {
+        existing.status = 'Replaced';
+        existing.revokedAt = nowIso;
+        replacedCount++;
+      }
+    }
+
+    const clampedExpHours = Math.min(168, Math.max(1, Math.round(codeExpirationHours || DEMO_CODE_EXPIRATION_HOURS_DEFAULT)));
+    const codeExpiresAtIso = new Date(nowMs + clampedExpHours * 60 * 60 * 1000).toISOString();
+
+    const { plaintextCode, codeSalt, codeHash } = generateSecureDemoAccessCode();
+    const codeRecord: DemoAccessCodeRecord = {
+      id: `DCODE-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      requestId: reg.id,
+      leadId: reg.leadId,
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      email: reg.email,
+      codeHash,
+      codeSalt,
+      status: 'Active',
+      issuedAt: nowIso,
+      issuedBy: actor,
+      expiresAt: codeExpiresAtIso,
+      note: note ? note.trim() : undefined,
+    };
+
+    this.data.demoAccessCodes!.unshift(codeRecord);
+
+    reg.codeStatus = 'Active';
+    reg.activeCodeId = codeRecord.id;
+    reg.codeIssuedAt = nowIso;
+    reg.codeIssuedBy = actor;
+    reg.codeExpiresAt = codeExpiresAtIso;
+    reg.accessGrantTokenHash = codeHash;
+
+    const whatsappMessage = buildWhatsAppAccessCodeTemplate({
+      fullName: reg.fullName,
+      demoName: reg.demoName,
+      accessCode: plaintextCode,
+      demoUrl: reg.demoUrl,
+    });
+    const whatsappUrl = buildWhatsAppDeepLink(reg.whatsapp, whatsappMessage);
+
+    return {
+      plaintextCode,
+      codeRecord,
+      whatsappMessage,
+      whatsappUrl,
+      replacedCount,
+    };
+  }
+
+  public approveDemoRequest(
+    requestId: string,
+    actor = 'Admin',
+    note?: string,
+    approvedAtMs?: number,
+    options?: { codeExpirationHours?: number; demoDurationHours?: number }
+  ): {
+    success: boolean;
+    registration?: DemoRegistrationRecord;
+    lead?: Lead;
+    plaintextCode?: string;
+    codeRecord?: Omit<DemoAccessCodeRecord, 'codeHash' | 'codeSalt'>;
+    whatsappMessage?: string;
+    whatsappUrl?: string;
+    error?: string;
+  } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+
+    const currentApproval = reg.approvalStatus || (reg.grantedAt ? 'Approved' : 'Pending Approval');
+    if (currentApproval === 'Approved' && !reg.revokedAt) {
+      return { success: false, error: 'Pengajuan akses demo ini sudah disetujui.' };
+    }
+
+    const nowMs = typeof approvedAtMs === 'number' ? approvedAtMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const codeExpHours = options?.codeExpirationHours ?? DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
+    const demoDurHours = Math.min(720, Math.max(1, Math.round(options?.demoDurationHours ?? DEMO_ACCESS_DURATION_HOURS)));
+
+    reg.approvalStatus = 'Approved';
+    reg.approvedAt = nowIso;
+    reg.approvedBy = actor;
+    reg.demoDurationHours = demoDurHours;
+    // CRITICAL: Do NOT start 168h demo timer upon approval! Timer starts ONLY on code redemption.
+    reg.demoAccessStartedAt = undefined;
+    reg.grantedAt = undefined;
+    reg.expiresAt = undefined;
+    reg.codeRedeemedAt = undefined;
+    reg.activeSessionId = undefined;
+    reg.accessStatus = 'Awaiting Redemption';
+    reg.rejectedAt = undefined;
+    reg.rejectedBy = undefined;
+    reg.rejectionReason = undefined;
+    reg.revokedAt = undefined;
+    reg.revokedBy = undefined;
+    reg.revokeReason = undefined;
+    reg.notifiedExpiredAt = undefined;
+    reg.notifiedExpiringSoonAt = undefined;
+
+    const issued = this.issueCodeForRequest(reg, actor, nowMs, codeExpHours, note);
+
+    const approvalCustomerMsg =
+      'Pengajuan akses demo Anda telah disetujui. Tim Smart Tech akan mengirimkan kode akses khusus melalui WhatsApp untuk mengaktifkan masa penggunaan demo 7 × 24 jam.';
+    reg.customerNotification = {
+      status: 'recorded_in_system',
+      channel: 'system',
+      type: 'approved',
+      message: approvalCustomerMsg,
+      updatedAt: nowIso,
+    };
+
+    const cleanNote = (note || '').trim();
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${nowMs.toString(36).toUpperCase()}-C`,
+      timestamp: nowIso,
+      actor,
+      action: 'Code Generated',
+      note: `Kode akses unik (${issued.codeRecord.id}) diterbitkan. Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.`,
+    });
+    reg.approvalHistory.unshift({
+      id: `AUD-${nowMs.toString(36).toUpperCase()}-A`,
+      timestamp: nowIso,
+      actor,
+      action: 'Approved',
+      note: cleanNote
+        ? `Disetujui. Menunggu penukaran kode oleh calon pelanggan. Catatan: ${cleanNote}`
+        : `Disetujui. Menunggu penukaran kode oleh calon pelanggan.`,
+    });
+
+    if (cleanNote) {
+      if (!Array.isArray(reg.adminNotes)) reg.adminNotes = [];
+      reg.adminNotes.unshift({
+        id: `NOTE-${nowMs.toString(36).toUpperCase()}`,
+        date: nowIso,
+        author: actor,
+        content: `[Approval Note] ${cleanNote}`,
+      });
+    }
+
+    if (reg.pipelineStatus === 'New Demo Request') {
+      reg.pipelineStatus = 'Demo Access Granted';
+    }
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Awaiting Redemption';
+      if (lead.status === 'New Demo Request' || lead.status === 'New' || lead.status === 'New Lead') {
+        lead.status = 'Demo Access Granted';
+      }
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: 'Pengajuan Demo Disetujui & Kode Akses Diterbitkan',
+        note: `Pengajuan ${reg.id} (${reg.demoName}) disetujui. Kode akses unik (${issued.codeRecord.id}) berlaku untuk ditukarkan hingga ${formatJakartaDateTime(issued.codeRecord.expiresAt)}. Kirim kode melalui WhatsApp kepada calon klien.`,
+      });
+    }
+
+    this.createNotification({
+      type: 'demo_approved',
+      title: `Demo Disetujui: ${reg.fullName}`,
+      message: `Pengajuan demo "${reg.demoName}" telah disetujui oleh ${actor}. Kode akses telah diterbitkan — silakan kirim melalui WhatsApp.`,
+      leadId: reg.leadId,
+      leadName: reg.fullName,
+      requestId: reg.id,
+      demoId: reg.demoId,
+      demoName: reg.demoName,
+      whatsapp: reg.whatsapp,
+      expiresAt: issued.codeRecord.expiresAt,
+      serviceInterest: reg.selectedService,
+      leadSource: 'Website Demo Registration',
+    });
+
+    this.logActivity(
+      actor,
+      'Demo',
+      'Setujui Pengajuan & Terbitkan Kode',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) disetujui. Kode ${issued.codeRecord.id} diterbitkan (batas tukar ${formatJakartaDateTime(issued.codeRecord.expiresAt)}).`
+    );
+    this.saveData();
+
+    const { codeHash: _h, codeSalt: _s, ...safeCodeRecord } = issued.codeRecord;
+    return {
+      success: true,
+      registration: reg,
+      lead,
+      plaintextCode: issued.plaintextCode,
+      codeRecord: safeCodeRecord,
+      whatsappMessage: issued.whatsappMessage,
+      whatsappUrl: issued.whatsappUrl,
+    };
+  }
+
+  public regenerateDemoAccessCode(
+    requestId: string,
+    actor = 'Admin',
+    options?: { codeExpirationHours?: number; note?: string; issuedAtMs?: number }
+  ): {
+    success: boolean;
+    registration?: DemoRegistrationRecord;
+    plaintextCode?: string;
+    codeRecord?: Omit<DemoAccessCodeRecord, 'codeHash' | 'codeSalt'>;
+    whatsappMessage?: string;
+    whatsappUrl?: string;
+    error?: string;
+  } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+    if (reg.approvalStatus !== 'Approved') {
+      return {
+        success: false,
+        error: 'Hanya pengajuan yang sudah disetujui (Approved) yang dapat diterbitkan kode akses baru.',
+      };
+    }
+
+    const nowMs = typeof options?.issuedAtMs === 'number' ? options.issuedAtMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const codeExpHours = options?.codeExpirationHours ?? DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
+
+    // If previous session was revoked/expired, reset session state so new code can activate a fresh 168h window
+    if (reg.revokedAt || reg.accessStatus === 'Expired' || reg.accessStatus === 'Revoked') {
+      reg.revokedAt = undefined;
+      reg.revokedBy = undefined;
+      reg.revokeReason = undefined;
+      reg.demoAccessStartedAt = undefined;
+      reg.grantedAt = undefined;
+      reg.expiresAt = undefined;
+      reg.codeRedeemedAt = undefined;
+      reg.activeSessionId = undefined;
+      reg.notifiedExpiredAt = undefined;
+      reg.notifiedExpiringSoonAt = undefined;
+      reg.accessStatus = 'Awaiting Redemption';
+    } else if (!reg.demoAccessStartedAt) {
+      reg.accessStatus = 'Awaiting Redemption';
+    } else {
+      return {
+        success: false,
+        error: 'Sesi demo untuk pengajuan ini sedang aktif. Gunakan Extend Duration untuk memperpanjang durasi atau Revoke terlebih dahulu jika ingin menerbitkan kode baru.',
+      };
+    }
+
+    const issued = this.issueCodeForRequest(reg, actor, nowMs, codeExpHours, options?.note);
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${nowMs.toString(36).toUpperCase()}-R`,
+      timestamp: nowIso,
+      actor,
+      action: 'Code Regenerated',
+      note: `Kode baru (${issued.codeRecord.id}) diterbitkan${issued.replacedCount > 0 ? ` (${issued.replacedCount} kode lama dibatalkan)` : ''}. Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.${options?.note ? ` Catatan: ${options.note}` : ''}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Awaiting Redemption';
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: 'Kode Akses Demo Diterbitkan Ulang',
+        note: `Kode akses baru (${issued.codeRecord.id}) diterbitkan untuk "${reg.demoName}". Kode lama yang belum digunakan otomatis dibatalkan.`,
+      });
+    }
+
+    this.logActivity(
+      actor,
+      'Demo',
+      'Terbitkan Ulang Kode Akses',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}): kode baru ${issued.codeRecord.id} diterbitkan, ${issued.replacedCount} kode lama dibatalkan.`
+    );
+    this.saveData();
+
+    const { codeHash: _h, codeSalt: _s, ...safeCodeRecord } = issued.codeRecord;
+    return {
+      success: true,
+      registration: reg,
+      plaintextCode: issued.plaintextCode,
+      codeRecord: safeCodeRecord,
+      whatsappMessage: issued.whatsappMessage,
+      whatsappUrl: issued.whatsappUrl,
+    };
+  }
+
+  public redeemDemoAccessCode(params: {
+    code: string;
+    canonicalSlug: string;
+    nowMs?: number;
+  }): {
+    success: boolean;
+    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    statusCode?: number;
+    error?: string;
+    registration?: DemoRegistrationRecord;
+    session?: DemoAccessSessionRecord;
+  } {
+    this.ensureDemoCollections();
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const normalized = normalizeAccessCodeInput(params.code);
+
+    if (!normalized || normalized.length < 8) {
+      return {
+        success: false,
+        errorCode: 'invalid',
+        statusCode: 401,
+        error: 'Kode akses tidak valid. Periksa kembali kode yang dikirim oleh tim Smart Tech.',
+      };
+    }
+
+    // Constant-time salted hash lookup across stored code records (NEVER reveals email or owner!)
+    let matchedCode: DemoAccessCodeRecord | undefined;
+    for (const candidate of this.data.demoAccessCodes!) {
+      if (verifyDemoAccessCodeHash(normalized, candidate.codeSalt, candidate.codeHash)) {
+        matchedCode = candidate;
+        break;
+      }
+    }
+
+    if (!matchedCode) {
+      return {
+        success: false,
+        errorCode: 'invalid',
+        statusCode: 401,
+        error: 'Kode akses tidak valid. Periksa kembali kode yang dikirim oleh tim Smart Tech.',
+      };
+    }
+
+    // Check demo binding BEFORE revealing usage/expiry or consuming the code
+    if (matchedCode.demoSlug !== params.canonicalSlug) {
+      return {
+        success: false,
+        errorCode: 'wrong_demo',
+        statusCode: 403,
+        error: 'Kode akses ini tidak berlaku untuk demo ini. Pastikan Anda membuka link demo yang sesuai.',
+      };
+    }
+
+    if (matchedCode.status === 'Redeemed') {
+      return {
+        success: false,
+        errorCode: 'already_used',
+        statusCode: 409,
+        error: 'Kode akses ini sudah pernah digunakan dan hanya berlaku untuk satu kali aktivasi.',
+      };
+    }
+
+    if (matchedCode.status === 'Revoked' || matchedCode.status === 'Replaced') {
+      return {
+        success: false,
+        errorCode: 'revoked',
+        statusCode: 403,
+        error: 'Kode akses ini sudah tidak aktif atau telah diganti dengan kode baru. Silakan hubungi tim Sales Smart Tech.',
+      };
+    }
+
+    const reg = this.getDemoRegistrationById(matchedCode.requestId);
+    if (!reg || reg.approvalStatus !== 'Approved' || reg.revokedAt) {
+      return {
+        success: false,
+        errorCode: 'revoked',
+        statusCode: 403,
+        error: 'Akses untuk pengajuan ini tidak aktif atau telah dicabut. Silakan hubungi tim Sales Smart Tech.',
+      };
+    }
+
+    const codeExpMs = Date.parse(matchedCode.expiresAt);
+    if (matchedCode.status === 'Expired' || (Number.isFinite(codeExpMs) && nowMs >= codeExpMs)) {
+      if (matchedCode.status !== 'Expired') {
+        matchedCode.status = 'Expired';
+        reg.codeStatus = 'Expired';
+        if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+        reg.approvalHistory.unshift({
+          id: `AUD-${nowMs.toString(36).toUpperCase()}-E`,
+          timestamp: nowIso,
+          actor: 'System',
+          action: 'Code Expired',
+          note: `Kode akses (${matchedCode.id}) melewati batas waktu penukaran (${formatJakartaDateTime(matchedCode.expiresAt)}).`,
+        });
+        this.saveData();
+      }
+      return {
+        success: false,
+        errorCode: 'expired',
+        statusCode: 410,
+        error: 'Masa berlaku penukaran kode akses telah kedaluwarsa. Silakan hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
+      };
+    }
+
+    // VALID CODE -> Atomically mark Redeemed & START the 168-hour timer NOW!
+    const durationHours = reg.demoDurationHours || DEMO_ACCESS_DURATION_HOURS;
+    const demoExpiresAtIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
+
+    matchedCode.status = 'Redeemed';
+    matchedCode.redeemedAt = nowIso;
+
+    const sessionRecord: DemoAccessSessionRecord = {
+      id: `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
+      requestId: reg.id,
+      leadId: reg.leadId,
+      codeId: matchedCode.id,
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      status: 'Active',
+      startedAt: nowIso,
+      expiresAt: demoExpiresAtIso,
+      lastAccessedAt: nowIso,
+      accessCount: 1,
+    };
+
+    this.data.demoAccessSessions!.unshift(sessionRecord);
+
+    reg.codeStatus = 'Redeemed';
+    reg.codeRedeemedAt = nowIso;
+    reg.demoAccessStartedAt = nowIso;
+    reg.grantedAt = nowIso;
+    reg.expiresAt = demoExpiresAtIso;
+    reg.accessStatus = 'Active';
+    reg.activeSessionId = sessionRecord.id;
+    reg.sessionId = sessionRecord.id;
+    reg.firstAccessedAt = reg.firstAccessedAt || nowIso;
+    reg.lastAccessedAt = nowIso;
+    reg.totalAccessCount = (reg.totalAccessCount || 0) + 1;
+    reg.notifiedExpiredAt = undefined;
+    reg.notifiedExpiringSoonAt = undefined;
+
+    if (
+      reg.pipelineStatus === 'New Demo Request' ||
+      reg.pipelineStatus === 'Demo Access Granted'
+    ) {
+      reg.pipelineStatus = 'Demo Viewed';
+    }
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${nowMs.toString(36).toUpperCase()}-U`,
+      timestamp: nowIso,
+      actor: reg.fullName,
+      action: 'Code Redeemed',
+      note: `Kode akses (${matchedCode.id}) berhasil ditukarkan. Sesi demo ${durationHours} jam dimulai hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Active';
+      if (
+        lead.status === 'New' ||
+        lead.status === 'New Lead' ||
+        lead.status === 'New Demo Request' ||
+        lead.status === 'Demo Access Granted'
+      ) {
+        lead.status = 'Demo Viewed';
+      }
+      if (Array.isArray(lead.demoAccessHistory)) {
+        const hist = lead.demoAccessHistory.find((h) => h.registrationId === reg.id);
+        if (hist) {
+          hist.grantedAt = nowIso;
+          hist.expiresAt = demoExpiresAtIso;
+        }
+      }
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: 'Private Demo Gate',
+        action: 'Kode Akses Demo Diaktifkan',
+        note: `${reg.fullName} mengaktifkan kode akses untuk "${reg.demoName}" (${reg.id}). Masa aktif ${durationHours} jam berakhir pada ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+      });
+    }
+
+    if (!reg.notifiedFirstAccessAt) {
+      reg.notifiedFirstAccessAt = nowIso;
+      this.createNotification({
+        type: 'demo_accessed',
+        title: `Demo Diaktifkan: ${reg.fullName}`,
+        message: `${reg.fullName} (${reg.businessName}) menukarkan kode akses dan mulai menggunakan demo "${reg.demoName}". Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+        leadId: reg.leadId,
+        leadName: reg.fullName,
+        requestId: reg.id,
+        demoId: reg.demoId,
+        demoName: reg.demoName,
+        whatsapp: reg.whatsapp,
+        expiresAt: demoExpiresAtIso,
+        serviceInterest: reg.selectedService,
+        leadSource: 'Website Demo Registration',
+      });
+    }
+
+    this.recordDemoAnalyticsEvent({
+      eventType: 'demo_access_granted',
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      visitorKey: sessionRecord.id,
+      leadId: reg.leadId,
+    });
+    this.recordDemoAnalyticsEvent({
+      eventType: 'demo_accessed',
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      visitorKey: sessionRecord.id,
+      leadId: reg.leadId,
+    });
+
+    this.logActivity(
+      reg.fullName,
+      'Demo',
+      'Aktivasi Kode Akses Demo',
+      `${reg.id} (${reg.demoName}): kode ${matchedCode.id} ditukarkan. Sesi ${sessionRecord.id} aktif hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`
+    );
+
+    this.saveData();
+    return {
+      success: true,
+      registration: reg,
+      session: sessionRecord,
+    };
+  }
+
+  public getDemoAccessHistoryForRequest(requestId: string): {
+    codes: Array<Omit<DemoAccessCodeRecord, 'codeHash' | 'codeSalt'>>;
+    sessions: DemoAccessSessionRecord[];
+  } {
+    this.ensureDemoCollections();
+    const codes = this.data.demoAccessCodes!
+      .filter((c) => c.requestId === requestId)
+      .map(({ codeHash: _h, codeSalt: _s, ...safe }) => safe);
+    const sessions = this.data.demoAccessSessions!.filter((s) => s.requestId === requestId);
+    return { codes, sessions };
+  }
+
+  public rejectDemoRequest(
+    requestId: string,
+    reason: string,
+    actor = 'Admin'
+  ): {
+    success: boolean;
+    registration?: DemoRegistrationRecord;
+    lead?: Lead;
+    error?: string;
+  } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+
+    const cleanReason = (reason || '').trim();
+    if (cleanReason.length < 5 || cleanReason.length > 500) {
+      return {
+        success: false,
+        error: 'Alasan penolakan wajib diisi secara jelas (minimal 5 karakter).',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    reg.approvalStatus = 'Rejected';
+    reg.rejectedAt = nowIso;
+    reg.rejectedBy = actor;
+    reg.rejectionReason = cleanReason;
+    reg.accessStatus = 'Not Granted';
+    reg.codeStatus = 'Not Issued';
+    reg.grantedAt = undefined;
+    reg.demoAccessStartedAt = undefined;
+    reg.expiresAt = undefined;
+    reg.approvedAt = undefined;
+    reg.approvedBy = undefined;
+    reg.accessGrantTokenHash = undefined;
+
+    // Revoke any codes or sessions that might exist
+    for (const c of this.data.demoAccessCodes!) {
+      if (c.requestId === reg.id && c.status === 'Active') {
+        c.status = 'Revoked';
+        c.revokedAt = nowIso;
+      }
+    }
+    for (const s of this.data.demoAccessSessions!) {
+      if (s.requestId === reg.id && s.status === 'Active') {
+        s.status = 'Revoked';
+        s.revokedAt = nowIso;
+        revokeDemoSession(s.id);
+      }
+    }
+
+    const rejectCustomerMsg =
+      'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.';
+    reg.customerNotification = {
+      status: 'recorded_in_system',
+      channel: 'system',
+      type: 'rejected',
+      message: rejectCustomerMsg,
+      updatedAt: nowIso,
+    };
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: nowIso,
+      actor,
+      action: 'Rejected',
+      note: `Alasan penolakan: ${cleanReason}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Not Granted';
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: 'Pengajuan Demo Ditolak (Rejected)',
+        note: `Pengajuan ${reg.id} (${reg.demoName}) ditolak oleh ${actor}. Alasan: ${cleanReason}`,
+      });
+    }
+
+    this.createNotification({
+      type: 'demo_rejected',
+      title: `Pengajuan Demo Ditolak: ${reg.fullName}`,
+      message: `Pengajuan demo "${reg.demoName}" ditolak oleh ${actor}. Alasan: ${cleanReason}`,
+      leadId: reg.leadId,
+      leadName: reg.fullName,
+      requestId: reg.id,
+      demoId: reg.demoId,
+      demoName: reg.demoName,
+      whatsapp: reg.whatsapp,
+      serviceInterest: reg.selectedService,
+      leadSource: 'Website Demo Registration',
+    });
+
+    this.recordDemoAnalyticsEvent({
+      eventType: 'demo_access_rejected',
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      visitorKey: reg.sessionId || reg.id,
+      leadId: reg.leadId,
+    });
+
+    this.logActivity(
+      actor,
+      'Demo',
+      'Tolak Pengajuan Demo',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) ditolak. Alasan: ${cleanReason}`
+    );
+    this.saveData();
+    return { success: true, registration: reg, lead };
+  }
+
+  public addDemoRequestAdminNote(
+    requestId: string,
+    content: string,
+    actor = 'Admin'
+  ): { success: boolean; note?: { id: string; date: string; author: string; content: string }; error?: string } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+    const clean = (content || '').trim();
+    if (clean.length < 2 || clean.length > 1000) {
+      return { success: false, error: 'Catatan admin wajib diisi (2–1000 karakter).' };
+    }
+
+    const nowIso = new Date().toISOString();
+    const noteObj = {
+      id: `ANOTE-${Date.now().toString(36).toUpperCase()}`,
+      date: nowIso,
+      author: actor,
+      content: clean,
+    };
+    if (!Array.isArray(reg.adminNotes)) reg.adminNotes = [];
+    reg.adminNotes.unshift(noteObj);
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: nowIso,
+      actor,
+      action: 'Admin Note Added',
+      note: clean,
+    });
+
+    this.addLeadNote(reg.leadId, {
+      author: actor,
+      type: 'Catatan',
+      content: `[Demo ${reg.id}] ${clean}`,
+    });
+
+    this.saveData();
+    return { success: true, note: noteObj };
+  }
+
+  public updateDemoCustomerNotification(
+    requestId: string,
+    record: DemoCustomerNotificationRecord
+  ): void {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return;
+    reg.customerNotification = record;
+    this.saveData();
+  }
+
+  public recordDemoGrantVisit(
+    requestId: string,
+    nowMs = Date.now()
+  ): DemoRegistrationRecord | null {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg || reg.approvalStatus !== 'Approved' || !reg.demoAccessStartedAt) return null;
+
+    const nowIso = new Date(nowMs).toISOString();
+    const isFirstVisit = !reg.firstAccessedAt;
+
+    reg.totalAccessCount = (reg.totalAccessCount || 0) + 1;
+    reg.lastAccessedAt = nowIso;
+
+    if (reg.activeSessionId) {
+      const sess = this.data.demoAccessSessions!.find((s) => s.id === reg.activeSessionId);
+      if (sess) {
+        sess.accessCount = (sess.accessCount || 0) + 1;
+        sess.lastAccessedAt = nowIso;
+      }
+    }
+
+    if (isFirstVisit) {
+      reg.firstAccessedAt = nowIso;
+      if (
+        reg.pipelineStatus === 'New Demo Request' ||
+        reg.pipelineStatus === 'Demo Access Granted'
+      ) {
+        reg.pipelineStatus = 'Demo Viewed';
+      }
+
+      const lead = this.getLeadById(reg.leadId);
+      if (lead) {
+        if (
+          lead.status === 'New' ||
+          lead.status === 'New Lead' ||
+          lead.status === 'New Demo Request' ||
+          lead.status === 'Demo Access Granted'
+        ) {
+          lead.status = 'Demo Viewed';
+          lead.updatedAt = nowIso;
+        }
+        lead.activities.unshift({
+          date: nowIso,
+          user: 'Demo Access Gate',
+          action: 'Demo Pertama Kali Dibuka',
+          note: `${reg.fullName} membuka demo "${reg.demoName}" (${reg.id}) pada ${formatJakartaDateTime(nowIso)}.`,
+        });
+      }
+
+      if (!reg.notifiedFirstAccessAt) {
+        reg.notifiedFirstAccessAt = nowIso;
+        this.createNotification({
+          type: 'demo_accessed',
+          title: `Demo Berhasil Diakses: ${reg.fullName}`,
+          message: `${reg.fullName} (${reg.businessName}) baru saja membuka demo "${reg.demoName}".`,
+          leadId: reg.leadId,
+          leadName: reg.fullName,
+          requestId: reg.id,
+          demoId: reg.demoId,
+          demoName: reg.demoName,
+          whatsapp: reg.whatsapp,
+          expiresAt: reg.expiresAt,
+          serviceInterest: reg.selectedService,
+          leadSource: 'Website Demo Registration',
+        });
+      }
+    }
+
+    this.saveData();
+    return reg;
+  }
+
+  public extendDemoAccess(
+    requestId: string,
+    params: { addedHours: number; reason: string },
+    actor = 'Admin'
+  ): { success: boolean; registration?: DemoRegistrationRecord; error?: string } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan akses demo tidak ditemukan.' };
+    if (reg.approvalStatus !== 'Approved') {
+      return {
+        success: false,
+        error: 'Hanya pengajuan yang sudah disetujui (Approved) yang dapat diperpanjang masa aksesnya.',
+      };
+    }
+    if (!reg.demoAccessStartedAt && !reg.grantedAt) {
+      return {
+        success: false,
+        error: 'Kode akses belum ditukarkan oleh calon klien. Gunakan Generate New Code jika ingin menerbitkan kode baru.',
+      };
+    }
+
+    const cleanReason = (params.reason || '').trim();
+    if (cleanReason.length < 5 || cleanReason.length > 500) {
+      return {
+        success: false,
+        error: 'Alasan perpanjangan wajib diisi secara jelas (minimal 5 karakter).',
+      };
+    }
+
+    const hours = Number(params.addedHours);
+    if (!Number.isFinite(hours) || hours < 1 || hours > 720) {
+      return {
+        success: false,
+        error: 'Durasi perpanjangan harus antara 1 hingga 720 jam.',
+      };
+    }
+
+    const nowMs = Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const prevExpiresAt = reg.expiresAt || nowIso;
+    const prevExpiresMs = Date.parse(prevExpiresAt) || nowMs;
+    const baseMs = Math.max(nowMs, prevExpiresMs);
+    const newExpiresAt = new Date(baseMs + hours * 60 * 60 * 1000).toISOString();
+
+    const extRecord: DemoAccessExtensionRecord = {
+      id: `EXT-${Date.now().toString(36).toUpperCase()}`,
+      extendedBy: actor,
+      extendedAt: nowIso,
+      previousExpiresAt: prevExpiresAt,
+      newExpiresAt,
+      addedHours: hours,
+      reason: cleanReason,
+    };
+
+    if (!Array.isArray(reg.extensions)) reg.extensions = [];
+    reg.extensions.unshift(extRecord);
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: nowIso,
+      actor,
+      action: 'Extended',
+      note: `Diperpanjang +${hours} jam hingga ${formatJakartaDateTime(newExpiresAt)}. Alasan: ${cleanReason}`,
+    });
+
+    reg.expiresAt = newExpiresAt;
+    reg.revokedAt = undefined;
+    reg.revokedBy = undefined;
+    reg.revokeReason = undefined;
+    reg.notifiedExpiredAt = undefined;
+    if (Date.parse(newExpiresAt) - nowMs > DEMO_EXPIRING_SOON_WINDOW_MS) {
+      reg.notifiedExpiringSoonAt = undefined;
+    }
+
+    // Update active session record expiration as well
+    if (reg.activeSessionId) {
+      const sess = this.data.demoAccessSessions!.find((s) => s.id === reg.activeSessionId);
+      if (sess) {
+        sess.expiresAt = newExpiresAt;
+        sess.status = 'Active';
+        sess.revokedAt = undefined;
+      }
+    }
+
+    const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
+    reg.accessStatus = evalRes.accessStatus;
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = evalRes.accessStatus;
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: `Perpanjangan Akses Demo (+${hours} Jam)`,
+        note: `Diperpanjang hingga ${formatJakartaDateTime(newExpiresAt)}. Alasan: ${cleanReason}`,
+      });
+    }
+
+    this.logActivity(
+      actor,
+      'Demo',
+      'Perpanjang Akses Demo',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) diperpanjang +${hours} jam hingga ${formatJakartaDateTime(newExpiresAt)}. Alasan: ${cleanReason}`
+    );
+    this.saveData();
+    return { success: true, registration: reg };
+  }
+
+  public revokeDemoAccess(
+    requestId: string,
+    reason: string,
+    actor = 'Admin'
+  ): { success: boolean; registration?: DemoRegistrationRecord; error?: string } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan akses demo tidak ditemukan.' };
+    if (reg.approvalStatus !== 'Approved') {
+      return {
+        success: false,
+        error: 'Hanya akses yang sudah disetujui yang dapat dicabut. Gunakan Reject untuk menolak pengajuan baru.',
+      };
+    }
+
+    const cleanReason = (reason || '').trim() || 'Dicabut oleh Admin Smart Tech';
+    const nowIso = new Date().toISOString();
+    reg.revokedAt = nowIso;
+    reg.revokedBy = actor;
+    reg.revokeReason = cleanReason;
+    reg.accessStatus = 'Revoked';
+
+    // Immediately revoke any unredeemed codes & active sessions bound to this request
+    for (const c of this.data.demoAccessCodes!) {
+      if (c.requestId === reg.id && c.status === 'Active') {
+        c.status = 'Revoked';
+        c.revokedAt = nowIso;
+      }
+    }
+    if (reg.codeStatus === 'Active') {
+      reg.codeStatus = 'Revoked';
+    }
+    for (const s of this.data.demoAccessSessions!) {
+      if (s.requestId === reg.id && s.status === 'Active') {
+        s.status = 'Revoked';
+        s.revokedAt = nowIso;
+        revokeDemoSession(s.id);
+      }
+    }
+    if (reg.sessionId) {
+      revokeDemoSession(reg.sessionId);
+    }
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+      timestamp: nowIso,
+      actor,
+      action: 'Revoked',
+      note: `Akses dicabut. Alasan: ${cleanReason}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Revoked';
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: actor,
+        action: 'Akses Demo Dicabut (Revoked)',
+        note: `Akses demo "${reg.demoName}" (${reg.id}) dicabut. Alasan: ${cleanReason}`,
+      });
+    }
+
+    this.logActivity(
+      actor,
+      'Demo',
+      'Cabut Akses Demo',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) dicabut. Alasan: ${cleanReason}`
+    );
+    this.saveData();
+    return { success: true, registration: reg };
+  }
+
+  public updateDemoLeadPipeline(
+    requestIdOrLeadId: string,
+    nextStatus: LeadStatus,
+    actor = 'Admin'
+  ): { success: boolean; lead?: Lead; registration?: DemoRegistrationRecord; error?: string } {
+    this.ensureDemoCollections();
+    const byReq = this.getDemoRegistrationById(requestIdOrLeadId);
+    const targetLeadId = byReq ? byReq.leadId : requestIdOrLeadId;
+    const lead = this.getLeadById(targetLeadId);
+    if (!lead) return { success: false, error: 'Lead tidak ditemukan.' };
+
+    const normalized = this.normalizePipelineStatus(nextStatus);
+    const updatedLead = this.updateLead(lead.id, { status: nextStatus }, actor);
+
+    // Sync pipelineStatus across matching request(s) WITHOUT altering accessStatus
+    for (const reg of this.data.demoRegistrations!) {
+      if (byReq ? reg.id === byReq.id : reg.leadId === lead.id) {
+        reg.pipelineStatus = normalized;
+      }
+    }
+    this.saveData();
+    return {
+      success: true,
+      lead: updatedLead || lead,
+      registration: byReq || this.data.demoRegistrations!.find((r) => r.leadId === lead.id),
+    };
+  }
+
+  public assignDemoLeadSales(
+    requestIdOrLeadId: string,
+    salesPic: string,
+    actor = 'Admin'
+  ): { success: boolean; lead?: Lead; registration?: DemoRegistrationRecord; error?: string } {
+    this.ensureDemoCollections();
+    const cleanPic = (salesPic || '').trim();
+    if (!cleanPic || cleanPic.length < 2) {
+      return { success: false, error: 'Nama Sales PIC wajib diisi.' };
+    }
+
+    const byReq = this.getDemoRegistrationById(requestIdOrLeadId);
+    const targetLeadId = byReq ? byReq.leadId : requestIdOrLeadId;
+    const lead = this.getLeadById(targetLeadId);
+    if (!lead) return { success: false, error: 'Lead tidak ditemukan.' };
+
+    const nowIso = new Date().toISOString();
+    lead.assignedMarketing = cleanPic;
+    lead.updatedAt = nowIso;
+    lead.activities.unshift({
+      date: nowIso,
+      user: actor,
+      action: 'Assign Sales PIC',
+      note: `Sales PIC ditetapkan ke ${cleanPic}.`,
+    });
+
+    for (const reg of this.data.demoRegistrations!) {
+      if (reg.leadId === lead.id) {
+        reg.salesPic = cleanPic;
+      }
+    }
+
+    this.logActivity(actor, 'Lead', 'Assign Sales PIC', `${lead.id} (${lead.name}) → ${cleanPic}`);
+    this.saveData();
+    return { success: true, lead, registration: byReq };
+  }
+
+  public createProposalFromDemoLead(
+    requestId: string,
+    actor = 'Admin'
+  ): { success: boolean; proposal?: Proposal; client?: Client; error?: string } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
+
+    const lead = this.getLeadById(reg.leadId);
+    if (!lead) return { success: false, error: 'Data CRM Lead tidak ditemukan.' };
+
+    // Reuse existing client if email or company already matches, otherwise create new Client
+    const existingClient = this.data.clients.find(
+      (c) =>
+        (c.email && c.email.toLowerCase() === reg.email.toLowerCase()) ||
+        (c.company && c.company.toLowerCase() === reg.businessName.toLowerCase())
+    );
+
+    const client =
+      existingClient ||
+      this.createClient(
+        {
+          name: reg.fullName,
+          company: reg.businessName,
+          email: reg.email,
+          phone: reg.whatsapp,
+          industry: reg.businessCategory,
+          type: 'Calon Klien',
+          notes: `Dibuat dari Demo Lead ${reg.id} (${reg.demoName}).`,
+        },
+        actor
+      );
+
+    const proposal = this.createProposal(
+      {
+        title: `Penawaran ${reg.selectedService} — ${reg.businessName} (Ref: ${reg.demoName})`,
+        clientId: client.id,
+        clientName: client.name,
+        clientCompany: client.company || reg.businessName,
+        status: 'Draft',
+        summary: `Penawaran pengembangan ${reg.selectedService} untuk ${reg.businessName} terinspirasi dari demo interaktif "${reg.demoName}" (${reg.demoId}).`,
+        scopeOfWork: [
+          `Custom UI/UX & arsitektur produksi sesuai demo ${reg.demoName}`,
+          'Backend API, database terintegrasi, dan dashboard pengelolaan admin',
+          'Responsive desktop & mobile + optimasi keamanan dan kecepatan',
+        ],
+        deliverables: [
+          'Desain UI/UX final dan prototipe interaktif',
+          'Aplikasi web produksi siap deploy beserta dokumentasi admin',
+          'Sesi pelatihan admin dan dukungan pasca-peluncuran',
+        ],
+        techStack: ['React', 'TypeScript', 'Node.js', 'PostgreSQL'],
+        totalPrice: 11900000,
+        timeline: '30–45 Hari Kerja',
+        paymentTerms: {
+          dpPercentage: 50,
+          dpAmount: 5950000,
+          terminPercentage: 0,
+          terminAmount: 0,
+          settlementPercentage: 50,
+          settlementAmount: 5950000,
+          description: 'DP 50% saat kickoff proyek, pelunasan 50% setelah serah terima.',
+        },
+      },
+      actor
+    );
+
+    // Move pipeline to Proposal Sent without changing accessStatus
+    this.updateDemoLeadPipeline(reg.id, 'Proposal Sent', actor);
+    lead.clientId = client.id;
+    lead.activities.unshift({
+      date: new Date().toISOString(),
+      user: actor,
+      action: 'Proposal Dibuat dari Demo Lead',
+      note: `Proposal ${proposal.id} dibuat untuk ${client.company || client.name}.`,
+    });
+    this.saveData();
+
+    return { success: true, proposal, client };
+  }
+
+  public registerDemoAccess(params: {
+    fullName: string;
+    email: string;
+    whatsapp: string;
+    businessName: string;
+    businessCategory: string;
+    businessWebsite?: string;
+    selectedService: string;
+    demo: ManagedDemo;
+    demoUrl: string;
+    visitorKey: string;
+    submittedAtMs?: number;
+  }): {
+    lead: Lead;
+    registration: DemoRegistrationRecord;
+    isRepeatContact: boolean;
+  } {
+    this.ensureDemoCollections();
+    if (!this.data.leads) this.data.leads = [];
+
+    const nowMs = typeof params.submittedAtMs === 'number' ? params.submittedAtMs : Date.now();
+    const now = new Date(nowMs);
+    const nowIso = now.toISOString();
+    const registrationDate = nowIso.slice(0, 10);
+    const registrationTime = nowIso.slice(11, 19);
+    const cleanEmail = params.email.trim().toLowerCase();
+    const canonicalWa = this.normalizeWhatsAppCanonical(params.whatsapp);
+
+    // Safe deduplication: check existing lead by normalized email OR normalized WhatsApp
+    const existingLead = this.data.leads.find((l) => {
+      const lEmail = (l.email || '').trim().toLowerCase();
+      const lWa = this.normalizeWhatsAppCanonical(l.whatsapp || l.phone || '');
+      return (
+        (cleanEmail && lEmail && lEmail === cleanEmail) ||
+        (canonicalWa && lWa && lWa === canonicalWa)
+      );
+    });
+
+    const nextRegNum = this.data.demoRegistrations!.length + 1;
+    const registrationId = `DREQ-${now.getUTCFullYear()}-${String(nextRegNum).padStart(4, '0')}`;
+    const sessionId = crypto.randomBytes(16).toString('hex');
+
+    // Note: grantedAt & expiresAt stay undefined until Admin explicitly approves the request!
+    const historyEntry = {
+      registrationId,
+      demoId: params.demo.id,
+      demoName: params.demo.name,
+      demoSlug: params.demo.slug,
+      demoUrl: params.demoUrl,
+      registeredAt: nowIso,
+      selectedService: params.selectedService,
+    };
+
+    const pendingCustomerMessage =
+      'Terima kasih telah mengajukan akses demo Smart Tech Digital Indonesia. Pengajuan Anda sedang ditinjau oleh tim kami. Setelah disetujui, tim kami akan menghubungi Anda melalui WhatsApp untuk memberikan kode akses demo.';
+
+    let lead: Lead;
+    let isRepeatContact = false;
+
+    if (existingLead) {
+      isRepeatContact = true;
+      lead = existingLead;
+      if (!Array.isArray(lead.demoAccessHistory)) {
+        lead.demoAccessHistory = [];
+      }
+      lead.demoAccessHistory.unshift(historyEntry);
+      lead.demoId = params.demo.id;
+      lead.demoName = params.demo.name;
+      lead.demoSlug = params.demo.slug;
+      lead.demoUrl = params.demoUrl;
+      lead.registrationDate = registrationDate;
+      lead.registrationTime = registrationTime;
+      lead.accessStatus = 'Not Granted';
+      if (!lead.company && params.businessName.trim()) {
+        lead.company = params.businessName.trim();
+      }
+      if (!lead.industry && params.businessCategory.trim()) {
+        lead.industry = params.businessCategory.trim();
+      }
+      if (!lead.website && params.businessWebsite?.trim()) {
+        lead.website = params.businessWebsite.trim();
+      }
+      if (params.selectedService.trim()) {
+        lead.serviceInterest = params.selectedService.trim();
+      }
+      lead.updatedAt = nowIso;
+      lead.activities.unshift({
+        date: nowIso,
+        user: 'Demo Access Gate',
+        action: 'Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)',
+        note: `Prospek terdaftar mengajukan demo "${params.demo.name}" (${registrationId}). Status: Pending Approval.`,
+      });
+
+      this.createNotification({
+        type: 'demo_pending_approval',
+        title: `Persetujuan Demo Dibutuhkan: ${lead.name}`,
+        message: `Kontak terdaftar mengajukan demo "${params.demo.name}" (${registrationId}). Silakan tinjau & setujui melalui Demo Approval Requests.`,
+        leadId: lead.id,
+        leadName: lead.name,
+        requestId: registrationId,
+        demoId: params.demo.id,
+        demoName: params.demo.name,
+        whatsapp: lead.whatsapp || params.whatsapp.trim(),
+        serviceInterest: params.selectedService,
+        leadSource: 'Website Demo Registration',
+      });
+    } else {
+      lead = this.createLead(
+        {
+          name: params.fullName.trim(),
+          email: cleanEmail,
+          whatsapp: params.whatsapp.trim(),
+          company: params.businessName.trim(),
+          industry: params.businessCategory.trim() || params.demo.category,
+          website: params.businessWebsite?.trim() || undefined,
+          serviceInterest: params.selectedService.trim(),
+          requestType: `Pengajuan Demo: ${params.demo.name}`,
+          description: `Pengajuan akses demo "${params.demo.name}" (${params.demo.id} · ${params.demoUrl}). Status: Pending Approval. Kebutuhan: ${params.selectedService}.`,
+          source: 'Website Demo Registration',
+          interestSource: `${params.demo.id}: ${params.demo.name} (${params.demo.slug})`,
+          landingPage: params.demoUrl,
+          status: 'New Demo Request',
+          consentGiven: true,
+          communicationConsent: true,
+          communicationConsentAt: nowIso,
+          demoId: params.demo.id,
+          demoName: params.demo.name,
+          demoSlug: params.demo.slug,
+          demoUrl: params.demoUrl,
+          registrationDate,
+          registrationTime,
+          accessStatus: 'Not Granted',
+          demoAccessHistory: [historyEntry],
+        },
+        'Demo Access Gate'
+      );
+
+      this.createNotification({
+        type: 'demo_pending_approval',
+        title: `Persetujuan Demo Dibutuhkan: ${lead.name}`,
+        message: `Pengajuan akses demo "${params.demo.name}" (${registrationId}) dari ${params.businessName.trim()} menunggu persetujuan admin.`,
+        leadId: lead.id,
+        leadName: lead.name,
+        requestId: registrationId,
+        demoId: params.demo.id,
+        demoName: params.demo.name,
+        whatsapp: params.whatsapp.trim(),
+        serviceInterest: params.selectedService,
+        leadSource: 'Website Demo Registration',
+      });
+    }
+
+    const registration: DemoRegistrationRecord = {
+      id: registrationId,
+      leadId: lead.id,
+      sessionId,
+      fullName: params.fullName.trim(),
+      email: cleanEmail,
+      whatsapp: params.whatsapp.trim(),
+      businessName: params.businessName.trim(),
+      businessCategory: params.businessCategory.trim() || params.demo.category,
+      businessWebsite: params.businessWebsite?.trim() || undefined,
+      selectedService: params.selectedService.trim(),
+      demoId: params.demo.id,
+      demoName: params.demo.name,
+      demoSlug: params.demo.slug,
+      demoUrl: params.demoUrl,
+      registrationDate,
+      registrationTime,
+      registeredAt: nowIso,
+      approvalStatus: 'Pending Approval',
+      codeStatus: 'Not Issued',
+      demoDurationHours: DEMO_ACCESS_DURATION_HOURS,
+      demoAccessStartedAt: undefined,
+      grantedAt: undefined,
+      expiresAt: undefined,
+      accessStatus: 'Not Granted',
+      totalAccessCount: 0,
+      extensions: [],
+      adminNotes: [],
+      approvalHistory: [
+        {
+          id: `AUD-${Date.now().toString(36).toUpperCase()}`,
+          timestamp: nowIso,
+          actor: params.fullName.trim(),
+          action: 'Submitted',
+          note: `Pengajuan akses demo "${params.demo.name}" dikirim. Menunggu persetujuan admin.`,
+        },
+      ],
+      customerNotification: {
+        status: 'recorded_in_system',
+        channel: 'system',
+        type: 'pending_approval',
+        message: pendingCustomerMessage,
+        updatedAt: nowIso,
+      },
+      salesPic: lead.assignedMarketing || 'Tim Sales Smart Tech',
+      pipelineStatus: isRepeatContact
+        ? this.normalizePipelineStatus(lead.status)
+        : 'New Demo Request',
+      leadSource: 'Website Demo Registration',
+      consentStatus: 'Consented',
+      isRepeatContact,
+    };
+
+    this.data.demoRegistrations!.unshift(registration);
+
+    // Track registration submission ONLY (demo_access_granted fires ONLY when admin approves!)
+    this.recordDemoAnalyticsEvent({
+      eventType: 'registration_completed',
+      demoId: params.demo.id,
+      demoSlug: params.demo.slug,
+      visitorKey: params.visitorKey,
+      leadId: lead.id,
+    });
+
+    this.saveData();
+    return { lead, registration, isRepeatContact };
+  }
+
+  public getDemoLeadsData(filters?: {
+    demoId?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    businessCategory?: string;
+    selectedService?: string;
+    salesPic?: string;
+    approvalStatus?: string;
+    accessStatus?: string;
+    status?: string;
+    search?: string;
+  }): {
+    registrations: Array<
+      DemoRegistrationRecord & {
+        remainingMs: number;
+        leadStatus: LeadStatus;
+        notesCount: number;
+        totalDemosAccessed: number;
+        leadNotes: LeadNote[];
+        leadActivities: LeadActivity[];
+      }
+    >;
+    analytics: DemoLeadsAnalyticsSummary;
+    filterOptions: {
+      demos: Array<{ id: string; name: string; slug: string }>;
+      categories: string[];
+      services: string[];
+      salesPics: string[];
+    };
+  } {
+    const nowMs = Date.now();
+    this.syncDemoExpirationNotifications(nowMs);
+    const allRegs = this.data.demoRegistrations!;
+    const allEvents = this.data.demoAnalyticsEvents!;
+
+    const leadById = new Map<string, Lead>();
+    for (const l of this.data.leads || []) {
+      leadById.set(l.id, l);
+    }
+
+    const enriched = allRegs.map((reg) => {
+      const lead = leadById.get(reg.leadId);
+      const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
+      const pipelineStatus =
+        reg.pipelineStatus ||
+        (evalRes.approvalStatus === 'Approved'
+          ? this.normalizePipelineStatus(lead?.status)
+          : 'New Demo Request');
+      return {
+        ...reg,
+        approvalStatus: evalRes.approvalStatus,
+        codeStatus: evalRes.codeStatus,
+        codeRemainingMs: evalRes.codeRemainingMs,
+        demoAccessStartedAt: evalRes.demoAccessStartedAt,
+        grantedAt: evalRes.grantedAt,
+        expiresAt: evalRes.expiresAt,
+        accessStatus: evalRes.accessStatus,
+        remainingMs: evalRes.remainingMs,
+        salesPic: reg.salesPic || lead?.assignedMarketing || 'Tim Sales Smart Tech',
+        pipelineStatus,
+        leadStatus: (lead?.status || pipelineStatus) as LeadStatus,
+        notesCount: (lead?.notes?.length || 0) + (reg.adminNotes?.length || 0),
+        totalDemosAccessed: lead?.demoAccessHistory?.length || 1,
+        leadNotes: lead?.notes || [],
+        leadActivities: (lead?.activities || []).slice(0, 15),
+      };
+    });
+
+    // Apply all filters
+    const filtered = enriched.filter((item) => {
+      if (filters?.demoId && filters.demoId !== 'all') {
+        if (item.demoId !== filters.demoId && item.demoSlug !== filters.demoId) {
+          return false;
+        }
+      }
+      if (filters?.dateFrom && item.registrationDate < filters.dateFrom) {
+        return false;
+      }
+      if (filters?.dateTo && item.registrationDate > filters.dateTo) {
+        return false;
+      }
+      if (
+        filters?.businessCategory &&
+        filters.businessCategory !== 'all' &&
+        item.businessCategory.toLowerCase() !== filters.businessCategory.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        filters?.selectedService &&
+        filters.selectedService !== 'all' &&
+        item.selectedService.toLowerCase() !== filters.selectedService.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        filters?.salesPic &&
+        filters.salesPic !== 'all' &&
+        (item.salesPic || '').toLowerCase() !== filters.salesPic.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        filters?.approvalStatus &&
+        filters.approvalStatus !== 'all' &&
+        item.approvalStatus.toLowerCase() !== filters.approvalStatus.toLowerCase()
+      ) {
+        return false;
+      }
+      if (
+        filters?.accessStatus &&
+        filters.accessStatus !== 'all' &&
+        item.accessStatus.toLowerCase() !== filters.accessStatus.toLowerCase()
+      ) {
+        return false;
+      }
+      if (filters?.status && filters.status !== 'all') {
+        const target = filters.status.toLowerCase();
+        if (
+          item.pipelineStatus.toLowerCase() !== target &&
+          item.leadStatus.toLowerCase() !== target
+        ) {
+          return false;
+        }
+      }
+      if (filters?.search && filters.search.trim()) {
+        const q = filters.search.trim().toLowerCase();
+        const hay = [
+          item.id,
+          item.fullName,
+          item.email,
+          item.whatsapp,
+          item.businessName,
+          item.demoName,
+          item.demoSlug,
+          item.leadId,
+          item.salesPic || '',
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+
+    // KPI Summary Analytics Calculation (Approval + Access + Sales Pipeline)
+    const uniqueVisitorKeys = new Set(
+      allEvents
+        .filter((e) => e.eventType === 'link_opened' || e.eventType === 'registration_viewed')
+        .map((e) => e.visitorKey)
+    );
+    const totalRegistrations = enriched.length;
+    const totalDemoRequests = enriched.length;
+    const uniqueLeadIds = new Set(enriched.map((r) => r.leadId));
+    const totalUniqueLeads = uniqueLeadIds.size;
+    const totalDemoVisitors = Math.max(uniqueVisitorKeys.size, totalRegistrations);
+
+    const pendingApprovalCount = enriched.filter(
+      (r) => r.approvalStatus === 'Pending Approval'
+    ).length;
+    const underReviewCount = enriched.filter(
+      (r) => r.approvalStatus === 'Under Review'
+    ).length;
+    const approvedRequestsCount = enriched.filter(
+      (r) => r.approvalStatus === 'Approved'
+    ).length;
+    const rejectedRequestsCount = enriched.filter(
+      (r) => r.approvalStatus === 'Rejected'
+    ).length;
+
+    const activeDemoAccess = enriched.filter(
+      (r) =>
+        r.approvalStatus === 'Approved' &&
+        (r.accessStatus === 'Active' ||
+          r.accessStatus === 'Extended' ||
+          r.accessStatus === 'Expiring Soon')
+    ).length;
+    const expiringWithin24Hours = enriched.filter(
+      (r) => r.approvalStatus === 'Approved' && r.accessStatus === 'Expiring Soon'
+    ).length;
+    const expiredDemoAccess = enriched.filter(
+      (r) => r.approvalStatus === 'Approved' && r.accessStatus === 'Expired'
+    ).length;
+    const revokedDemoAccess = enriched.filter(
+      (r) => r.approvalStatus === 'Approved' && r.accessStatus === 'Revoked'
+    ).length;
+    const totalDemoViewed = enriched.filter(
+      (r) => r.approvalStatus === 'Approved' && (r.totalAccessCount || 0) > 0
+    ).length;
+
+    const followUpRequired = enriched.filter(
+      (r) =>
+        r.pipelineStatus === 'Follow-up Required' ||
+        ((r.accessStatus === 'Expiring Soon' || r.accessStatus === 'Expired') &&
+          ['New Demo Request', 'Demo Access Granted', 'Demo Viewed'].includes(r.pipelineStatus))
+    ).length;
+
+    const contactedStages = new Set<DemoSalesPipelineStatus>([
+      'Contacted',
+      'Interested',
+      'Qualified',
+      'Proposal Sent',
+      'Negotiation',
+      'Converted / Won',
+    ]);
+    const interestedStages = new Set<DemoSalesPipelineStatus>([
+      'Interested',
+      'Qualified',
+      'Proposal Sent',
+      'Negotiation',
+      'Converted / Won',
+    ]);
+    const proposalStages = new Set<DemoSalesPipelineStatus>([
+      'Proposal Sent',
+      'Negotiation',
+      'Converted / Won',
+    ]);
+
+    const leadsContacted = enriched.filter((r) => contactedStages.has(r.pipelineStatus)).length;
+    const interestedLeads = enriched.filter((r) => interestedStages.has(r.pipelineStatus)).length;
+    const proposalsSent = enriched.filter((r) => proposalStages.has(r.pipelineStatus)).length;
+    const convertedClients = enriched.filter(
+      (r) => r.pipelineStatus === 'Converted / Won'
+    ).length;
+
+    const conversionRate =
+      totalDemoRequests > 0
+        ? Number(((convertedClients / totalDemoRequests) * 100).toFixed(1))
+        : 0;
+
+    // Per-demo performance stats
+    const demoStatMap = new Map<
+      string,
+      {
+        demoId: string;
+        demoName: string;
+        demoSlug: string;
+        visitorsSet: Set<string>;
+        registrations: number;
+        viewedCount: number;
+        activeCount: number;
+        expiredCount: number;
+        convertedCount: number;
+      }
+    >();
+
+    for (const demo of this.data.demoRegistry!) {
+      demoStatMap.set(demo.id, {
+        demoId: demo.id,
+        demoName: demo.name,
+        demoSlug: demo.slug,
+        visitorsSet: new Set<string>(),
+        registrations: 0,
+        viewedCount: 0,
+        activeCount: 0,
+        expiredCount: 0,
+        convertedCount: 0,
+      });
+    }
+
+    for (const ev of allEvents) {
+      if (ev.eventType === 'link_opened' || ev.eventType === 'registration_viewed') {
+        const entry = demoStatMap.get(ev.demoId);
+        if (entry) entry.visitorsSet.add(ev.visitorKey);
+      }
+    }
+
+    for (const reg of enriched) {
+      let entry = demoStatMap.get(reg.demoId);
+      if (!entry) {
+        entry = {
+          demoId: reg.demoId,
+          demoName: reg.demoName,
+          demoSlug: reg.demoSlug,
+          visitorsSet: new Set<string>(),
+          registrations: 0,
+          viewedCount: 0,
+          activeCount: 0,
+          expiredCount: 0,
+          convertedCount: 0,
+        };
+        demoStatMap.set(reg.demoId, entry);
+      }
+      entry.registrations += 1;
+      if ((reg.totalAccessCount || 0) > 0) entry.viewedCount += 1;
+      if (
+        reg.accessStatus === 'Active' ||
+        reg.accessStatus === 'Extended' ||
+        reg.accessStatus === 'Expiring Soon'
+      ) {
+        entry.activeCount += 1;
+      }
+      if (reg.accessStatus === 'Expired') entry.expiredCount += 1;
+      if (reg.pipelineStatus === 'Converted / Won') entry.convertedCount += 1;
+    }
+
+    const registrationsByDemo = Array.from(demoStatMap.values())
+      .map((item) => {
+        const visitors = Math.max(item.visitorsSet.size, item.registrations);
+        return {
+          demoId: item.demoId,
+          demoName: item.demoName,
+          demoSlug: item.demoSlug,
+          visitors,
+          registrations: item.registrations,
+          viewedCount: item.viewedCount,
+          activeCount: item.activeCount,
+          expiredCount: item.expiredCount,
+          convertedCount: item.convertedCount,
+          conversionRate:
+            item.registrations > 0
+              ? Number(((item.convertedCount / item.registrations) * 100).toFixed(1))
+              : 0,
+        };
+      })
+      .sort(
+        (a, b) =>
+          b.convertedCount - a.convertedCount ||
+          b.registrations - a.registrations ||
+          b.visitors - a.visitors
+      );
+
+    const topDemoCandidate = registrationsByDemo.find((d) => d.registrations > 0) || null;
+    const topDemo = topDemoCandidate
+      ? {
+          demoId: topDemoCandidate.demoId,
+          demoName: topDemoCandidate.demoName,
+          demoSlug: topDemoCandidate.demoSlug,
+          registrations: topDemoCandidate.registrations,
+        }
+      : null;
+
+    // Registrations by date (last 14 active dates)
+    const dateMap = new Map<string, { registrations: number; visitorsSet: Set<string> }>();
+    for (const ev of allEvents) {
+      if (ev.eventType === 'link_opened' || ev.eventType === 'registration_viewed') {
+        const cur = dateMap.get(ev.date) || { registrations: 0, visitorsSet: new Set() };
+        cur.visitorsSet.add(ev.visitorKey);
+        dateMap.set(ev.date, cur);
+      }
+    }
+    for (const reg of enriched) {
+      const cur = dateMap.get(reg.registrationDate) || {
+        registrations: 0,
+        visitorsSet: new Set(),
+      };
+      cur.registrations += 1;
+      dateMap.set(reg.registrationDate, cur);
+    }
+
+    const registrationsByDate = Array.from(dateMap.entries())
+      .sort((a, b) => a[0].localeCompare(b[0]))
+      .slice(-14)
+      .map(([date, stats]) => ({
+        date,
+        registrations: stats.registrations,
+        visitors: Math.max(stats.visitorsSet.size, stats.registrations),
+      }));
+
+    const eventCounts: Record<DemoAnalyticsEventType, number> = {
+      link_opened: 0,
+      registration_viewed: 0,
+      registration_completed: 0,
+      demo_access_granted: 0,
+      demo_access_rejected: 0,
+      demo_accessed: 0,
+    };
+    for (const ev of allEvents) {
+      if (ev.eventType in eventCounts) {
+        eventCounts[ev.eventType] += 1;
+      }
+    }
+
+    const categories = Array.from(
+      new Set(enriched.map((r) => r.businessCategory).filter(Boolean))
+    ).sort();
+    const services = Array.from(
+      new Set(enriched.map((r) => r.selectedService).filter(Boolean))
+    ).sort();
+    const salesPics = Array.from(
+      new Set([
+        'Tim Sales Smart Tech',
+        'Raka Pratama (Account Executive)',
+        'Nadia Kusuma (Sales Consultant)',
+        'Aditya Pratama (Technical Lead)',
+        ...enriched.map((r) => r.salesPic || '').filter(Boolean),
+      ])
+    ).sort();
+
+    return {
+      registrations: filtered,
+      analytics: {
+        totalDemoVisitors,
+        totalRegistrations,
+        totalDemoRequests,
+        totalUniqueLeads,
+        pendingApprovalCount,
+        underReviewCount,
+        approvedRequestsCount,
+        rejectedRequestsCount,
+        activeDemoAccess,
+        expiringWithin24Hours,
+        expiredDemoAccess,
+        revokedDemoAccess,
+        totalDemoViewed,
+        followUpRequired,
+        leadsContacted,
+        interestedLeads,
+        proposalsSent,
+        convertedClients,
+        conversionRate,
+        topDemo,
+        registrationsByDemo,
+        registrationsByDate,
+        eventCounts,
+      },
+      filterOptions: {
+        demos: this.data.demoRegistry!.map((d) => ({
+          id: d.id,
+          name: d.name,
+          slug: d.slug,
+        })),
+        categories,
+        services,
+        salesPics,
+      },
+    };
+  }
+
+  public createDataDeletionRequest(params: {
+    email: string;
+    whatsapp?: string;
+    reason?: string;
+  }): DataDeletionRequest {
+    this.ensureDemoCollections();
+    const now = new Date().toISOString();
+    const reqItem: DataDeletionRequest = {
+      id: `DEL-${Date.now().toString(36).toUpperCase()}`,
+      email: params.email.trim().toLowerCase(),
+      whatsapp: params.whatsapp?.trim() || undefined,
+      reason: params.reason?.trim() || undefined,
+      status: 'Pending Review',
+      requestedAt: now,
+    };
+    this.data.dataDeletionRequests!.unshift(reqItem);
+    this.createNotification({
+      type: 'system',
+      title: `Permintaan Hapus Data (${reqItem.id})`,
+      message: `Permintaan penghapusan data pribadi diterima untuk ${reqItem.email}.`,
+    });
+    this.logActivity(
+      'Public Privacy Portal',
+      'Lead',
+      'Permintaan Penghapusan Data',
+      `${reqItem.id} — ${reqItem.email}`
+    );
+    this.saveData();
+    return reqItem;
   }
 }
 

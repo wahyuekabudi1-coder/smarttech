@@ -107,14 +107,14 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
       <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-28 pb-16 border-b border-white/10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           {/* 3-Line Services Switcher Tabs */}
-          <div className="inline-flex flex-wrap items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 mb-7">
+          <div className="grid grid-cols-1 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 mb-7 w-full sm:w-auto">
             <button
               type="button"
               onClick={() => onNavigate('/services/website-development')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
                 isWebDev
                   ? 'bg-white text-[#171E24] shadow-xs'
-                  : 'text-white/80 hover:text-white'
+                  : 'text-white/85 hover:text-white'
               }`}
             >
               Website Development
@@ -122,10 +122,10 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/services/mobile-application-development')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
                 isMobileApp
                   ? 'bg-white text-[#171E24] shadow-xs'
-                  : 'text-white/80 hover:text-white'
+                  : 'text-white/85 hover:text-white'
               }`}
             >
               Mobile Application Development
@@ -133,10 +133,10 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/services/digital-marketing')}
-              className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
                 isDigitalMarketing
                   ? 'bg-white text-[#171E24] shadow-xs'
-                  : 'text-white/80 hover:text-white'
+                  : 'text-white/85 hover:text-white'
               }`}
             >
               Digital Marketing
@@ -150,7 +150,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                 <span aria-hidden="true" className="text-white/30">·</span>
                 <span className="text-white/80">Smart Tech Digital Indonesia</span>
               </div>
-              <h1 className="font-heading font-bold text-3xl sm:text-4xl lg:text-[42px] text-white tracking-tight leading-tight [text-wrap:balance]">
+              <h1 className="type-display text-white">
                 {headerConfig.title}
               </h1>
               {subtitleText && (
@@ -163,7 +163,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               </p>
 
               {/* Primary Hero Actions */}
-              <div className="flex flex-wrap items-center gap-3 mt-7">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 mt-7">
                 <button
                   type="button"
                   onClick={() =>
@@ -182,17 +182,17 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       ctaLabel: headerConfig.primaryCta,
                     })
                   }
-                  className="inline-flex items-center gap-2 bg-white hover:bg-slate-100 text-[#2F70F2] font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer shadow-sm"
+                  className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#2F70F2] font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer shadow-sm text-center"
                 >
                   <span>{headerConfig.primaryCta}</span>
-                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                  <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => onNavigate(targetPricingRoute)}
-                  className="inline-flex items-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer"
+                  className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer text-center"
                 >
                   <span>
                     {isWebDev
@@ -381,7 +381,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <button
               type="button"
               onClick={() => onNavigate(targetPricingRoute)}
-              className="self-start md:self-auto inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto self-start md:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center"
             >
               <span>
                 {isWebDev
@@ -390,7 +390,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     ? 'Lihat Paket & Harga Platform'
                     : 'Lihat Paket Google Ads'}
               </span>
-              <span className="material-symbols-outlined text-base" aria-hidden="true">
+              <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 arrow_forward
               </span>
             </button>
@@ -477,9 +477,9 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                         ctaLabel: service.ctaLabel,
                       })
                     }
-                    className="w-full py-2.5 px-3.5 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                    className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
                   >
-                    <span className="truncate">{service.ctaLabel}</span>
+                    <span>{service.ctaLabel}</span>
                     <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
@@ -514,11 +514,11 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     : 'Empat paket pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included, dibayarkan langsung oleh klien ke Google).'}
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
+            <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
               <button
                 type="button"
                 onClick={() => onNavigate(targetPricingRoute)}
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-sm font-semibold transition-colors cursor-pointer text-center"
               >
                 <span>
                   {isWebDev
@@ -527,7 +527,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       ? 'Mobile Application Pricing'
                       : 'Digital Marketing Pricing'}
                 </span>
-                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
               </button>
@@ -545,7 +545,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     ctaLabel: headerConfig.primaryCta,
                   })
                 }
-                className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer"
+                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer text-center"
               >
                 <span>{headerConfig.primaryCta}</span>
               </button>

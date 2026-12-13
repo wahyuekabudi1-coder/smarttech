@@ -1,0 +1,83 @@
+import React from 'react';
+import { ProjectsView } from './ProjectsView';
+import { DocumentsView } from './DocumentsView';
+import { ClientsView } from './ClientsView';
+
+export type ProjectsHubTab = 'projects' | 'documents' | 'clients';
+
+interface ProjectsHubViewProps {
+  activeTab: ProjectsHubTab;
+  onNavigate: (path: string) => void;
+  onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
+}
+
+export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
+  activeTab,
+  onNavigate,
+  onToast,
+}) => {
+  const tabs: Array<{ id: ProjectsHubTab; label: string; path: string }> = [
+    { id: 'projects', label: 'Daftar Proyek', path: '/admin/projects' },
+    { id: 'documents', label: 'Dokumen Proyek', path: '/admin/documents' },
+    { id: 'clients', label: 'Klien Proyek', path: '/admin/projects/clients' },
+  ];
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+        <div>
+          <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+            Projects
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+            Pantau progress pengerjaan, status delivery, deadline, dokumen terkait, dan informasi klien.
+          </p>
+        </div>
+
+        <div
+          role="tablist"
+          aria-label="Submenu Projects"
+          className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start sm:self-auto overflow-x-auto"
+        >
+          {tabs.map((tab) => {
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                onClick={() => onNavigate(tab.path)}
+                className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  isActive
+                    ? 'bg-[#2F70F2] text-white'
+                    : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
+                }`}
+              >
+                {tab.label}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+
+      {activeTab === 'projects' && (
+        <ProjectsView
+          mode="list"
+          onNavigate={onNavigate}
+          onToast={(title, msg) => onToast(title, msg, 'success')}
+        />
+      )}
+      {activeTab === 'documents' && (
+        <DocumentsView onToast={(title, msg) => onToast(title, msg, 'success')} />
+      )}
+      {activeTab === 'clients' && (
+        <ClientsView
+          mode="list"
+          onNavigate={onNavigate}
+          onToast={(title, msg) => onToast(title, msg, 'success')}
+        />
+      )}
+    </div>
+  );
+};

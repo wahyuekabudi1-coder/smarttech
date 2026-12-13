@@ -10,14 +10,39 @@ import { formatPackagePrice } from '../../data/pricingPackages';
 import type { ServiceCatalogItem, ServiceLineCategory } from '../../data/servicesCatalog';
 import { adminFetch } from '../../lib/adminAuthClient';
 
+import type { AdminUserInfo } from '../../lib/adminAuthClient';
+
 interface SettingsViewProps {
+  sectionMode?: 'settings' | 'public-content';
+  adminUser?: AdminUserInfo | null;
+  logoVersion?: number;
+  onLogoUpdated?: (newVersion: number) => void;
+  onNavigate?: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-type SettingsTab = 'pricing' | 'mobile-pricing' | 'dm-pricing' | 'services' | 'company' | 'logs';
+type SettingsTab =
+  | 'company'
+  | 'users-roles'
+  | 'portal-security'
+  | 'integrations'
+  | 'logs'
+  | 'pricing'
+  | 'mobile-pricing'
+  | 'dm-pricing'
+  | 'services';
 
-export const SettingsView: React.FC<SettingsViewProps> = ({ onToast }) => {
-  const [activeTab, setActiveTab] = useState<SettingsTab>('pricing');
+export const SettingsView: React.FC<SettingsViewProps> = ({
+  sectionMode = 'settings',
+  adminUser,
+  logoVersion = 1,
+  onLogoUpdated,
+  onNavigate,
+  onToast,
+}) => {
+  const [activeTab, setActiveTab] = useState<SettingsTab>(
+    sectionMode === 'public-content' ? 'pricing' : 'company'
+  );
   const [serviceFilter, setServiceFilter] = useState<ServiceLineCategory>('website-development');
   const [settings, setSettings] = useState<any>(null);
   const [pricingPackages, setPricingPackages] = useState<PricingPackageConfig[]>([]);
@@ -31,6 +56,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onToast }) => {
   const [savingMobilePricing, setSavingMobilePricing] = useState(false);
   const [savingDmPricing, setSavingDmPricing] = useState(false);
   const [savingServices, setSavingServices] = useState(false);
+
+  // Official Logo Upload state (moved from Overview into Company Profile Settings)
+  const [selectedLogoBase64, setSelectedLogoBase64] = useState<string | null>(null);
+  const [logoFileDetails, setLogoFileDetails] = useState<string | null>(null);
+  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+
+  useEffect(() => {
+    setActiveTab(sectionMode === 'public-content' ? 'pricing' : 'company');
+  }, [sectionMode]);
+
+  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      setSelectedLogoBase64(event.target?.result as string);
+      setLogoFileDetails(`${file.name} (${Math.round(file.size / 1024)} KB)`);
+    };
+    reader.readAsDataURL(file);
+  };
+
+  const handleSaveLogo = async () => {
+    if (!selectedLogoBase64) return;
+    setIsUploadingLogo(true);
+    try {
+      const res = await adminFetch('/api/upload-logo', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageData: selectedLogoBase64 }),
+      });
+      const resData = await res.json();
+      if (resData.success) {
+        onToast('Logo Diperbarui', 'Logo resmi Smart Tech berhasil diperbarui di seluruh halaman.');
+        onLogoUpdated?.(Date.now());
+      } else {
+        onToast('Gagal Upload Logo', resData.error || 'Terjadi kesalahan sistem.', 'error');
+      }
+    } catch {
+      onToast('Error', 'Koneksi gagal saat mengunggah logo.', 'error');
+    } finally {
+      setIsUploadingLogo(false);
+    }
+  };
 
   const refreshLogs = async () => {
     try {
@@ -414,75 +482,83 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onToast }) => {
 
   const filteredServices = servicesCatalog.filter((s) => s.category === serviceFilter);
 
+  const settingsTabs: Array<{ id: SettingsTab; label: string }> =
+    sectionMode === 'public-content'
+      ? [
+          { id: 'pricing', label: `Website Pricing (${pricingPackages.length})` },
+          { id: 'mobile-pricing', label: `Mobile App Pricing (${mobilePackages.length})` },
+          { id: 'dm-pricing', label: `Digital Marketing Pricing (${dmPackages.length})` },
+          { id: 'services', label: `Layanan Publik (${servicesCatalog.length})` },
+        ]
+      : [
+          { id: 'company', label: 'Company Profile' },
+          { id: 'users-roles', label: 'Users & Roles' },
+          { id: 'portal-security', label: 'Client Portal & Security' },
+          { id: 'integrations', label: 'Integrations & System' },
+          { id: 'logs', label: `Audit Logs (${logs.length})` },
+        ];
+
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
-      <div className="flex flex-col gap-4">
-        <div>
-          <h2 className="font-heading font-extrabold text-2xl text-navy">
-            Pengaturan Layanan, Paket Harga &amp; Sistem
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Kelola paket Website Development, Mobile Application Development, Google Ads Management (Digital Marketing), katalog layanan, profil studio, dan audit sistem.
-          </p>
-        </div>
+    <div className="max-w-6xl mx-auto space-y-5">
+      <div className="flex flex-col gap-3">
+        {sectionMode === 'settings' && (
+          <div>
+            <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+              Settings
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+              Kelola profil perusahaan, akun admin &amp; hak akses, Client Portal, keamanan sistem, integrasi, dan audit logs.
+            </p>
+          </div>
+        )}
 
         {/* Clean Segmented Tab Switcher */}
-        <div className="flex flex-wrap items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start">
-          <button
-            type="button"
-            onClick={() => setActiveTab('pricing')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'pricing' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Website Pricing ({pricingPackages.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('mobile-pricing')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'mobile-pricing' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Mobile App Pricing ({mobilePackages.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('dm-pricing')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'dm-pricing' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Digital Marketing Pricing ({dmPackages.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('services')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'services' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Layanan ({servicesCatalog.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('company')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'company' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Profil &amp; Rekening
-          </button>
-          <button
-            type="button"
-            onClick={() => setActiveTab('logs')}
-            className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'logs' ? 'bg-navy text-white' : 'text-slate-600 hover:text-navy'
-            }`}
-          >
-            Log Audit ({logs.length})
-          </button>
+        <div
+          role="tablist"
+          aria-label={sectionMode === 'public-content' ? 'Konten Publik' : 'Pengaturan Sistem'}
+          className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full self-start"
+        >
+          {settingsTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                activeTab === tab.id
+                  ? 'bg-[#2F70F2] text-white'
+                  : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
+
+        {sectionMode === 'public-content' && onNavigate && (
+          <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="text-slate-600">
+              Kelola paket harga, katalog layanan, serta tinjau halaman Portfolio &amp; Showcase publik secara langsung.
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/portfolio')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
+              >
+                Lihat Portfolio Publik
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigate('/pricing/website-development')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
+              >
+                Lihat Pricing Publik
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* TAB 1: WEBSITE DEVELOPMENT PRICING */}
@@ -1312,130 +1388,382 @@ export const SettingsView: React.FC<SettingsViewProps> = ({ onToast }) => {
         </form>
       )}
 
-      {/* TAB 4: COMPANY PROFILE & BANK */}
+      {/* TAB: COMPANY PROFILE, BANK & OFFICIAL LOGO */}
       {activeTab === 'company' && (
+        <div className="space-y-5">
+          <form
+            onSubmit={handleSaveSettings}
+            className="bg-white p-6 rounded-xl border border-slate-200 space-y-5"
+          >
+            <h3 className="font-heading font-bold text-base text-[#171E24] pb-3 border-b border-slate-100">
+              Profil Perusahaan &amp; Rekening Bank
+            </h3>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">Nama Perusahaan</label>
+                <input
+                  type="text"
+                  value={settings?.studioName || settings?.companyName || 'Smart Tech Digital Indonesia'}
+                  onChange={(e) => setSettings({ ...settings, studioName: e.target.value, companyName: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">Email Resmi</label>
+                <input
+                  type="email"
+                  value={settings?.studioEmail || settings?.email || 'halo@smarttech.id'}
+                  onChange={(e) => setSettings({ ...settings, studioEmail: e.target.value, email: e.target.value })}
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">Bank Penerima</label>
+                <input
+                  type="text"
+                  value={settings?.bankInfo?.bankName || settings?.bankName || 'BCA (Bank Central Asia)'}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      bankName: e.target.value,
+                      bankInfo: { ...(settings?.bankInfo || {}), bankName: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">Nomor Rekening</label>
+                <input
+                  type="text"
+                  value={settings?.bankInfo?.accountNo || settings?.bankAccount || '8820-192-888'}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      bankAccount: e.target.value,
+                      bankInfo: { ...(settings?.bankInfo || {}), accountNo: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">Atas Nama</label>
+                <input
+                  type="text"
+                  value={settings?.bankInfo?.accountName || settings?.bankHolder || 'PT SMART TECH REKAYASA DIGITAL'}
+                  onChange={(e) =>
+                    setSettings({
+                      ...settings,
+                      bankHolder: e.target.value,
+                      bankInfo: { ...(settings?.bankInfo || {}), accountName: e.target.value },
+                    })
+                  }
+                  className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+            </div>
+
+            <div className="flex justify-end pt-3 border-t border-slate-100">
+              <button
+                type="submit"
+                disabled={saving}
+                className="min-h-[40px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
+              >
+                {saving ? 'Menyimpan...' : 'Simpan Profil Perusahaan'}
+              </button>
+            </div>
+          </form>
+
+          {/* Official Brand Logo Upload (Relocated from Dashboard Overview) */}
+          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                Logo Resmi Smart Tech
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Perbarui aset logo Smart Tech di header publik, footer, Admin Control Center, dan Client Portal secara otomatis.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
+              <div className="md:col-span-4 flex flex-col items-center p-4 bg-[#F0F7FF] rounded-xl border border-slate-200">
+                <div className="w-20 h-20 rounded-xl bg-[#171E24] p-2.5 flex items-center justify-center">
+                  <img
+                    src={selectedLogoBase64 || `/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                    alt="Pratinjau Logo Smart Tech"
+                    className="w-full h-full object-contain"
+                    onError={(e) => {
+                      (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
+                    }}
+                  />
+                </div>
+                {logoFileDetails && (
+                  <span className="text-[11px] font-mono text-[#2F70F2] mt-2 text-center">
+                    {logoFileDetails}
+                  </span>
+                )}
+              </div>
+
+              <div className="md:col-span-8 space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#171E24] mb-1.5">
+                    Pilih File Logo Baru (PNG / SVG / JPG)
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={handleLogoFileChange}
+                    className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#2F70F2] file:text-white hover:file:bg-[#255ED4] file:cursor-pointer cursor-pointer border border-slate-200 rounded-lg p-1 bg-white"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={handleSaveLogo}
+                  disabled={!selectedLogoBase64 || isUploadingLogo}
+                  className="min-h-[40px] bg-[#171E24] hover:bg-[#2F70F2] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                >
+                  {isUploadingLogo ? 'Mengunggah...' : 'Terapkan Logo Baru'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: USERS & ROLES */}
+      {activeTab === 'users-roles' && (
+        <div className="space-y-5">
+          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                Admin Users &amp; Sesi Aktif
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Akun administrator yang terautentikasi untuk mengakses Smart Tech Control Center.
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#F0F7FF] border border-slate-200">
+              <div>
+                <p className="font-semibold text-sm text-[#171E24]">
+                  {adminUser?.name || 'Administrator Smart Tech'}
+                </p>
+                <p className="text-xs text-slate-600 mt-0.5">
+                  {adminUser?.email || 'admin@smarttech.id'} · Role: {adminUser?.role || 'Super Admin'}
+                </p>
+              </div>
+              <span className="text-xs font-semibold text-emerald-700">
+                Terautentikasi (HttpOnly Session)
+              </span>
+            </div>
+          </div>
+
+          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <h3 className="font-heading font-bold text-base text-[#171E24]">
+              Matriks Roles &amp; Permissions
+            </h3>
+            <div className="divide-y divide-slate-100 text-xs">
+              {[
+                {
+                  role: 'Super Admin',
+                  scope: 'Akses penuh: Overview, Leads & Sales, Demo Approval, Projects, Finance, Website & Demo, Settings & Audit Logs.',
+                },
+                {
+                  role: 'Sales / Marketing PIC',
+                  scope: 'Mengelola Leads, Follow-up WhatsApp/Email, Proposal, dan peninjauan antrean Demo Requests.',
+                },
+                {
+                  role: 'Project Operations',
+                  scope: 'Mengelola Projects, Milestones, Sprint Tasks, Revisi, Dokumen Proyek, dan Jadwal.',
+                },
+                {
+                  role: 'Client Portal User',
+                  scope: 'Akses terbatas khusus klien untuk melihat progres proyek, berkas deliverable, dan invoice miliknya di /portal.',
+                },
+              ].map((item) => (
+                <div key={item.role} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
+                  <span className="font-semibold text-[#171E24] sm:w-48 shrink-0">{item.role}</span>
+                  <span className="text-slate-600 flex-1">{item.scope}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: CLIENT PORTAL & SECURITY */}
+      {activeTab === 'portal-security' && (
         <form
           onSubmit={handleSaveSettings}
-          className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-6"
+          className="bg-white p-6 rounded-xl border border-slate-200 space-y-5"
         >
-          <h3 className="font-heading font-bold text-base text-navy pb-3 border-b border-slate-100">
-            Profil Perusahaan &amp; Rekening Bank
-          </h3>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Nama Studio</label>
-              <input
-                type="text"
-                value={settings?.studioName || settings?.companyName || 'Smart Tech Digital Indonesia'}
-                onChange={(e) => setSettings({ ...settings, studioName: e.target.value, companyName: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Email Resmi</label>
-              <input
-                type="email"
-                value={settings?.studioEmail || settings?.email || 'halo@smarttech.id'}
-                onChange={(e) => setSettings({ ...settings, studioEmail: e.target.value, email: e.target.value })}
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Bank Penerima</label>
-              <input
-                type="text"
-                value={settings?.bankInfo?.bankName || settings?.bankName || 'BCA (Bank Central Asia)'}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    bankName: e.target.value,
-                    bankInfo: { ...(settings?.bankInfo || {}), bankName: e.target.value },
-                  })
-                }
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Nomor Rekening</label>
-              <input
-                type="text"
-                value={settings?.bankInfo?.accountNo || settings?.bankAccount || '8820-192-888'}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    bankAccount: e.target.value,
-                    bankInfo: { ...(settings?.bankInfo || {}), accountNo: e.target.value },
-                  })
-                }
-                className="w-full px-3 py-2 text-xs font-mono border border-slate-200 rounded-lg outline-none focus:border-blue"
-              />
-            </div>
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Atas Nama</label>
-              <input
-                type="text"
-                value={settings?.bankInfo?.accountName || settings?.bankHolder || 'PT SMART TECH REKAYASA DIGITAL'}
-                onChange={(e) =>
-                  setSettings({
-                    ...settings,
-                    bankHolder: e.target.value,
-                    bankInfo: { ...(settings?.bankInfo || {}), accountName: e.target.value },
-                  })
-                }
-                className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
-              />
-            </div>
-          </div>
-
-          <div className="p-4 bg-ice rounded-xl border border-slate-200 space-y-2">
-            <div className="flex items-center justify-between">
-              <span className="text-xs font-bold text-navy flex items-center gap-1.5">
-                <span className="material-symbols-outlined text-blue text-sm">receipt_long</span>
-                <span>Model Bisnis Smart Tech: Lead Generation &amp; Konsultasi</span>
-              </span>
-              <span className="text-[11px] font-mono font-semibold text-blue">Manual Invoicing</span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Penjualan layanan Website Development &amp; Digital Marketing menggunakan alur Proposal Penawaran dan Tagihan Manual (Transfer Bank / BAST).
+          <div className="pb-3 border-b border-slate-100">
+            <h3 className="font-heading font-bold text-base text-[#171E24]">
+              Client Portal &amp; Security Settings
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Konfigurasi keamanan akses portal, persetujuan demo 168 jam, dan kontrol akses pengujian.
             </p>
+          </div>
+
+          <div className="p-4 bg-[#F0F7FF] rounded-xl border border-slate-200 space-y-1.5 text-xs">
+            <p className="font-semibold text-[#171E24]">Client Portal Endpoint: /portal</p>
+            <p className="text-slate-600">
+              Klien dapat memantau progres milestone, mengunduh dokumen yang diizinkan, serta mengecek status invoice termin menggunakan kode akses / akun klien.
+            </p>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/portal')}
+                className="text-[#2F70F2] font-semibold hover:underline cursor-pointer pt-1"
+              >
+                Buka Client Portal &rarr;
+              </button>
+            )}
+          </div>
+
+          <div className="p-4 bg-slate-50 rounded-xl border border-slate-200 space-y-2">
+            <label className="flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={Boolean(settings?.enablePortalDemoAccess)}
+                onChange={(e) =>
+                  setSettings({ ...settings, enablePortalDemoAccess: e.target.checked })
+                }
+                className="mt-0.5 h-4 w-4 rounded border-slate-300 text-[#2F70F2]"
+              />
+              <div className="space-y-0.5">
+                <span className="block text-xs font-bold text-[#171E24]">
+                  Aktifkan Tombol &ldquo;Demo Access&rdquo; pada Halaman Login Portal (Production Override)
+                </span>
+                <span className="block text-[11px] text-slate-500 leading-relaxed">
+                  Secara default fitur informasi akses pengujian hanya aktif di lingkungan development/staging dan nonaktif otomatis di production. Centang hanya jika diperlukan sementara saat pengujian.
+                </span>
+              </div>
+            </label>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div className="p-3.5 rounded-lg border border-slate-200">
+              <span className="font-semibold text-[#171E24] block">Demo Access Gate Policy</span>
+              <span className="text-slate-500 mt-0.5 block">
+                Wajib persetujuan admin sebelum token akses 168 jam aktif.
+              </span>
+            </div>
+            <div className="p-3.5 rounded-lg border border-slate-200">
+              <span className="font-semibold text-[#171E24] block">Session &amp; Password Hashing</span>
+              <span className="text-slate-500 mt-0.5 block">
+                Token sesi server-side &amp; password terenkripsi scrypt.
+              </span>
+            </div>
           </div>
 
           <div className="flex justify-end pt-3 border-t border-slate-100">
             <button
               type="submit"
               disabled={saving}
-              className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-6 py-2.5 rounded-lg shadow-xs cursor-pointer disabled:opacity-50"
+              className="min-h-[40px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Pengaturan'}
+              {saving ? 'Menyimpan...' : 'Simpan Pengaturan Keamanan'}
             </button>
           </div>
         </form>
       )}
 
-      {/* TAB 5: ACTIVITY LOGS */}
+      {/* TAB: INTEGRATIONS & SYSTEM CONFIGURATION */}
+      {activeTab === 'integrations' && (
+        <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+          <div className="pb-3 border-b border-slate-100">
+            <h3 className="font-heading font-bold text-base text-[#171E24]">
+              Integrations &amp; System Configuration
+            </h3>
+            <p className="text-xs text-slate-500 mt-0.5">
+              Ringkasan integrasi operasional Smart Tech yang sedang aktif.
+            </p>
+          </div>
+
+          <div className="divide-y divide-slate-100 text-xs">
+            {[
+              {
+                name: 'CRM & Demo Access Gate (168 Jam)',
+                desc: 'Sinkronisasi otomatis registrasi demo ke CRM Leads, antrean persetujuan admin, dan notifikasi kedaluwarsa.',
+                status: 'Aktif',
+              },
+              {
+                name: 'WhatsApp Follow-Up Template',
+                desc: 'Tautan tindak lanjut WhatsApp langsung dari Overview, Leads & Sales, dan Demo Approval Requests.',
+                status: 'Aktif',
+              },
+              {
+                name: 'Email Notification Service',
+                desc: 'Pengiriman email konfirmasi pengajuan demo, persetujuan, penolakan, dan tindak lanjut leads.',
+                status: 'Terkonfigurasi',
+              },
+              {
+                name: 'Manual Invoicing & Bank Transfer',
+                desc: 'Alur penagihan DP, termin proyek, pelunasan akhir, dan verifikasi transfer internal.',
+                status: 'Aktif',
+              },
+            ].map((item) => (
+              <div key={item.name} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <p className="font-semibold text-[#171E24]">{item.name}</p>
+                  <p className="text-slate-500 mt-0.5">{item.desc}</p>
+                </div>
+                <span className="text-emerald-700 font-semibold shrink-0">{item.status}</span>
+              </div>
+            ))}
+          </div>
+
+          {onNavigate && (
+            <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+              <span className="text-xs text-slate-500">
+                Pengaturan katalog layanan &amp; paket harga publik tersedia pada menu Website &amp; Demo.
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/website-demo')}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
+              >
+                Buka Website &amp; Demo
+              </button>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* TAB: ACTIVITY LOGS */}
       {activeTab === 'logs' && (
-        <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <h3 className="font-heading font-bold text-base text-navy">
+        <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
+          <h3 className="font-heading font-bold text-base text-[#171E24]">
             Audit Aktivitas Sistem ({logs.length})
           </h3>
 
-          <div className="divide-y divide-slate-100 max-h-96 overflow-y-auto">
-            {logs.map((log) => (
-              <div key={log.id} className="py-2.5 flex items-start justify-between gap-4 text-xs">
-                <div>
-                  <span className="font-semibold text-navy">{log.action}</span>
-                  <p className="text-slate-500 mt-0.5">{log.details}</p>
+          <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
+            {logs.length === 0 ? (
+              <p className="py-8 text-center text-xs text-slate-500">Belum ada log audit.</p>
+            ) : (
+              logs.map((log) => (
+                <div key={log.id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2 text-xs">
+                  <div className="min-w-0">
+                    <span className="font-semibold text-[#171E24]">
+                      {log.action}
+                      <span className="font-normal text-slate-400"> · {log.module}</span>
+                    </span>
+                    <p className="text-slate-600 mt-0.5">{log.details}</p>
+                  </div>
+                  <div className="sm:text-right shrink-0 font-mono tabular-nums text-[11px] text-slate-400">
+                    <span className="block text-[#171E24] font-sans font-medium">{log.user}</span>
+                    <span>{new Date(log.timestamp).toLocaleString('id-ID')}</span>
+                  </div>
                 </div>
-                <div className="text-right shrink-0 font-mono text-[10px] text-slate-400">
-                  <span className="block text-navy font-semibold">{log.user}</span>
-                  <span>{new Date(log.timestamp).toLocaleString('id-ID')}</span>
-                </div>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       )}

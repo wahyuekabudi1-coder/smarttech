@@ -12,17 +12,36 @@ import {
   verifyAdminLogin,
   revokeAdminToken,
   extractBearerToken,
+  verifyAdminToken,
   requireAdminAuth,
   checkLoginRateLimit,
   resetLoginRateLimit,
 } from './src/server/adminAuth.ts';
+import {
+  issueDemoAccessSession,
+  verifyDemoAccessToken,
+  getGrantRefForSlug,
+  extractDemoAccessToken,
+  setDemoAccessCookie,
+  verifySameOriginCsrf,
+  DEMO_SESSION_TTL_MS,
+  DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
+  DEMO_ACCESS_DURATION_HOURS,
+} from './src/server/demoAccessAuth.ts';
 import {
   buildCustomerConfirmationEmail,
   sendEmailNotification,
   dispatchWhatsAppFollowUp,
   createFollowUpRecord,
 } from './src/server/emailService.ts';
-import type { LeadSourceCategory, LeadStatus } from './src/types.ts';
+import {
+  getAdminPortalAccessInfo,
+  generateTemporaryAdminPassword,
+  getClientPortalAccessInfo,
+  generateTemporaryClientPassword,
+  verifyClientPortalEmailPassword,
+} from './src/server/portalAccessInfo.ts';
+import type { DemoAnalyticsEventType, LeadSourceCategory, LeadStatus } from './src/types.ts';
 import {
   PRICING_PACKAGE_BY_ID,
   MOBILE_APP_PACKAGE_BY_ID,
@@ -75,12 +94,39 @@ function checkPublicFormRateLimit(req: Request, maxRequests = 12, windowMs = 10 
   return { allowed: true };
 }
 
+const codeRedeemRateBuckets = new Map<string, { timestamps: number[] }>();
+
+function checkCodeRedeemRateLimit(req: Request): { allowed: boolean; retryAfterSec?: number } {
+  const maxAttempts = process.env.NODE_ENV === 'test' ? 12 : 8;
+  const windowMs = 15 * 60 * 1000;
+  const xff = req.headers['x-forwarded-for'];
+  const ip =
+    typeof xff === 'string' && xff.trim()
+      ? xff.split(',')[0].trim()
+      : req.ip || req.socket?.remoteAddress || 'unknown';
+  const now = Date.now();
+  const bucket = codeRedeemRateBuckets.get(ip) || { timestamps: [] };
+  bucket.timestamps = bucket.timestamps.filter((ts) => now - ts < windowMs);
+
+  if (bucket.timestamps.length >= maxAttempts) {
+    const oldest = bucket.timestamps[0];
+    const retryAfterSec = Math.max(1, Math.ceil((windowMs - (now - oldest)) / 1000));
+    codeRedeemRateBuckets.set(ip, bucket);
+    return { allowed: false, retryAfterSec };
+  }
+
+  bucket.timestamps.push(now);
+  codeRedeemRateBuckets.set(ip, bucket);
+  return { allowed: true };
+}
+
 const VALID_LEAD_SOURCES = new Set<LeadSourceCategory>([
   'Homepage',
   'Services',
   'Pricing',
   'Portfolio',
   'Demo Showcase',
+  'Website Demo Registration',
   'Consultation',
   'Google Ads',
   'Organic Search',
@@ -93,15 +139,26 @@ const VALID_LEAD_SOURCES = new Set<LeadSourceCategory>([
 ]);
 
 const VALID_LEAD_STATUSES = new Set<LeadStatus>([
+  'New Demo Request',
+  'Demo Access Granted',
+  'Demo Viewed',
+  'Follow-up Required',
+  'Contacted',
+  'Interested',
+  'Qualified',
+  'Proposal Sent',
+  'Negotiation',
+  'Converted / Won',
+  'Lost / Not Interested',
+  'New',
   'New Lead',
   'Uncontacted',
-  'Contacted',
   'Waiting for Response',
   'Consultation Scheduled',
   'Consultation Completed',
-  'Proposal Sent',
-  'Negotiation',
+  'Converted',
   'Won',
+  'Not Interested',
   'Lost',
   'Not Qualified',
   'Baru',
@@ -111,6 +168,38 @@ const VALID_LEAD_STATUSES = new Set<LeadStatus>([
   'Follow-up Lagi',
   'Tidak Tertarik',
   'Menjadi Klien',
+]);
+
+const ALLOWED_DEMO_SERVICES = new Set<string>([
+  'Website Development',
+  'Mobile Application Development',
+  'E-Commerce Website',
+  'Custom Web Application',
+  'Digital Marketing',
+  'Other',
+]);
+
+const ALLOWED_PUBLIC_TRACK_EVENTS = new Set<DemoAnalyticsEventType>([
+  'link_opened',
+  'registration_viewed',
+  'demo_accessed',
+]);
+
+const DEMO_CRM_LEAD_STATUSES = new Set<LeadStatus>([
+  'New Demo Request',
+  'Demo Access Granted',
+  'Demo Viewed',
+  'Follow-up Required',
+  'Contacted',
+  'Interested',
+  'Qualified',
+  'Proposal Sent',
+  'Negotiation',
+  'Converted / Won',
+  'Lost / Not Interested',
+  'New',
+  'Converted',
+  'Not Interested',
 ]);
 
 function sanitizeLeadSource(raw?: unknown): LeadSourceCategory {
@@ -129,6 +218,61 @@ function normalizePhoneInput(raw: unknown): { cleaned: string; digits: string } 
   const cleaned = String(raw).replace(/[^0-9+]/g, '').trim();
   const digits = cleaned.replace(/\D/g, '');
   return { cleaned, digits };
+}
+
+function sanitizeOptionalWebsiteUrl(raw: unknown): { valid: boolean; normalized?: string } {
+  if (raw === undefined || raw === null) return { valid: true };
+  const str = String(raw).trim();
+  if (!str) return { valid: true };
+  if (str.length > 250) return { valid: false };
+  // Block dangerous schemes
+  if (/^(javascript|data|vbscript|file):/i.test(str)) return { valid: false };
+  const candidate = /^https?:\/\//i.test(str) ? str : `https://${str}`;
+  try {
+    const parsed = new URL(candidate);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return { valid: false };
+    if (!parsed.hostname || !parsed.hostname.includes('.')) return { valid: false };
+    return { valid: true, normalized: parsed.toString() };
+  } catch {
+    return { valid: false };
+  }
+}
+
+function sanitizeSafeAssetUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed.length > 500) return null;
+  if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return null;
+  if (trimmed.startsWith('/')) return trimmed;
+  try {
+    const u = new URL(trimmed);
+    if (u.protocol === 'https:' || u.protocol === 'http:') return u.toString();
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function escapeCsvCell(value: unknown): string {
+  const raw = value === undefined || value === null ? '' : String(value);
+  const safe = /^[=+\-@\t\r]/.test(raw) ? `'${raw}` : raw;
+  return `"${safe.replace(/"/g, '""')}"`;
+}
+
+function serializePublicDemoPreview(demo: ReturnType<typeof adminStore.resolveDemoBySlug>) {
+  if (!demo) return null;
+  return {
+    id: demo.id,
+    name: demo.name,
+    category: demo.category,
+    shortDescription: demo.shortDescription,
+    slug: demo.slug,
+    aliases: demo.aliases || [],
+    targetRoute: demo.targetRoute,
+    thumbnail: demo.thumbnail,
+    accentColor: demo.accentColor,
+    active: demo.active,
+  };
 }
 
 // Initialize Artopay Payment Engine
@@ -551,6 +695,88 @@ app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) =>
       role: adminUser.role,
     },
   });
+});
+
+// ============================================================================
+// 6.6 PORTAL TEMPORARY ACCESS INFO ENDPOINTS (Strictly Separated Per Portal)
+// Disabled by default in production; never exposes all credentials at once.
+// ============================================================================
+app.get('/api/portal-access-info/admin', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 30, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak permintaan. Coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+  try {
+    const data = await getAdminPortalAccessInfo(req);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Gagal memuat informasi akses Portal Admin.' });
+  }
+});
+
+app.post('/api/portal-access-info/admin/generate-temp', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 60 : 10, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak permintaan. Coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+  try {
+    const result = await generateTemporaryAdminPassword(req);
+    if (!result.success) {
+      return res.status(403).json({ success: false, error: result.error });
+    }
+    return res.status(201).json({
+      success: true,
+      message: 'Password sementara Portal Admin berhasil dibuat dan disimpan sebagai hash aman.',
+      data: result.data,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Gagal membuat password sementara.' });
+  }
+});
+
+app.get('/api/portal-access-info/client', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 30, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak permintaan. Coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+  try {
+    const data = await getClientPortalAccessInfo(req);
+    return res.json({ success: true, data });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Gagal memuat informasi akses Portal Client.' });
+  }
+});
+
+app.post('/api/portal-access-info/client/generate-temp', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 60 : 10, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak permintaan. Coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+  try {
+    const result = await generateTemporaryClientPassword(req);
+    if (!result.success) {
+      return res.status(403).json({ success: false, error: result.error });
+    }
+    return res.status(201).json({
+      success: true,
+      message: 'Password sementara Portal Client berhasil dibuat dan disimpan sebagai hash aman.',
+      data: result.data,
+    });
+  } catch (err: any) {
+    return res.status(500).json({ success: false, error: err.message || 'Gagal membuat password sementara.' });
+  }
 });
 
 // Enforce Admin Auth globally for ALL remaining /api/admin/* routes
@@ -1081,6 +1307,943 @@ app.post('/api/inquiry', (req: Request, res: Response) => {
   });
 });
 
+// ============================================================================
+// 7.4 PRIVATE DEMO ACCESS GATE & CODE REDEMPTION ENDPOINTS (Server-Verified)
+// ============================================================================
+const PENDING_APPROVAL_PUBLIC_MESSAGE =
+  'Terima kasih telah mengajukan akses demo Smart Tech Digital Indonesia. Pengajuan Anda sedang ditinjau oleh tim kami. Setelah disetujui, tim kami akan menghubungi Anda melalui WhatsApp untuk memberikan kode akses demo.';
+
+const AWAITING_REDEMPTION_PUBLIC_MESSAGE =
+  'Pengajuan akses demo Anda telah disetujui oleh Smart Tech Digital Indonesia. Masukkan kode akses khusus yang dikirimkan melalui WhatsApp untuk mulai menggunakan demo.';
+
+// Prevent any browser/proxy caching of private demo authorization responses
+app.use('/api/demo-access', (_req: Request, res: Response, next) => {
+  res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+  res.setHeader('Pragma', 'no-cache');
+  next();
+});
+
+app.get('/api/demo-access/resolve/:slug', (req: Request, res: Response) => {
+  const slug = String(req.params.slug || '').trim();
+  const demo = adminStore.resolveDemoBySlug(slug);
+  if (!demo) {
+    return res.status(404).json({
+      success: false,
+      error: 'Demo tidak ditemukan.',
+    });
+  }
+
+  const adminToken = extractBearerToken(req);
+  const isAdmin = Boolean(adminToken && verifyAdminToken(adminToken));
+
+  if (!demo.active && !isAdmin) {
+    return res.status(403).json({
+      success: false,
+      inactive: true,
+      error: 'Demo ini sedang tidak aktif. Silakan hubungi tim Smart Tech Digital Indonesia.',
+    });
+  }
+
+  return res.json({
+    success: true,
+    data: serializePublicDemoPreview(demo),
+  });
+});
+
+app.get('/api/demo-access/verify', (req: Request, res: Response) => {
+  const slug = String(req.query.slug || '').trim();
+  if (!slug) {
+    return res.status(400).json({
+      success: false,
+      granted: false,
+      error: 'Parameter slug demo diperlukan.',
+    });
+  }
+
+  const demo = adminStore.resolveDemoBySlug(slug);
+  if (!demo) {
+    return res.status(404).json({
+      success: false,
+      granted: false,
+      error: 'Demo tidak ditemukan.',
+    });
+  }
+
+  // 1. Authenticated Smart Tech Admin preview bypass (verified cryptographically on server)
+  const adminToken = extractBearerToken(req);
+  const adminSession = adminToken ? verifyAdminToken(adminToken) : null;
+  if (adminSession) {
+    return res.json({
+      success: true,
+      granted: true,
+      mode: 'admin_preview',
+      demo: serializePublicDemoPreview(demo),
+      adminUser: { name: adminSession.name, email: adminSession.email },
+    });
+  }
+
+  if (!demo.active) {
+    return res.status(403).json({
+      success: false,
+      granted: false,
+      inactive: true,
+      error: 'Demo ini sedang tidak aktif.',
+    });
+  }
+
+  // 2. Server-verified signed Demo Access session cookie checked against redeemed 168-hour session.
+  // Security: NEVER accept approval status, access codes, or tokens from URL query parameters.
+  const rawDemoToken = extractDemoAccessToken(req);
+  const demoSession = verifyDemoAccessToken(rawDemoToken);
+  const grantRef = getGrantRefForSlug(demoSession, demo.slug);
+
+  if (demoSession && grantRef) {
+    const check = adminStore.verifyDemoGrantAccess(
+      grantRef.requestId,
+      demo.slug,
+      Date.now(),
+      grantRef.sessionId || demoSession.sid
+    );
+    if (check.allowed && check.registration) {
+      const updatedGrant =
+        adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
+      const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
+      return res.json({
+        success: true,
+        granted: true,
+        mode: 'registered',
+        approvalStatus: liveEval.approvalStatus,
+        codeStatus: liveEval.codeStatus,
+        demo: serializePublicDemoPreview(demo),
+        leadId: updatedGrant.leadId,
+        registrationId: updatedGrant.id,
+        expiresAt: liveEval.expiresAt ? Date.parse(liveEval.expiresAt) : undefined,
+        approvedMessage:
+          'Akses demo aktif. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak kode akses diaktifkan.',
+        grant: {
+          requestId: updatedGrant.id,
+          sessionId: updatedGrant.activeSessionId,
+          approvalStatus: liveEval.approvalStatus,
+          codeStatus: liveEval.codeStatus,
+          approvedAt: updatedGrant.approvedAt,
+          codeRedeemedAt: updatedGrant.codeRedeemedAt,
+          demoAccessStartedAt: updatedGrant.demoAccessStartedAt || liveEval.grantedAt,
+          grantedAt: liveEval.grantedAt,
+          expiresAt: liveEval.expiresAt,
+          remainingMs: liveEval.remainingMs,
+          accessStatus: liveEval.accessStatus,
+          totalAccessCount: updatedGrant.totalAccessCount,
+          lastAccessedAt: updatedGrant.lastAccessedAt,
+        },
+      });
+    }
+
+    if (check.accessStatus === 'Awaiting Redemption' && check.registration) {
+      return res.json({
+        success: true,
+        granted: false,
+        accessState: 'Awaiting Redemption',
+        approvalStatus: 'Approved',
+        accessStatus: 'Awaiting Redemption',
+        codeStatus: check.codeStatus,
+        requestInfo: {
+          requestId: check.registration.id,
+          demoName: check.registration.demoName,
+          demoSlug: check.registration.demoSlug,
+          approvalStatus: 'Approved',
+          accessStatus: 'Awaiting Redemption',
+          codeStatus: check.codeStatus,
+          codeIssuedAt: check.registration.codeIssuedAt,
+          codeExpiresAt: check.registration.codeExpiresAt,
+          submittedAt: check.registration.registeredAt,
+          approvedAt: check.registration.approvedAt,
+          fullName: check.registration.fullName,
+          businessName: check.registration.businessName,
+          customerNotificationMessage: AWAITING_REDEMPTION_PUBLIC_MESSAGE,
+          customerNotificationStatus: check.registration.customerNotification?.status || 'recorded_in_system',
+        },
+        demo: serializePublicDemoPreview(demo),
+      });
+    }
+
+    if (
+      (check.approvalStatus === 'Pending Approval' || check.approvalStatus === 'Under Review') &&
+      check.registration
+    ) {
+      return res.json({
+        success: true,
+        granted: false,
+        accessState: check.approvalStatus,
+        approvalStatus: check.approvalStatus,
+        accessStatus: 'Not Granted',
+        codeStatus: check.codeStatus,
+        requestInfo: {
+          requestId: check.registration.id,
+          demoName: check.registration.demoName,
+          demoSlug: check.registration.demoSlug,
+          approvalStatus: check.approvalStatus,
+          accessStatus: 'Not Granted',
+          codeStatus: check.codeStatus,
+          submittedAt: check.registration.registeredAt,
+          fullName: check.registration.fullName,
+          businessName: check.registration.businessName,
+          customerNotificationMessage: PENDING_APPROVAL_PUBLIC_MESSAGE,
+          customerNotificationStatus: check.registration.customerNotification?.status || 'recorded_in_system',
+        },
+        demo: serializePublicDemoPreview(demo),
+      });
+    }
+
+    if (check.approvalStatus === 'Rejected' && check.registration) {
+      return res.json({
+        success: true,
+        granted: false,
+        accessState: 'Rejected',
+        approvalStatus: 'Rejected',
+        accessStatus: 'Not Granted',
+        codeStatus: check.codeStatus,
+        requestInfo: {
+          requestId: check.registration.id,
+          demoName: check.registration.demoName,
+          demoSlug: check.registration.demoSlug,
+          approvalStatus: 'Rejected',
+          accessStatus: 'Not Granted',
+          codeStatus: check.codeStatus,
+          submittedAt: check.registration.registeredAt,
+          rejectedAt: check.registration.rejectedAt,
+          rejectionReason: check.registration.rejectionReason,
+          fullName: check.registration.fullName,
+          businessName: check.registration.businessName,
+          customerNotificationMessage:
+            'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.',
+          customerNotificationStatus: check.registration.customerNotification?.status || 'recorded_in_system',
+        },
+        demo: serializePublicDemoPreview(demo),
+      });
+    }
+
+    if (check.accessStatus === 'Expired' && check.registration) {
+      return res.json({
+        success: true,
+        granted: false,
+        accessState: 'Expired',
+        approvalStatus: 'Approved',
+        accessStatus: 'Expired',
+        codeStatus: check.codeStatus,
+        expiredInfo: {
+          requestId: check.registration.id,
+          demoName: check.registration.demoName,
+          demoSlug: check.registration.demoSlug,
+          grantedAt: check.registration.demoAccessStartedAt || check.registration.grantedAt,
+          expiresAt: check.registration.expiresAt,
+          fullName: check.registration.fullName,
+          businessName: check.registration.businessName,
+        },
+        demo: serializePublicDemoPreview(demo),
+      });
+    }
+
+    if (check.accessStatus === 'Revoked' && check.registration) {
+      return res.json({
+        success: true,
+        granted: false,
+        accessState: 'Revoked',
+        approvalStatus: 'Approved',
+        accessStatus: 'Revoked',
+        codeStatus: check.codeStatus,
+        expiredInfo: {
+          requestId: check.registration.id,
+          demoName: check.registration.demoName,
+          demoSlug: check.registration.demoSlug,
+          grantedAt: check.registration.demoAccessStartedAt || check.registration.grantedAt,
+          expiresAt: check.registration.expiresAt,
+          fullName: check.registration.fullName,
+          businessName: check.registration.businessName,
+        },
+        demo: serializePublicDemoPreview(demo),
+      });
+    }
+  }
+
+  return res.json({
+    success: true,
+    granted: false,
+    accessState: 'Unregistered',
+    demo: serializePublicDemoPreview(demo),
+  });
+});
+
+// Server-Authorized Demo Content Endpoint (strictly rejects unregistered, pending, awaiting-redemption, rejected, expired, or revoked requests)
+app.get('/api/demo-access/content/:slug', (req: Request, res: Response) => {
+  const slug = String(req.params.slug || '').trim();
+  const demo = adminStore.resolveDemoBySlug(slug);
+  if (!demo) {
+    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+  }
+
+  const adminToken = extractBearerToken(req);
+  const adminSession = adminToken ? verifyAdminToken(adminToken) : null;
+  if (adminSession) {
+    return res.json({
+      success: true,
+      mode: 'admin_preview',
+      demo: serializePublicDemoPreview(demo),
+      serverTimeUtc: new Date().toISOString(),
+    });
+  }
+
+  if (!demo.active) {
+    return res.status(403).json({
+      success: false,
+      accessState: 'Inactive',
+      error: 'Demo ini sedang tidak aktif.',
+    });
+  }
+
+  const rawDemoToken = extractDemoAccessToken(req);
+  const demoSession = verifyDemoAccessToken(rawDemoToken);
+  const grantRef = getGrantRefForSlug(demoSession, demo.slug);
+
+  if (!demoSession || !grantRef) {
+    return res.status(401).json({
+      success: false,
+      accessState: 'Unregistered',
+      error: 'Demo ini bersifat privat. Silakan ajukan akses atau masukkan kode akses khusus dari tim Smart Tech.',
+    });
+  }
+
+  const check = adminStore.verifyDemoGrantAccess(
+    grantRef.requestId,
+    demo.slug,
+    Date.now(),
+    grantRef.sessionId || demoSession.sid
+  );
+  if (!check.allowed || !check.registration) {
+    const isPending =
+      check.approvalStatus === 'Pending Approval' || check.approvalStatus === 'Under Review';
+    const isRejected = check.approvalStatus === 'Rejected';
+    const isAwaiting = check.accessStatus === 'Awaiting Redemption';
+    return res.status(403).json({
+      success: false,
+      approvalStatus: check.approvalStatus,
+      codeStatus: check.codeStatus,
+      accessState: isPending || isRejected ? check.approvalStatus : check.accessStatus,
+      error: isPending
+        ? PENDING_APPROVAL_PUBLIC_MESSAGE
+        : isAwaiting
+        ? AWAITING_REDEMPTION_PUBLIC_MESSAGE
+        : isRejected
+        ? 'Pengajuan akses demo Anda belum dapat disetujui oleh tim Smart Tech Digital Indonesia.'
+        : check.accessStatus === 'Expired'
+        ? 'Masa penggunaan demo 7 × 24 jam (168 jam) telah berakhir.'
+        : check.accessStatus === 'Revoked'
+        ? 'Akses demo Anda telah dicabut oleh administrator.'
+        : 'Akses demo tidak valid.',
+    });
+  }
+
+  const evalRes = adminStore.evaluateDemoGrantStatus(check.registration);
+  return res.json({
+    success: true,
+    mode: 'registered',
+    demo: serializePublicDemoPreview(demo),
+    serverTimeUtc: new Date().toISOString(),
+    grant: {
+      requestId: check.registration.id,
+      sessionId: check.registration.activeSessionId,
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
+      approvedAt: check.registration.approvedAt,
+      codeRedeemedAt: check.registration.codeRedeemedAt,
+      demoAccessStartedAt: check.registration.demoAccessStartedAt || evalRes.grantedAt,
+      grantedAt: evalRes.grantedAt,
+      expiresAt: evalRes.expiresAt,
+      remainingMs: evalRes.remainingMs,
+      accessStatus: evalRes.accessStatus,
+      totalAccessCount: check.registration.totalAccessCount,
+      lastAccessedAt: check.registration.lastAccessedAt,
+    },
+  });
+});
+
+app.post('/api/demo-access/track', (req: Request, res: Response) => {
+  const maxEvents = process.env.NODE_ENV === 'test' ? 500 : 120;
+  const rate = checkPublicFormRateLimit(req, maxEvents, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({ success: false, error: 'Terlalu banyak aktivitas.' });
+  }
+
+  const { slug, eventType, visitorKey } = req.body || {};
+  if (!slug || typeof slug !== 'string') {
+    return res.status(400).json({ success: false, error: 'Slug demo tidak valid.' });
+  }
+  if (!eventType || !ALLOWED_PUBLIC_TRACK_EVENTS.has(eventType)) {
+    return res.status(400).json({ success: false, error: 'Tipe event tidak valid.' });
+  }
+
+  const demo = adminStore.resolveDemoBySlug(slug);
+  if (!demo) {
+    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+  }
+
+  const cleanVisitorKey =
+    typeof visitorKey === 'string' && visitorKey.trim().length >= 4 && visitorKey.trim().length <= 80
+      ? visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '')
+      : `anon-${Date.now().toString(36)}`;
+
+  const demoSession = verifyDemoAccessToken(extractDemoAccessToken(req));
+  const recorded = adminStore.recordDemoAnalyticsEvent({
+    eventType,
+    demoId: demo.id,
+    demoSlug: demo.slug,
+    visitorKey: cleanVisitorKey,
+    leadId: demoSession?.leadId,
+  });
+
+  return res.status(201).json({
+    success: true,
+    data: { id: recorded.id, eventType: recorded.eventType, demoId: demo.id },
+  });
+});
+
+app.post('/api/demo-access/register', async (req: Request, res: Response) => {
+  if (!verifySameOriginCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+    });
+  }
+
+  const maxRegistrations = process.env.NODE_ENV === 'test' ? 80 : 15;
+  const rate = checkPublicFormRateLimit(req, maxRegistrations, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak percobaan registrasi. Silakan coba beberapa menit lagi.',
+    });
+  }
+
+  const body = req.body || {};
+  // Anti-spam honeypot
+  if (
+    (body._hp && String(body._hp).trim()) ||
+    (body.company_fax && String(body.company_fax).trim()) ||
+    (body.website_honeypot && String(body.website_honeypot).trim())
+  ) {
+    return res.status(400).json({ success: false, error: 'Permintaan tidak valid.' });
+  }
+
+  const slugRaw = typeof body.slug === 'string' ? body.slug.trim() : '';
+  const demo = adminStore.resolveDemoBySlug(slugRaw);
+  if (!demo) {
+    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+  }
+  if (!demo.active) {
+    return res.status(403).json({
+      success: false,
+      error: 'Demo ini sedang tidak aktif.',
+    });
+  }
+
+  const fullName = typeof body.fullName === 'string' ? body.fullName.trim() : '';
+  const email = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const { cleaned: whatsappClean, digits: whatsappDigits } = normalizePhoneInput(body.whatsapp);
+  const businessName = typeof body.businessName === 'string' ? body.businessName.trim() : '';
+  const businessCategory = typeof body.businessCategory === 'string' ? body.businessCategory.trim() : '';
+  const selectedServiceRaw = typeof body.selectedService === 'string' ? body.selectedService.trim() : '';
+  const consent = body.consent === true;
+
+  if (!fullName || fullName.length < 2 || fullName.length > 120) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama lengkap wajib diisi (2–120 karakter).',
+    });
+  }
+  if (!email || !isValidEmail(email) || email.length > 160) {
+    return res.status(400).json({
+      success: false,
+      error: 'Alamat email aktif tidak valid.',
+    });
+  }
+  if (!whatsappClean || whatsappDigits.length < 9 || whatsappDigits.length > 16) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nomor WhatsApp tidak valid (minimal 9 digit angka).',
+    });
+  }
+  if (!businessName || businessName.length < 2 || businessName.length > 140) {
+    return res.status(400).json({
+      success: false,
+      error: 'Nama bisnis atau perusahaan wajib diisi (2–140 karakter).',
+    });
+  }
+  if (businessCategory.length > 100) {
+    return res.status(400).json({
+      success: false,
+      error: 'Kategori bisnis terlalu panjang.',
+    });
+  }
+
+  const websiteCheck = sanitizeOptionalWebsiteUrl(body.businessWebsite);
+  if (!websiteCheck.valid) {
+    return res.status(400).json({
+      success: false,
+      error: 'Format website bisnis tidak valid. Gunakan URL http/https atau nama domain yang benar.',
+    });
+  }
+
+  const selectedService = ALLOWED_DEMO_SERVICES.has(selectedServiceRaw)
+    ? selectedServiceRaw
+    : 'Website Development';
+
+  if (!consent) {
+    return res.status(400).json({
+      success: false,
+      error: 'Anda wajib menyetujui Kebijakan Privasi sebelum mengajukan akses demo.',
+    });
+  }
+
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
+  const demoUrl = host ? `${proto}://${host}/demo/${demo.slug}` : `/demo/${demo.slug}`;
+
+  const cleanVisitorKey =
+    typeof body.visitorKey === 'string' && body.visitorKey.trim().length >= 4 && body.visitorKey.trim().length <= 80
+      ? body.visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '')
+      : `vis-${Date.now().toString(36)}`;
+
+  // Private Demo Access: registration ALWAYS starts as Pending Approval, codeStatus = Not Issued, accessStatus = Not Granted
+  const { lead, registration, isRepeatContact } = adminStore.registerDemoAccess({
+    fullName,
+    email,
+    whatsapp: whatsappClean,
+    businessName,
+    businessCategory: businessCategory || demo.category,
+    businessWebsite: websiteCheck.normalized,
+    selectedService,
+    demo,
+    demoUrl,
+    visitorKey: cleanVisitorKey,
+  });
+
+  // Issue a non-privileged request-tracking cookie bound ONLY to registration.id.
+  // /verify and /content/:slug ALWAYS require a redeemed session, so demo content remains strictly locked!
+  const existingToken = extractDemoAccessToken(req);
+  const trackingTtlMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+  const { token } = issueDemoAccessSession({
+    leadId: lead.id,
+    registrationId: registration.id,
+    demoSlug: demo.slug,
+    existingToken,
+    expiresAtMs: trackingTtlMs,
+    sessionId: registration.sessionId,
+  });
+
+  setDemoAccessCookie(req, res, token);
+
+  let notifStatus: 'sent' | 'recorded_in_system' = 'recorded_in_system';
+  if (registration.email) {
+    try {
+      const emailRes = await sendEmailNotification({
+        to: registration.email,
+        subject: `Pengajuan Akses Demo Diterima (${registration.id}) — Smart Tech Digital Indonesia`,
+        text: `Halo ${registration.fullName},\n\n${PENDING_APPROVAL_PUBLIC_MESSAGE}\n\nID Pengajuan: ${registration.id}\nDemo: ${demo.name}\nStatus: Pending Approval\n\nSalam,\nTim Smart Tech Digital Indonesia`,
+      });
+      if (emailRes.status === 'sent') {
+        notifStatus = 'sent';
+        adminStore.updateDemoCustomerNotification(registration.id, {
+          status: 'sent',
+          channel: 'email',
+          type: 'pending_approval',
+          message: PENDING_APPROVAL_PUBLIC_MESSAGE,
+          updatedAt: new Date().toISOString(),
+          provider: emailRes.provider,
+        });
+      }
+    } catch {
+      // Keep recorded_in_system status honestly
+    }
+  }
+
+  return res.status(201).json({
+    success: true,
+    granted: false,
+    approvalStatus: 'Pending Approval',
+    codeStatus: 'Not Issued',
+    accessStatus: 'Not Granted',
+    message: PENDING_APPROVAL_PUBLIC_MESSAGE,
+    data: {
+      token,
+      requestToken: token,
+      leadId: lead.id,
+      registrationId: registration.id,
+      isRepeatContact,
+      approvalStatus: registration.approvalStatus,
+      codeStatus: 'Not Issued',
+      accessStatus: registration.accessStatus,
+      demo: serializePublicDemoPreview(demo),
+      requestInfo: {
+        requestId: registration.id,
+        demoName: registration.demoName,
+        demoSlug: registration.demoSlug,
+        approvalStatus: registration.approvalStatus,
+        codeStatus: 'Not Issued',
+        accessStatus: 'Not Granted',
+        submittedAt: registration.registeredAt,
+        fullName: registration.fullName,
+        businessName: registration.businessName,
+        customerNotificationMessage: PENDING_APPROVAL_PUBLIC_MESSAGE,
+        customerNotificationStatus: notifStatus,
+      },
+    },
+  });
+});
+
+// Private Demo Access Code Redemption Endpoint (Single-Use, Demo-Bound, CSPRNG Hash-Verified, Rate-Limited)
+app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
+  if (!verifySameOriginCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      granted: false,
+      errorCode: 'csrf_rejected',
+      error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+    });
+  }
+
+  const rate = checkCodeRedeemRateLimit(req);
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec || 60));
+    return res.status(429).json({
+      success: false,
+      granted: false,
+      errorCode: 'rate_limited',
+      error: `Terlalu banyak percobaan kode akses. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  const slugRaw = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
+  const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+
+  if (!slugRaw) {
+    return res.status(400).json({
+      success: false,
+      granted: false,
+      errorCode: 'invalid',
+      error: 'Parameter demo tidak valid.',
+    });
+  }
+
+  if (!codeRaw || codeRaw.length > 64) {
+    return res.status(400).json({
+      success: false,
+      granted: false,
+      errorCode: 'invalid',
+      error: 'Masukkan kode akses demo yang diberikan oleh tim Smart Tech.',
+    });
+  }
+
+  const demo = adminStore.resolveDemoBySlug(slugRaw);
+  if (!demo) {
+    return res.status(404).json({
+      success: false,
+      granted: false,
+      errorCode: 'invalid',
+      error: 'Demo tidak ditemukan.',
+    });
+  }
+  if (!demo.active) {
+    return res.status(403).json({
+      success: false,
+      granted: false,
+      errorCode: 'inactive',
+      error: 'Demo ini sedang tidak aktif.',
+    });
+  }
+
+  const redemption = adminStore.redeemDemoAccessCode({
+    code: codeRaw,
+    canonicalSlug: demo.slug,
+  });
+
+  if (!redemption.success || !redemption.registration || !redemption.session) {
+    // Security: NEVER leak prospect email, name, or account details on error
+    return res.status(redemption.statusCode || 401).json({
+      success: false,
+      granted: false,
+      errorCode: redemption.errorCode || 'invalid',
+      error: redemption.error || 'Kode akses tidak valid.',
+    });
+  }
+
+  const reg = redemption.registration;
+  const session = redemption.session;
+  const liveEval = adminStore.evaluateDemoGrantStatus(reg);
+
+  const existingToken = extractDemoAccessToken(req);
+  const { token } = issueDemoAccessSession({
+    leadId: reg.leadId,
+    registrationId: reg.id,
+    demoSlug: demo.slug,
+    existingToken,
+    expiresAtMs: Date.parse(session.expiresAt),
+    sessionId: session.id,
+  });
+
+  setDemoAccessCookie(req, res, token);
+
+  return res.status(200).json({
+    success: true,
+    granted: true,
+    mode: 'registered',
+    message:
+      'Akses demo berhasil diaktifkan! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
+    token,
+    demo: serializePublicDemoPreview(demo),
+    grant: {
+      requestId: reg.id,
+      sessionId: session.id,
+      approvalStatus: 'Approved',
+      codeStatus: 'Redeemed',
+      approvedAt: reg.approvedAt,
+      codeRedeemedAt: reg.codeRedeemedAt,
+      demoAccessStartedAt: session.startedAt,
+      grantedAt: session.startedAt,
+      expiresAt: session.expiresAt,
+      remainingMs: liveEval.remainingMs,
+      accessStatus: liveEval.accessStatus,
+      totalAccessCount: reg.totalAccessCount,
+      lastAccessedAt: reg.lastAccessedAt,
+    },
+  });
+});
+
+// Returning prospect status check (NEVER bypasses code redemption; cross-device safe without tokens in URLs)
+app.post('/api/demo-access/check-status', (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 25, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak permintaan pengecekan status. Coba beberapa saat lagi.',
+    });
+  }
+
+  const slugRaw = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
+  const requestId = typeof req.body?.requestId === 'string' ? req.body.requestId.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+
+  if (!slugRaw || !requestId || !email || !isValidEmail(email)) {
+    return res.status(400).json({
+      success: false,
+      error: 'ID Pengajuan dan Email bisnis wajib diisi dengan format yang valid.',
+    });
+  }
+
+  const demo = adminStore.resolveDemoBySlug(slugRaw);
+  if (!demo) {
+    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+  }
+
+  const reg = adminStore.findDemoRequestByIdAndEmail(requestId, email, demo.slug);
+  if (!reg) {
+    return res.status(404).json({
+      success: false,
+      error: 'Pengajuan tidak ditemukan. Periksa kembali ID Pengajuan dan Email yang Anda gunakan.',
+    });
+  }
+
+  const check = adminStore.verifyDemoGrantAccess(reg.id, demo.slug);
+
+  // Bind HttpOnly session cookie to this verified requestId (ONLY unlocks if already redeemed)
+  const existingToken = extractDemoAccessToken(req);
+  const cookieExpiry = reg.expiresAt ? Date.parse(reg.expiresAt) : Date.now() + 30 * 24 * 60 * 60 * 1000;
+  const { token } = issueDemoAccessSession({
+    leadId: reg.leadId,
+    registrationId: reg.id,
+    demoSlug: demo.slug,
+    existingToken,
+    expiresAtMs: Math.max(cookieExpiry, Date.now() + 24 * 60 * 60 * 1000),
+    sessionId: reg.activeSessionId || reg.sessionId,
+  });
+  setDemoAccessCookie(req, res, token);
+
+  if (check.allowed && check.registration) {
+    const updatedGrant = adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
+    const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
+    return res.json({
+      success: true,
+      granted: true,
+      accessState: liveEval.accessStatus,
+      approvalStatus: liveEval.approvalStatus,
+      codeStatus: liveEval.codeStatus,
+      accessStatus: liveEval.accessStatus,
+      token,
+      approvedMessage:
+        'Akses demo aktif. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak kode akses diaktifkan.',
+      demo: serializePublicDemoPreview(demo),
+      grant: {
+        requestId: updatedGrant.id,
+        sessionId: updatedGrant.activeSessionId,
+        approvalStatus: liveEval.approvalStatus,
+        codeStatus: liveEval.codeStatus,
+        approvedAt: updatedGrant.approvedAt,
+        codeRedeemedAt: updatedGrant.codeRedeemedAt,
+        demoAccessStartedAt: updatedGrant.demoAccessStartedAt || liveEval.grantedAt,
+        grantedAt: liveEval.grantedAt,
+        expiresAt: liveEval.expiresAt,
+        remainingMs: liveEval.remainingMs,
+        accessStatus: liveEval.accessStatus,
+        totalAccessCount: updatedGrant.totalAccessCount,
+        lastAccessedAt: updatedGrant.lastAccessedAt,
+      },
+    });
+  }
+
+  if (check.accessStatus === 'Awaiting Redemption') {
+    return res.json({
+      success: true,
+      granted: false,
+      accessState: 'Awaiting Redemption',
+      approvalStatus: 'Approved',
+      codeStatus: check.codeStatus,
+      accessStatus: 'Awaiting Redemption',
+      token,
+      requestInfo: {
+        requestId: reg.id,
+        demoName: reg.demoName,
+        demoSlug: reg.demoSlug,
+        approvalStatus: 'Approved',
+        codeStatus: check.codeStatus,
+        accessStatus: 'Awaiting Redemption',
+        codeIssuedAt: reg.codeIssuedAt,
+        codeExpiresAt: reg.codeExpiresAt,
+        submittedAt: reg.registeredAt,
+        approvedAt: reg.approvedAt,
+        fullName: reg.fullName,
+        businessName: reg.businessName,
+        customerNotificationMessage: AWAITING_REDEMPTION_PUBLIC_MESSAGE,
+        customerNotificationStatus: reg.customerNotification?.status || 'recorded_in_system',
+      },
+      demo: serializePublicDemoPreview(demo),
+    });
+  }
+
+  if (check.approvalStatus === 'Pending Approval' || check.approvalStatus === 'Under Review') {
+    return res.json({
+      success: true,
+      granted: false,
+      accessState: check.approvalStatus,
+      approvalStatus: check.approvalStatus,
+      codeStatus: check.codeStatus,
+      accessStatus: 'Not Granted',
+      token,
+      requestInfo: {
+        requestId: reg.id,
+        demoName: reg.demoName,
+        demoSlug: reg.demoSlug,
+        approvalStatus: check.approvalStatus,
+        codeStatus: check.codeStatus,
+        accessStatus: 'Not Granted',
+        submittedAt: reg.registeredAt,
+        fullName: reg.fullName,
+        businessName: reg.businessName,
+        customerNotificationMessage: PENDING_APPROVAL_PUBLIC_MESSAGE,
+        customerNotificationStatus: reg.customerNotification?.status || 'recorded_in_system',
+      },
+      demo: serializePublicDemoPreview(demo),
+    });
+  }
+
+  if (check.approvalStatus === 'Rejected') {
+    return res.json({
+      success: true,
+      granted: false,
+      accessState: 'Rejected',
+      approvalStatus: 'Rejected',
+      codeStatus: check.codeStatus,
+      accessStatus: 'Not Granted',
+      token,
+      requestInfo: {
+        requestId: reg.id,
+        demoName: reg.demoName,
+        demoSlug: reg.demoSlug,
+        approvalStatus: 'Rejected',
+        codeStatus: check.codeStatus,
+        accessStatus: 'Not Granted',
+        submittedAt: reg.registeredAt,
+        rejectedAt: reg.rejectedAt,
+        rejectionReason: reg.rejectionReason,
+        fullName: reg.fullName,
+        businessName: reg.businessName,
+        customerNotificationMessage:
+          'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.',
+        customerNotificationStatus: reg.customerNotification?.status || 'recorded_in_system',
+      },
+      demo: serializePublicDemoPreview(demo),
+    });
+  }
+
+  return res.json({
+    success: true,
+    granted: false,
+    accessState: check.accessStatus,
+    approvalStatus: check.approvalStatus,
+    codeStatus: check.codeStatus,
+    accessStatus: check.accessStatus,
+    token,
+    expiredInfo: {
+      requestId: reg.id,
+      demoName: reg.demoName,
+      demoSlug: reg.demoSlug,
+      grantedAt: reg.demoAccessStartedAt || reg.grantedAt,
+      expiresAt: reg.expiresAt,
+      fullName: reg.fullName,
+      businessName: reg.businessName,
+    },
+    demo: serializePublicDemoPreview(demo),
+  });
+});
+
+app.post('/api/privacy/data-deletion', (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 40 : 8, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: 'Terlalu banyak permintaan. Silakan coba lagi beberapa saat lagi.',
+    });
+  }
+
+  const { email, whatsapp, reason, _hp } = req.body || {};
+  if (_hp && String(_hp).trim()) {
+    return res.status(400).json({ success: false, error: 'Permintaan tidak valid.' });
+  }
+  const cleanEmail = typeof email === 'string' ? email.trim().toLowerCase() : '';
+  if (!cleanEmail || !isValidEmail(cleanEmail)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Masukkan alamat email yang valid untuk verifikasi permintaan penghapusan data.',
+    });
+  }
+
+  const { cleaned: cleanWa } = normalizePhoneInput(whatsapp);
+  const cleanReason = typeof reason === 'string' ? reason.trim().slice(0, 600) : undefined;
+
+  const created = adminStore.createDataDeletionRequest({
+    email: cleanEmail,
+    whatsapp: cleanWa || undefined,
+    reason: cleanReason,
+  });
+
+  return res.status(201).json({
+    success: true,
+    message: 'Permintaan penghapusan data Anda telah tercatat. Tim privasi Smart Tech Digital Indonesia akan memprosesnya maksimal 7 hari kerja.',
+    data: {
+      id: created.id,
+      status: created.status,
+      requestedAt: created.requestedAt,
+    },
+  });
+});
+
 // Protected: Public GET /api/leads is strictly restricted to authenticated admins
 app.get('/api/leads', requireAdminAuth, (_req: Request, res: Response) => {
   const list = adminStore.getAllLeads();
@@ -1098,9 +2261,11 @@ app.get('/api/admin/leads/analytics', (req: Request, res: Response) => {
 });
 
 app.get('/api/admin/notifications', (_req: Request, res: Response) => {
-  const list = adminStore.getNotifications(40);
+  adminStore.syncDemoExpirationNotifications();
+  const list = adminStore.getNotifications(50);
   const unreadCount = list.filter(n => !n.read).length;
-  res.json({ success: true, unreadCount, data: list });
+  const pendingDemoApprovalsCount = adminStore.getPendingDemoApprovalsCount();
+  res.json({ success: true, unreadCount, pendingDemoApprovalsCount, data: list });
 });
 
 app.post('/api/admin/notifications/mark-read', (req: Request, res: Response) => {
@@ -1175,6 +2340,657 @@ app.post('/api/admin/leads/:id/notes', (req: Request, res: Response) => {
   });
   if (!note) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
   res.json({ success: true, message: 'Catatan follow-up berhasil ditambahkan', data: note });
+});
+
+// ============================================================================
+// 7.6 ADMIN DEMO APPROVAL REQUESTS, DEMO LEADS & DEMO MANAGEMENT (Protected)
+// ============================================================================
+app.get('/api/admin/demo-approvals', (req: Request, res: Response) => {
+  const {
+    approvalStatus,
+    accessStatus,
+    status,
+    demoId,
+    salesPic,
+    dateFrom,
+    dateTo,
+    search,
+  } = req.query;
+
+  const result = adminStore.getDemoLeadsData({
+    approvalStatus: typeof approvalStatus === 'string' ? approvalStatus : undefined,
+    accessStatus: typeof accessStatus === 'string' ? accessStatus : undefined,
+    status: typeof status === 'string' ? status : undefined,
+    demoId: typeof demoId === 'string' ? demoId : undefined,
+    salesPic: typeof salesPic === 'string' ? salesPic : undefined,
+    dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
+    dateTo: typeof dateTo === 'string' ? dateTo : undefined,
+    search: typeof search === 'string' ? search : undefined,
+  });
+
+  return res.json({
+    success: true,
+    pendingCount: adminStore.getPendingDemoApprovalsCount(),
+    data: result,
+  });
+});
+
+app.get('/api/admin/demo-approvals/:requestId', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const reg = adminStore.getDemoRegistrationById(requestId);
+  if (!reg) {
+    return res.status(404).json({ success: false, error: 'Pengajuan akses demo tidak ditemukan.' });
+  }
+  const evalRes = adminStore.evaluateDemoGrantStatus(reg);
+  const lead = adminStore.getLeadById(reg.leadId);
+  const demo = adminStore.resolveDemoBySlug(reg.demoSlug);
+  const accessHistory = adminStore.getDemoAccessHistoryForRequest(requestId);
+  return res.json({
+    success: true,
+    data: {
+      request: {
+        ...reg,
+        approvalStatus: evalRes.approvalStatus,
+        codeStatus: evalRes.codeStatus,
+        accessStatus: evalRes.accessStatus,
+        grantedAt: evalRes.grantedAt,
+        expiresAt: evalRes.expiresAt,
+        remainingMs: evalRes.remainingMs,
+        codeRemainingMs: evalRes.codeRemainingMs,
+      },
+      lead,
+      demo: serializePublicDemoPreview(demo),
+      accessHistory,
+    },
+  });
+});
+
+app.get('/api/admin/demo-approvals/:requestId/history', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const reg = adminStore.getDemoRegistrationById(requestId);
+  if (!reg) {
+    return res.status(404).json({ success: false, error: 'Pengajuan akses demo tidak ditemukan.' });
+  }
+  const { codes, sessions } = adminStore.getDemoAccessHistoryForRequest(requestId);
+  return res.json({
+    success: true,
+    data: {
+      requestId: reg.id,
+      codes,
+      sessions,
+      approvalHistory: reg.approvalHistory || [],
+      extensions: reg.extensions || [],
+    },
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/review', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.markDemoRequestUnderReview(requestId, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: 'Status pengajuan diperbarui menjadi Under Review.',
+    data: result.registration,
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
+  const codeExpirationHours =
+    req.body?.codeExpirationHours !== undefined
+      ? Number(req.body.codeExpirationHours)
+      : DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
+  const demoDurationHours =
+    req.body?.demoDurationHours !== undefined
+      ? Number(req.body.demoDurationHours)
+      : DEMO_ACCESS_DURATION_HOURS;
+
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.approveDemoRequest(requestId, actor, note, undefined, {
+    codeExpirationHours: Number.isFinite(codeExpirationHours)
+      ? codeExpirationHours
+      : DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
+    demoDurationHours: Number.isFinite(demoDurationHours)
+      ? demoDurationHours
+      : DEMO_ACCESS_DURATION_HOURS,
+  });
+  if (!result.success || !result.registration || !result.plaintextCode) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+
+  const reg = result.registration;
+  const approvedMsg =
+    'Pengajuan akses demo Anda telah disetujui. Tim Smart Tech akan mengirimkan kode akses khusus melalui WhatsApp untuk mengaktifkan masa penggunaan demo 7 × 24 jam.';
+
+  // Security: NEVER send plaintext access code via unencrypted fallback logs; only notify approval status if real SMTP is configured.
+  if (reg.email) {
+    try {
+      const emailRes = await sendEmailNotification({
+        to: reg.email,
+        subject: `Pengajuan Akses Demo Disetujui (${reg.id}) — Smart Tech Digital Indonesia`,
+        text: `Halo ${reg.fullName},\n\n${approvedMsg}\n\nDemo: ${reg.demoName}\nLink Demo: ${reg.demoUrl}\nID Pengajuan: ${reg.id}\n\nTim kami akan mengirimkan kode akses khusus Anda melalui WhatsApp.\n\nSalam,\nTim Smart Tech Digital Indonesia`,
+      });
+      if (emailRes.status === 'sent') {
+        adminStore.updateDemoCustomerNotification(reg.id, {
+          status: 'sent',
+          channel: 'email',
+          type: 'approved',
+          message: approvedMsg,
+          updatedAt: new Date().toISOString(),
+          provider: emailRes.provider,
+        });
+      }
+    } catch {
+      // Keep recorded_in_system honestly
+    }
+  }
+
+  return res.json({
+    success: true,
+    message:
+      'Pengajuan demo disetujui dan kode akses unik berhasil diterbitkan. Masa aktif 7 × 24 jam akan dimulai saat calon klien mengaktifkan kode.',
+    customerMessage: approvedMsg,
+    // One-time plaintext reveal for Admin to copy & send via WhatsApp (NOT persisted in database)
+    accessCode: result.plaintextCode,
+    codeRecord: result.codeRecord,
+    whatsappMessage: result.whatsappMessage,
+    whatsappUrl: result.whatsappUrl,
+    manualWhatsAppNotice:
+      'Kode akses hanya ditampilkan satu kali demi keamanan. Salin kode atau klik Open WhatsApp untuk mengirimkannya langsung kepada calon klien.',
+    data: adminStore.getDemoRegistrationById(reg.id) || reg,
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/regenerate-code', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
+  const codeExpirationHours =
+    req.body?.codeExpirationHours !== undefined
+      ? Number(req.body.codeExpirationHours)
+      : DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.regenerateDemoAccessCode(requestId, actor, {
+    codeExpirationHours: Number.isFinite(codeExpirationHours)
+      ? codeExpirationHours
+      : DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
+    note,
+  });
+
+  if (!result.success || !result.registration || !result.plaintextCode) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+
+  return res.json({
+    success: true,
+    message: 'Kode akses baru berhasil diterbitkan. Kode lama yang belum digunakan telah dibatalkan otomatis.',
+    accessCode: result.plaintextCode,
+    codeRecord: result.codeRecord,
+    whatsappMessage: result.whatsappMessage,
+    whatsappUrl: result.whatsappUrl,
+    manualWhatsAppNotice:
+      'Kode akses baru hanya ditampilkan satu kali demi keamanan. Salin kode atau klik Open WhatsApp untuk mengirimkannya langsung kepada calon klien.',
+    data: adminStore.getDemoRegistrationById(result.registration.id) || result.registration,
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.rejectDemoRequest(requestId, reason, actor);
+  if (!result.success || !result.registration) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+
+  const reg = result.registration;
+  const rejectedMsg =
+    'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.';
+
+  if (reg.email) {
+    try {
+      const emailRes = await sendEmailNotification({
+        to: reg.email,
+        subject: `Informasi Pengajuan Akses Demo (${reg.id}) — Smart Tech Digital Indonesia`,
+        text: `Halo ${reg.fullName},\n\n${rejectedMsg}\n\nID Pengajuan: ${reg.id}\nDemo: ${reg.demoName}\n\nSalam,\nTim Smart Tech Digital Indonesia`,
+      });
+      if (emailRes.status === 'sent') {
+        adminStore.updateDemoCustomerNotification(reg.id, {
+          status: 'sent',
+          channel: 'email',
+          type: 'rejected',
+          message: rejectedMsg,
+          updatedAt: new Date().toISOString(),
+          provider: emailRes.provider,
+        });
+      }
+    } catch {
+      // Keep recorded_in_system honestly
+    }
+  }
+
+  return res.json({
+    success: true,
+    message: 'Pengajuan demo telah ditolak dan tercatat dalam audit log.',
+    customerMessage: rejectedMsg,
+    data: adminStore.getDemoRegistrationById(reg.id) || reg,
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/notes', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const content = typeof req.body?.content === 'string' ? req.body.content : '';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.addDemoRequestAdminNote(requestId, content, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.status(201).json({
+    success: true,
+    message: 'Catatan admin berhasil disimpan.',
+    data: result.note,
+  });
+});
+
+app.get('/api/admin/demo-leads', (req: Request, res: Response) => {
+  const {
+    demoId,
+    dateFrom,
+    dateTo,
+    businessCategory,
+    selectedService,
+    salesPic,
+    approvalStatus,
+    accessStatus,
+    status,
+    search,
+  } = req.query;
+  const result = adminStore.getDemoLeadsData({
+    demoId: typeof demoId === 'string' ? demoId : undefined,
+    dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
+    dateTo: typeof dateTo === 'string' ? dateTo : undefined,
+    businessCategory: typeof businessCategory === 'string' ? businessCategory : undefined,
+    selectedService: typeof selectedService === 'string' ? selectedService : undefined,
+    salesPic: typeof salesPic === 'string' ? salesPic : undefined,
+    approvalStatus: typeof approvalStatus === 'string' ? approvalStatus : undefined,
+    accessStatus: typeof accessStatus === 'string' ? accessStatus : undefined,
+    status: typeof status === 'string' ? status : undefined,
+    search: typeof search === 'string' ? search : undefined,
+  });
+  return res.json({ success: true, data: result });
+});
+
+app.get('/api/admin/demo-leads/export', (req: Request, res: Response) => {
+  const {
+    demoId,
+    dateFrom,
+    dateTo,
+    businessCategory,
+    selectedService,
+    salesPic,
+    approvalStatus,
+    accessStatus,
+    status,
+    search,
+  } = req.query;
+  const result = adminStore.getDemoLeadsData({
+    demoId: typeof demoId === 'string' ? demoId : undefined,
+    dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
+    dateTo: typeof dateTo === 'string' ? dateTo : undefined,
+    businessCategory: typeof businessCategory === 'string' ? businessCategory : undefined,
+    selectedService: typeof selectedService === 'string' ? selectedService : undefined,
+    salesPic: typeof salesPic === 'string' ? salesPic : undefined,
+    approvalStatus: typeof approvalStatus === 'string' ? approvalStatus : undefined,
+    accessStatus: typeof accessStatus === 'string' ? accessStatus : undefined,
+    status: typeof status === 'string' ? status : undefined,
+    search: typeof search === 'string' ? search : undefined,
+  });
+
+  const headers = [
+    'Request ID',
+    'Lead ID',
+    'Full Name',
+    'Email',
+    'WhatsApp Number',
+    'Business Name',
+    'Business Category',
+    'Business Website',
+    'Selected Service',
+    'Demo ID',
+    'Demo Name',
+    'Demo Slug',
+    'Demo URL',
+    'Registration Date (UTC)',
+    'Approval Status',
+    'Approved At (UTC)',
+    'Approved By',
+    'Rejection Reason',
+    'Code Status',
+    'Code Issued At (UTC)',
+    'Code Expires At (UTC)',
+    'Code Redeemed At (UTC)',
+    'Demo Access Started At (UTC)',
+    'Expires At (UTC)',
+    'Access Status',
+    'Total Visits',
+    'Last Accessed At (UTC)',
+    'Sales PIC',
+    'Sales Pipeline',
+    'Extensions Count',
+    'Lead Source',
+    'Consent Status',
+    'Repeat Contact',
+  ];
+
+  const rows = result.registrations.map((r) =>
+    [
+      r.id,
+      r.leadId,
+      r.fullName,
+      r.email,
+      r.whatsapp,
+      r.businessName,
+      r.businessCategory,
+      r.businessWebsite || '',
+      r.selectedService,
+      r.demoId,
+      r.demoName,
+      r.demoSlug,
+      r.demoUrl,
+      r.registrationDate,
+      r.approvalStatus || 'Pending Approval',
+      r.approvedAt || '',
+      r.approvedBy || '',
+      r.rejectionReason || '',
+      r.codeStatus || 'Not Issued',
+      r.codeIssuedAt || '',
+      r.codeExpiresAt || '',
+      r.codeRedeemedAt || '',
+      r.demoAccessStartedAt || r.grantedAt || '',
+      r.expiresAt || '',
+      r.accessStatus,
+      r.totalAccessCount ?? 0,
+      r.lastAccessedAt || '',
+      r.salesPic || '',
+      r.pipelineStatus,
+      r.extensions?.length ?? 0,
+      r.leadSource,
+      r.consentStatus,
+      r.isRepeatContact ? 'Yes' : 'No',
+    ]
+      .map(escapeCsvCell)
+      .join(',')
+  );
+
+  const csvContent = '\uFEFF' + [headers.map(escapeCsvCell).join(','), ...rows].join('\r\n');
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="smarttech-demo-leads.csv"');
+  return res.send(csvContent);
+});
+
+app.patch('/api/admin/demo-leads/:leadId/status', (req: Request, res: Response) => {
+  const idParam = String(req.params.leadId || '');
+  const status = String(req.body?.status || '').trim() as LeadStatus;
+  if (!DEMO_CRM_LEAD_STATUSES.has(status) && !VALID_LEAD_STATUSES.has(status)) {
+    return res.status(400).json({
+      success: false,
+      error: 'Status pipeline penjualan tidak valid.',
+    });
+  }
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.updateDemoLeadPipeline(idParam, status, actor);
+  if (!result.success) {
+    return res.status(404).json({ success: false, error: result.error || 'Lead tidak ditemukan.' });
+  }
+  return res.json({
+    success: true,
+    message: 'Status pipeline demo lead berhasil diperbarui.',
+    data: result.lead,
+    registration: result.registration,
+  });
+});
+
+app.post('/api/admin/demo-leads/:leadId/notes', (req: Request, res: Response) => {
+  const idParam = String(req.params.leadId || '');
+  const content = typeof req.body?.content === 'string' ? req.body.content.trim() : '';
+  const type = req.body?.type || 'Catatan';
+  if (!content || content.length < 2 || content.length > 1000) {
+    return res.status(400).json({ success: false, error: 'Catatan follow-up wajib diisi (2–1000 karakter).' });
+  }
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const maybeReq = adminStore.getDemoRegistrationById(idParam);
+  const targetLeadId = maybeReq ? maybeReq.leadId : idParam;
+  const note = adminStore.addLeadNote(targetLeadId, {
+    author: actor,
+    type,
+    content,
+  });
+  if (!note) {
+    return res.status(404).json({ success: false, error: 'Lead tidak ditemukan.' });
+  }
+  return res.status(201).json({ success: true, message: 'Catatan follow-up ditambahkan.', data: note });
+});
+
+app.post('/api/admin/demo-leads/:requestId/extend', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const addedHours = Number(req.body?.addedHours ?? 168);
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.extendDemoAccess(requestId, { addedHours, reason }, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: `Akses demo berhasil diperpanjang (+${addedHours} jam).`,
+    data: result.registration,
+  });
+});
+
+app.post('/api/admin/demo-leads/:requestId/revoke', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.revokeDemoAccess(requestId, reason, actor);
+  if (!result.success) {
+    return res.status(404).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: 'Akses demo telah dicabut.',
+    data: result.registration,
+  });
+});
+
+app.patch('/api/admin/demo-leads/:id/assign-sales', (req: Request, res: Response) => {
+  const idParam = String(req.params.id || '');
+  const salesPic = typeof req.body?.salesPic === 'string' ? req.body.salesPic : '';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.assignDemoLeadSales(idParam, salesPic, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: `Sales PIC diperbarui menjadi ${salesPic.trim()}.`,
+    data: result.lead,
+  });
+});
+
+app.post('/api/admin/demo-leads/:id/mark-contacted', (req: Request, res: Response) => {
+  const idParam = String(req.params.id || '');
+  const noteText =
+    typeof req.body?.note === 'string' && req.body.note.trim()
+      ? req.body.note.trim()
+      : 'Calon klien telah dihubungi oleh tim Sales Smart Tech.';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.updateDemoLeadPipeline(idParam, 'Contacted', actor);
+  if (!result.success || !result.lead) {
+    return res.status(404).json({ success: false, error: result.error || 'Lead tidak ditemukan.' });
+  }
+  adminStore.addLeadNote(result.lead.id, {
+    author: actor,
+    type: 'WhatsApp',
+    content: noteText,
+  });
+  return res.json({
+    success: true,
+    message: 'Status follow-up diperbarui ke Contacted.',
+    data: result.lead,
+  });
+});
+
+app.post('/api/admin/demo-leads/:requestId/create-proposal', (req: Request, res: Response) => {
+  const requestId = String(req.params.requestId || '');
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const result = adminStore.createProposalFromDemoLead(requestId, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.status(201).json({
+    success: true,
+    message: 'Proposal penawaran berhasil dibuat dan ditautkan ke CRM.',
+    data: {
+      proposal: result.proposal,
+      client: result.client,
+    },
+  });
+});
+
+// Proactive server-side expiration monitor (checks every 5 minutes in runtime)
+if (process.env.NODE_ENV !== 'test') {
+  setInterval(() => {
+    try {
+      adminStore.syncDemoExpirationNotifications();
+    } catch {
+      // ignore transient sync error
+    }
+  }, 5 * 60 * 1000).unref();
+}
+
+app.get('/api/admin/demos', (_req: Request, res: Response) => {
+  const demos = adminStore.getManagedDemos(true);
+  const demoLeads = adminStore.getDemoLeadsData();
+  const statsByDemo = new Map(
+    demoLeads.analytics.registrationsByDemo.map((s) => [s.demoId, s])
+  );
+  const enriched = demos.map((d) => {
+    const stat = statsByDemo.get(d.id);
+    return {
+      ...d,
+      visitorsCount: stat?.visitors || 0,
+      registrationsCount: stat?.registrations || 0,
+      conversionRate: stat?.conversionRate || 0,
+    };
+  });
+  return res.json({ success: true, total: enriched.length, data: enriched });
+});
+
+app.post('/api/admin/demos', (req: Request, res: Response) => {
+  const { name, category, shortDescription, slug, thumbnail, targetRoute, accentColor, active } = req.body || {};
+  if (!name || typeof name !== 'string' || name.trim().length < 2) {
+    return res.status(400).json({ success: false, error: 'Nama demo wajib diisi.' });
+  }
+  if (!category || typeof category !== 'string' || category.trim().length < 2) {
+    return res.status(400).json({ success: false, error: 'Kategori demo wajib diisi.' });
+  }
+  if (!slug || typeof slug !== 'string' || slug.trim().length < 2) {
+    return res.status(400).json({ success: false, error: 'URL slug demo wajib diisi.' });
+  }
+
+  let cleanThumbnail: string | undefined;
+  if (thumbnail !== undefined && String(thumbnail).trim()) {
+    const checked = sanitizeSafeAssetUrl(thumbnail);
+    if (!checked) {
+      return res.status(400).json({ success: false, error: 'URL gambar preview tidak valid.' });
+    }
+    cleanThumbnail = checked;
+  }
+
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.createManagedDemo(
+    {
+      name: name.trim(),
+      category: category.trim(),
+      shortDescription: typeof shortDescription === 'string' ? shortDescription.trim() : '',
+      slug: slug.trim(),
+      thumbnail: cleanThumbnail,
+      targetRoute: typeof targetRoute === 'string' && targetRoute.startsWith('/') ? targetRoute.trim() : undefined,
+      accentColor: typeof accentColor === 'string' ? accentColor.trim() : undefined,
+      active: typeof active === 'boolean' ? active : true,
+    },
+    actor
+  );
+
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.status(201).json({ success: true, message: 'Demo baru berhasil ditambahkan.', data: result.demo });
+});
+
+app.put('/api/admin/demos/:id', (req: Request, res: Response) => {
+  const id = String(req.params.id || '');
+  const { name, category, shortDescription, slug, thumbnail, active } = req.body || {};
+
+  let cleanThumbnail: string | undefined;
+  if (thumbnail !== undefined && String(thumbnail).trim()) {
+    const checked = sanitizeSafeAssetUrl(thumbnail);
+    if (!checked) {
+      return res.status(400).json({ success: false, error: 'URL gambar preview tidak valid.' });
+    }
+    cleanThumbnail = checked;
+  }
+
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.updateManagedDemo(
+    id,
+    {
+      name: typeof name === 'string' ? name : undefined,
+      category: typeof category === 'string' ? category : undefined,
+      shortDescription: typeof shortDescription === 'string' ? shortDescription : undefined,
+      slug: typeof slug === 'string' ? slug : undefined,
+      thumbnail: cleanThumbnail,
+      active: typeof active === 'boolean' ? active : undefined,
+    },
+    actor
+  );
+
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.json({ success: true, message: 'Detail demo berhasil diperbarui.', data: result.demo });
+});
+
+app.patch('/api/admin/demos/:id/toggle', (req: Request, res: Response) => {
+  const id = String(req.params.id || '');
+  const demos = adminStore.getManagedDemos(true);
+  const existing = demos.find((d) => d.id === id);
+  if (!existing) {
+    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+  }
+  const nextActive = typeof req.body?.active === 'boolean' ? req.body.active : !existing.active;
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const result = adminStore.updateManagedDemo(id, { active: nextActive }, actor);
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  return res.json({
+    success: true,
+    message: `Demo ${nextActive ? 'diaktifkan' : 'dinonaktifkan'}.`,
+    data: result.demo,
+  });
 });
 
 app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) => {
@@ -2124,33 +3940,70 @@ app.post('/api/admin/services/reset', (req: Request, res: Response) => {
 // ============================================================================
 // 9. CLIENT PORTAL SECURE ENDPOINTS
 // ============================================================================
-app.post('/api/portal/login', (req: Request, res: Response) => {
-  const { code } = req.body;
-  if (!code) {
-    return res.status(400).json({ success: false, error: 'Kode akses portal wajib diisi.' });
+app.post('/api/portal/login', async (req: Request, res: Response) => {
+  const rate = checkLoginRateLimit(req);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak percobaan login. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
   }
 
-  const client = adminStore.getClientByAccessCode(code);
-  if (!client) {
-    return res.status(401).json({ success: false, error: 'Kode akses portal tidak valid atau belum terdaftar.' });
+  const { code, email, password } = req.body || {};
+
+  let client: ReturnType<typeof adminStore.getAllClients>[number] | undefined;
+  let authMethod: 'email_password' | 'access_code' = 'access_code';
+
+  if (typeof email === 'string' && email.trim()) {
+    authMethod = 'email_password';
+    const verified = await verifyClientPortalEmailPassword(email, typeof password === 'string' ? password : '');
+    if (!verified.success || !verified.client) {
+      return res.status(401).json({
+        success: false,
+        error: verified.error || 'Email atau password Portal Client tidak valid.',
+      });
+    }
+    client = verified.client;
+  } else if (typeof code === 'string' && code.trim()) {
+    authMethod = 'access_code';
+    client = adminStore.getClientByAccessCode(code.trim());
+    if (!client) {
+      return res.status(401).json({
+        success: false,
+        error: 'Kode akses portal tidak valid atau belum terdaftar.',
+      });
+    }
+  } else {
+    return res.status(400).json({
+      success: false,
+      error: 'Email dan password, atau kode akses portal wajib diisi.',
+    });
   }
+
+  resetLoginRateLimit(req);
 
   // Find client projects
-  const projects = adminStore.getAllProjects().filter(p => p.clientId === client.id);
+  const projects = adminStore.getAllProjects().filter(p => p.clientId === client!.id);
   const activeProject = projects[0] || null;
 
-  adminStore.logActivity(client.name, 'Portal', 'Login Client Portal', `Kode akses: ${code}`);
+  adminStore.logActivity(
+    client.name,
+    'Portal',
+    'Login Client Portal',
+    authMethod === 'email_password' ? `Email login: ${client.email}` : `Kode akses portal`
+  );
 
-  res.json({
+  return res.json({
     success: true,
     message: 'Selamat datang di Client Portal Smart Tech!',
+    accessCode: client.portalAccessCode,
     client: {
       id: client.id,
       name: client.name,
       company: client.company,
-      email: client.email
+      email: client.email,
     },
-    activeProject
+    activeProject,
   });
 });
 

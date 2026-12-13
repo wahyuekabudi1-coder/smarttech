@@ -440,7 +440,7 @@ export const AirportTransferDemo: React.FC<IndustryDemoProps> = ({
 
       <header className="bg-[#0D0F14]/95 border-b border-stone-800 sticky top-12 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="text-xl tracking-[0.22em] font-semibold uppercase" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <div className="text-xl tracking-[0.22em] font-semibold uppercase" style={{ fontFamily: "var(--font-heading)" }}>
             PRIME <span className="text-amber-400">TRANSFER</span>
           </div>
           <div className="hidden md:flex items-center gap-6 text-xs text-stone-400">
@@ -461,7 +461,7 @@ export const AirportTransferDemo: React.FC<IndustryDemoProps> = ({
               <span className="text-xs font-mono uppercase tracking-widest text-amber-400">
                 Corporate &amp; Diplomatic Airport Mobility
               </span>
-              <h1 className="text-3xl sm:text-4xl font-semibold text-white" style={{ fontFamily: "'Playfair Display', serif" }}>
+              <h1 className="text-3xl sm:text-4xl font-semibold text-white" style={{ fontFamily: "var(--font-heading)" }}>
                 Reservasi Chauffeur &amp; Transfer Bandara Eksekutif
               </h1>
             </div>
@@ -612,7 +612,7 @@ export const AirportTransferDemo: React.FC<IndustryDemoProps> = ({
 
           {/* Right: Executive Trip Summary */}
           <aside className="lg:col-span-4 bg-[#151821] border border-stone-800 rounded-2xl p-6 space-y-4 sticky top-32">
-            <h3 className="text-lg font-semibold text-white border-b border-stone-800 pb-3" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h3 className="text-lg font-semibold text-white border-b border-stone-800 pb-3" style={{ fontFamily: "var(--font-heading)" }}>
               Ringkasan Perjalanan
             </h3>
             <div className="space-y-2.5 text-xs">

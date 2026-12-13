@@ -1,0 +1,370 @@
+import crypto from 'node:crypto';
+import type { Request, Response } from 'express';
+
+/**
+ * Server-Side Cryptographically Signed Demo Access Session Manager
+ *
+ * - Default demo preview validity: strictly 7 × 24 hours (168 hours) on server UTC clock.
+ * - Signs opaque session payloads with HMAC-SHA256 using server-side secret.
+ * - Maps each unlocked demo slug to its authoritative persistent Request ID in AdminStore
+ *   so expiration, admin extensions, and immediate revocations are enforced server-side.
+ * - Never places tokens or PII in URLs.
+ */
+
+export interface DemoSessionGrantRef {
+  requestId: string;
+  demoSlug: string;
+  sessionId?: string;
+}
+
+export interface DemoAccessSessionPayload {
+  sid: string;
+  leadId: string;
+  registrationId: string; // Latest request ID
+  allowedSlugs: string[];
+  grants: DemoSessionGrantRef[];
+  iat: number;
+  exp: number;
+}
+
+const DEMO_SIGNING_SECRET =
+  process.env.DEMO_SESSION_SECRET && process.env.DEMO_SESSION_SECRET.trim().length >= 16
+    ? process.env.DEMO_SESSION_SECRET.trim()
+    : process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
+    ? `${process.env.SESSION_SECRET.trim()}:demo-gate`
+    : crypto.randomBytes(32).toString('hex');
+
+export const DEMO_SESSION_COOKIE_NAME = 'st_demo_access';
+export const DEMO_ACCESS_DURATION_HOURS = 168; // 7 × 24 hours
+export const DEMO_SESSION_TTL_MS = DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+export const DEMO_CODE_EXPIRATION_HOURS_DEFAULT = 24; // Default 24 hours to redeem code
+export const DEMO_CODE_EXPIRATION_MS_DEFAULT = DEMO_CODE_EXPIRATION_HOURS_DEFAULT * 60 * 60 * 1000;
+export const DEMO_EXPIRING_SOON_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
+// Cookie max-age covers up to 30 days so admin extensions beyond 7 days remain seamlessly recognized
+// while authoritative expiration is ALWAYS checked against the persistent grant's expiresAt on the server.
+const COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60;
+
+// Unambiguous Crockford-style 32-character alphabet (excludes 0/O/1/I/L for error-free mobile typing)
+const ACCESS_CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+
+const revokedSessionIds = new Set<string>();
+
+function safeEqual(a: string, b: string): boolean {
+  const bufA = Buffer.from(a, 'utf8');
+  const bufB = Buffer.from(b, 'utf8');
+  if (bufA.length !== bufB.length) return false;
+  return crypto.timingSafeEqual(bufA, bufB);
+}
+
+/**
+ * Normalizes a user-typed access code by stripping whitespace, converting to uppercase,
+ * removing separators, and formatting into canonical `ST-XXXX-XXXX-XXXX` when 12 payload chars exist.
+ */
+export function normalizeAccessCodeInput(raw: string): string {
+  const cleaned = String(raw || '')
+    .toUpperCase()
+    .replace(/[^A-Z0-9]/g, '');
+  if (!cleaned) return '';
+  if (cleaned.startsWith('ST') && cleaned.length === 14) {
+    return `ST-${cleaned.slice(2, 6)}-${cleaned.slice(6, 10)}-${cleaned.slice(10, 14)}`;
+  }
+  if (cleaned.startsWith('ST') && cleaned.length === 10) {
+    return `ST-${cleaned.slice(2, 6)}-${cleaned.slice(6, 10)}`;
+  }
+  return cleaned;
+}
+
+/**
+ * Generates a cryptographically secure random demo access code on the backend.
+ * Format: ST-XXXX-XXXX-XXXX (12 chars from 31-char unambiguous alphabet ≈ 59.5 bits CSPRNG entropy).
+ * Never predictable, never uses Math.random().
+ */
+export function generateSecureDemoAccessCode(): {
+  plaintextCode: string;
+  codeSalt: string;
+  codeHash: string;
+} {
+  const chars: string[] = [];
+  for (let i = 0; i < 12; i++) {
+    const idx = crypto.randomInt(0, ACCESS_CODE_ALPHABET.length);
+    chars.push(ACCESS_CODE_ALPHABET[idx]);
+  }
+  const plaintextCode = `ST-${chars.slice(0, 4).join('')}-${chars.slice(4, 8).join('')}-${chars.slice(8, 12).join('')}`;
+  const codeSalt = crypto.randomBytes(16).toString('hex');
+  const codeHash = hashDemoAccessCode(plaintextCode, codeSalt);
+  return { plaintextCode, codeSalt, codeHash };
+}
+
+/**
+ * Computes a salted SHA-256 hash of a normalized demo access code.
+ * Plaintext codes are NEVER persisted in PostgreSQL or JSON stores.
+ */
+export function hashDemoAccessCode(plaintextCode: string, salt: string): string {
+  const canonical = normalizeAccessCodeInput(plaintextCode);
+  return crypto
+    .createHash('sha256')
+    .update(`st-demo-code:${salt}:${canonical}`, 'utf8')
+    .digest('hex');
+}
+
+/**
+ * Constant-time verification of a candidate code against a stored salt + hash.
+ */
+export function verifyDemoAccessCodeHash(
+  candidateCode: string,
+  salt: string,
+  storedHash: string
+): boolean {
+  if (!candidateCode || !salt || !storedHash) return false;
+  const computed = hashDemoAccessCode(candidateCode, salt);
+  return safeEqual(computed, storedHash);
+}
+
+/**
+ * Builds the official Smart Tech Digital Indonesia WhatsApp approval & access code message template.
+ */
+export function buildWhatsAppAccessCodeTemplate(params: {
+  fullName: string;
+  demoName: string;
+  accessCode: string;
+  demoUrl: string;
+}): string {
+  return `Halo ${params.fullName},
+
+Pengajuan akses demo Anda untuk ${params.demoName} telah disetujui oleh Smart Tech Digital Indonesia.
+
+Berikut kode akses khusus Anda:
+
+${params.accessCode}
+
+Silakan buka link demo berikut:
+${params.demoUrl}
+
+Masukkan kode tersebut pada halaman akses untuk mulai menggunakan demo.
+
+Masa penggunaan demo adalah maksimal 7 × 24 jam sejak kode berhasil diaktifkan.
+
+Terima kasih.`;
+}
+
+export function buildWhatsAppDeepLink(rawPhone: string, message: string): string {
+  let digits = String(rawPhone || '').replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+  else if (digits.startsWith('8')) digits = `62${digits}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
+
+/**
+ * Verifies same-origin CSRF protection for cookie-authenticated POST endpoints.
+ * Permits same-origin requests, requests with X-Requested-With header, or non-browser test clients without Origin.
+ */
+export function verifySameOriginCsrf(req: Request): boolean {
+  const origin = req.headers.origin;
+  if (!origin || typeof origin !== 'string') {
+    return true;
+  }
+  const forwardedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!forwardedHost) return true;
+  try {
+    const parsedOrigin = new URL(origin);
+    if (parsedOrigin.host.toLowerCase() === forwardedHost) {
+      return true;
+    }
+    // Allow explicit AJAX custom header as secondary CSRF defense when behind proxies
+    const xrw = String(req.headers['x-requested-with'] || '').trim();
+    if (xrw.length > 0) return true;
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+function signPayload(encodedPayload: string): string {
+  return crypto
+    .createHmac('sha256', DEMO_SIGNING_SECRET)
+    .update(encodedPayload)
+    .digest('base64url');
+}
+
+export function issueDemoAccessSession(params: {
+  leadId: string;
+  registrationId: string;
+  demoSlug: string;
+  existingToken?: string | null;
+  expiresAtMs?: number;
+  sessionId?: string;
+}): { token: string; session: DemoAccessSessionPayload } {
+  const now = Date.now();
+  const tokenExp =
+    typeof params.expiresAtMs === 'number' && params.expiresAtMs > now
+      ? Math.max(params.expiresAtMs, now + 30 * 24 * 60 * 60 * 1000)
+      : now + 30 * 24 * 60 * 60 * 1000;
+
+  // Preserve previously granted demo request refs for the same visitor session
+  const existing = params.existingToken ? verifyDemoAccessToken(params.existingToken) : null;
+  const grantMap = new Map<string, { requestId: string; sessionId?: string }>();
+  if (existing && Array.isArray(existing.grants)) {
+    for (const g of existing.grants) {
+      grantMap.set(g.demoSlug, { requestId: g.requestId, sessionId: g.sessionId });
+    }
+  }
+  const activeSid = params.sessionId || crypto.randomBytes(16).toString('hex');
+  grantMap.set(params.demoSlug, { requestId: params.registrationId, sessionId: activeSid });
+
+  const grants: DemoSessionGrantRef[] = Array.from(grantMap.entries()).map(
+    ([demoSlug, ref]) => ({ demoSlug, requestId: ref.requestId, sessionId: ref.sessionId })
+  );
+  const allowedSlugs = Array.from(grantMap.keys());
+
+  const payload: DemoAccessSessionPayload = {
+    sid: activeSid,
+    leadId: params.leadId,
+    registrationId: params.registrationId,
+    allowedSlugs,
+    grants,
+    iat: now,
+    exp: tokenExp,
+  };
+
+  const encoded = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const sig = signPayload(encoded);
+  return { token: `${encoded}.${sig}`, session: payload };
+}
+
+export function verifyDemoAccessToken(
+  token: string | null | undefined
+): DemoAccessSessionPayload | null {
+  if (!token || typeof token !== 'string') return null;
+  const trimmed = token.trim();
+  const parts = trimmed.split('.');
+  if (parts.length !== 2) return null;
+
+  const [encoded, sig] = parts;
+  if (!encoded || !sig) return null;
+
+  const expectedSig = signPayload(encoded);
+  if (!safeEqual(sig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(
+      Buffer.from(encoded, 'base64url').toString('utf8')
+    ) as DemoAccessSessionPayload;
+
+    if (
+      !parsed ||
+      typeof parsed.sid !== 'string' ||
+      typeof parsed.leadId !== 'string' ||
+      !Array.isArray(parsed.allowedSlugs) ||
+      typeof parsed.exp !== 'number'
+    ) {
+      return null;
+    }
+
+    if (Date.now() > parsed.exp) {
+      return null;
+    }
+
+    if (!Array.isArray(parsed.grants)) {
+      parsed.grants = parsed.allowedSlugs.map((demoSlug) => ({
+        demoSlug,
+        requestId: parsed.registrationId,
+      }));
+    }
+
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function hasDemoSlugAccess(
+  session: DemoAccessSessionPayload | null,
+  canonicalSlug: string
+): boolean {
+  if (!session) return false;
+  return session.allowedSlugs.includes(canonicalSlug);
+}
+
+export function getGrantRefForSlug(
+  session: DemoAccessSessionPayload | null,
+  canonicalSlug: string
+): DemoSessionGrantRef | null {
+  if (!session) return null;
+  return session.grants.find((g) => g.demoSlug === canonicalSlug) || null;
+}
+
+export function parseCookies(req: Request): Record<string, string> {
+  const header = req.headers.cookie;
+  if (!header || typeof header !== 'string') return {};
+  const result: Record<string, string> = {};
+  for (const part of header.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    const key = part.slice(0, idx).trim();
+    const val = part.slice(idx + 1).trim();
+    if (key) {
+      try {
+        result[key] = decodeURIComponent(val);
+      } catch {
+        result[key] = val;
+      }
+    }
+  }
+  return result;
+}
+
+export function extractDemoAccessToken(req: Request): string | null {
+  const headerToken = req.headers['x-demo-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const cookies = parseCookies(req);
+  if (cookies[DEMO_SESSION_COOKIE_NAME]) {
+    return cookies[DEMO_SESSION_COOKIE_NAME];
+  }
+  return null;
+}
+
+export function setDemoAccessCookie(req: Request, res: Response, token: string): void {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
+  const isHttps = proto.includes('https') || req.secure;
+
+  if (isHttps) {
+    res.append(
+      'Set-Cookie',
+      `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.append(
+      'Set-Cookie',
+      `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+
+export function revokeDemoSession(sid: string): void {
+  revokedSessionIds.add(sid);
+}
+
+export function isDemoSessionRevoked(sid?: string | null): boolean {
+  return Boolean(sid && revokedSessionIds.has(sid));
+}
+
+export function formatJakartaDateTime(isoUtc: string): string {
+  try {
+    return new Intl.DateTimeFormat('id-ID', {
+      timeZone: 'Asia/Jakarta',
+      day: '2-digit',
+      month: 'short',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: false,
+    }).format(new Date(isoUtc)) + ' WIB';
+  } catch {
+    return isoUtc;
+  }
+}

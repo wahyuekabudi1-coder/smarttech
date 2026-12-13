@@ -135,7 +135,7 @@ export const WorkshopDemo: React.FC<IndustryDemoProps> = ({
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-2.5">
             <span className="material-symbols-outlined text-orange-500 text-2xl">build_circle</span>
-            <span className="text-xl font-bold tracking-wider uppercase" style={{ fontFamily: "'Oswald', sans-serif" }}>
+            <span className="text-xl font-bold tracking-wider uppercase" style={{ fontFamily: "var(--font-heading)" }}>
               AUTOSPEED <span className="text-orange-500">GARAGE</span>
             </span>
           </div>
@@ -169,7 +169,7 @@ export const WorkshopDemo: React.FC<IndustryDemoProps> = ({
             <div className="text-xs font-mono uppercase tracking-widest text-orange-400">
               Certified Multi-Brand Automotive Service Center
             </div>
-            <h1 className="text-3xl sm:text-5xl font-bold uppercase tracking-tight text-white" style={{ fontFamily: "'Oswald', sans-serif" }}>
+            <h1 className="text-3xl sm:text-5xl font-bold uppercase tracking-tight text-white" style={{ fontFamily: "var(--font-heading)" }}>
               Booking Servis &amp; Diagnostik Komputer Tanpa Antre
             </h1>
             <p className="text-sm text-slate-300 max-w-xl leading-relaxed">
@@ -625,7 +625,7 @@ export const DetailingDemo: React.FC<IndustryDemoProps> = ({
             <span className="text-xs font-mono uppercase tracking-widest text-amber-400">
               Luxury Automotive Spa &amp; 9H Protection
             </span>
-            <h1 className="text-3xl sm:text-5xl font-semibold text-white leading-tight" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h1 className="text-3xl sm:text-5xl font-semibold text-white leading-tight" style={{ fontFamily: "var(--font-heading)" }}>
               Kilau Kaca Sempurna &amp; Proteksi Cat Jangka Panjang
             </h1>
             <p className="text-sm text-zinc-400 leading-relaxed">

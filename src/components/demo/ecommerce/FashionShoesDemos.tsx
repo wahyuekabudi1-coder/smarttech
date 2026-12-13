@@ -10,7 +10,7 @@ import {
 
 // ============================================================================
 // DEMO 01: AURA ATELIER — FASHION & CLOTHING STORE
-// Editorial fashion design, Playfair Display serif, Size/Color filters,
+// Editorial fashion design, standardized Manrope + Inter typography, Size/Color filters,
 // Interactive Size Guide, Collections, New Arrivals, Reviews, Wishlist & Cart
 // ============================================================================
 interface FashionProduct {
@@ -231,7 +231,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
   };
 
   return (
-    <div className="min-h-screen bg-[#FAF8F5] text-stone-900" style={{ fontFamily: "'DM Sans', sans-serif" }}>
+    <div className="min-h-screen bg-[#FAF8F5] text-stone-900" style={{ fontFamily: "var(--font-body)" }}>
       <SimulationNoticeBar businessName={config.businessName} categoryTitle={config.categoryTitle} />
 
       {/* Editorial Top Bar */}
@@ -241,7 +241,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
             type="button"
             onClick={() => setSection('shop')}
             className="text-xl sm:text-2xl tracking-[0.18em] font-semibold text-stone-900 uppercase cursor-pointer whitespace-nowrap"
-            style={{ fontFamily: "'Playfair Display', serif" }}
+            style={{ fontFamily: "var(--font-heading)" }}
           >
             AURA ATELIER
           </button>
@@ -304,7 +304,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
           <div className="flex items-center justify-between">
             <div>
               <p className="text-xs uppercase tracking-widest text-stone-500">Panduan Ukuran Resmi</p>
-              <h1 className="text-3xl font-semibold mt-1" style={{ fontFamily: "'Playfair Display', serif" }}>
+              <h1 className="text-3xl font-semibold mt-1" style={{ fontFamily: "var(--font-heading)" }}>
                 Atelier Measurement Guide
               </h1>
             </div>
@@ -368,7 +368,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
                 <div className="text-xs uppercase tracking-widest text-stone-500">
                   {selectedProduct.collection} · Rating {selectedProduct.rating}/5.0
                 </div>
-                <h1 className="text-3xl font-semibold text-stone-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+                <h1 className="text-3xl font-semibold text-stone-950" style={{ fontFamily: "var(--font-heading)" }}>
                   {selectedProduct.name}
                 </h1>
                 <div className="text-xl font-mono tabular-nums font-medium text-stone-900">
@@ -477,7 +477,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
       {section === 'cart' && (
         <main className="max-w-6xl mx-auto px-4 sm:px-6 py-12">
           <div className="flex items-center justify-between mb-8">
-            <h1 className="text-2xl sm:text-3xl font-semibold" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h1 className="text-2xl sm:text-3xl font-semibold" style={{ fontFamily: "var(--font-heading)" }}>
               Tas Belanja &amp; Simulasi Checkout
             </h1>
             <button
@@ -629,7 +629,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
                 </p>
                 <h1
                   className="text-4xl sm:text-5xl font-semibold text-stone-950 leading-[1.12]"
-                  style={{ fontFamily: "'Playfair Display', serif", textWrap: 'balance' }}
+                  style={{ fontFamily: "var(--font-heading)", textWrap: 'balance' }}
                 >
                   Siluet Tenang untuk Setiap Langkah Harian
                 </h1>
@@ -969,7 +969,7 @@ export const ShoesDemo: React.FC<IndustryDemoProps> = ({
       {/* Athletic Header */}
       <header className="bg-zinc-950 text-white border-b border-zinc-800 sticky top-12 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="text-2xl font-bold tracking-wider uppercase" style={{ fontFamily: "'Oswald', sans-serif" }}>
+          <div className="text-2xl font-bold tracking-wider uppercase" style={{ fontFamily: "var(--font-heading)" }}>
             STRIDE <span className="text-sky-400">LAB</span>
           </div>
           <nav className="hidden md:flex items-center gap-6 text-xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -1022,7 +1022,7 @@ export const ShoesDemo: React.FC<IndustryDemoProps> = ({
             </div>
             <h1
               className="text-4xl sm:text-5xl font-bold uppercase tracking-tight leading-none"
-              style={{ fontFamily: "'Oswald', sans-serif" }}
+              style={{ fontFamily: "var(--font-heading)" }}
             >
               Presisi Ukuran EU &amp; Performa Setiap Langkah
             </h1>

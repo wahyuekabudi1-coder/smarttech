@@ -107,25 +107,25 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
         {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
         {onNavigate && (
           <div className="flex justify-center mb-7">
-            <div className="inline-flex flex-wrap items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs">
+            <div className="grid grid-cols-1 sm:inline-flex items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs w-full sm:w-auto">
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/website-development')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
               >
                 Website Development Pricing
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/mobile-application-development')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
               >
                 Mobile Application Development Pricing
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/digital-marketing')}
-                className="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center"
               >
                 Digital Marketing Pricing
               </button>
@@ -140,7 +140,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             <span aria-hidden="true" className="text-slate-300">·</span>
             <span className="text-[#171E24]/70">Smart Tech Digital Indonesia</span>
           </div>
-          <HeadingTag className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight [text-wrap:balance]">
+          <HeadingTag className="type-display text-[#171E24]">
             Google Ads Management Pricing
           </HeadingTag>
           <p className="font-heading font-semibold text-base sm:text-lg text-[#2F70F2] mt-2">
@@ -295,7 +295,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                         ctaLabel: pkg.ctaLabel,
                       })
                     }
-                    className={`w-full py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer whitespace-nowrap flex items-center justify-center gap-1.5 ${
+                    className={`w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-semibold transition-colors duration-200 cursor-pointer flex items-center justify-center gap-1.5 text-center ${
                       isPopular
                         ? 'bg-[#2F70F2] hover:bg-[#255ED4] text-white shadow-xs'
                         : isEnterprise
@@ -303,7 +303,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                         : 'bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2]'
                     }`}
                   >
-                    <span className="truncate">{pkg.ctaLabel}</span>
+                    <span>{pkg.ctaLabel}</span>
                     <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
@@ -441,10 +441,10 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                     ctaLabel: 'Discuss Your Marketing Strategy',
                   })
                 }
-                className="w-full py-2.5 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5"
+                className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
               >
                 <span>Discuss Your Marketing Strategy</span>
-                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
               </button>

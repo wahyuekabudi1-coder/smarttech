@@ -149,7 +149,7 @@ export const BeautyDemo: React.FC<IndustryDemoProps> = ({
 
       <header className="bg-[#FDF9F6]/95 backdrop-blur border-b border-rose-200/70 sticky top-12 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="text-xl sm:text-2xl font-semibold text-rose-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <div className="text-xl sm:text-2xl font-semibold text-rose-950" style={{ fontFamily: "var(--font-heading)" }}>
             Lumina Botanica
           </div>
           <nav className="hidden md:flex items-center gap-6 text-xs text-stone-600 font-medium">
@@ -173,7 +173,7 @@ export const BeautyDemo: React.FC<IndustryDemoProps> = ({
       <section className="max-w-7xl mx-auto px-4 sm:px-6 pt-10 pb-8 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center">
         <div className="lg:col-span-6 space-y-4">
           <p className="text-xs uppercase tracking-[0.2em] text-rose-800">Clean Clinical Botanicals · BPOM Resmi</p>
-          <h1 className="text-3xl sm:text-5xl font-semibold text-rose-950 leading-tight" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <h1 className="text-3xl sm:text-5xl font-semibold text-rose-950 leading-tight" style={{ fontFamily: "var(--font-heading)" }}>
             Perawatan Kulit Transparan Berbasis Bahan Aktif Terukur
           </h1>
           <p className="text-sm text-stone-600 leading-relaxed max-w-lg">
@@ -190,7 +190,7 @@ export const BeautyDemo: React.FC<IndustryDemoProps> = ({
         <section id="skin-finder" className="bg-white border border-rose-200/80 rounded-3xl p-6 sm:p-8 grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-6 space-y-3">
             <span className="text-xs font-semibold uppercase tracking-widest text-rose-800">Rekomendasi Personal</span>
-            <h2 className="text-2xl font-semibold text-stone-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h2 className="text-2xl font-semibold text-stone-950" style={{ fontFamily: "var(--font-heading)" }}>
               Apa Fokus Utama Kulit Anda Saat Ini?
             </h2>
             <div className="flex flex-wrap gap-2 pt-1">
@@ -235,7 +235,7 @@ export const BeautyDemo: React.FC<IndustryDemoProps> = ({
         {/* Concern Filter + Product Cards with Ingredient Inspector */}
         <section id="skin-catalog" className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-4">
-            <h2 className="text-2xl font-semibold text-stone-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h2 className="text-2xl font-semibold text-stone-950" style={{ fontFamily: "var(--font-heading)" }}>
               Katalog &amp; Informasi Bahan Aktif
             </h2>
             <div className="flex flex-wrap gap-2">
@@ -330,7 +330,7 @@ export const BeautyDemo: React.FC<IndustryDemoProps> = ({
         {/* Bundles & Checkout Section */}
         <section id="skin-cart" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
           <div id="skin-bundles" className="lg:col-span-7 bg-white border border-rose-200/80 rounded-3xl p-6 space-y-4">
-            <h3 className="text-lg font-semibold text-rose-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h3 className="text-lg font-semibold text-rose-950" style={{ fontFamily: "var(--font-heading)" }}>
               Paket Perawatan Hemat (Bundle)
             </h3>
             {ROUTINE_BUNDLES.map((b) => (
@@ -554,7 +554,7 @@ export const FurnitureDemo: React.FC<IndustryDemoProps> = ({
           <div className="absolute inset-0 bg-gradient-to-t from-stone-950/85 via-stone-950/35 to-transparent" />
           <div className="relative z-10 p-8 sm:p-12 max-w-2xl text-white space-y-3">
             <span className="text-xs uppercase tracking-[0.2em] text-amber-200">FSC Solid Teak &amp; Japandi Craftsmanship</span>
-            <h1 className="text-3xl sm:text-5xl font-semibold leading-tight" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h1 className="text-3xl sm:text-5xl font-semibold leading-tight" style={{ fontFamily: "var(--font-heading)" }}>
               Furniture Kayu Solid Presisi untuk Ruang Hidup Anda
             </h1>
             <p className="text-sm text-stone-200">
@@ -678,7 +678,7 @@ export const FurnitureDemo: React.FC<IndustryDemoProps> = ({
           <div id="kayu-custom" className="lg:col-span-7 bg-white border border-stone-200 rounded-2xl p-6 space-y-5">
             <div>
               <span className="text-xs font-semibold uppercase tracking-wider text-amber-800">Bespoke Workshop</span>
-              <h3 className="text-xl font-semibold text-stone-950 mt-0.5" style={{ fontFamily: "'Playfair Display', serif" }}>
+              <h3 className="text-xl font-semibold text-stone-950 mt-0.5" style={{ fontFamily: "var(--font-heading)" }}>
                 Permintaan Custom Furniture &amp; Konsultasi Interior
               </h3>
             </div>

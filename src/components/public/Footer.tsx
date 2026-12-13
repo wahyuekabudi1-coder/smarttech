@@ -1,4 +1,8 @@
 import React, { useState } from 'react';
+import {
+  PortalQuickAccessPanel,
+  type QuickAccessPortalType,
+} from './PortalQuickAccessPanel';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -7,18 +11,39 @@ interface FooterProps {
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
   const [copyrightClicks, setCopyrightClicks] = useState<number>(0);
+  const [quickPanelOpen, setQuickPanelOpen] = useState<boolean>(false);
+  const [quickPortalTarget, setQuickPortalTarget] = useState<QuickAccessPortalType | null>(null);
 
   const handleCopyrightClick = () => {
     setCopyrightClicks((prev) => {
       const next = prev + 1;
       if (next >= 14) {
+        setQuickPanelOpen(false);
+        setQuickPortalTarget(null);
         return 0; // reset hitungan ke 0
+      }
+      if (next === 10) {
+        setQuickPortalTarget(null);
+        setQuickPanelOpen(true);
       }
       return next;
     });
   };
 
   const isPortalVisible = copyrightClicks >= 10 && copyrightClicks <= 13;
+
+  const openQuickPortal = (portal: QuickAccessPortalType) => {
+    setQuickPortalTarget(portal);
+    setQuickPanelOpen(true);
+  };
+
+  const handleOpenPortalLogin = (portal: QuickAccessPortalType) => {
+    if (portal === 'admin') {
+      onNavigate('/admin/dashboard');
+    } else {
+      onNavigate('/portal');
+    }
+  };
 
   const handleAnchorLink = (e: React.MouseEvent<HTMLAnchorElement>, href: string) => {
     e.preventDefault();
@@ -49,11 +74,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
           {/* Column 1: Official Brand Name & Description */}
           <div className="lg:col-span-4 space-y-3.5">
             <div className="flex items-center gap-2.5">
-              <div className="h-9 w-9 rounded-lg bg-white/10 border border-white/15 flex items-center justify-center p-1.5 shrink-0">
+              <div className="h-9 w-9 rounded-lg bg-[#172554] ring-1 ring-white/15 flex items-center justify-center p-1.5 shrink-0">
                 <img
                   src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
                   alt="Logo Smart Tech Digital Indonesia"
-                  className="w-full h-full object-contain"
+                  className="w-full h-full object-contain block"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
                   }}
@@ -91,7 +116,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               </li>
               <li>
                 <a href="#inspirasi" onClick={(e) => handleAnchorLink(e, '#inspirasi')} className="hover:text-white transition-colors">
-                  Demo Website
+                  Demo Website &amp; Aplikasi
                 </a>
               </li>
               <li>
@@ -154,34 +179,34 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                 className="p-4 rounded-xl bg-white/5 border border-blue/40 space-y-3"
               >
                 <div className="flex items-center justify-between gap-2">
-                  <span className="font-mono text-xs text-blue-soft font-semibold">
-                    Akses Portal Internal
+                  <span className="text-xs text-blue-soft font-semibold">
+                    Portal Quick Access
                   </span>
-                  <span className="text-[10px] font-mono text-slate-300">
+                  <span className="text-[10px] text-slate-300">
                     Klik {copyrightClicks}/13
                   </span>
                 </div>
                 <p className="text-slate-300 text-xs leading-relaxed">
-                  Akses Client Portal dan Admin CRM aktif. Klik copyright ke-14 untuk menyembunyikan kembali.
+                  Pilih portal untuk melihat informasi login atau masuk langsung. Klik copyright ke-14 untuk menyembunyikan.
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
                     type="button"
-                    id="btn-portal-client"
-                    onClick={() => onNavigate('/portal')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-mono text-white transition-colors cursor-pointer"
+                    id="btn-portal-admin"
+                    onClick={() => openQuickPortal('admin')}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-sm">lock_open</span>
-                    <span>Portal Klien</span>
+                    <span className="material-symbols-outlined text-sm">admin_panel_settings</span>
+                    <span>Admin Portal</span>
                   </button>
                   <button
                     type="button"
-                    id="btn-portal-admin"
-                    onClick={() => onNavigate('/admin/dashboard')}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-blue hover:bg-blue-hover text-xs font-mono text-white transition-colors cursor-pointer"
+                    id="btn-portal-client"
+                    onClick={() => openQuickPortal('client')}
+                    className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-sm">admin_panel_settings</span>
-                    <span>Portal Admin</span>
+                    <span className="material-symbols-outlined text-sm">lock_open</span>
+                    <span>Client Portal</span>
                   </button>
                 </div>
               </div>
@@ -240,6 +265,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
           </span>
         </div>
       </div>
+      <PortalQuickAccessPanel
+        isOpen={quickPanelOpen}
+        initialPortal={quickPortalTarget}
+        onClose={() => setQuickPanelOpen(false)}
+        onOpenPortalLogin={handleOpenPortalLogin}
+      />
     </footer>
   );
 };

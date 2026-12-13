@@ -344,6 +344,118 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
       );
     `);
 
+    // Demo Access & Admin Approval Requests table (idempotent migration)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS demo_access_requests (
+        id VARCHAR(64) PRIMARY KEY,
+        lead_id VARCHAR(64) NOT NULL,
+        full_name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        whatsapp VARCHAR(64) NOT NULL,
+        business_name VARCHAR(255) NOT NULL,
+        business_category VARCHAR(128),
+        business_website TEXT,
+        selected_service VARCHAR(128) NOT NULL,
+        demo_id VARCHAR(64) NOT NULL,
+        demo_name VARCHAR(255) NOT NULL,
+        demo_slug VARCHAR(128) NOT NULL,
+        demo_url TEXT,
+        approval_status VARCHAR(32) NOT NULL DEFAULT 'Pending Approval',
+        access_status VARCHAR(32) NOT NULL DEFAULT 'Not Granted',
+        pipeline_status VARCHAR(64) NOT NULL DEFAULT 'New Demo Request',
+        sales_pic VARCHAR(128),
+        access_grant_token_hash VARCHAR(128),
+        registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        reviewed_at TIMESTAMPTZ,
+        reviewed_by VARCHAR(255),
+        approved_at TIMESTAMPTZ,
+        approved_by VARCHAR(255),
+        rejected_at TIMESTAMPTZ,
+        rejected_by VARCHAR(255),
+        rejection_reason TEXT,
+        granted_at TIMESTAMPTZ,
+        expires_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ,
+        revoked_by VARCHAR(255),
+        revoke_reason TEXT,
+        first_accessed_at TIMESTAMPTZ,
+        last_accessed_at TIMESTAMPTZ,
+        total_access_count INT NOT NULL DEFAULT 0,
+        admin_notes JSONB DEFAULT '[]'::jsonb,
+        approval_history JSONB DEFAULT '[]'::jsonb,
+        extensions JSONB DEFAULT '[]'::jsonb,
+        customer_notification JSONB DEFAULT '{}'::jsonb,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_approval_status ON demo_access_requests (approval_status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_access_status ON demo_access_requests (access_status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_lead_id ON demo_access_requests (lead_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_demo_slug ON demo_access_requests (demo_slug);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_registered_at ON demo_access_requests (registered_at DESC);`);
+
+    // Idempotent column additions for Private Demo Access Code lifecycle
+    const demoReqAlterStatements = [
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_status VARCHAR(32) NOT NULL DEFAULT 'Not Issued'`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS active_code_id VARCHAR(64)`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_issued_at TIMESTAMPTZ`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_expires_at TIMESTAMPTZ`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_redeemed_at TIMESTAMPTZ`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS demo_access_started_at TIMESTAMPTZ`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS demo_duration_hours INT NOT NULL DEFAULT 168`,
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS active_session_id VARCHAR(64)`,
+    ];
+    for (const stmt of demoReqAlterStatements) {
+      await client.query(stmt);
+    }
+
+    // Normalized Private Demo Access Codes table (Stores salted SHA-256 hash ONLY — never plaintext)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS demo_access_codes (
+        id VARCHAR(64) PRIMARY KEY,
+        request_id VARCHAR(64) NOT NULL,
+        lead_id VARCHAR(64) NOT NULL,
+        demo_id VARCHAR(64) NOT NULL,
+        demo_slug VARCHAR(128) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        code_hash VARCHAR(128) NOT NULL,
+        code_salt VARCHAR(64) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'Active',
+        issued_by VARCHAR(255) NOT NULL,
+        issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        redeemed_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ,
+        note TEXT,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_request_id ON demo_access_codes (request_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_demo_slug ON demo_access_codes (demo_slug);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_status ON demo_access_codes (status);`);
+
+    // Normalized Private Demo Access Sessions table (Activated ONLY upon valid code redemption)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS demo_access_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        request_id VARCHAR(64) NOT NULL,
+        lead_id VARCHAR(64) NOT NULL,
+        code_id VARCHAR(64) NOT NULL,
+        demo_id VARCHAR(64) NOT NULL,
+        demo_slug VARCHAR(128) NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'Active',
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        last_accessed_at TIMESTAMPTZ,
+        revoked_at TIMESTAMPTZ,
+        access_count INT NOT NULL DEFAULT 0,
+        updated_at TIMESTAMPTZ DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_request_id ON demo_access_sessions (request_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_demo_slug ON demo_access_sessions (demo_slug);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_status ON demo_access_sessions (status);`);
+
     await client.query('COMMIT');
     console.log('[PostgreSQL] Database schema verified & ready.');
     return true;
@@ -712,6 +824,194 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           ON CONFLICT (id) DO NOTHING
         `, [
           log.id, log.timestamp || new Date().toISOString(), log.user, log.module, log.action, log.details || null
+        ]);
+      }
+    }
+
+    // 8. Demo Approval & Access Requests
+    if (Array.isArray(adminData.demoRegistrations)) {
+      for (const req of adminData.demoRegistrations) {
+        await client.query(`
+          INSERT INTO demo_access_requests (
+            id, lead_id, full_name, email, whatsapp, business_name, business_category,
+            business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
+            approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
+            registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
+            rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
+            revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
+            total_access_count, admin_notes, approval_history, extensions, customer_notification,
+            code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
+            demo_access_started_at, demo_duration_hours, active_session_id,
+            updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9, $10, $11, $12, $13,
+            $14, $15, $16, $17, $18,
+            $19, $20, $21, $22, $23,
+            $24, $25, $26, $27, $28,
+            $29, $30, $31, $32, $33,
+            $34, $35, $36, $37, $38,
+            $39, $40, $41, $42, $43,
+            $44, $45, $46,
+            NOW()
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            approval_status = EXCLUDED.approval_status,
+            access_status = EXCLUDED.access_status,
+            pipeline_status = EXCLUDED.pipeline_status,
+            sales_pic = EXCLUDED.sales_pic,
+            access_grant_token_hash = EXCLUDED.access_grant_token_hash,
+            reviewed_at = EXCLUDED.reviewed_at,
+            reviewed_by = EXCLUDED.reviewed_by,
+            approved_at = EXCLUDED.approved_at,
+            approved_by = EXCLUDED.approved_by,
+            rejected_at = EXCLUDED.rejected_at,
+            rejected_by = EXCLUDED.rejected_by,
+            rejection_reason = EXCLUDED.rejection_reason,
+            granted_at = EXCLUDED.granted_at,
+            expires_at = EXCLUDED.expires_at,
+            revoked_at = EXCLUDED.revoked_at,
+            revoked_by = EXCLUDED.revoked_by,
+            revoke_reason = EXCLUDED.revoke_reason,
+            first_accessed_at = EXCLUDED.first_accessed_at,
+            last_accessed_at = EXCLUDED.last_accessed_at,
+            total_access_count = EXCLUDED.total_access_count,
+            admin_notes = EXCLUDED.admin_notes,
+            approval_history = EXCLUDED.approval_history,
+            extensions = EXCLUDED.extensions,
+            customer_notification = EXCLUDED.customer_notification,
+            code_status = EXCLUDED.code_status,
+            active_code_id = EXCLUDED.active_code_id,
+            code_issued_at = EXCLUDED.code_issued_at,
+            code_expires_at = EXCLUDED.code_expires_at,
+            code_redeemed_at = EXCLUDED.code_redeemed_at,
+            demo_access_started_at = EXCLUDED.demo_access_started_at,
+            demo_duration_hours = EXCLUDED.demo_duration_hours,
+            active_session_id = EXCLUDED.active_session_id,
+            updated_at = NOW()
+        `, [
+          req.id,
+          req.leadId,
+          req.fullName,
+          req.email,
+          req.whatsapp,
+          req.businessName,
+          req.businessCategory || null,
+          req.businessWebsite || null,
+          req.selectedService || 'Website Development',
+          req.demoId,
+          req.demoName,
+          req.demoSlug,
+          req.demoUrl || null,
+          req.approvalStatus || 'Pending Approval',
+          req.accessStatus || 'Not Granted',
+          req.pipelineStatus || 'New Demo Request',
+          req.salesPic || null,
+          req.accessGrantTokenHash || null,
+          req.registeredAt || new Date().toISOString(),
+          req.reviewedAt || null,
+          req.reviewedBy || null,
+          req.approvedAt || null,
+          req.approvedBy || null,
+          req.rejectedAt || null,
+          req.rejectedBy || null,
+          req.rejectionReason || null,
+          req.grantedAt || null,
+          req.expiresAt || null,
+          req.revokedAt || null,
+          req.revokedBy || null,
+          req.revokeReason || null,
+          req.firstAccessedAt || null,
+          req.lastAccessedAt || null,
+          req.totalAccessCount || 0,
+          JSON.stringify(req.adminNotes || []),
+          JSON.stringify(req.approvalHistory || []),
+          JSON.stringify(req.extensions || []),
+          JSON.stringify(req.customerNotification || {}),
+          req.codeStatus || 'Not Issued',
+          req.activeCodeId || null,
+          req.codeIssuedAt || null,
+          req.codeExpiresAt || null,
+          req.codeRedeemedAt || null,
+          req.demoAccessStartedAt || null,
+          req.demoDurationHours || 168,
+          req.activeSessionId || null,
+        ]);
+      }
+    }
+
+    // 9. Private Demo Access Codes (Hash-only)
+    if (Array.isArray(adminData.demoAccessCodes)) {
+      for (const code of adminData.demoAccessCodes) {
+        await client.query(`
+          INSERT INTO demo_access_codes (
+            id, request_id, lead_id, demo_id, demo_slug, email,
+            code_hash, code_salt, status, issued_by, issued_at,
+            expires_at, redeemed_at, revoked_at, note, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11,
+            $12, $13, $14, $15, NOW()
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            status = EXCLUDED.status,
+            redeemed_at = EXCLUDED.redeemed_at,
+            revoked_at = EXCLUDED.revoked_at,
+            note = EXCLUDED.note,
+            updated_at = NOW()
+        `, [
+          code.id,
+          code.requestId,
+          code.leadId,
+          code.demoId,
+          code.demoSlug,
+          code.email,
+          code.codeHash,
+          code.codeSalt,
+          code.status,
+          code.issuedBy,
+          code.issuedAt,
+          code.expiresAt,
+          code.redeemedAt || null,
+          code.revokedAt || null,
+          code.note || null,
+        ]);
+      }
+    }
+
+    // 10. Private Demo Access Sessions
+    if (Array.isArray(adminData.demoAccessSessions)) {
+      for (const sess of adminData.demoAccessSessions) {
+        await client.query(`
+          INSERT INTO demo_access_sessions (
+            id, request_id, lead_id, code_id, demo_id, demo_slug,
+            status, started_at, expires_at, last_accessed_at, revoked_at,
+            access_count, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11,
+            $12, NOW()
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            status = EXCLUDED.status,
+            expires_at = EXCLUDED.expires_at,
+            last_accessed_at = EXCLUDED.last_accessed_at,
+            revoked_at = EXCLUDED.revoked_at,
+            access_count = EXCLUDED.access_count,
+            updated_at = NOW()
+        `, [
+          sess.id,
+          sess.requestId,
+          sess.leadId,
+          sess.codeId,
+          sess.demoId,
+          sess.demoSlug,
+          sess.status,
+          sess.startedAt,
+          sess.expiresAt,
+          sess.lastAccessedAt || null,
+          sess.revokedAt || null,
+          sess.accessCount || 0,
         ]);
       }
     }

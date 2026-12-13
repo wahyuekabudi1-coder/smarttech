@@ -1,739 +1,663 @@
 import React, { useState, useEffect } from 'react';
-import type { DashboardSummary, LeadAnalyticsData } from '../../types';
+import type { DashboardSummary } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { CalendarView } from './CalendarView';
+import { ReportsView } from './ReportsView';
+
+export type OverviewSubTab = 'summary' | 'schedule' | 'reports';
 
 interface DashboardViewProps {
+  initialTab?: OverviewSubTab;
   onNavigate: (path: string) => void;
-  onLogoUpdated: (newVersion: number) => void;
-  logoVersion: number;
+  onToast?: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
+  onLogoUpdated?: (newVersion: number) => void;
+  logoVersion?: number;
 }
 
-type DatePreset = 'all' | 'today' | '7d' | '30d' | 'month' | 'custom';
+function buildWhatsAppHref(rawPhone: string, message: string): string {
+  let digits = (rawPhone || '').replace(/\D/g, '');
+  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
+  else if (digits.startsWith('8')) digits = `62${digits}`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+}
 
-function formatDateInput(d: Date): string {
-  return d.toISOString().slice(0, 10);
+function formatRupiahCompact(amount: number): string {
+  if (!amount) return 'Rp 0';
+  if (amount >= 1_000_000_000) {
+    return `Rp ${(amount / 1_000_000_000).toFixed(1).replace(/\.0$/, '')} M`;
+  }
+  if (amount >= 1_000_000) {
+    return `Rp ${(amount / 1_000_000).toFixed(1).replace(/\.0$/, '')} jt`;
+  }
+  return `Rp ${amount.toLocaleString('id-ID')}`;
+}
+
+function formatDateShort(raw?: string): string {
+  if (!raw) return '-';
+  const parsed = new Date(raw);
+  if (Number.isNaN(parsed.getTime())) return raw;
+  return new Intl.DateTimeFormat('id-ID', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(parsed);
 }
 
 export const DashboardView: React.FC<DashboardViewProps> = ({
+  initialTab = 'summary',
   onNavigate,
-  onLogoUpdated,
-  logoVersion,
+  onToast,
 }) => {
+  const [activeTab, setActiveTab] = useState<OverviewSubTab>(initialTab);
   const [data, setData] = useState<DashboardSummary | null>(null);
-  const [analytics, setAnalytics] = useState<LeadAnalyticsData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [analyticsLoading, setAnalyticsLoading] = useState(false);
-
-  // Analytics date range filter
-  const [datePreset, setDatePreset] = useState<DatePreset>('all');
-  const [customFrom, setCustomFrom] = useState<string>('');
-  const [customTo, setCustomTo] = useState<string>('');
-
-  // Logo upload state
-  const [selectedLogoBase64, setSelectedLogoBase64] = useState<string | null>(null);
-  const [logoFileDetails, setLogoFileDetails] = useState<string | null>(null);
-  const [isUploadingLogo, setIsUploadingLogo] = useState(false);
-  const [uploadFeedback, setUploadFeedback] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
-
-  const fetchDashboard = async () => {
-    try {
-      const [dashRes, analyticsRes] = await Promise.all([
-        adminFetch('/api/admin/dashboard'),
-        adminFetch('/api/admin/leads/analytics'),
-      ]);
-      const dashJson = await dashRes.json();
-      const analyticsJson = await analyticsRes.json();
-      if (dashJson.success && dashJson.data) {
-        setData(dashJson.data);
-      }
-      if (analyticsJson.success && analyticsJson.data) {
-        setAnalytics(analyticsJson.data);
-      }
-    } catch {
-      // handled gracefully by empty/fallback state
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  const fetchFilteredAnalytics = async (from?: string, to?: string) => {
-    setAnalyticsLoading(true);
-    try {
-      const params = new URLSearchParams();
-      if (from) params.set('from', from);
-      if (to) params.set('to', to);
-      const res = await adminFetch(`/api/admin/leads/analytics?${params.toString()}`);
-      const json = await res.json();
-      if (json.success && json.data) {
-        setAnalytics(json.data);
-      }
-    } catch {
-      // ignore transient error
-    } finally {
-      setAnalyticsLoading(false);
-    }
-  };
 
   useEffect(() => {
-    fetchDashboard();
-  }, []);
+    setActiveTab(initialTab);
+  }, [initialTab]);
 
-  const handleSelectPreset = (preset: DatePreset) => {
-    setDatePreset(preset);
-    const now = new Date();
-    if (preset === 'all') {
-      setCustomFrom('');
-      setCustomTo('');
-      fetchFilteredAnalytics();
-    } else if (preset === 'today') {
-      const today = formatDateInput(now);
-      setCustomFrom(today);
-      setCustomTo(today);
-      fetchFilteredAnalytics(today, today);
-    } else if (preset === '7d') {
-      const start = new Date(now);
-      start.setDate(start.getDate() - 6);
-      const from = formatDateInput(start);
-      const to = formatDateInput(now);
-      setCustomFrom(from);
-      setCustomTo(to);
-      fetchFilteredAnalytics(from, to);
-    } else if (preset === '30d') {
-      const start = new Date(now);
-      start.setDate(start.getDate() - 29);
-      const from = formatDateInput(start);
-      const to = formatDateInput(now);
-      setCustomFrom(from);
-      setCustomTo(to);
-      fetchFilteredAnalytics(from, to);
-    } else if (preset === 'month') {
-      const start = new Date(now.getFullYear(), now.getMonth(), 1);
-      const from = formatDateInput(start);
-      const to = formatDateInput(now);
-      setCustomFrom(from);
-      setCustomTo(to);
-      fetchFilteredAnalytics(from, to);
-    }
-  };
-
-  const handleApplyCustomRange = (e: React.FormEvent) => {
-    e.preventDefault();
-    setDatePreset('custom');
-    fetchFilteredAnalytics(customFrom || undefined, customTo || undefined);
-  };
-
-  const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      const base64 = event.target?.result as string;
-      setSelectedLogoBase64(base64);
-      setLogoFileDetails(`${file.name} (${Math.round(file.size / 1024)} KB)`);
-      setUploadFeedback(null);
-    };
-    reader.readAsDataURL(file);
-  };
-
-  const handleSaveLogo = async () => {
-    if (!selectedLogoBase64) return;
-    setIsUploadingLogo(true);
-    setUploadFeedback(null);
-
-    try {
-      const res = await adminFetch('/api/upload-logo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageData: selectedLogoBase64 }),
-      });
-
-      const resData = await res.json();
-      if (resData.success) {
-        setUploadFeedback({
-          type: 'success',
-          msg: `Berhasil! Logo baru tersimpan di ${resData.filePath}. Seluruh logo website telah diperbarui.`,
-        });
-        onLogoUpdated(Date.now());
-      } else {
-        setUploadFeedback({
-          type: 'error',
-          msg: `Gagal: ${resData.error || 'Terjadi kesalahan sistem'}`,
-        });
+  useEffect(() => {
+    let active = true;
+    const fetchDashboard = async () => {
+      try {
+        const res = await adminFetch('/api/admin/dashboard');
+        const json = await res.json();
+        if (active && json.success && json.data) {
+          setData(json.data);
+        }
+      } catch {
+        // handled cleanly by empty state
+      } finally {
+        if (active) setLoading(false);
       }
-    } catch {
-      setUploadFeedback({
-        type: 'error',
-        msg: 'Koneksi gagal saat mengunggah logo.',
-      });
-    } finally {
-      setIsUploadingLogo(false);
-    }
-  };
-
-  if (loading) {
-    return (
-      <div className="flex justify-center items-center py-24">
-        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue"></div>
-      </div>
-    );
-  }
+    };
+    fetchDashboard();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const kpi = data?.kpi || {
     totalLeads: 0,
+    newLeads: 0,
     unfollowedLeads: 0,
-    unreadNotifications: 0,
-    totalConsultations: 0,
-    newConsultations: 0,
-    activeClients: 0,
+    followUpPending: 0,
     pendingProposals: 0,
     activeProjects: 0,
     unpaidInvoices: 0,
-    estimatedRevenue: 0,
     collectedRevenue: 0,
+    totalRevenue: 0,
+    estimatedRevenue: 0,
+    pendingInvoicesAmount: 0,
+    pendingDemoApprovals: 0,
+    totalConsultations: 0,
+    newConsultations: 0,
   };
 
-  const renderHorizontalBars = (
-    items: Array<{ label: string; count: number }>,
-    emptyText: string,
-    barColor: string
-  ) => {
-    if (!items || items.length === 0) {
-      return <p className="text-xs text-slate-400 py-6 text-center">{emptyText}</p>;
-    }
-    const maxVal = Math.max(...items.map((i) => i.count), 1);
-    const total = items.reduce((s, i) => s + i.count, 0) || 1;
-    return (
-      <div className="space-y-3">
-        {items.slice(0, 6).map((item) => {
-          const widthPct = Math.max(6, Math.round((item.count / maxVal) * 100));
-          const sharePct = Math.round((item.count / total) * 100);
-          return (
-            <div key={item.label} className="space-y-1">
-              <div className="flex items-center justify-between text-xs gap-2">
-                <span className="font-medium text-navy truncate">{item.label}</span>
-                <span className="font-mono text-slate-600 shrink-0">
-                  {item.count} <span className="text-slate-400">({sharePct}%)</span>
-                </span>
-              </div>
-              <div className="w-full h-2 rounded-full bg-slate-100 overflow-hidden">
-                <div
-                  className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-                  style={{ width: `${widthPct}%` }}
-                />
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    );
+  const pendingDemos = data?.pendingDemoRequests || [];
+  const followUpLeads = data?.followUpLeads || [];
+  const pendingProposals = data?.pendingProposalsList || [];
+  const activeProjects = data?.activeProjects || [];
+  const unpaidInvoices = data?.unpaidInvoicesList || [];
+  const recentActivity = data?.recentActivity || [];
+  const upcomingEvents = data?.upcomingEvents || [];
+
+  const handleTabSwitch = (tab: OverviewSubTab) => {
+    setActiveTab(tab);
+    if (tab === 'summary') onNavigate('/admin/dashboard');
+    if (tab === 'schedule') onNavigate('/admin/calendar');
+    if (tab === 'reports') onNavigate('/admin/reports');
   };
 
-  const dailyMax = Math.max(...(analytics?.dailyTrend || []).map((d) => d.count), 1);
+  const kpiCards = [
+    {
+      label: 'Total Leads',
+      value: String(kpi.totalLeads ?? 0),
+      sub: 'Seluruh prospek CRM',
+      path: '/admin/leads',
+      accent: 'text-[#171E24]',
+    },
+    {
+      label: 'Leads Baru',
+      value: String(kpi.newLeads ?? kpi.unfollowedLeads ?? 0),
+      sub: 'Belum dihubungi',
+      path: '/admin/leads?filter=new',
+      accent: 'text-[#2F70F2]',
+    },
+    {
+      label: 'Follow-up Pending',
+      value: String(kpi.followUpPending ?? kpi.unfollowedLeads ?? 0),
+      sub: 'Perlu tindak lanjut',
+      path: '/admin/leads?filter=followup',
+      accent: (kpi.followUpPending ?? 0) > 0 ? 'text-amber-700' : 'text-[#171E24]',
+    },
+    {
+      label: 'Demo Menunggu Persetujuan',
+      value: String(kpi.pendingDemoApprovals ?? 0),
+      sub: 'Review sebelum akses 168j',
+      path: '/admin/demo-approvals',
+      accent: (kpi.pendingDemoApprovals ?? 0) > 0 ? 'text-amber-700' : 'text-[#171E24]',
+    },
+    {
+      label: 'Proposal Terkirim',
+      value: String(kpi.pendingProposals ?? 0),
+      sub: 'Menunggu keputusan klien',
+      path: '/admin/proposals',
+      accent: 'text-[#171E24]',
+    },
+    {
+      label: 'Proyek Aktif',
+      value: String(kpi.activeProjects ?? 0),
+      sub: 'Sedang berjalan',
+      path: '/admin/projects',
+      accent: 'text-[#2F70F2]',
+    },
+    {
+      label: 'Invoice Belum Dibayar',
+      value: String(kpi.unpaidInvoices ?? 0),
+      sub:
+        (kpi.pendingInvoicesAmount ?? 0) > 0
+          ? formatRupiahCompact(kpi.pendingInvoicesAmount ?? 0)
+          : 'Tidak ada tunggakan',
+      path: '/admin/finance',
+      accent: (kpi.unpaidInvoices ?? 0) > 0 ? 'text-red-600' : 'text-[#171E24]',
+    },
+    {
+      label: 'Pendapatan',
+      value: formatRupiahCompact(kpi.collectedRevenue ?? kpi.totalRevenue ?? 0),
+      sub: 'Pembayaran terverifikasi',
+      path: '/admin/finance',
+      accent: 'text-emerald-700',
+    },
+  ];
 
   return (
-    <div className="space-y-8 max-w-7xl mx-auto">
-      {/* Welcome Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 bg-gradient-to-r from-navy to-blue-900 p-6 md:p-8 rounded-2xl text-white shadow-md">
-        <div>
-          <span className="text-xs font-mono font-semibold tracking-wider text-blue-soft uppercase">
-            Smart Tech CRM &amp; Management Hub
-          </span>
-          <h2 className="text-2xl md:text-3xl font-heading font-extrabold mt-1">
-            Analitik Leads &amp; Operasional Bisnis
-          </h2>
-          <p className="text-blue-soft text-sm mt-1 max-w-2xl">
-            Pantau akuisisi leads secara real-time, lakukan tindak lanjut digital terukur, dan kelola eksekusi proyek hingga pelunasan.
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header & Integrated Overview Sub-Navigation (Ringkasan / Jadwal / Laporan) */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+        <div className="min-w-0">
+          <h1 className="type-h1 text-[#171E24] font-heading">
+            Overview
+          </h1>
+          <p className="text-sm text-slate-600 mt-1">
+            Ringkasan operasional Smart Tech: leads masuk, persetujuan demo, proyek berjalan, dan tagihan prioritas.
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-          <button
-            onClick={() => onNavigate('/admin/leads')}
-            className="inline-flex items-center gap-2 bg-white/15 hover:bg-white/25 text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all cursor-pointer border border-white/20"
-          >
-            <span className="material-symbols-outlined text-lg">groups</span>
-            <span>Kelola Leads ({kpi.unfollowedLeads || 0} Baru)</span>
-          </button>
-          <button
-            onClick={() => onNavigate('/admin/leads/new')}
-            className="inline-flex items-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-xs sm:text-sm px-4 py-2.5 rounded-xl transition-all shadow-sm cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-lg">person_add</span>
-            <span>Input Lead</span>
-          </button>
+
+        <div
+          role="tablist"
+          aria-label="Bagian Overview"
+          className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-lg self-start sm:self-auto"
+        >
+          {(
+            [
+              ['summary', 'Ringkasan'],
+              ['schedule', 'Jadwal'],
+              ['reports', 'Laporan'],
+            ] as Array<[OverviewSubTab, string]>
+          ).map(([tabKey, label]) => (
+            <button
+              key={tabKey}
+              type="button"
+              role="tab"
+              aria-selected={activeTab === tabKey}
+              onClick={() => handleTabSwitch(tabKey)}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                activeTab === tabKey
+                  ? 'bg-[#2F70F2] text-white'
+                  : 'text-slate-600 hover:text-[#171E24]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* =====================================================================
-          LEAD GENERATION ANALYTICS (100% REAL DATABASE METRICS)
-      ===================================================================== */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-          <div>
-            <span className="font-mono text-[11px] text-blue font-semibold uppercase tracking-wider">
-              Analitik Lead Generation Real-Time
-            </span>
-            <h3 className="font-heading font-bold text-xl text-navy mt-0.5">
-              Performa Akuisisi &amp; Konversi Leads
-            </h3>
-          </div>
+      {/* Sub-tab: Jadwal Penting (Integrated Calendar) */}
+      {activeTab === 'schedule' && (
+        <CalendarView
+          onToast={(title, msg) => onToast?.(title, msg, 'success')}
+        />
+      )}
 
-          {/* Date Range Filter */}
-          <div className="flex flex-wrap items-center gap-2">
-            {(
-              [
-                ['all', 'Semua'],
-                ['today', 'Hari Ini'],
-                ['7d', '7 Hari'],
-                ['30d', '30 Hari'],
-                ['month', 'Bulan Ini'],
-              ] as Array<[DatePreset, string]>
-            ).map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => handleSelectPreset(key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  datePreset === key
-                    ? 'bg-navy text-white'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
+      {/* Sub-tab: Laporan Bisnis (Integrated Reports) */}
+      {activeTab === 'reports' && <ReportsView />}
 
-            <form onSubmit={handleApplyCustomRange} className="flex items-center gap-1.5 ml-1">
-              <input
-                type="date"
-                value={customFrom}
-                onChange={(e) => setCustomFrom(e.target.value)}
-                className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono text-navy"
-                aria-label="Tanggal mulai"
-              />
-              <span className="text-slate-400 text-xs">–</span>
-              <input
-                type="date"
-                value={customTo}
-                onChange={(e) => setCustomTo(e.target.value)}
-                className="px-2 py-1 rounded-lg border border-slate-200 text-xs font-mono text-navy"
-                aria-label="Tanggal akhir"
-              />
-              <button
-                type="submit"
-                className="px-2.5 py-1.5 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold cursor-pointer"
-              >
-                Filter
-              </button>
-            </form>
-          </div>
-        </div>
-
-        {/* 8 Core Lead Metrics Grid */}
-        <div className={`grid grid-cols-2 sm:grid-cols-4 gap-4 transition-opacity ${analyticsLoading ? 'opacity-60' : 'opacity-100'}`}>
-          <div className="p-4 rounded-xl bg-ice border border-slate-200">
-            <span className="block font-mono text-[10px] text-slate-500 uppercase">Total Leads (Rentang)</span>
-            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
-              {analytics?.totals.totalLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-blue-50/70 border border-blue-200">
-            <span className="block font-mono text-[10px] text-blue uppercase">Leads Hari Ini</span>
-            <span className="font-heading font-extrabold text-2xl text-blue mt-1 block">
-              {analytics?.totals.todayLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-ice border border-slate-200">
-            <span className="block font-mono text-[10px] text-slate-500 uppercase">Leads Minggu Ini</span>
-            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
-              {analytics?.totals.weekLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-ice border border-slate-200">
-            <span className="block font-mono text-[10px] text-slate-500 uppercase">Leads Bulan Ini</span>
-            <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
-              {analytics?.totals.monthLeads ?? 0}
-            </span>
-          </div>
-
-          <div className="p-4 rounded-xl bg-amber-50/80 border border-amber-200">
-            <span className="block font-mono text-[10px] text-amber-800 uppercase">Belum Di-follow-up</span>
-            <span className="font-heading font-extrabold text-2xl text-amber-600 mt-1 block">
-              {analytics?.totals.unfollowedLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-emerald-50/80 border border-emerald-200">
-            <span className="block font-mono text-[10px] text-emerald-800 uppercase">Leads Won</span>
-            <span className="font-heading font-extrabold text-2xl text-emerald-600 mt-1 block">
-              {analytics?.totals.wonLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-red-50/70 border border-red-200">
-            <span className="block font-mono text-[10px] text-red-700 uppercase">Leads Lost</span>
-            <span className="font-heading font-extrabold text-2xl text-red-600 mt-1 block">
-              {analytics?.totals.lostLeads ?? 0}
-            </span>
-          </div>
-          <div className="p-4 rounded-xl bg-indigo-50/80 border border-indigo-200">
-            <span className="block font-mono text-[10px] text-indigo-800 uppercase">Conversion Rate</span>
-            <span className="font-heading font-extrabold text-2xl text-indigo-700 mt-1 block">
-              {analytics?.totals.conversionRate ?? 0}%
-            </span>
-          </div>
-        </div>
-
-        {/* Daily Trend Bar Chart (Last 14 Days) */}
-        <div className="p-5 rounded-xl bg-ice border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between">
-            <h4 className="font-heading font-bold text-sm text-navy">
-              Tren Masuknya Leads (14 Hari Terakhir)
-            </h4>
-            <span className="font-mono text-[11px] text-slate-500">Data Database Langsung</span>
-          </div>
-          <div className="grid grid-cols-14 gap-1.5 items-end h-32 pt-4">
-            {(analytics?.dailyTrend || []).map((day) => {
-              const heightPct = day.count === 0 ? 4 : Math.max(14, Math.round((day.count / dailyMax) * 100));
-              return (
-                <div key={day.date} className="flex flex-col items-center justify-end h-full gap-1 group">
-                  <span className="font-mono text-[10px] font-bold text-navy opacity-80">
-                    {day.count > 0 ? day.count : ''}
-                  </span>
-                  <div className="w-full flex-1 flex items-end">
-                    <div
-                      title={`${day.date}: ${day.count} leads`}
-                      className={`w-full rounded-t-md transition-all ${
-                        day.count > 0 ? 'bg-blue group-hover:bg-navy' : 'bg-slate-200'
-                      }`}
-                      style={{ height: `${heightPct}%` }}
-                    />
-                  </div>
-                  <span className="font-mono text-[9px] text-slate-400">
-                    {day.date.slice(8)}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-        </div>
-
-        {/* Visual Breakdown Charts: By Service, By Source, By Budget */}
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
-            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
-              <span className="material-symbols-outlined text-blue text-base">layers</span>
-              <span>Leads Berdasarkan Layanan</span>
-            </h4>
-            {renderHorizontalBars(
-              analytics?.byService || [],
-              'Belum ada data layanan pada rentang ini.',
-              'bg-blue'
-            )}
-          </div>
-
-          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
-            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
-              <span className="material-symbols-outlined text-indigo-600 text-base">hub</span>
-              <span>Leads Berdasarkan Sumber</span>
-            </h4>
-            {renderHorizontalBars(
-              analytics?.bySource || [],
-              'Belum ada data sumber pada rentang ini.',
-              'bg-indigo-600'
-            )}
-          </div>
-
-          <div className="p-5 rounded-xl border border-slate-200 bg-white space-y-3">
-            <h4 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
-              <span className="material-symbols-outlined text-emerald-600 text-base">payments</span>
-              <span>Leads Berdasarkan Anggaran</span>
-            </h4>
-            {renderHorizontalBars(
-              analytics?.byBudget || [],
-              'Belum ada data anggaran pada rentang ini.',
-              'bg-emerald-600'
-            )}
-          </div>
-        </div>
-      </div>
-
-      {/* Operational KPI Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5">
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Permintaan Konsultasi
-            </span>
-            <span className="w-9 h-9 rounded-xl bg-blue-50 text-blue flex items-center justify-center material-symbols-outlined text-lg">
-              contact_support
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-navy">{kpi.newConsultations}</span>
-            <span className="text-xs text-slate-500">dari {kpi.totalConsultations} total</span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex justify-between text-xs">
-            <button
-              onClick={() => onNavigate('/admin/consultations')}
-              className="text-blue font-semibold hover:underline cursor-pointer"
-            >
-              Kelola Permintaan &rarr;
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Proyek Berjalan
-            </span>
-            <span className="w-9 h-9 rounded-xl bg-indigo-50 text-indigo-600 flex items-center justify-center material-symbols-outlined text-lg">
-              rocket_launch
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-navy">{kpi.activeProjects}</span>
-            <span className="text-xs text-slate-500">Proyek aktif</span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex justify-between text-xs">
-            <button
-              onClick={() => onNavigate('/admin/projects')}
-              className="text-blue font-semibold hover:underline cursor-pointer"
-            >
-              Lihat Proyek &rarr;
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Tagihan Menunggu
-            </span>
-            <span className="w-9 h-9 rounded-xl bg-amber-50 text-amber-600 flex items-center justify-center material-symbols-outlined text-lg">
-              receipt_long
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-2">
-            <span className="text-3xl font-extrabold text-navy">{kpi.unpaidInvoices}</span>
-            <span className="text-xs text-slate-500">Perlu diproses</span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex justify-between text-xs">
-            <button
-              onClick={() => onNavigate('/admin/invoices')}
-              className="text-blue font-semibold hover:underline cursor-pointer"
-            >
-              Kelola Invoicing &rarr;
-            </button>
-          </div>
-        </div>
-
-        <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-500 uppercase tracking-wider">
-              Estimasi Revenue
-            </span>
-            <span className="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center material-symbols-outlined text-lg">
-              payments
-            </span>
-          </div>
-          <div className="mt-3 flex items-baseline gap-1">
-            <span className="text-2xl font-extrabold text-navy truncate">
-              Rp {(kpi.estimatedRevenue || 0).toLocaleString('id-ID')}
-            </span>
-          </div>
-          <div className="mt-3 pt-3 border-t border-slate-100 flex justify-between text-xs">
-            <button
-              onClick={() => onNavigate('/admin/reports')}
-              className="text-blue font-semibold hover:underline cursor-pointer"
-            >
-              Lihat Laporan &rarr;
-            </button>
-          </div>
-        </div>
-      </div>
-
-      {/* Grid: Recent Leads & Active Projects */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
-        {/* Left: Recent Leads */}
-        <div className="lg:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-lg text-navy">
-              Leads Masuk Terbaru
-            </h3>
-            <button
-              onClick={() => onNavigate('/admin/leads')}
-              className="text-xs font-mono text-blue hover:underline cursor-pointer"
-            >
-              Semua Leads &rarr;
-            </button>
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {(data?.recentLeads || []).length === 0 ? (
-              <p className="py-6 text-center text-xs text-slate-400">
-                Belum ada leads masuk.
-              </p>
-            ) : (
-              (data?.recentLeads || []).slice(0, 6).map((lead) => (
-                <div key={lead.id} className="py-3.5 flex items-center justify-between gap-4">
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-xs text-blue font-bold">{lead.id}</span>
-                      <span className="font-semibold text-sm text-navy truncate">{lead.name}</span>
-                      {lead.company && (
-                        <span className="text-xs text-slate-400 truncate hidden sm:inline">
-                          ({lead.company})
-                        </span>
-                      )}
-                    </div>
-                    <span className="text-xs text-slate-500 block truncate">
-                      {lead.serviceInterest || lead.interestSource || 'Konsultasi Digital'} •{' '}
-                      {lead.source}
-                      {lead.budget ? ` • ${lead.budget}` : ''}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-2.5 shrink-0">
-                    <span className="px-2 py-0.5 rounded-full text-[11px] font-mono bg-blue-soft text-blue font-semibold border border-blue-border">
-                      {lead.status}
-                    </span>
+      {/* Sub-tab: Ringkasan Control Center */}
+      {activeTab === 'summary' && (
+        <>
+          {loading ? (
+            <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+              {Array.from({ length: 8 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="bg-white rounded-xl border border-slate-200 p-4 h-[108px] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-6">
+              {/* 1. RINGKASAN BISNIS (8 Focused Decision Metrics) */}
+              <section aria-label="Ringkasan Bisnis">
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+                  {kpiCards.map((card) => (
                     <button
-                      onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
-                      className="p-1 rounded-lg text-slate-400 hover:text-navy cursor-pointer"
-                      aria-label={`Buka lead ${lead.name}`}
+                      key={card.label}
+                      type="button"
+                      onClick={() => onNavigate(card.path)}
+                      className="text-left bg-white rounded-xl border border-slate-200 hover:border-[#2F70F2]/60 p-4 transition-colors cursor-pointer flex flex-col justify-between min-h-[108px]"
                     >
-                      <span className="material-symbols-outlined text-lg">chevron_right</span>
+                      <span className="text-xs font-medium text-slate-500 leading-snug">
+                        {card.label}
+                      </span>
+                      <span
+                        className={`type-metric-sm font-heading font-extrabold tabular-nums mt-2 block truncate ${card.accent}`}
+                      >
+                        {card.value}
+                      </span>
+                      <span className="text-[11px] text-slate-500 mt-1 truncate block">
+                        {card.sub}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </section>
+
+              {/* 2 & 3. DEMO APPROVAL QUEUE + LEADS NEEDING FOLLOW-UP */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* 2. Pengajuan Demo Menunggu Persetujuan */}
+                <section className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-heading font-bold text-base text-[#171E24]">
+                        Pengajuan Demo Menunggu Persetujuan
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {pendingDemos.length > 0
+                          ? `${pendingDemos.length} permintaan perlu ditinjau admin`
+                          : 'Semua permintaan demo sudah diproses'}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/demo-approvals')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Lihat Semua
                     </button>
                   </div>
-                </div>
-              ))
-            )}
-          </div>
-        </div>
 
-        {/* Right: Active Projects Overview */}
-        <div className="lg:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <div className="flex items-center justify-between">
-            <h3 className="font-heading font-bold text-lg text-navy">
-              Proyek Aktif
-            </h3>
-            <button
-              onClick={() => onNavigate('/admin/projects')}
-              className="text-xs font-mono text-blue hover:underline cursor-pointer"
-            >
-              Semua Proyek &rarr;
-            </button>
-          </div>
-
-          <div className="space-y-4">
-            {(data?.activeProjects || []).slice(0, 3).map((p) => (
-              <div key={p.id} className="p-4 rounded-xl border border-slate-100 bg-ice space-y-2">
-                <div className="flex justify-between items-start">
-                  <div>
-                    <h4 className="font-heading font-bold text-sm text-navy">{p.title}</h4>
-                    <span className="text-xs text-slate-500">{p.clientName}</span>
+                  <div className="divide-y divide-slate-100 flex-1">
+                    {pendingDemos.length === 0 ? (
+                      <div className="px-5 py-8 text-center space-y-2">
+                        <p className="text-sm text-slate-500">
+                          Tidak ada pengajuan demo yang menunggu persetujuan saat ini.
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/demo-approvals')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Buka Daftar Demo Requests
+                        </button>
+                      </div>
+                    ) : (
+                      pendingDemos.map((req) => (
+                        <div
+                          key={req.id}
+                          className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#171E24] truncate">
+                              {req.fullName}
+                              {req.businessName ? (
+                                <span className="font-normal text-slate-500">
+                                  {' '}
+                                  · {req.businessName}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5 truncate">
+                              {req.demoName} · {req.approvalStatus} · {formatDateShort(req.registeredAt)}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/admin/demo-approvals')}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Review Demo Request
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
-                  <span className="text-xs font-mono font-bold text-blue">
-                    {p.progressPercentage}%
-                  </span>
-                </div>
-                <div className="w-full bg-slate-200 rounded-full h-2 overflow-hidden">
-                  <div
-                    className="bg-blue h-full rounded-full"
-                    style={{ width: `${p.progressPercentage}%` }}
-                  ></div>
-                </div>
+                </section>
+
+                {/* 3. Leads yang Perlu Di-follow-up */}
+                <section className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <h2 className="font-heading font-bold text-base text-[#171E24]">
+                        Leads yang Perlu Di-follow-up
+                      </h2>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        Prospek baru &amp; belum mendapatkan tindak lanjut sales
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/leads?filter=followup')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap shrink-0"
+                    >
+                      Lihat Semua
+                    </button>
+                  </div>
+
+                  <div className="divide-y divide-slate-100 flex-1">
+                    {followUpLeads.length === 0 ? (
+                      <div className="px-5 py-8 text-center text-sm text-slate-500">
+                        Seluruh leads prioritas telah ditindaklanjuti.
+                      </div>
+                    ) : (
+                      followUpLeads.slice(0, 5).map((lead) => (
+                        <div
+                          key={lead.id}
+                          className="px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#171E24] truncate">
+                              {lead.name}
+                              {lead.company ? (
+                                <span className="font-normal text-slate-500">
+                                  {' '}
+                                  · {lead.company}
+                                </span>
+                              ) : null}
+                            </p>
+                            <p className="text-xs text-slate-500 mt-0.5 truncate">
+                              {lead.serviceInterest || lead.interestSource || 'Konsultasi Digital'} ·{' '}
+                              <span className="text-amber-700 font-medium">{lead.status}</span> ·{' '}
+                              {lead.source}
+                            </p>
+                          </div>
+                          <div className="flex items-center gap-2 shrink-0">
+                            {lead.whatsapp && (
+                              <a
+                                href={buildWhatsAppHref(
+                                  lead.whatsapp,
+                                  `Halo ${lead.name}, kami dari Smart Tech Digital Indonesia ingin menindaklanjuti kebutuhan ${lead.serviceInterest || 'digital bisnis Anda'}.`
+                                )}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[38px] inline-flex items-center px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors whitespace-nowrap"
+                              >
+                                WhatsApp
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                              className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-[#F0F7FF] text-[#171E24] text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              Contact Lead
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
               </div>
-            ))}
-          </div>
-        </div>
-      </div>
 
-      {/* Official Logo Upload & Live Replacement Widget */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-6 md:p-8 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div>
-            <h3 className="font-heading font-bold text-lg text-navy flex items-center gap-2">
-              <span className="material-symbols-outlined text-blue">image</span>
-              <span>Pengaturan &amp; Upload Logo Resmi Smart Tech</span>
-            </h3>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Perbarui file visual logo Smart Tech di header, footer, mobile drawer, dan portal klien secara otomatis.
-            </p>
-          </div>
-          <span className="text-xs font-mono text-emerald-600 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200 font-semibold">
-            Live Synced
-          </span>
-        </div>
+              {/* 4, 5, 6. PROPOSALS + ACTIVE PROJECTS + UNPAID INVOICES */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                {/* 4. Proposal Menunggu Respons */}
+                <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h2 className="font-heading font-bold text-base text-[#171E24]">
+                      Proposal Menunggu Respons
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/proposals')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Semua
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100 flex-1">
+                    {pendingProposals.length === 0 ? (
+                      <div className="px-5 py-7 text-center text-xs text-slate-500">
+                        Tidak ada proposal yang menunggu persetujuan.
+                      </div>
+                    ) : (
+                      pendingProposals.map((prop) => (
+                        <div key={prop.id} className="px-5 py-3.5 space-y-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#171E24] truncate">
+                              {prop.title}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
+                              {prop.clientCompany || prop.clientName} · {prop.status}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono tabular-nums text-xs font-bold text-[#171E24]">
+                              Rp {(prop.totalPrice || 0).toLocaleString('id-ID')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/admin/proposals/${prop.id}`)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                            >
+                              View Proposal
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
 
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-center">
-          <div className="md:col-span-4 flex flex-col items-center p-4 bg-ice rounded-xl border border-slate-200">
-            <span className="text-xs font-mono text-slate-500 mb-2">Pratinjau Logo Aktif:</span>
-            <div className="w-24 h-24 rounded-2xl bg-navy p-3 flex items-center justify-center shadow-xs">
-              <img
-                src={selectedLogoBase64 || `/public/images/smart-tech-logo.png?v=${logoVersion}`}
-                alt="Logo Preview"
-                className="w-full h-full object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-                }}
-              />
-            </div>
-            {logoFileDetails && (
-              <span className="text-[11px] font-mono text-blue mt-2 text-center">
-                {logoFileDetails}
-              </span>
-            )}
-          </div>
+                {/* 5. Proyek Sedang Berjalan */}
+                <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h2 className="font-heading font-bold text-base text-[#171E24]">
+                      Proyek Sedang Berjalan
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/projects')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Semua
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100 flex-1">
+                    {activeProjects.length === 0 ? (
+                      <div className="px-5 py-7 text-center text-xs text-slate-500">
+                        Belum ada proyek aktif.
+                      </div>
+                    ) : (
+                      activeProjects.slice(0, 4).map((p) => (
+                        <div key={p.id} className="px-5 py-3.5 space-y-2">
+                          <div className="flex items-start justify-between gap-2">
+                            <div className="min-w-0">
+                              <p className="font-semibold text-sm text-[#171E24] truncate">
+                                {p.title}
+                              </p>
+                              <p className="text-xs text-slate-500 truncate mt-0.5">
+                                {p.clientName} · {p.status} · {p.deadline || '-'}
+                              </p>
+                            </div>
+                            <span className="font-mono tabular-nums text-xs font-bold text-[#2F70F2] shrink-0">
+                              {p.progressPercentage}%
+                            </span>
+                          </div>
+                          <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                            <div
+                              className="bg-[#2F70F2] h-full rounded-full"
+                              style={{ width: `${p.progressPercentage}%` }}
+                            />
+                          </div>
+                          <div className="flex justify-end">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/admin/projects/${p.id}`)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                            >
+                              View Project
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
 
-          <div className="md:col-span-8 space-y-3">
-            <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">
-                Pilih File Logo Baru (PNG / SVG / JPG):
-              </label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={handleLogoFileChange}
-                className="block w-full text-xs text-slate-500 file:mr-4 file:py-2.5 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-blue file:text-white hover:file:bg-blue-hover file:cursor-pointer cursor-pointer border border-slate-200 rounded-lg p-1 bg-white"
-              />
-            </div>
-
-            {uploadFeedback && (
-              <div
-                className={`text-xs p-3 rounded-lg border ${
-                  uploadFeedback.type === 'success'
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-red-50 text-red-800 border-red-200'
-                }`}
-              >
-                {uploadFeedback.msg}
+                {/* 6. Invoice Belum Dibayar */}
+                <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h2 className="font-heading font-bold text-base text-[#171E24]">
+                      Invoice Belum Dibayar
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/finance')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Semua
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100 flex-1">
+                    {unpaidInvoices.length === 0 ? (
+                      <div className="px-5 py-7 text-center text-xs text-slate-500">
+                        Seluruh tagihan sudah lunas.
+                      </div>
+                    ) : (
+                      unpaidInvoices.map((inv) => (
+                        <div key={inv.id} className="px-5 py-3.5 space-y-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#171E24] truncate">
+                              {inv.title}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate mt-0.5">
+                              {inv.clientName} · Jatuh tempo: {inv.dueDate || '-'}
+                            </p>
+                          </div>
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono tabular-nums text-xs font-bold text-red-600">
+                              Rp {(inv.amount || 0).toLocaleString('id-ID')}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                            >
+                              View Invoice
+                            </button>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
               </div>
-            )}
 
-            <div className="flex items-center gap-3 pt-2">
-              <button
-                onClick={handleSaveLogo}
-                disabled={!selectedLogoBase64 || isUploadingLogo}
-                className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-5 py-2.5 rounded-lg shadow-xs transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1.5"
-              >
-                {isUploadingLogo ? (
-                  <>
-                    <span className="material-symbols-outlined animate-spin text-sm">
-                      progress_activity
-                    </span>
-                    <span>Menyimpan...</span>
-                  </>
-                ) : (
-                  <>
-                    <span className="material-symbols-outlined text-sm">check</span>
-                    <span>Terapkan Logo Baru</span>
-                  </>
-                )}
-              </button>
+              {/* 7. AKTIVITAS TERBARU & JADWAL PENTING */}
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+                <section className="lg:col-span-7 bg-white rounded-xl border border-slate-200">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h2 className="font-heading font-bold text-base text-[#171E24]">
+                      Aktivitas Terbaru
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/admin/settings')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Log Audit
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {recentActivity.length === 0 ? (
+                      <div className="px-5 py-7 text-center text-xs text-slate-500">
+                        Belum ada catatan aktivitas terbaru.
+                      </div>
+                    ) : (
+                      recentActivity.slice(0, 6).map((act) => (
+                        <div
+                          key={act.id}
+                          className="px-5 py-3 flex items-start justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#171E24] truncate">
+                              {act.action}
+                              <span className="font-normal text-slate-400"> · {act.module}</span>
+                            </p>
+                            <p className="text-slate-600 mt-0.5 line-clamp-1">{act.details}</p>
+                          </div>
+                          <div className="text-right shrink-0 text-[11px] text-slate-400 font-mono tabular-nums">
+                            <span className="block text-slate-600 font-sans font-medium">
+                              {act.user}
+                            </span>
+                            <span>{formatDateShort(act.timestamp)}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+
+                <section className="lg:col-span-5 bg-white rounded-xl border border-slate-200">
+                  <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
+                    <h2 className="font-heading font-bold text-base text-[#171E24]">
+                      Jadwal Penting
+                    </h2>
+                    <button
+                      type="button"
+                      onClick={() => handleTabSwitch('schedule')}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                    >
+                      Kelola Jadwal
+                    </button>
+                  </div>
+                  <div className="divide-y divide-slate-100">
+                    {upcomingEvents.length === 0 ? (
+                      <div className="px-5 py-7 text-center text-xs text-slate-500">
+                        Belum ada agenda mendatang.
+                      </div>
+                    ) : (
+                      upcomingEvents.slice(0, 5).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="px-5 py-3 flex items-start justify-between gap-3 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-semibold text-[#171E24] truncate">{ev.title}</p>
+                            <p className="text-slate-500 mt-0.5 truncate">
+                              {ev.type}
+                              {ev.clientName ? ` · ${ev.clientName}` : ''} · {ev.location}
+                            </p>
+                          </div>
+                          <div className="text-right shrink-0 font-mono tabular-nums text-[11px] text-[#2F70F2] font-semibold">
+                            <span className="block">{ev.date}</span>
+                            <span className="text-slate-500 font-normal">{ev.time}</span>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </section>
+              </div>
             </div>
-          </div>
-        </div>
-      </div>
+          )}
+        </>
+      )}
     </div>
   );
 };

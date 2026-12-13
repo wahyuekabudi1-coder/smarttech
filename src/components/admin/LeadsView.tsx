@@ -13,6 +13,7 @@ import {
 interface LeadsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
   id?: string;
+  preset?: 'all' | 'new' | 'followup';
   onNavigate: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -121,6 +122,7 @@ function buildDefaultEmailBody(lead: Lead): string {
 export const LeadsView: React.FC<LeadsViewProps> = ({
   mode,
   id,
+  preset = 'all',
   onNavigate,
   onToast,
 }) => {
@@ -1540,136 +1542,211 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         </form>
       </div>
 
-      {/* Table / List View */}
-      <div className="bg-white rounded-xl border border-neutral-border shadow-xs overflow-hidden">
-        {loading ? (
-          <div className="p-8 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
-            <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-            <span>Memuat data leads CRM...</span>
-          </div>
-        ) : leads.length === 0 ? (
-          <div className="p-12 text-center space-y-3">
-            <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-              <span className="material-symbols-outlined text-2xl">person_search</span>
-            </div>
-            <h4 className="font-semibold text-navy text-sm">Belum Ada Data Lead</h4>
-            <p className="text-neutral-muted text-xs max-w-sm mx-auto">
-              {searchQuery || statusFilter !== 'Semua' || marketingFilter !== 'Semua' || sourceFilter !== 'Semua' || serviceFilter !== 'Semua'
-                ? 'Tidak ada data lead yang cocok dengan filter pencarian Anda.'
-                : 'Belum ada prospek lead yang terdaftar. Permintaan dari formulir 2 tahap website akan masuk ke sini secara otomatis.'}
-            </p>
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="bg-slate-50 border-b border-neutral-border text-neutral-muted font-mono uppercase text-[11px]">
-                <tr>
-                  <th className="px-4 py-3">Calon Pelanggan &amp; Bisnis</th>
-                  <th className="px-4 py-3">Layanan &amp; Kualifikasi</th>
-                  <th className="px-4 py-3">Kontak Privat</th>
-                  <th className="px-4 py-3">Sumber &amp; Tanggal</th>
-                  <th className="px-4 py-3">Status CRM</th>
-                  <th className="px-4 py-3">PIC &amp; Jadwal</th>
-                  <th className="px-4 py-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-neutral-border">
-                {leads.map((lead) => {
-                  const isNew = lead.status === 'New Lead' || lead.status === 'Baru';
-                  return (
-                    <tr key={lead.id} className="hover:bg-slate-50/70 transition-colors">
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-1.5">
-                          <span className="font-semibold text-navy text-sm">{lead.name}</span>
-                          {isNew && (
-                            <span className="w-2 h-2 rounded-full bg-blue shrink-0" title="Lead Baru"></span>
+      {/* Table / Mobile Card List View */}
+      {(() => {
+        const newStatuses = new Set(['New Lead', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
+        const followUpStatuses = new Set([
+          'New Lead',
+          'New',
+          'Uncontacted',
+          'Baru',
+          'Belum Dihubungi',
+          'Follow-up Required',
+          'Waiting for Response',
+          'Follow-up Lagi',
+        ]);
+        const visibleLeads =
+          preset === 'new'
+            ? leads.filter((l) => newStatuses.has(l.status))
+            : preset === 'followup'
+            ? leads.filter((l) => followUpStatuses.has(l.status))
+            : leads;
+
+        return (
+          <div className="bg-white rounded-xl border border-neutral-border shadow-xs overflow-hidden">
+            {loading ? (
+              <div className="p-8 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
+                <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+                <span>Memuat data leads CRM...</span>
+              </div>
+            ) : visibleLeads.length === 0 ? (
+              <div className="p-12 text-center space-y-3">
+                <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
+                  <span className="material-symbols-outlined text-2xl">person_search</span>
+                </div>
+                <h4 className="font-semibold text-navy text-sm">Belum Ada Data Lead</h4>
+                <p className="text-neutral-muted text-xs max-w-sm mx-auto">
+                  {preset === 'new'
+                    ? 'Tidak ada lead baru yang belum dihubungi saat ini.'
+                    : preset === 'followup'
+                    ? 'Tidak ada lead yang menunggu follow-up saat ini.'
+                    : searchQuery || statusFilter !== 'Semua' || marketingFilter !== 'Semua' || sourceFilter !== 'Semua' || serviceFilter !== 'Semua'
+                    ? 'Tidak ada data lead yang cocok dengan filter pencarian Anda.'
+                    : 'Belum ada prospek lead yang terdaftar. Permintaan dari formulir 2 tahap website akan masuk ke sini secara otomatis.'}
+                </p>
+              </div>
+            ) : (
+              <>
+                {/* Mobile Card List (< md) */}
+                <div className="md:hidden divide-y divide-slate-100">
+                  {visibleLeads.map((lead) => {
+                    const waDigits = (lead.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
+                    return (
+                      <div key={lead.id} className="p-4 space-y-2.5">
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <p className="font-semibold text-sm text-[#171E24] truncate">
+                              {lead.name}
+                            </p>
+                            <p className="text-xs text-slate-500 truncate">
+                              {lead.company || 'Personal'} · {lead.source}
+                            </p>
+                          </div>
+                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${getStatusBadgeClass(lead.status)}`}>
+                            {lead.status}
+                          </span>
+                        </div>
+
+                        <div className="text-xs text-slate-600 space-y-0.5">
+                          <p className="font-medium text-[#171E24] truncate">
+                            {lead.serviceInterest || lead.interestSource || 'Konsultasi Digital'}
+                          </p>
+                          <p className="text-slate-500">
+                            PIC: {lead.assignedMarketing || 'Belum Ditugaskan'}
+                            {lead.nextFollowUpDate ? ` · Follow-up: ${lead.nextFollowUpDate}` : ''}
+                          </p>
+                        </div>
+
+                        <div className="flex items-center gap-2 pt-1">
+                          {waDigits && (
+                            <a
+                              href={`https://wa.me/${waDigits}?text=${encodeURIComponent(buildDefaultWhatsAppTemplate(lead))}`}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"
+                            >
+                              <span>WhatsApp</span>
+                            </a>
                           )}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                            className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            <span>Detail &amp; Follow-up</span>
+                          </button>
                         </div>
-                        {lead.company && (
-                          <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
-                            {lead.company}{lead.industry ? ` • ${lead.industry}` : ''}
-                          </div>
-                        )}
-                        <span className="text-[10px] text-slate-400 font-mono">
-                          {lead.id}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3">
-                        <div className="font-semibold text-navy truncate max-w-[200px]">
-                          {lead.serviceInterest || lead.interestSource || '-'}
-                        </div>
-                        <div className="text-[11px] text-slate-500">
-                          {lead.requestType || 'Konsultasi'}
-                          {lead.budget ? ` • ${lead.budget}` : ''}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3">
-                        {lead.whatsapp && (
-                          <div className="font-mono text-emerald-700 font-medium">
-                            {lead.whatsapp}
-                          </div>
-                        )}
-                        {lead.email && (
-                          <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
-                            {lead.email}
-                          </div>
-                        )}
-                        {lead.followUpPreference && (
-                          <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-mono">
-                            Pref: {lead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi' ? 'Info Saja' : lead.followUpPreference}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-semibold text-navy text-[11px]">
-                          {lead.source}
-                        </div>
-                        {lead.interestSource && (
-                          <div className="text-[10px] text-blue truncate max-w-[160px]" title={lead.interestSource}>
-                            {lead.interestSource}
-                          </div>
-                        )}
-                        <div className="font-mono text-[10px] text-slate-400 mt-0.5">
-                          {new Date(lead.createdAt).toLocaleDateString('id-ID', {
-                            day: 'numeric',
-                            month: 'short',
-                            year: 'numeric',
-                          })}
-                        </div>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <span className={`px-2.5 py-1 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(lead.status)}`}>
-                          {lead.status}
-                        </span>
-                      </td>
-                      <td className="px-4 py-3 whitespace-nowrap">
-                        <div className="font-medium text-slate-700 text-[11px]">
-                          {lead.assignedMarketing || 'Belum Ditugaskan'}
-                        </div>
-                        {lead.nextFollowUpDate && (
-                          <span className="inline-block mt-1 px-2 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 text-[10px] font-mono">
-                            {lead.nextFollowUpDate}
-                          </span>
-                        )}
-                      </td>
-                      <td className="px-4 py-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-                        >
-                          <span>Detail &amp; Follow-up</span>
-                          <span className="material-symbols-outlined text-sm">chevron_right</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                {/* Desktop Data Table (md+) */}
+                <div className="hidden md:block overflow-x-auto">
+                  <table className="w-full text-left text-xs">
+                    <thead className="bg-slate-50 border-b border-neutral-border text-neutral-muted font-mono uppercase text-[11px]">
+                      <tr>
+                        <th className="px-4 py-3">Calon Pelanggan &amp; Bisnis</th>
+                        <th className="px-4 py-3">Layanan &amp; Kualifikasi</th>
+                        <th className="px-4 py-3">Kontak Privat</th>
+                        <th className="px-4 py-3">Sumber &amp; Tanggal</th>
+                        <th className="px-4 py-3">Status CRM</th>
+                        <th className="px-4 py-3">PIC &amp; Jadwal</th>
+                        <th className="px-4 py-3 text-right">Aksi</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-neutral-border">
+                      {visibleLeads.map((lead) => (
+                        <tr key={lead.id} className="hover:bg-slate-50/70 transition-colors">
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-navy text-sm">{lead.name}</div>
+                            {lead.company && (
+                              <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
+                                {lead.company}{lead.industry ? ` · ${lead.industry}` : ''}
+                              </div>
+                            )}
+                            <span className="text-[10px] text-slate-400 font-mono">
+                              {lead.id}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-semibold text-navy truncate max-w-[200px]">
+                              {lead.serviceInterest || lead.interestSource || '-'}
+                            </div>
+                            <div className="text-[11px] text-slate-500">
+                              {lead.requestType || 'Konsultasi'}
+                              {lead.budget ? ` · ${lead.budget}` : ''}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3">
+                            {lead.whatsapp && (
+                              <div className="font-mono text-emerald-700 font-medium">
+                                {lead.whatsapp}
+                              </div>
+                            )}
+                            {lead.email && (
+                              <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
+                                {lead.email}
+                              </div>
+                            )}
+                            {lead.followUpPreference && (
+                              <span className="inline-block mt-0.5 text-slate-500 text-[10px]">
+                                Pref: {lead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi' ? 'Info Saja' : lead.followUpPreference}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-semibold text-navy text-[11px]">
+                              {lead.source}
+                            </div>
+                            {lead.interestSource && (
+                              <div className="text-[10px] text-blue truncate max-w-[160px]" title={lead.interestSource}>
+                                {lead.interestSource}
+                              </div>
+                            )}
+                            <div className="font-mono tabular-nums text-[10px] text-slate-400 mt-0.5">
+                              {new Date(lead.createdAt).toLocaleDateString('id-ID', {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                              })}
+                            </div>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <span className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${getStatusBadgeClass(lead.status)}`}>
+                              {lead.status}
+                            </span>
+                          </td>
+                          <td className="px-4 py-3 whitespace-nowrap">
+                            <div className="font-medium text-slate-700 text-[11px]">
+                              {lead.assignedMarketing || 'Belum Ditugaskan'}
+                            </div>
+                            {lead.nextFollowUpDate && (
+                              <span className="block mt-0.5 text-sky-700 text-[10px] font-mono tabular-nums">
+                                {lead.nextFollowUpDate}
+                              </span>
+                            )}
+                          </td>
+                          <td className="px-4 py-3 text-right whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <span>Detail &amp; Follow-up</span>
+                              <span className="material-symbols-outlined text-sm">chevron_right</span>
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
           </div>
-        )}
-      </div>
+        );
+      })()}
     </div>
   );
 };

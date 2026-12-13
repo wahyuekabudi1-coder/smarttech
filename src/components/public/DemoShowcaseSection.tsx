@@ -6,17 +6,25 @@ import {
   type DemoCategoryId,
   type DemoWebsiteConfig,
 } from '../../data/demoWebsites';
+import {
+  MOBILE_APP_SHOWCASE_ITEMS,
+  type MobileAppShowcaseItem,
+} from '../../data/mobileDemos';
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
+import { ELANE_IMAGES } from '../../data/elaneBoutique';
 
 interface DemoShowcaseSectionProps {
   currentLang: Language;
   onNavigate: (path: string) => void;
   onConsultSimilar?: (demo: DemoWebsiteConfig) => void;
+  onConsultMobileApp?: (app: MobileAppShowcaseItem) => void;
   onRequestCustomDemo?: () => void;
-  /** When true (Homepage default), displays 6 curated featured demos on "All" until filtered or expanded */
+  /** When true (Homepage default), displays curated featured website demos + 2 flagship mobile app demos */
   compactHomepage?: boolean;
 }
+
+type PrimaryShowcaseCategory = 'both' | 'website' | 'app';
 
 const FEATURED_HOMEPAGE_SLUGS = [
   'toko-baju',
@@ -31,10 +39,12 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
   currentLang,
   onNavigate,
   onConsultSimilar,
+  onConsultMobileApp,
   onRequestCustomDemo,
   compactHomepage = true,
 }) => {
-  const [activeCategory, setActiveCategory] = useState<DemoCategoryId | 'all'>('all');
+  const [primaryCategory, setPrimaryCategory] = useState<PrimaryShowcaseCategory>('both');
+  const [activeIndustry, setActiveIndustry] = useState<DemoCategoryId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
 
   const categoryCounts = useMemo(() => {
@@ -48,7 +58,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
   const filteredDemos = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return DEMO_LIST.filter((demo) => {
-      if (activeCategory !== 'all' && demo.categoryId !== activeCategory) return false;
+      if (activeIndustry !== 'all' && demo.categoryId !== activeIndustry) return false;
       if (!q) return true;
       return (
         demo.businessName.toLowerCase().includes(q) ||
@@ -58,10 +68,23 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         demo.features.some((f) => f.toLowerCase().includes(q))
       );
     });
-  }, [activeCategory, searchQuery]);
+  }, [activeIndustry, searchQuery]);
+
+  const filteredMobileApps = useMemo(() => {
+    const q = searchQuery.trim().toLowerCase();
+    if (!q) return MOBILE_APP_SHOWCASE_ITEMS;
+    return MOBILE_APP_SHOWCASE_ITEMS.filter(
+      (app) =>
+        app.name.toLowerCase().includes(q) ||
+        app.subtitle.toLowerCase().includes(q) ||
+        app.categoryLabel.toLowerCase().includes(q) ||
+        app.shortDescription.toLowerCase().includes(q) ||
+        app.highlights.some((h) => h.toLowerCase().includes(q))
+    );
+  }, [searchQuery]);
 
   const isCompactView =
-    compactHomepage && activeCategory === 'all' && searchQuery.trim().length === 0;
+    compactHomepage && activeIndustry === 'all' && searchQuery.trim().length === 0;
 
   const displayedDemos = useMemo(() => {
     if (!isCompactView) return filteredDemos;
@@ -71,7 +94,10 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
     return featured.length > 0 ? featured : filteredDemos.slice(0, 6);
   }, [filteredDemos, isCompactView]);
 
-  const handleConsultClick = (demo: DemoWebsiteConfig) => {
+  const showWebsiteSection = primaryCategory === 'both' || primaryCategory === 'website';
+  const showAppSection = primaryCategory === 'both' || primaryCategory === 'app';
+
+  const handleConsultWebsite = (demo: DemoWebsiteConfig) => {
     recordLeadTouchpoint('Demo Showcase', `Demo: ${demo.categoryTitle} (${demo.businessName})`);
     if (onConsultSimilar) {
       onConsultSimilar(demo);
@@ -80,36 +106,49 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
     }
   };
 
+  const handleConsultApp = (app: MobileAppShowcaseItem) => {
+    recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${app.name}`);
+    if (onConsultMobileApp) {
+      onConsultMobileApp(app);
+    } else {
+      onNavigate('/konsultasi');
+    }
+  };
+
+  const togglePrimaryTab = (tab: 'website' | 'app') => {
+    setPrimaryCategory((prev) => (prev === tab ? 'both' : tab));
+  };
+
   return (
     <section
       id="inspirasi"
       className="py-16 lg:py-20 bg-ice overflow-x-clip"
     >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-        {/* Compact Header Row */}
+        {/* Top Showcase Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-8">
           <div className="max-w-2xl">
             <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
               {currentLang === 'id'
-                ? 'Demo Website Interaktif · 10 Industri'
-                : 'Interactive Website Demos · 10 Industries'}
+                ? 'Smart Tech Demo Showcase · Demo Website & Demo Aplikasi'
+                : 'Smart Tech Demo Showcase · Website & Mobile App Demos'}
             </p>
-            <h2 className="font-heading font-bold text-2xl sm:text-3xl lg:text-[34px] text-navy tracking-tight [text-wrap:balance]">
+            <h2 className="type-h2 text-navy">
               {currentLang === 'id'
-                ? 'Contoh Website Bisnis yang Bisa Langsung Anda Coba'
-                : 'Interactive Business Websites Ready to Explore'}
+                ? 'Eksplorasi Demo Website & Demo Aplikasi Mobile Interaktif'
+                : 'Explore Interactive Website & Mobile Application Demos'}
             </h2>
             <p className="text-neutral-muted text-sm sm:text-base mt-2 leading-relaxed">
               {currentLang === 'id'
-                ? 'Eksplorasi 24 demo website sesuai alur industri—mulai dari e-commerce, booking layanan, reservasi hotel, hingga portal properti.'
-                : 'Explore 24 industry-tailored demos—from e-commerce and booking systems to hospitality and property portals.'}
+                ? 'Lihat Demo kemampuan pengembangan Smart Tech Digital Indonesia dalam dua kategori utama: Demo Website lintas industri dan Demo Aplikasi Mobile siap uji coba dengan akses registrasi 7 hari.'
+                : 'Preview Smart Tech Digital Indonesia capabilities across two clear categories: industry Website Demos and Mobile Application Demos protected by 7-day registered access.'}
             </p>
           </div>
 
-          {/* Compact Search Input */}
+          {/* Search Input */}
           <div className="w-full lg:w-72 shrink-0">
             <label htmlFor="demo-search" className="sr-only">
-              Cari demo website berdasarkan industri atau fitur
+              Cari demo website atau demo aplikasi
             </label>
             <div className="relative">
               <span
@@ -123,8 +162,8 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari industri atau fitur..."
-                className="w-full pl-9 pr-8 py-2 rounded-xl bg-white border border-neutral-border text-sm text-navy placeholder:text-slate-400 focus:outline-none focus:border-blue transition-colors"
+                placeholder="Cari website, TumpangGo, marketplace..."
+                className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white border border-neutral-border text-sm text-navy placeholder:text-slate-400 focus:outline-none focus:border-blue transition-colors"
               />
               {searchQuery && (
                 <button
@@ -140,170 +179,510 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
           </div>
         </div>
 
-        {/* Category Filter Controls */}
-        <div className="mb-7">
-          {/* Mobile Dropdown */}
-          <div className="md:hidden">
-            <label htmlFor="mobile-demo-cat" className="sr-only">
-              Filter Kategori Industri
-            </label>
-            <select
-              id="mobile-demo-cat"
-              value={activeCategory}
-              onChange={(e) => setActiveCategory(e.target.value as DemoCategoryId | 'all')}
-              className="w-full px-3.5 py-2.5 rounded-xl bg-white border border-neutral-border text-sm font-medium text-navy focus:outline-none focus:border-blue"
-            >
-              <option value="all">
-                {compactHomepage ? `Pilihan Utama (6 dari ${categoryCounts.all})` : `Semua Industri (${categoryCounts.all})`}
-              </option>
-              {DEMO_CATEGORIES.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name} ({categoryCounts[cat.id]})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Desktop & Tablet Horizontal Category Filter */}
-          <div className="hidden md:flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+        {/* Exact Two Main Showcase Category Controls: Demo Website & Demo Aplikasi */}
+        <div className="mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 pb-4 border-b border-neutral-border">
+          <div
+            role="tablist"
+            aria-label="Kategori Utama Showcase Demo"
+            className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 bg-white border border-neutral-border rounded-xl w-full sm:w-auto"
+          >
             <button
               type="button"
-              onClick={() => setActiveCategory('all')}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                activeCategory === 'all'
+              role="tab"
+              aria-selected={primaryCategory === 'website'}
+              onClick={() => togglePrimaryTab('website')}
+              className={`min-h-[44px] px-2.5 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 text-center ${
+                primaryCategory === 'website'
                   ? 'bg-navy text-white'
-                  : 'bg-white border border-neutral-border text-slate-600 hover:text-navy hover:border-slate-300'
+                  : 'text-slate-700 hover:text-navy hover:bg-slate-50'
               }`}
             >
-              {compactHomepage ? 'Unggulan' : `Semua (${categoryCounts.all})`}
+              <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
+                language
+              </span>
+              <span className="truncate">Demo Website</span>
+              <span className="text-[11px] opacity-75 tabular-nums shrink-0">({DEMO_LIST.length + 1})</span>
             </button>
-            {DEMO_CATEGORIES.map((cat) => {
-              const isActive = activeCategory === cat.id;
-              return (
-                <button
-                  key={cat.id}
-                  type="button"
-                  onClick={() => setActiveCategory(cat.id)}
-                  className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                    isActive
-                      ? 'bg-navy text-white font-semibold'
-                      : 'bg-white border border-neutral-border text-slate-600 hover:text-navy hover:border-slate-300'
-                  }`}
-                >
-                  {cat.shortName}
-                </button>
-              );
-            })}
+
+            <button
+              type="button"
+              role="tab"
+              aria-selected={primaryCategory === 'app'}
+              onClick={() => togglePrimaryTab('app')}
+              className={`min-h-[44px] px-2.5 sm:px-5 rounded-lg text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 sm:gap-2 text-center ${
+                primaryCategory === 'app'
+                  ? 'bg-navy text-white'
+                  : 'text-slate-700 hover:text-navy hover:bg-slate-50'
+              }`}
+            >
+              <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
+                smartphone
+              </span>
+              <span className="truncate">Demo Aplikasi</span>
+              <span className="text-[11px] opacity-75 tabular-nums shrink-0">
+                ({MOBILE_APP_SHOWCASE_ITEMS.length})
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-3 text-xs text-neutral-muted">
+            {primaryCategory !== 'both' ? (
+              <button
+                type="button"
+                onClick={() => setPrimaryCategory('both')}
+                className="min-h-[36px] font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
+              >
+                Tampilkan Kedua Kategori
+              </button>
+            ) : (
+              <span>Akses demo berlaku 7 × 24 jam setelah registrasi singkat</span>
+            )}
           </div>
         </div>
 
-        {/* Empty State */}
-        {displayedDemos.length === 0 ? (
-          <div className="bg-white rounded-2xl border border-neutral-border p-10 text-center space-y-2.5">
-            <h3 className="font-heading font-bold text-base text-navy">
-              Tidak ditemukan demo untuk "{searchQuery}"
-            </h3>
-            <p className="text-xs text-neutral-muted">
-              Coba kata kunci seperti hotel, bengkel, klinik, kopi, properti, atau reset filter.
-            </p>
-            <button
-              type="button"
-              onClick={() => {
-                setSearchQuery('');
-                setActiveCategory('all');
-              }}
-              className="mt-2 px-4 py-2 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-blue transition-colors cursor-pointer"
-            >
-              Reset Filter
-            </button>
-          </div>
-        ) : (
-          /* Clean 3-Col Desktop / 2-Col Tablet / Horizontal Snap Carousel on Mobile (Compact Mode) */
-          <div
-            className={
-              compactHomepage
-                ? 'flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:gap-5 sm:mx-0 sm:px-0 sm:pb-0 sm:overflow-visible'
-                : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
-            }
-          >
-            {displayedDemos.map((demo) => (
-              <article
-                key={demo.slug}
-                className={`bg-white rounded-xl border border-neutral-border hover:border-blue/60 overflow-hidden transition-all duration-200 flex flex-col group ${
-                  compactHomepage
-                    ? 'w-[82vw] max-w-[330px] shrink-0 snap-center sm:w-auto sm:max-w-none sm:shrink'
-                    : ''
-                }`}
-              >
-                {/* Clean 16:10 Preview Thumbnail */}
-                <div className="aspect-[16/10] overflow-hidden relative bg-slate-100">
-                  <DemoImage
-                    src={demo.heroImage}
-                    alt={`${demo.businessName} — ${demo.categoryTitle}`}
-                    accentColor={demo.accentColor}
-                    fallbackLabel={demo.businessName}
-                    className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
-                  />
-                  <div className="absolute inset-0 bg-gradient-to-t from-navy/75 via-navy/15 to-transparent" />
-                  <div className="absolute bottom-3 left-4 right-4 text-white">
-                    <div className="text-[11px] font-mono text-white/80 truncate">
-                      {demo.categoryTitle}
+        {/* ═══════════════════════════════════════════════════════════════════════ */}
+        {/* KATEGORI 1: DEMO WEBSITE                                               */}
+        {/* ═══════════════════════════════════════════════════════════════════════ */}
+        {showWebsiteSection && (
+          <div id="demo-website" className="mb-14">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+              <div>
+                <p className="text-xs font-mono text-blue font-semibold">
+                  01. Kategori Utama · Koleksi Website Bisnis
+                </p>
+                <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy mt-0.5">
+                  Demo Website
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-muted mt-1">
+                  Seluruh koleksi demo website industri (E-Commerce, Fashion Rental, F&amp;B, Hotel, Klinik, Properti, hingga Otomotif).
+                </p>
+              </div>
+            </div>
+
+            {/* Industry Sub-Filter inside Demo Website */}
+            <div className="mb-6">
+              <div className="md:hidden">
+                <label htmlFor="mobile-demo-cat" className="sr-only">
+                  Filter Bisnis Demo Website
+                </label>
+                <select
+                  id="mobile-demo-cat"
+                  value={activeIndustry}
+                  onChange={(e) => setActiveIndustry(e.target.value as DemoCategoryId | 'all')}
+                  className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-white border border-neutral-border text-sm font-medium text-navy focus:outline-none focus:border-blue"
+                >
+                  <option value="all">
+                    {compactHomepage
+                      ? `Pilihan Utama (6 dari ${categoryCounts.all})`
+                      : `Semua Bidang Usaha (${categoryCounts.all})`}
+                  </option>
+                  {DEMO_CATEGORIES.map((cat) => (
+                    <option key={cat.id} value={cat.id}>
+                      {cat.name} ({categoryCounts[cat.id]})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="hidden md:flex items-center gap-1.5 overflow-x-auto pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <button
+                  type="button"
+                  onClick={() => setActiveIndustry('all')}
+                  className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    activeIndustry === 'all'
+                      ? 'bg-navy text-white'
+                      : 'bg-white border border-neutral-border text-slate-600 hover:text-navy hover:border-slate-300'
+                  }`}
+                >
+                  {compactHomepage ? 'Unggulan' : `Semua (${categoryCounts.all})`}
+                </button>
+                {DEMO_CATEGORIES.map((cat) => {
+                  const isActive = activeIndustry === cat.id;
+                  return (
+                    <button
+                      key={cat.id}
+                      type="button"
+                      onClick={() => setActiveIndustry(cat.id)}
+                      className={`px-3.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                        isActive
+                          ? 'bg-navy text-white font-semibold'
+                          : 'bg-white border border-neutral-border text-slate-600 hover:text-navy hover:border-slate-300'
+                      }`}
+                    >
+                      {cat.shortName}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Custom Featured Website Demo: ÉLANE BOUTIQUE (Preserved) */}
+            {(activeIndustry === 'all' ||
+              activeIndustry === 'retail-ecommerce' ||
+              searchQuery.trim().length > 0) &&
+              (() => {
+                const q = searchQuery.trim().toLowerCase();
+                const matchesElane =
+                  !q ||
+                  [
+                    'fashion',
+                    'rental',
+                    'boutique',
+                    'elane',
+                    'e-commerce',
+                    'wedding',
+                    'party',
+                    'qipao',
+                    'cheongsam',
+                    'chinese',
+                    'gaun',
+                    'baju',
+                  ].some((kw) => kw.includes(q) || q.includes(kw));
+
+                if (!matchesElane) return null;
+
+                return (
+                  <article className="mb-7 bg-white rounded-2xl border border-[#C7A46A]/55 overflow-hidden shadow-sm grid grid-cols-1 lg:grid-cols-12 group">
+                    <div className="lg:col-span-5 relative aspect-[16/10] lg:aspect-auto lg:min-h-[260px] overflow-hidden bg-[#382B29]">
+                      <DemoImage
+                        src={ELANE_IMAGES.heroEditorial}
+                        alt="Fashion Rental & Boutique Website — ÉLANE BOUTIQUE"
+                        accentColor="#6D263D"
+                        fallbackLabel="ÉLANE BOUTIQUE"
+                        className="w-full h-full object-cover object-[50%_20%] group-hover:scale-[1.03] transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-[#241A18]/75 via-[#241A18]/20 to-transparent" />
+                      <div className="absolute bottom-4 left-5 right-5 text-white">
+                        <span className="text-[10px] uppercase tracking-[0.22em] text-[#C7A46A] font-medium block">
+                          ÉLANE BOUTIQUE · Custom Showcase
+                        </span>
+                        <p className="font-heading text-xl mt-0.5">
+                          Dress Beautifully. Celebrate Every Moment.
+                        </p>
+                      </div>
                     </div>
-                    <h3 className="font-heading font-bold text-base leading-snug truncate">
-                      {demo.businessName}
-                    </h3>
-                  </div>
-                </div>
 
-                {/* Concise Card Body */}
-                <div className="p-4 sm:p-5 flex flex-col justify-between flex-1 gap-4">
-                  <p className="text-neutral-muted text-xs sm:text-[13px] leading-relaxed line-clamp-2">
-                    {demo.shortDescription}
-                  </p>
+                    <div className="lg:col-span-7 p-6 sm:p-8 flex flex-col justify-between gap-5">
+                      <div className="space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-2 text-xs text-neutral-muted">
+                          <span className="font-semibold text-[#6D263D]">
+                            E-Commerce &amp; Fashion Rental
+                          </span>
+                          <span aria-hidden="true">·</span>
+                          <span>3 Independent Collections</span>
+                          <span aria-hidden="true">·</span>
+                          <span>Shopping Cart &amp; 3-Session Rental Booking</span>
+                        </div>
+                        <h4 className="font-heading font-bold text-xl sm:text-2xl text-navy">
+                          Fashion Rental &amp; Boutique Website
+                        </h4>
+                        <p className="text-neutral-muted text-sm leading-relaxed">
+                          Website butik fashion kustom dengan tiga koleksi terpisah (Wedding
+                          Collection, Party Wear &amp; Family, Chinese Traditional Wear), pembelian
+                          online, dan sistem jadwal fitting penyewaan.
+                        </p>
+                      </div>
 
-                  <div className="flex items-center justify-between gap-2 pt-3 border-t border-neutral-border/70">
-                    <button
-                      type="button"
-                      onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                      className="inline-flex items-center justify-center gap-1.5 py-2 px-3.5 rounded-lg bg-navy hover:bg-blue text-white text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      <span>Lihat Demo</span>
-                      <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                        arrow_forward
-                      </span>
-                    </button>
+                      <div className="pt-4 border-t border-neutral-border/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/demo/fashion-boutique')}
+                            aria-label="Lihat Demo Fashion Rental & Boutique Website"
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-5 rounded-lg bg-[#6D263D] hover:bg-[#531C2E] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            <span>View Demo</span>
+                            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
+                              arrow_forward
+                            </span>
+                          </button>
 
-                    <button
-                      type="button"
-                      onClick={() => handleConsultClick(demo)}
-                      className="text-xs font-medium text-neutral-muted hover:text-blue transition-colors cursor-pointer whitespace-nowrap py-1.5 px-1"
-                    >
-                      Konsultasikan
-                    </button>
-                  </div>
-                </div>
-              </article>
-            ))}
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/demo/fashion-boutique')}
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start px-3 sm:px-0 rounded-lg border border-[#6D263D]/25 sm:border-0 text-xs font-semibold text-[#6D263D] hover:underline cursor-pointer"
+                          >
+                            Ajukan Akses Demo
+                          </button>
+                        </div>
+
+                        <div className="flex flex-wrap items-center gap-2.5 text-xs text-neutral-muted">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/elane-boutique/wedding-collection')}
+                            className="hover:text-[#6D263D] transition-colors cursor-pointer"
+                          >
+                            Wedding Collection
+                          </button>
+                          <span aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/elane-boutique/party-wear-family')}
+                            className="hover:text-[#6D263D] transition-colors cursor-pointer"
+                          >
+                            Party Wear &amp; Family
+                          </button>
+                          <span aria-hidden="true">·</span>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/elane-boutique/chinese-collection')}
+                            className="hover:text-[#6D263D] transition-colors cursor-pointer"
+                          >
+                            Chinese Collection
+                          </button>
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                );
+              })()}
+
+            {/* Existing 24 Industry Website Demo Cards (Preserved) */}
+            {displayedDemos.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-neutral-border p-10 text-center space-y-2.5">
+                <h4 className="font-heading font-bold text-base text-navy">
+                  Tidak ditemukan demo website untuk &quot;{searchQuery}&quot;
+                </h4>
+                <p className="text-xs text-neutral-muted">
+                  Coba kata kunci seperti hotel, bengkel, klinik, kopi, properti, atau reset filter.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSearchQuery('');
+                    setActiveIndustry('all');
+                  }}
+                  className="mt-2 px-4 py-2 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-blue transition-colors cursor-pointer"
+                >
+                  Reset Filter
+                </button>
+              </div>
+            ) : (
+              <div
+                className={
+                  compactHomepage
+                    ? 'flex overflow-x-auto snap-x snap-mandatory gap-4 pb-2 -mx-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden sm:grid sm:grid-cols-2 lg:grid-cols-3 sm:gap-5 sm:mx-0 sm:px-0 sm:pb-0 sm:overflow-visible'
+                    : 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5'
+                }
+              >
+                {displayedDemos.map((demo) => (
+                  <article
+                    key={demo.slug}
+                    className={`bg-white rounded-xl border border-neutral-border hover:border-blue/60 overflow-hidden transition-all duration-200 flex flex-col group ${
+                      compactHomepage
+                        ? 'w-[84vw] max-w-[335px] shrink-0 snap-center sm:w-auto sm:max-w-none sm:shrink'
+                        : ''
+                    }`}
+                  >
+                    {/* 16:10 Preview Thumbnail */}
+                    <div className="aspect-[16/10] overflow-hidden relative bg-slate-100">
+                      <DemoImage
+                        src={demo.heroImage}
+                        alt={`${demo.businessName} — ${demo.categoryTitle}`}
+                        accentColor={demo.accentColor}
+                        fallbackLabel={demo.businessName}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy/80 via-navy/20 to-transparent" />
+                      <div className="absolute bottom-3 left-4 right-4 text-white">
+                        <div className="text-[11px] text-white/85 truncate">
+                          {demo.industryLabel} · {demo.categoryTitle}
+                        </div>
+                        <h4 className="font-heading font-bold text-base leading-snug truncate">
+                          {demo.businessName}
+                        </h4>
+                      </div>
+                    </div>
+
+                    {/* Card Body with Description + Featured Capabilities + Access CTA */}
+                    <div className="p-4 sm:p-5 flex flex-col justify-between flex-1 gap-4">
+                      <div className="space-y-3">
+                        <p className="text-neutral-muted text-xs sm:text-[13px] leading-relaxed line-clamp-2">
+                          {demo.shortDescription}
+                        </p>
+
+                        {/* Fitur Unggulan (Clean Unboxed List) */}
+                        <ul className="space-y-1 text-[11px] text-slate-600">
+                          {demo.features.slice(0, 3).map((feat) => (
+                            <li key={feat} className="truncate">
+                              · {feat}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="pt-3 border-t border-neutral-border/70 space-y-2.5">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/demo/${demo.slug}`)}
+                            aria-label={`Lihat Demo ${demo.businessName}`}
+                            className="inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-4 rounded-lg bg-navy hover:bg-blue text-white text-xs font-semibold transition-colors cursor-pointer"
+                          >
+                            <span>View Demo</span>
+                            <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
+                              arrow_forward
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => handleConsultWebsite(demo)}
+                            className="min-h-[44px] text-xs font-medium text-neutral-muted hover:text-blue transition-colors cursor-pointer py-2 px-2"
+                          >
+                            Konsultasikan
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`/demo/${demo.slug}`)}
+                          className="min-h-[36px] text-[11px] font-medium text-blue hover:text-blue-hover transition-colors cursor-pointer block text-left"
+                        >
+                          Ajukan Akses Demo (7 Hari) →
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
           </div>
         )}
 
-        {/* Streamlined Footer Bar: View All Demos + Custom Demo Link */}
-        <div className="mt-8 pt-6 border-t border-neutral-border flex flex-col sm:flex-row items-center justify-between gap-4">
+        {/* ═══════════════════════════════════════════════════════════════════════ */}
+        {/* KATEGORI 2: DEMO APLIKASI (EXACTLY 2 FLAGSHIP MOBILE APPS)             */}
+        {/* ═══════════════════════════════════════════════════════════════════════ */}
+        {showAppSection && (
+          <div id="demo-aplikasi" className="mb-10">
+            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
+              <div>
+                <p className="text-xs font-mono text-blue font-semibold">
+                  02. Kategori Utama · Contoh Aplikasi Mobile Android &amp; iOS
+                </p>
+                <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy mt-0.5">
+                  Demo Aplikasi
+                </h3>
+                <p className="text-xs sm:text-sm text-neutral-muted mt-1 max-w-2xl">
+                  Simulasi aplikasi mobile interaktif yang nyaman dicoba langsung melalui smartphone maupun komputer, terhubung penuh dengan sistem registrasi akses demo 7 hari.
+                </p>
+              </div>
+            </div>
+
+            {filteredMobileApps.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-neutral-border p-8 text-center">
+                <p className="text-sm font-semibold text-navy">
+                  Tidak ditemukan demo aplikasi untuk &quot;{searchQuery}&quot;
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                {filteredMobileApps.map((app) => (
+                  <article
+                    key={app.id}
+                    className="bg-white rounded-2xl border border-neutral-border hover:border-blue/60 overflow-hidden shadow-xs transition-all duration-200 flex flex-col group"
+                  >
+                    {/* 4:3 High-Fidelity Mobile Product Preview Image */}
+                    <div className="aspect-[16/10] overflow-hidden relative bg-slate-100">
+                      <DemoImage
+                        src={app.thumbnail}
+                        alt={app.name}
+                        accentColor={app.accentColor}
+                        fallbackLabel={app.name}
+                        className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-transparent" />
+                      <div className="absolute bottom-4 left-5 right-5 text-white">
+                        <p className="text-[11px] text-white/85 font-medium">
+                          {app.categoryLabel} · {app.platformLabel}
+                        </p>
+                        <h4 className="font-heading font-bold text-lg sm:text-xl leading-snug mt-0.5">
+                          {app.name}
+                        </h4>
+                      </div>
+                    </div>
+
+                    {/* Card Details */}
+                    <div className="p-5 sm:p-6 flex-1 flex flex-col justify-between gap-5">
+                      <div className="space-y-3">
+                        <p className="text-xs font-semibold text-navy">{app.subtitle}</p>
+                        <p className="text-neutral-muted text-xs sm:text-sm leading-relaxed">
+                          {app.shortDescription}
+                        </p>
+
+                        {/* Core Modules / Highlights */}
+                        <ul className="space-y-1.5 pt-1 text-xs text-slate-700">
+                          {app.highlights.map((item) => (
+                            <li key={item} className="leading-relaxed">
+                              · {item}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+
+                      <div className="pt-4 border-t border-neutral-border/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
+                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/demo/${app.slug}`)}
+                            aria-label={`Lihat Demo ${app.name}`}
+                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-navy hover:bg-blue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                          >
+                            <span>View Demo</span>
+                            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
+                              arrow_forward
+                            </span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`/demo/${app.slug}`)}
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start px-3 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
+                          >
+                            Ajukan Akses Demo →
+                          </button>
+                        </div>
+
+                        <button
+                          type="button"
+                          onClick={() => handleConsultApp(app)}
+                          className="min-h-[40px] sm:min-h-[36px] text-xs font-medium text-neutral-muted hover:text-navy transition-colors cursor-pointer text-center sm:text-right"
+                        >
+                          Konsultasikan
+                        </button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Streamlined Footer Bar */}
+        <div className="mt-8 pt-6 border-t border-neutral-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           {compactHomepage ? (
             <button
               type="button"
               onClick={() => onNavigate('/demos')}
-              className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
             >
-              <span>Lihat Semua Demo ({DEMO_LIST.length})</span>
-              <span className="material-symbols-outlined text-base" aria-hidden="true">
+              <span>
+                Lihat Semua Demo ({DEMO_LIST.length + 1} Website &amp;{' '}
+                {MOBILE_APP_SHOWCASE_ITEMS.length} Aplikasi)
+              </span>
+              <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 grid_view
               </span>
             </button>
           ) : (
             <div className="text-xs text-neutral-muted">
-              Menampilkan <strong className="text-navy tabular-nums">{displayedDemos.length}</strong> dari{' '}
-              <strong className="text-navy tabular-nums">{DEMO_LIST.length}</strong> demo website interaktif.
+              Menampilkan{' '}
+              <strong className="text-navy tabular-nums">
+                {(showWebsiteSection ? displayedDemos.length + 1 : 0) +
+                  (showAppSection ? filteredMobileApps.length : 0)}
+              </strong>{' '}
+              demo interaktif dalam 2 kategori utama (Demo Website &amp; Demo Aplikasi).
             </div>
           )}
 
@@ -317,10 +696,10 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 onNavigate('/konsultasi');
               }
             }}
-            className="text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center gap-1 cursor-pointer whitespace-nowrap"
+            className="w-full sm:w-auto min-h-[44px] text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center justify-center sm:justify-end gap-1.5 cursor-pointer text-center sm:text-right"
           >
             <span>Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus</span>
-            <span className="material-symbols-outlined text-base" aria-hidden="true">
+            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
               arrow_forward
             </span>
           </button>

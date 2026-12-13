@@ -9,7 +9,7 @@ interface HeaderProps {
   logoVersion: number;
 }
 
-type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'about' | 'contact';
+type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'about' | 'consultation';
 
 interface DropdownChild {
   label: string;
@@ -77,9 +77,8 @@ const NAV_ITEMS: NavItemConfig[] = [
       },
     ],
   },
-  { id: 'demos', href: '#inspirasi', label: 'Demo Website' },
-  { id: 'about', href: '/about', label: 'About' },
-  { id: 'contact', href: '/konsultasi', label: 'Contact' },
+  { id: 'demos', href: '#inspirasi', label: 'Demo Website & Aplikasi' },
+  { id: 'about', href: '/about', label: 'About Us' },
 ];
 
 function resolvePathNavId(pathname: string): NavId {
@@ -87,7 +86,7 @@ function resolvePathNavId(pathname: string): NavId {
   if (clean.startsWith('/services')) return 'services';
   if (clean.startsWith('/pricing') || clean === '/harga') return 'pricing';
   if (clean === '/about') return 'about';
-  if (clean === '/konsultasi' || clean === '/kontak') return 'contact';
+  if (clean === '/konsultasi' || clean === '/kontak') return 'consultation';
   if (clean === '/demos' || clean.startsWith('/demo')) return 'demos';
   return 'home';
 }
@@ -100,6 +99,9 @@ export const Header: React.FC<HeaderProps> = ({
 }) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<NavId | null>(null);
+  const [isScrolled, setIsScrolled] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.scrollY > 16 : false
+  );
   const [mobileExpanded, setMobileExpanded] = useState<Record<string, boolean>>({
     services: false,
     pricing: false,
@@ -113,9 +115,11 @@ export const Header: React.FC<HeaderProps> = ({
 
   const navContainerRef = useRef<HTMLDivElement>(null);
 
-  // Sync active nav with route changes and homepage scroll
+  // Sync active nav + solid scrolled header state cleanly without flicker
   useEffect(() => {
-    const syncActiveNav = () => {
+    const syncHeaderState = () => {
+      setIsScrolled(window.scrollY > 16);
+
       const cleanPath = window.location.pathname.replace(/\/$/, '') || '/';
       setCurrentPath(cleanPath);
       if (cleanPath !== '/') {
@@ -140,14 +144,24 @@ export const Header: React.FC<HeaderProps> = ({
       setActiveNav(matched);
     };
 
-    syncActiveNav();
-    window.addEventListener('scroll', syncActiveNav, { passive: true });
-    window.addEventListener('popstate', syncActiveNav);
+    syncHeaderState();
+    window.addEventListener('scroll', syncHeaderState, { passive: true });
+    window.addEventListener('popstate', syncHeaderState);
     return () => {
-      window.removeEventListener('scroll', syncActiveNav);
-      window.removeEventListener('popstate', syncActiveNav);
+      window.removeEventListener('scroll', syncHeaderState);
+      window.removeEventListener('popstate', syncHeaderState);
     };
   }, []);
+
+  // Lock body scroll cleanly when mobile drawer is open
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [mobileMenuOpen]);
 
   // Close desktop dropdown on outside click or Escape key
   useEffect(() => {
@@ -214,270 +228,159 @@ export const Header: React.FC<HeaderProps> = ({
     }
   };
 
+  // Solid light header when scrolled (zero transparency bleed-through), solid navy at top
+  const useLightHeader = isScrolled && !mobileMenuOpen;
+
   return (
-    <header className="fixed top-0 left-0 right-0 w-full z-40 bg-navy/95 backdrop-blur-md border-b border-white/10 transition-colors">
-      <div
-        ref={navContainerRef}
-        className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4"
+    <>
+      <header
+        data-scrolled={useLightHeader ? 'true' : 'false'}
+        className={`fixed top-0 left-0 right-0 w-full z-40 safe-top transition-colors duration-200 ${
+          useLightHeader
+            ? 'bg-white border-b border-slate-200 shadow-sm'
+            : 'bg-[#172554] border-b border-white/10'
+        }`}
       >
-        {/* Left: Official Full Brand Identity */}
-        <a
-          href="/"
-          onClick={(e) => handleNavClick(e, '/', 'home')}
-          className="flex items-center gap-2.5 group shrink-0 min-w-0"
-          aria-label="Smart Tech Digital Indonesia Home"
+        <div
+          ref={navContainerRef}
+          className="max-w-[1280px] mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4"
         >
-          <div className="h-9 w-9 rounded-lg bg-white/8 border border-white/12 flex items-center justify-center p-1.5 shrink-0">
-            <img
-              src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
-              alt="Logo Smart Tech Digital Indonesia"
-              className="w-full h-full object-contain"
-              width="36"
-              height="36"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-              }}
-            />
-          </div>
-          <span className="font-heading font-bold text-sm sm:text-[15px] xl:text-base text-white tracking-tight whitespace-nowrap shrink-0 group-hover:text-blue-soft transition-colors">
-            Smart Tech Digital Indonesia
-          </span>
-        </a>
-
-        {/* Center: 6 Navigation Items in Required Order with Services & Pricing Dropdowns (Desktop) */}
-        <nav
-          aria-label="Navigasi Utama"
-          className="hidden lg:flex items-center gap-5 xl:gap-6 text-[13px] font-medium"
-        >
-          {NAV_ITEMS.map((item) => {
-            const isActive = activeNav === item.id;
-            const hasChildren = Boolean(item.children && item.children.length > 0);
-            const isOpen = openDropdown === item.id;
-
-            if (hasChildren && item.children) {
-              return (
-                <div
-                  key={item.id}
-                  className="relative"
-                  onMouseEnter={() => setOpenDropdown(item.id)}
-                  onMouseLeave={() => setOpenDropdown(null)}
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenDropdown((prev) => (prev === item.id ? null : item.id))}
-                    aria-expanded={isOpen}
-                    aria-haspopup="menu"
-                    className={`py-2 inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 relative cursor-pointer ${
-                      isActive || isOpen
-                        ? 'text-white font-semibold'
-                        : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    <span>{item.label}</span>
-                    <span
-                      className={`material-symbols-outlined text-[16px] transition-transform duration-150 ${
-                        isOpen ? 'rotate-180 text-cyan-300' : 'text-slate-400'
-                      }`}
-                      aria-hidden="true"
-                    >
-                      expand_more
-                    </span>
-                    {isActive && (
-                      <span
-                        className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue rounded-full"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-
-                  {/* Dropdown Panel */}
-                  {isOpen && (
-                    <div
-                      role="menu"
-                      aria-label={`Submenu ${item.label}`}
-                      className="absolute left-0 top-full pt-2 w-[340px] z-50"
-                    >
-                      <div className="rounded-xl bg-white border border-slate-200 shadow-xl p-2 space-y-1">
-                        {item.children.map((child) => {
-                          const isChildActive = currentPath === child.href;
-                          return (
-                            <a
-                              key={child.href}
-                              role="menuitem"
-                              href={child.href}
-                              onClick={(e) => handleNavClick(e, child.href, item.id)}
-                              className={`flex items-start gap-3 p-3 rounded-lg transition-colors ${
-                                isChildActive
-                                  ? 'bg-[#F0F7FF] text-navy'
-                                  : 'text-slate-700 hover:bg-slate-50 hover:text-navy'
-                              }`}
-                            >
-                              <div
-                                className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
-                                  isChildActive
-                                    ? 'bg-blue text-white'
-                                    : 'bg-[#F0F7FF] text-blue'
-                                }`}
-                              >
-                                <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
-                                  {child.icon}
-                                </span>
-                              </div>
-                              <div className="min-w-0">
-                                <div className="text-[13px] font-semibold text-navy leading-snug">
-                                  {child.label}
-                                </div>
-                                <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
-                                  {child.description}
-                                </p>
-                              </div>
-                            </a>
-                          );
-                        })}
-                      </div>
-                    </div>
-                  )}
-                </div>
-              );
-            }
-
-            return (
-              <a
-                key={item.id}
-                href={item.href}
-                onClick={(e) => handleNavClick(e, item.href, item.id)}
-                aria-current={isActive ? 'page' : undefined}
-                className={`py-2 transition-colors whitespace-nowrap shrink-0 relative ${
-                  isActive
-                    ? 'text-white font-semibold'
-                    : 'text-slate-300 hover:text-white'
-                }`}
-              >
-                <span>{item.label}</span>
-                {isActive && (
-                  <span
-                    className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue rounded-full"
-                    aria-hidden="true"
-                  />
-                )}
-              </a>
-            );
-          })}
-        </nav>
-
-        {/* Right: Language Switcher + Primary CTA + Mobile Toggle */}
-        <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-          <div
-            className="hidden sm:flex items-center text-[11px] font-mono text-slate-400"
-            role="group"
-            aria-label="Pilih Bahasa"
-          >
-            <button
-              type="button"
-              onClick={() => onSetLang('id')}
-              className={`px-1.5 py-1 transition-colors cursor-pointer ${
-                currentLang === 'id' ? 'text-white font-semibold' : 'hover:text-slate-200'
-              }`}
-            >
-              ID
-            </button>
-            <span aria-hidden="true" className="text-slate-600">
-              /
-            </span>
-            <button
-              type="button"
-              onClick={() => onSetLang('en')}
-              className={`px-1.5 py-1 transition-colors cursor-pointer ${
-                currentLang === 'en' ? 'text-white font-semibold' : 'hover:text-slate-200'
-              }`}
-            >
-              EN
-            </button>
-          </div>
-
+          {/* Left: Official Brand Identity — Fixed crisp emblem tile, zero opacity/filter/shift */}
           <a
-            href="/konsultasi"
-            onClick={(e) => handleNavClick(e, '/konsultasi', 'contact')}
-            className="inline-flex items-center justify-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            href="/"
+            onClick={(e) => handleNavClick(e, '/', 'home')}
+            className="flex items-center gap-2.5 group min-w-0 flex-1 lg:flex-initial"
+            aria-label="Smart Tech Digital Indonesia Home"
           >
-            <span>{currentLang === 'en' ? 'Consultation' : 'Konsultasi'}</span>
-            <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
-              arrow_forward
+            <div
+              className={`h-9 w-9 rounded-lg bg-[#172554] flex items-center justify-center p-1.5 shrink-0 ${
+                useLightHeader ? 'shadow-xs ring-1 ring-[#172554]/10' : 'ring-1 ring-white/15'
+              }`}
+            >
+              <img
+                src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                alt="Logo Smart Tech Digital Indonesia"
+                className="w-full h-full object-contain block"
+                width="36"
+                height="36"
+                decoding="async"
+                onError={(e) => {
+                  (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
+                }}
+              />
+            </div>
+            <span
+              className={`font-heading font-bold text-[13px] sm:text-[15px] xl:text-base tracking-tight truncate sm:whitespace-nowrap transition-colors ${
+                useLightHeader
+                  ? 'text-[#172554] group-hover:text-blue'
+                  : 'text-white group-hover:text-blue-soft'
+              }`}
+            >
+              Smart Tech Digital Indonesia
             </span>
           </a>
 
-          {/* Hamburger Toggle for Mobile & Tablet */}
-          <button
-            type="button"
-            onClick={() => setMobileMenuOpen((prev) => !prev)}
-            className="lg:hidden w-9 h-9 rounded-lg bg-white/8 flex items-center justify-center text-slate-200 hover:text-white border border-white/12 transition-colors cursor-pointer"
-            aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
-            aria-expanded={mobileMenuOpen}
+          {/* Center: 5 Navigation Items in Required Order with Services & Pricing Dropdowns (Desktop) */}
+          <nav
+            aria-label="Navigasi Utama"
+            className="hidden lg:flex items-center gap-6 xl:gap-7 text-[13px] font-medium shrink-0"
           >
-            <span className="material-symbols-outlined text-xl">
-              {mobileMenuOpen ? 'close' : 'menu'}
-            </span>
-          </button>
-        </div>
-      </div>
-
-      {/* Mobile & Tablet Drawer Navigation */}
-      {mobileMenuOpen && (
-        <div className="lg:hidden bg-navy border-b border-white/12 px-5 py-4 space-y-4 shadow-xl max-h-[85vh] overflow-y-auto">
-          <nav className="flex flex-col gap-1" aria-label="Navigasi Mobile">
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
               const hasChildren = Boolean(item.children && item.children.length > 0);
-              const isExpanded = Boolean(mobileExpanded[item.id]);
+              const isOpen = openDropdown === item.id;
 
               if (hasChildren && item.children) {
                 return (
-                  <div key={item.id} className="rounded-lg overflow-hidden">
+                  <div
+                    key={item.id}
+                    className="relative"
+                    onMouseEnter={() => setOpenDropdown(item.id)}
+                    onMouseLeave={() => setOpenDropdown(null)}
+                  >
                     <button
                       type="button"
-                      onClick={() =>
-                        setMobileExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
-                      }
-                      aria-expanded={isExpanded}
-                      className={`w-full px-3 py-2.5 rounded-lg text-sm transition-colors flex items-center justify-between cursor-pointer ${
-                        isActive || isExpanded
-                          ? 'bg-white/10 text-white font-semibold'
-                          : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium'
+                      onClick={() => setOpenDropdown((prev) => (prev === item.id ? null : item.id))}
+                      aria-expanded={isOpen}
+                      aria-haspopup="menu"
+                      className={`py-2 inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 relative cursor-pointer ${
+                        useLightHeader
+                          ? isActive || isOpen
+                            ? 'text-[#172554] font-semibold'
+                            : 'text-slate-600 hover:text-[#172554]'
+                          : isActive || isOpen
+                            ? 'text-white font-semibold'
+                            : 'text-slate-300 hover:text-white'
                       }`}
                     >
                       <span>{item.label}</span>
                       <span
-                        className={`material-symbols-outlined text-lg transition-transform ${
-                          isExpanded ? 'rotate-180 text-cyan-300' : 'text-slate-400'
+                        className={`material-symbols-outlined text-[16px] transition-transform duration-150 ${
+                          isOpen
+                            ? useLightHeader
+                              ? 'rotate-180 text-blue'
+                              : 'rotate-180 text-cyan-300'
+                            : useLightHeader
+                              ? 'text-slate-400'
+                              : 'text-slate-400'
                         }`}
                         aria-hidden="true"
                       >
                         expand_more
                       </span>
+                      {isActive && (
+                        <span
+                          className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue rounded-full"
+                          aria-hidden="true"
+                        />
+                      )}
                     </button>
 
-                    {isExpanded && (
-                      <div className="mt-1 ml-3 pl-3 border-l border-white/15 space-y-1 py-1">
-                        {item.children.map((child) => {
-                          const isChildActive = currentPath === child.href;
-                          return (
-                            <a
-                              key={child.href}
-                              href={child.href}
-                              onClick={(e) => handleNavClick(e, child.href, item.id)}
-                              className={`block px-3 py-2 rounded-lg transition-colors ${
-                                isChildActive
-                                  ? 'bg-blue/25 text-white font-semibold'
-                                  : 'text-slate-300 hover:text-white hover:bg-white/5'
-                              }`}
-                            >
-                              <div className="text-xs font-semibold">{child.label}</div>
-                              <div className="text-[11px] text-slate-400 mt-0.5">
-                                {child.description}
-                              </div>
-                            </a>
-                          );
-                        })}
+                    {/* Dropdown Panel */}
+                    {isOpen && (
+                      <div
+                        role="menu"
+                        aria-label={`Submenu ${item.label}`}
+                        className="absolute left-0 top-full pt-2 w-[340px] z-50"
+                      >
+                        <div className="rounded-xl bg-white border border-slate-200 shadow-xl p-2 space-y-1">
+                          {item.children.map((child) => {
+                            const isChildActive = currentPath === child.href;
+                            return (
+                              <a
+                                key={child.href}
+                                role="menuitem"
+                                href={child.href}
+                                onClick={(e) => handleNavClick(e, child.href, item.id)}
+                                className={`flex items-start gap-3 p-3 rounded-lg transition-colors ${
+                                  isChildActive
+                                    ? 'bg-[#F0F7FF] text-navy'
+                                    : 'text-slate-700 hover:bg-slate-50 hover:text-navy'
+                                }`}
+                              >
+                                <div
+                                  className={`w-9 h-9 rounded-lg flex items-center justify-center shrink-0 mt-0.5 ${
+                                    isChildActive
+                                      ? 'bg-blue text-white'
+                                      : 'bg-[#F0F7FF] text-blue'
+                                  }`}
+                                >
+                                  <span className="material-symbols-outlined text-[18px]" aria-hidden="true">
+                                    {child.icon}
+                                  </span>
+                                </div>
+                                <div className="min-w-0">
+                                  <div className="text-[13px] font-semibold text-navy leading-snug">
+                                    {child.label}
+                                  </div>
+                                  <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
+                                    {child.description}
+                                  </p>
+                                </div>
+                              </a>
+                            );
+                          })}
+                        </div>
                       </div>
                     )}
                   </div>
@@ -490,52 +393,249 @@ export const Header: React.FC<HeaderProps> = ({
                   href={item.href}
                   onClick={(e) => handleNavClick(e, item.href, item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`px-3 py-2.5 rounded-lg text-sm transition-colors flex items-center justify-between ${
-                    isActive
-                      ? 'bg-white/10 text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-white/5 font-medium'
+                  className={`py-2 transition-colors whitespace-nowrap shrink-0 relative ${
+                    useLightHeader
+                      ? isActive
+                        ? 'text-[#172554] font-semibold'
+                        : 'text-slate-600 hover:text-[#172554]'
+                      : isActive
+                        ? 'text-white font-semibold'
+                        : 'text-slate-300 hover:text-white'
                   }`}
                 >
                   <span>{item.label}</span>
                   {isActive && (
-                    <span className="w-1.5 h-1.5 rounded-full bg-blue" aria-hidden="true" />
+                    <span
+                      className="absolute bottom-0 left-0 right-0 h-0.5 bg-blue rounded-full"
+                      aria-hidden="true"
+                    />
                   )}
                 </a>
               );
             })}
           </nav>
 
-          <div className="pt-3 border-t border-white/10 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-1 text-xs font-mono text-slate-400">
+          {/* Right: Language Switcher + Primary CTA (sm+) + 44x44 Mobile Toggle */}
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <div
+              className={`hidden sm:flex items-center text-[11px] font-mono ${
+                useLightHeader ? 'text-slate-500' : 'text-slate-400'
+              }`}
+              role="group"
+              aria-label="Pilih Bahasa"
+            >
               <button
                 type="button"
                 onClick={() => onSetLang('id')}
-                className={`px-2.5 py-1 rounded cursor-pointer ${
-                  currentLang === 'id' ? 'bg-white/15 text-white font-semibold' : ''
+                className={`px-1.5 py-1 transition-colors cursor-pointer ${
+                  currentLang === 'id'
+                    ? useLightHeader
+                      ? 'text-[#172554] font-semibold'
+                      : 'text-white font-semibold'
+                    : useLightHeader
+                      ? 'hover:text-[#172554]'
+                      : 'hover:text-slate-200'
                 }`}
               >
                 ID
               </button>
+              <span aria-hidden="true" className={useLightHeader ? 'text-slate-300' : 'text-slate-600'}>
+                /
+              </span>
               <button
                 type="button"
                 onClick={() => onSetLang('en')}
-                className={`px-2.5 py-1 rounded cursor-pointer ${
-                  currentLang === 'en' ? 'bg-white/15 text-white font-semibold' : ''
+                className={`px-1.5 py-1 transition-colors cursor-pointer ${
+                  currentLang === 'en'
+                    ? useLightHeader
+                      ? 'text-[#172554] font-semibold'
+                      : 'text-white font-semibold'
+                    : useLightHeader
+                      ? 'hover:text-[#172554]'
+                      : 'hover:text-slate-200'
                 }`}
               >
                 EN
               </button>
             </div>
+
+            {/* Desktop & Tablet Consultation CTA (hidden < 640px to guarantee zero mobile header crowding; full-width CTA inside mobile drawer) */}
             <a
               href="/konsultasi"
-              onClick={(e) => handleNavClick(e, '/konsultasi', 'contact')}
-              className="flex-1 text-center py-2.5 px-4 rounded-lg bg-blue hover:bg-blue-hover text-white text-sm font-semibold transition-colors"
+              onClick={(e) => handleNavClick(e, '/konsultasi', 'consultation')}
+              aria-current={activeNav === 'consultation' ? 'page' : undefined}
+              className={`hidden sm:inline-flex items-center justify-center gap-1.5 min-h-[40px] bg-blue hover:bg-blue-hover text-white font-semibold text-xs sm:text-sm px-4 py-2 rounded-lg transition-colors whitespace-nowrap shrink-0 ${
+                activeNav === 'consultation'
+                  ? useLightHeader
+                    ? 'ring-2 ring-blue/40 ring-offset-1 ring-offset-white'
+                    : 'ring-2 ring-[#00D2D3]/70 ring-offset-1 ring-offset-[#172554]'
+                  : ''
+              }`}
             >
-              {currentLang === 'en' ? 'Consultation' : 'Konsultasi'}
+              <span>Consultation</span>
+              <span className="material-symbols-outlined text-[15px]" aria-hidden="true">
+                arrow_forward
+              </span>
             </a>
+
+            {/* Hamburger Toggle for Mobile & Tablet — Guaranteed >= 44x44px Touch Target */}
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen((prev) => !prev)}
+              className={`lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg flex items-center justify-center border transition-colors cursor-pointer shrink-0 ${
+                useLightHeader
+                  ? 'bg-slate-50 text-[#172554] border-slate-200 hover:bg-slate-100'
+                  : 'bg-white/10 text-white border-white/15 hover:bg-white/15'
+              }`}
+              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-expanded={mobileMenuOpen}
+            >
+              <span className="material-symbols-outlined text-[22px]">
+                {mobileMenuOpen ? 'close' : 'menu'}
+              </span>
+            </button>
           </div>
         </div>
+
+        {/* Mobile & Tablet Drawer Navigation */}
+        {mobileMenuOpen && (
+          <div className="lg:hidden bg-[#172554] border-t border-white/12 px-4 sm:px-5 py-4 space-y-4 shadow-2xl max-h-[calc(100dvh-4rem)] overflow-y-auto overscroll-contain">
+            <nav className="flex flex-col gap-1.5" aria-label="Navigasi Mobile">
+              {NAV_ITEMS.map((item) => {
+                const isActive = activeNav === item.id;
+                const hasChildren = Boolean(item.children && item.children.length > 0);
+                const isExpanded = Boolean(mobileExpanded[item.id]);
+
+                if (hasChildren && item.children) {
+                  return (
+                    <div key={item.id} className="rounded-xl overflow-hidden">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          setMobileExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))
+                        }
+                        aria-expanded={isExpanded}
+                        className={`w-full min-h-[46px] px-3.5 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 cursor-pointer text-left ${
+                          isActive || isExpanded
+                            ? 'bg-white/12 text-white font-semibold'
+                            : 'text-slate-200 hover:text-white hover:bg-white/8 font-medium'
+                        }`}
+                      >
+                        <span className="min-w-0 truncate">{item.label}</span>
+                        <span
+                          className={`material-symbols-outlined text-lg transition-transform shrink-0 ${
+                            isExpanded ? 'rotate-180 text-cyan-300' : 'text-slate-400'
+                          }`}
+                          aria-hidden="true"
+                        >
+                          expand_more
+                        </span>
+                      </button>
+
+                      {isExpanded && (
+                        <div className="mt-1.5 ml-2.5 pl-3 border-l border-white/15 space-y-1.5 py-1">
+                          {item.children.map((child) => {
+                            const isChildActive = currentPath === child.href;
+                            return (
+                              <a
+                                key={child.href}
+                                href={child.href}
+                                onClick={(e) => handleNavClick(e, child.href, item.id)}
+                                className={`block min-h-[44px] px-3 py-2.5 rounded-lg transition-colors ${
+                                  isChildActive
+                                    ? 'bg-blue/30 text-white font-semibold'
+                                    : 'text-slate-200 hover:text-white hover:bg-white/8'
+                                }`}
+                              >
+                                <div className="text-[13px] font-semibold leading-snug">
+                                  {child.label}
+                                </div>
+                                <div className="text-[11px] text-slate-300/85 mt-0.5 leading-snug">
+                                  {child.description}
+                                </div>
+                              </a>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  );
+                }
+
+                return (
+                  <a
+                    key={item.id}
+                    href={item.href}
+                    onClick={(e) => handleNavClick(e, item.href, item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    className={`min-h-[46px] px-3.5 py-2.5 rounded-xl text-sm transition-colors flex items-center justify-between gap-2 ${
+                      isActive
+                        ? 'bg-white/12 text-white font-semibold'
+                        : 'text-slate-200 hover:text-white hover:bg-white/8 font-medium'
+                    }`}
+                  >
+                    <span className="min-w-0 truncate">{item.label}</span>
+                    {isActive && (
+                      <span className="w-2 h-2 rounded-full bg-[#00D2D3] shrink-0" aria-hidden="true" />
+                    )}
+                  </a>
+                );
+              })}
+            </nav>
+
+            <div className="pt-3 border-t border-white/12 flex flex-col gap-3">
+              <a
+                href="/konsultasi"
+                onClick={(e) => handleNavClick(e, '/konsultasi', 'consultation')}
+                aria-current={activeNav === 'consultation' ? 'page' : undefined}
+                className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-blue hover:bg-blue-hover text-white text-sm font-semibold transition-colors shadow-sm"
+              >
+                <span>Consultation</span>
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  arrow_forward
+                </span>
+              </a>
+
+              <div className="flex items-center justify-between gap-3 pt-1">
+                <span className="text-xs text-slate-300">Bahasa / Language</span>
+                <div className="flex items-center gap-1.5 text-xs font-mono text-slate-300">
+                  <button
+                    type="button"
+                    onClick={() => onSetLang('id')}
+                    className={`min-w-[44px] min-h-[36px] px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      currentLang === 'id'
+                        ? 'bg-white/15 text-white font-semibold'
+                        : 'hover:bg-white/8'
+                    }`}
+                  >
+                    ID
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onSetLang('en')}
+                    className={`min-w-[44px] min-h-[36px] px-3 py-1.5 rounded-lg cursor-pointer transition-colors ${
+                      currentLang === 'en'
+                        ? 'bg-white/15 text-white font-semibold'
+                        : 'hover:bg-white/8'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+
+      {/* Mobile Drawer Backdrop — tap outside to close */}
+      {mobileMenuOpen && (
+        <div
+          aria-hidden="true"
+          onClick={() => setMobileMenuOpen(false)}
+          className="fixed inset-0 z-30 bg-slate-950/50 lg:hidden"
+        />
       )}
-    </header>
+    </>
   );
 };

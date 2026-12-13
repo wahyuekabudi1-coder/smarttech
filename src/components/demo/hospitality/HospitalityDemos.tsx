@@ -117,7 +117,7 @@ export const HotelDemo: React.FC<IndustryDemoProps> = ({
 
       <header className="bg-white/95 backdrop-blur border-b border-stone-200 sticky top-12 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="text-xl sm:text-2xl tracking-[0.16em] font-semibold text-slate-950 uppercase" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <div className="text-xl sm:text-2xl tracking-[0.16em] font-semibold text-slate-950 uppercase" style={{ fontFamily: "var(--font-heading)" }}>
             GRAND ARUNA
           </div>
           <nav className="hidden md:flex items-center gap-6 text-xs uppercase tracking-widest text-stone-600">
@@ -137,7 +137,7 @@ export const HotelDemo: React.FC<IndustryDemoProps> = ({
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 pb-12 pt-16 w-full space-y-6">
             <div className="max-w-2xl space-y-3">
               <p className="text-xs uppercase tracking-[0.25em] text-amber-200">Five-Star Oceanfront Sanctuary</p>
-              <h1 className="text-4xl sm:text-5xl font-semibold leading-tight" style={{ fontFamily: "'Playfair Display', serif" }}>
+              <h1 className="text-4xl sm:text-5xl font-semibold leading-tight" style={{ fontFamily: "var(--font-heading)" }}>
                 Ketenangan Samudra dalam Kemewahan Resor Bintang Lima
               </h1>
             </div>
@@ -192,7 +192,7 @@ export const HotelDemo: React.FC<IndustryDemoProps> = ({
         {/* Room Catalog */}
         <div id="aruna-rooms" className="lg:col-span-8 space-y-6">
           <div className="flex items-center justify-between">
-            <h2 className="text-2xl font-semibold text-slate-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h2 className="text-2xl font-semibold text-slate-950" style={{ fontFamily: "var(--font-heading)" }}>
               Kamar &amp; Suite Tersedia ({availableRooms.length})
             </h2>
             <span className="text-xs text-stone-500">Harga per malam belum termasuk pajak &amp; layanan</span>
@@ -217,7 +217,7 @@ export const HotelDemo: React.FC<IndustryDemoProps> = ({
                         <span>{rm.sizeSqm} m² · {rm.view} · Maks. {rm.maxGuests} Tamu</span>
                         <span className="text-emerald-700 font-semibold">Tersisa {rm.availableCount} kamar</span>
                       </div>
-                      <h3 className="text-xl font-semibold text-slate-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+                      <h3 className="text-xl font-semibold text-slate-950" style={{ fontFamily: "var(--font-heading)" }}>
                         {rm.name}
                       </h3>
                       <p className="text-xs text-stone-600 leading-relaxed">{rm.description}</p>
@@ -254,7 +254,7 @@ export const HotelDemo: React.FC<IndustryDemoProps> = ({
 
         {/* Reservation Summary Sidebar */}
         <aside id="aruna-summary" className="lg:col-span-4 bg-white border border-stone-200 rounded-2xl p-6 space-y-4 sticky top-32">
-          <h3 className="text-lg font-semibold text-slate-950 border-b border-stone-100 pb-3" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <h3 className="text-lg font-semibold text-slate-950 border-b border-stone-100 pb-3" style={{ fontFamily: "var(--font-heading)" }}>
             Ringkasan Reservasi
           </h3>
           <div className="text-xs space-y-1.5">
@@ -451,7 +451,7 @@ export const VillaDemo: React.FC<IndustryDemoProps> = ({
 
       <header className="bg-[#F3F6F1]/95 backdrop-blur border-b border-emerald-900/10 sticky top-12 z-30">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-4">
-          <div className="text-xl sm:text-2xl font-semibold text-emerald-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+          <div className="text-xl sm:text-2xl font-semibold text-emerald-950" style={{ fontFamily: "var(--font-heading)" }}>
             VILLA <span className="italic font-normal text-emerald-700">Nature</span>
           </div>
           <div className="flex items-center gap-3 text-xs">
@@ -536,7 +536,7 @@ export const VillaDemo: React.FC<IndustryDemoProps> = ({
                 </div>
               </div>
               <div className="p-6 space-y-2">
-                <h2 className="text-2xl font-semibold text-emerald-950" style={{ fontFamily: "'Playfair Display', serif" }}>
+                <h2 className="text-2xl font-semibold text-emerald-950" style={{ fontFamily: "var(--font-heading)" }}>
                   {activeVilla.name}
                 </h2>
                 <p className="text-xs text-stone-600">{activeVilla.highlights.join(' · ')}</p>
@@ -584,7 +584,7 @@ export const VillaDemo: React.FC<IndustryDemoProps> = ({
 
           {/* Right: Stay Packages & Villa Reservation */}
           <aside className="lg:col-span-5 bg-white border border-stone-200 rounded-3xl p-6 space-y-4 sticky top-32">
-            <h3 className="text-lg font-semibold text-emerald-950 border-b border-stone-100 pb-3" style={{ fontFamily: "'Playfair Display', serif" }}>
+            <h3 className="text-lg font-semibold text-emerald-950 border-b border-stone-100 pb-3" style={{ fontFamily: "var(--font-heading)" }}>
               Reservasi {activeVilla.name}
             </h3>
             <div className="text-xs text-stone-600">

@@ -238,10 +238,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
                 ABOUT SMART TECH
               </p>
-              <h1
-                className="font-heading font-bold tracking-tight text-white leading-[1.1] text-balance"
-                style={{ fontSize: 'clamp(2.25rem, 4vw, 3.5rem)' }}
-              >
+              <h1 className="type-hero text-white">
                 Building Digital Solutions That Move Businesses Forward.
               </h1>
               <p className="text-base sm:text-lg text-white/85 leading-relaxed max-w-xl">
@@ -257,14 +254,14 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 <span>Digital Marketing</span>
               </div>
 
-              <div className="flex flex-wrap items-center gap-3.5 pt-3">
+              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-3">
                 <button
                   type="button"
                   onClick={() => handleNavigate('/services/website-development')}
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
                 >
                   <span>Explore Our Services</span>
-                  <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
                 </button>
@@ -273,7 +270,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   onClick={() =>
                     handleConsultAction('Konsultasi Proyek', 'About Hero — Contact Our Team')
                   }
-                  className="inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0"
+                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                 >
                   <span>Contact Our Team</span>
                 </button>
@@ -282,16 +279,16 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
 
             {/* Right: Bespoke Interactive Digital Ecosystem Composition */}
             <div className="lg:col-span-6">
-              <div className="relative rounded-2xl bg-[#0F172A]/75 border border-white/15 p-5 sm:p-6 shadow-2xl backdrop-blur-sm">
+              <div className="relative rounded-2xl bg-[#0F172A]/75 border border-white/15 p-4 sm:p-6 shadow-2xl backdrop-blur-sm">
                 {/* Interactive layer switcher */}
-                <div className="flex flex-wrap items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
+                <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
                   <span className="text-xs font-medium text-white/75">
                     Smart Tech Digital Ecosystem
                   </span>
                   <div
                     role="tablist"
                     aria-label="Digital ecosystem views"
-                    className="inline-flex items-center gap-1 p-1 rounded-lg bg-white/10"
+                    className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-lg bg-white/10 w-full sm:w-auto"
                   >
                     {(
                       [
@@ -308,7 +305,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                           role="tab"
                           aria-selected={isSelected}
                           onClick={() => setActiveLayer(tab.id)}
-                          className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0 ${
+                          className={`min-h-[38px] px-2 sm:px-3 py-1.5 rounded-md text-[11px] sm:text-xs font-medium transition-colors duration-200 cursor-pointer text-center leading-tight ${
                             isSelected
                               ? 'bg-white text-[#171E24]'
                               : 'text-white/75 hover:text-white'
@@ -686,10 +683,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   <button
                     type="button"
                     onClick={() => handleNavigate(pillar.href)}
-                    className="w-full inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                    className="w-full min-h-[44px] inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-left"
                   >
                     <span>{pillar.ctaLabel}</span>
-                    <span className="material-symbols-outlined text-base" aria-hidden="true">
+                    <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
                   </button>
@@ -986,10 +983,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                         'About Commitment — Discuss Your Project'
                       )
                     }
-                    className="flex-1 inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap"
+                    className="w-full sm:flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>Discuss Your Project</span>
-                    <span className="material-symbols-outlined text-base" aria-hidden="true">
+                    <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
                   </button>
@@ -998,7 +995,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     onClick={() =>
                       handleConsultAction('Informasi Layanan', 'About Commitment — Contact Us')
                     }
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer whitespace-nowrap shrink-0"
+                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>Contact Us</span>
                   </button>

@@ -19,6 +19,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   const [clients, setClients] = useState<Client[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
   const [loading, setLoading] = useState(true);
+  const [statusFilter, setStatusFilter] = useState<'all' | 'planning' | 'in-progress' | 'review' | 'completed' | 'on-hold'>('all');
   const [activeTab, setActiveTab] = useState<'milestones' | 'tasks' | 'revisions' | 'files'>('milestones');
 
   // Milestone Form
@@ -373,12 +374,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="Kickoff">Kickoff</option>
-                <option value="Development">Development</option>
-                <option value="Testing & QA">Testing &amp; QA</option>
-                <option value="UAT">UAT</option>
-                <option value="Handover Selesai">Handover Selesai</option>
-                <option value="Maintenance">Maintenance</option>
+                <option value="Kickoff">Planning / Kickoff</option>
+                <option value="Development">In Progress / Development</option>
+                <option value="Testing & QA">Review / Testing &amp; QA</option>
+                <option value="UAT">Review / UAT</option>
+                <option value="Handover Selesai">Completed / Handover Selesai</option>
+                <option value="Maintenance">In Progress / Maintenance</option>
+                <option value="On Hold">On Hold</option>
               </select>
             </div>
           </div>
@@ -725,96 +727,208 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   }
 
   // LIST VIEW
+  const classifyProjectStatus = (raw: string): 'planning' | 'in-progress' | 'review' | 'completed' | 'on-hold' => {
+    const lower = (raw || '').toLowerCase();
+    if (lower.includes('kickoff') || lower.includes('plan')) return 'planning';
+    if (lower.includes('hold') || lower.includes('tunda')) return 'on-hold';
+    if (lower.includes('qa') || lower.includes('uat') || lower.includes('review')) return 'review';
+    if (lower.includes('selesai') || lower.includes('complete')) return 'completed';
+    return 'in-progress';
+  };
+
+  const statusGroupLabel = (raw: string): string => {
+    const group = classifyProjectStatus(raw);
+    if (group === 'planning') return 'Planning';
+    if (group === 'in-progress') return 'In Progress';
+    if (group === 'review') return 'Review';
+    if (group === 'completed') return 'Completed';
+    return 'On Hold';
+  };
+
+  const filteredList =
+    statusFilter === 'all'
+      ? list
+      : list.filter((p) => classifyProjectStatus(p.status) === statusFilter);
+
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h2 className="font-heading font-extrabold text-2xl text-navy">
-            Daftar Proyek Berjalan
-          </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
-            Pelacakan sprint development, delivery milestones, dan serah terima proyek.
-          </p>
-        </div>
-        <button
-          onClick={() => onNavigate('/admin/projects/new')}
-          className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer"
+    <div className="space-y-4">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        {/* Status Filter Bar */}
+        <div
+          role="tablist"
+          aria-label="Filter Status Proyek"
+          className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full"
         >
-          <span className="material-symbols-outlined text-base">add</span>
+          {(
+            [
+              ['all', `Semua (${list.length})`],
+              ['planning', 'Planning'],
+              ['in-progress', 'In Progress'],
+              ['review', 'Review'],
+              ['completed', 'Completed'],
+              ['on-hold', 'On Hold'],
+            ] as const
+          ).map(([key, label]) => (
+            <button
+              key={key}
+              type="button"
+              role="tab"
+              aria-selected={statusFilter === key}
+              onClick={() => setStatusFilter(key)}
+              className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                statusFilter === key
+                  ? 'bg-[#171E24] text-white'
+                  : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
+              }`}
+            >
+              {label}
+            </button>
+          ))}
+        </div>
+
+        <button
+          type="button"
+          onClick={() => onNavigate('/admin/projects/new')}
+          className="inline-flex items-center justify-center gap-1.5 min-h-[42px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
+        >
+          <span className="material-symbols-outlined text-base" aria-hidden="true">
+            add
+          </span>
           <span>Buat Proyek Baru</span>
         </button>
       </div>
 
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-ice border-b border-slate-200 text-slate-500 font-mono uppercase text-[10px]">
-              <tr>
-                <th className="p-3.5">ID Proyek</th>
-                <th className="p-3.5">Judul &amp; Klien</th>
-                <th className="p-3.5">Kategori</th>
-                <th className="p-3.5">Progres</th>
-                <th className="p-3.5">Target Selesai</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
-                    Belum ada proyek terdaftar.
-                  </td>
-                </tr>
-              ) : (
-                list.map((p) => (
-                  <tr key={p.id} className="hover:bg-ice/50 transition-colors">
-                    <td className="p-3.5 font-mono text-blue font-bold whitespace-nowrap">
-                      {p.id}
-                    </td>
-                    <td className="p-3.5">
-                      <span className="font-semibold text-navy block text-sm">{p.title}</span>
-                      <span className="text-[11px] text-slate-500 block">{p.clientName}</span>
-                    </td>
-                    <td className="p-3.5 text-slate-700">{p.category}</td>
-                    <td className="p-3.5 w-36">
-                      <div className="flex justify-between font-mono text-[10px] text-slate-500 mb-1">
-                        <span>{p.progressPercentage}%</span>
-                      </div>
-                      <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
-                        <div
-                          className="bg-blue h-full rounded-full"
-                          style={{ width: `${p.progressPercentage}%` }}
-                        ></div>
-                      </div>
-                    </td>
-                    <td className="p-3.5 font-mono text-slate-700">{p.deadline}</td>
-                    <td className="p-3.5">
-                      <span className="px-2 py-0.5 rounded-full font-mono text-[10px] bg-blue-soft text-blue font-semibold border border-blue-border">
-                        {p.status}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        {filteredList.length === 0 ? (
+          <div className="p-10 text-center text-xs text-slate-500">
+            Tidak ada proyek pada kategori status ini.
+          </div>
+        ) : (
+          <>
+            {/* Mobile Project Cards (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredList.map((p) => (
+                <div key={p.id} className="p-4 space-y-3">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-mono text-[11px] font-bold text-[#2F70F2] block">
+                        {p.id}
                       </span>
-                    </td>
-                    <td className="p-3.5 text-right whitespace-nowrap">
-                      <button
-                        onClick={() => onNavigate(`/admin/projects/${p.id}`)}
-                        className="px-2.5 py-1.5 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-semibold text-navy transition-colors cursor-pointer mr-1"
-                      >
-                        Detail
-                      </button>
-                      <button
-                        onClick={() => handleDelete(p.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus"
-                      >
-                        <span className="material-symbols-outlined text-base">delete</span>
-                      </button>
-                    </td>
+                      <p className="font-semibold text-sm text-[#171E24] truncate">{p.title}</p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {p.clientName} · {p.category}
+                      </p>
+                    </div>
+                    <span className="text-xs font-semibold text-[#2F70F2] shrink-0">
+                      {statusGroupLabel(p.status)}
+                    </span>
+                  </div>
+
+                  <div className="space-y-1">
+                    <div className="flex items-center justify-between text-xs">
+                      <span className="text-slate-500">Deadline: {p.deadline || '-'}</span>
+                      <span className="font-mono tabular-nums font-bold text-[#171E24]">
+                        {p.progressPercentage}%
+                      </span>
+                    </div>
+                    <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                      <div
+                        className="bg-[#2F70F2] h-full rounded-full"
+                        style={{ width: `${p.progressPercentage}%` }}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/admin/projects/${p.id}`)}
+                      className="flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
+                    >
+                      View Project
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDelete(p.id)}
+                      className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer"
+                      aria-label={`Hapus proyek ${p.title}`}
+                    >
+                      <span className="material-symbols-outlined text-base">delete</span>
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+                  <tr>
+                    <th className="px-4 py-3">ID Proyek</th>
+                    <th className="px-4 py-3">Proyek &amp; Klien</th>
+                    <th className="px-4 py-3">Kategori</th>
+                    <th className="px-4 py-3">Progres</th>
+                    <th className="px-4 py-3">Deadline</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3 text-right">Aksi</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredList.map((p) => (
+                    <tr key={p.id} className="hover:bg-[#F0F7FF]/50 transition-colors">
+                      <td className="px-4 py-3.5 font-mono text-[#2F70F2] font-bold whitespace-nowrap">
+                        {p.id}
+                      </td>
+                      <td className="px-4 py-3.5">
+                        <span className="font-semibold text-[#171E24] block text-sm">{p.title}</span>
+                        <span className="text-xs text-slate-500 block">{p.clientName}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-slate-700">{p.category}</td>
+                      <td className="px-4 py-3.5 w-36">
+                        <div className="flex justify-between font-mono tabular-nums text-[11px] text-slate-600 mb-1">
+                          <span>{p.progressPercentage}%</span>
+                        </div>
+                        <div className="w-full bg-slate-100 rounded-full h-1.5 overflow-hidden">
+                          <div
+                            className="bg-[#2F70F2] h-full rounded-full"
+                            style={{ width: `${p.progressPercentage}%` }}
+                          />
+                        </div>
+                      </td>
+                      <td className="px-4 py-3.5 font-mono tabular-nums text-slate-700 whitespace-nowrap">
+                        {p.deadline}
+                      </td>
+                      <td className="px-4 py-3.5 whitespace-nowrap">
+                        <span className="text-xs font-semibold text-[#171E24] block">
+                          {statusGroupLabel(p.status)}
+                        </span>
+                        <span className="text-[11px] text-slate-500">{p.status}</span>
+                      </td>
+                      <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`/admin/projects/${p.id}`)}
+                          className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer mr-1"
+                        >
+                          View Project
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleDelete(p.id)}
+                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 cursor-pointer align-middle"
+                          title="Hapus"
+                        >
+                          <span className="material-symbols-outlined text-base">delete</span>
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
     </div>
   );

@@ -86,7 +86,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                 : 'Smart Tech Digital Indonesia · Business Digital Solutions'}
             </p>
 
-            <h1 className="font-heading font-extrabold text-3xl sm:text-4xl lg:text-[44px] text-navy tracking-tight leading-[1.13] [text-wrap:balance]">
+            <h1 className="type-hero text-navy">
               {isId ? (
                 <>
                   Solusi Website &amp; Sistem Digital Profesional dari{' '}
@@ -107,14 +107,14 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             </p>
 
             {/* Primary & Secondary CTAs */}
-            <div className="flex flex-wrap items-center gap-3 pt-2">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
               <button
                 type="button"
                 onClick={handleConsultClick}
-                className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-xs transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-xs transition-colors cursor-pointer text-center"
               >
                 <span>{isId ? 'Mulai Konsultasi' : 'Start Consultation'}</span>
-                <span className="material-symbols-outlined text-lg" aria-hidden="true">
+                <span className="material-symbols-outlined text-lg shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
               </button>
@@ -122,7 +122,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
               <button
                 type="button"
                 onClick={handleDemoScroll}
-                className="inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-subtle text-navy font-semibold text-sm sm:text-base px-6 py-3 rounded-xl border border-neutral-border transition-colors cursor-pointer whitespace-nowrap"
+                className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-white hover:bg-neutral-subtle text-navy font-semibold text-sm sm:text-base px-6 py-3 rounded-xl border border-neutral-border transition-colors cursor-pointer text-center"
               >
                 <span>{isId ? 'Lihat Demo Website' : 'Explore Website Demos'}</span>
               </button>
@@ -133,14 +133,14 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           <div className="lg:col-span-6">
             <div className="bg-white rounded-2xl border border-neutral-border shadow-lg shadow-navy/5 overflow-hidden">
               {/* Minimal Browser Bar + Mode Switcher */}
-              <div className="px-4 py-3 bg-slate-50 border-b border-neutral-border flex items-center justify-between gap-3">
+              <div className="px-3.5 sm:px-4 py-3 bg-slate-50 border-b border-neutral-border flex flex-wrap items-center justify-between gap-2.5">
                 <div className="flex items-center gap-2 min-w-0">
                   <div className="flex items-center gap-1.5 shrink-0" aria-hidden="true">
                     <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
                     <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
                     <span className="w-2.5 h-2.5 rounded-full bg-slate-300" />
                   </div>
-                  <span className="ml-1.5 font-mono text-[11px] text-neutral-muted truncate">
+                  <span className="ml-1 font-mono text-[11px] text-neutral-muted truncate">
                     {previewData.url}
                   </span>
                 </div>
@@ -150,7 +150,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                   <button
                     type="button"
                     onClick={() => setPreviewTab('commerce')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       previewTab === 'commerce'
                         ? 'bg-white text-navy shadow-2xs'
                         : 'text-slate-600 hover:text-navy'
@@ -161,7 +161,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                   <button
                     type="button"
                     onClick={() => setPreviewTab('booking')}
-                    className={`px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+                    className={`min-h-[32px] px-2.5 py-1 rounded-md text-[11px] font-semibold transition-colors cursor-pointer whitespace-nowrap ${
                       previewTab === 'booking'
                         ? 'bg-white text-navy shadow-2xs'
                         : 'text-slate-600 hover:text-navy'
@@ -173,9 +173,9 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
               </div>
 
               {/* Clean Executive Interface Preview */}
-              <div className="p-5 sm:p-6 space-y-5">
-                <div className="flex items-baseline justify-between gap-2">
-                  <div>
+              <div className="p-4 sm:p-6 space-y-5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <div className="min-w-0">
                     <h2 className="font-heading font-bold text-sm sm:text-base text-navy">
                       {previewData.title}
                     </h2>
@@ -184,21 +184,21 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                   <button
                     type="button"
                     onClick={() => onNavigate?.(`/demo/${previewData.demoSlug}`)}
-                    className="text-xs font-semibold text-blue hover:text-blue-hover inline-flex items-center gap-1 cursor-pointer whitespace-nowrap shrink-0"
+                    className="min-h-[36px] text-xs font-semibold text-blue hover:text-blue-hover inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <span>{previewData.demoLabel}</span>
-                    <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                       arrow_outward
                     </span>
                   </button>
                 </div>
 
                 {/* 3 Crisp KPI Figures (Tabular Numerals, Hairline Dividers) */}
-                <div className="grid grid-cols-3 gap-4 py-3.5 border-y border-neutral-border">
+                <div className="grid grid-cols-3 gap-2.5 sm:gap-4 py-3.5 border-y border-neutral-border">
                   {previewData.metrics.map((m) => (
                     <div key={m.label} className="min-w-0">
-                      <div className="text-[11px] text-neutral-muted truncate">{m.label}</div>
-                      <div className="font-heading font-bold text-base sm:text-lg text-navy tabular-nums mt-0.5">
+                      <div className="text-[10px] sm:text-[11px] text-neutral-muted truncate">{m.label}</div>
+                      <div className="font-metric font-bold text-sm sm:text-lg text-navy mt-0.5 truncate">
                         {m.value}
                       </div>
                       <div className="font-mono text-[10px] text-blue font-semibold tabular-nums">

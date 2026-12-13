@@ -48,7 +48,7 @@ export const ReportsView: React.FC = () => {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div>
-        <h2 className="font-heading font-extrabold text-2xl text-navy">
+        <h2 className="type-h2 font-extrabold text-navy">
           Laporan Kinerja &amp; Keuangan
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
@@ -59,20 +59,20 @@ export const ReportsView: React.FC = () => {
       {/* Financial Metrics Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-5">
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-mono uppercase text-slate-400 block font-semibold">
+          <span className="text-xs uppercase text-slate-400 block font-semibold">
             Total Nilai Kontrak Proyek
           </span>
-          <span className="font-heading font-extrabold text-2xl text-navy mt-1 block">
+          <span className="type-metric-sm font-extrabold text-navy mt-1 block">
             Rp {(fin.totalContractValue || 0).toLocaleString('id-ID')}
           </span>
           <span className="text-xs text-slate-500 mt-2 block">Akumulasi seluruh proyek aktif</span>
         </div>
 
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-mono uppercase text-emerald-600 block font-semibold">
+          <span className="text-xs uppercase text-emerald-600 block font-semibold">
             Pembayaran Lunas (Collected)
           </span>
-          <span className="font-heading font-extrabold text-2xl text-emerald-600 mt-1 block">
+          <span className="type-metric-sm font-extrabold text-emerald-600 mt-1 block">
             Rp {(fin.collectedRevenue || 0).toLocaleString('id-ID')}
           </span>
           <span className="text-xs text-slate-500 mt-2 block">
@@ -81,10 +81,10 @@ export const ReportsView: React.FC = () => {
         </div>
 
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs">
-          <span className="text-xs font-mono uppercase text-amber-600 block font-semibold">
+          <span className="text-xs uppercase text-amber-600 block font-semibold">
             Piutang Menunggu (Receivables)
           </span>
-          <span className="font-heading font-extrabold text-2xl text-amber-600 mt-1 block">
+          <span className="type-metric-sm font-extrabold text-amber-600 mt-1 block">
             Rp {(fin.pendingReceivables || 0).toLocaleString('id-ID')}
           </span>
           <span className="text-xs text-slate-500 mt-2 block">
@@ -98,18 +98,18 @@ export const ReportsView: React.FC = () => {
         <h3 className="font-heading font-bold text-lg text-navy">
           Tingkat Konversi Konsultasi ke Proyek
         </h3>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 font-mono text-center">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 text-center">
           <div className="p-4 bg-ice rounded-xl border border-slate-100">
-            <span className="text-xs text-slate-500 block uppercase">Total Permintaan Masuk</span>
-            <span className="text-3xl font-bold text-navy mt-1 block">{conv.totalLeads}</span>
+            <span className="text-xs text-slate-500 block uppercase font-medium">Total Permintaan Masuk</span>
+            <span className="type-metric text-navy mt-1 block">{conv.totalLeads}</span>
           </div>
           <div className="p-4 bg-ice rounded-xl border border-slate-100">
-            <span className="text-xs text-slate-500 block uppercase">Menjadi Klien Aktif</span>
-            <span className="text-3xl font-bold text-blue mt-1 block">{conv.convertedToClients}</span>
+            <span className="text-xs text-slate-500 block uppercase font-medium">Menjadi Klien Aktif</span>
+            <span className="type-metric text-blue mt-1 block">{conv.convertedToClients}</span>
           </div>
           <div className="p-4 bg-blue-soft rounded-xl border border-blue-border">
             <span className="text-xs text-blue block uppercase font-bold">Conversion Rate</span>
-            <span className="text-3xl font-bold text-blue mt-1 block">{conv.conversionRate}</span>
+            <span className="type-metric text-blue mt-1 block">{conv.conversionRate}</span>
           </div>
         </div>
       </div>
