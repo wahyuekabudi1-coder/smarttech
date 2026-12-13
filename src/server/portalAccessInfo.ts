@@ -5,10 +5,11 @@ import { adminStore, type StoredAdminCredential } from './adminStore.ts';
 import {
   consumeRecoveryTokenIfAuthorized,
   ensureAdminAuthReady,
-  extractBearerToken,
+  extractAdminSessionToken,
   getAdminAuthStatus,
+  revokeAllAdminSessions,
   saveClaimedCredential,
-  verifyAdminToken,
+  verifyAdminSessionToken,
 } from './adminAuth.ts';
 
 /**
@@ -266,8 +267,9 @@ export async function generateTemporaryAdminPassword(req: Request): Promise<{
   }
 
   // Strictly require EITHER an active authenticated admin session OR a valid ADMIN_RECOVERY_TOKEN
-  const bearerToken = extractBearerToken(req);
-  const activeAdminSession = bearerToken ? verifyAdminToken(bearerToken) : null;
+  const { token: sessionToken } = extractAdminSessionToken(req);
+  const sessionCheck = sessionToken ? await verifyAdminSessionToken(sessionToken) : null;
+  const activeAdminSession = sessionCheck?.valid ? sessionCheck.session : null;
   const recoveryCode = typeof req.body?.recoveryCode === 'string' ? req.body.recoveryCode : '';
 
   let markRecoveryConsumed: (() => Promise<void>) | null = null;
@@ -315,6 +317,7 @@ export async function generateTemporaryAdminPassword(req: Request): Promise<{
   if (markRecoveryConsumed) {
     await markRecoveryConsumed();
   }
+  await revokeAllAdminSessions('temp_password_generated');
 
   adminStore.logActivity(
     email,

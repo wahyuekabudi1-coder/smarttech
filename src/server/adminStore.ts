@@ -92,6 +92,22 @@ export interface StoredAdminCredential {
   passwordUpdatedAt?: string;
 }
 
+export interface StoredAdminSession {
+  id: string;
+  adminEmail: string;
+  adminName: string;
+  role: 'admin';
+  tokenHash: string;
+  credentialVersion: number;
+  ipAddress?: string;
+  userAgent?: string;
+  createdAt: string;
+  expiresAt: string;
+  lastActivityAt: string;
+  revokedAt?: string | null;
+  revokeReason?: string | null;
+}
+
 export interface ActivityLog {
   id: string;
   timestamp: string;
@@ -336,6 +352,7 @@ export interface AdminStoreData {
   adminCredentialVersion?: number;
   adminSigningSecret?: string;
   consumedRecoveryTokenHashes?: string[];
+  adminSessions?: StoredAdminSession[];
   clientTestCredential?: StoredAdminCredential | null;
   consultations: Consultation[];
   clients: Client[];
@@ -795,6 +812,59 @@ export class AdminStore {
   public setClientTestCredential(cred: StoredAdminCredential): void {
     this.data.clientTestCredential = cred;
     this.saveData();
+  }
+
+  public upsertAdminSession(session: StoredAdminSession): void {
+    const existing = Array.isArray(this.data.adminSessions) ? this.data.adminSessions : [];
+    const now = Date.now();
+    // Prune sessions expired > 24h ago to keep store tidy
+    const filtered = existing.filter((s) => {
+      if (s.id === session.id || s.tokenHash === session.tokenHash) return false;
+      const expMs = Date.parse(s.expiresAt);
+      return Number.isFinite(expMs) && expMs > now - 24 * 60 * 60 * 1000;
+    });
+    this.data.adminSessions = [session, ...filtered].slice(0, 100);
+    this.saveData();
+  }
+
+  public findAdminSessionByTokenHash(tokenHash: string): StoredAdminSession | null {
+    const list = Array.isArray(this.data.adminSessions) ? this.data.adminSessions : [];
+    return list.find((s) => s.tokenHash === tokenHash) || null;
+  }
+
+  public touchAdminSession(sessionId: string, lastActivityIso: string): void {
+    const list = Array.isArray(this.data.adminSessions) ? this.data.adminSessions : [];
+    const target = list.find((s) => s.id === sessionId);
+    if (target) {
+      target.lastActivityAt = lastActivityIso;
+      this.saveData();
+    }
+  }
+
+  public revokeAdminSessionByTokenHash(tokenHash: string, reason = 'logout'): void {
+    const list = Array.isArray(this.data.adminSessions) ? this.data.adminSessions : [];
+    const target = list.find((s) => s.tokenHash === tokenHash);
+    if (target && !target.revokedAt) {
+      target.revokedAt = new Date().toISOString();
+      target.revokeReason = reason;
+      this.saveData();
+    }
+  }
+
+  public revokeAllAdminSessions(reason = 'password_reset'): void {
+    const list = Array.isArray(this.data.adminSessions) ? this.data.adminSessions : [];
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    for (const s of list) {
+      if (!s.revokedAt) {
+        s.revokedAt = nowIso;
+        s.revokeReason = reason;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.saveData();
+    }
   }
 
   public getNotifications(limit = 30): AdminNotification[] {

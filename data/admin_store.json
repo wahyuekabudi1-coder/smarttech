@@ -15911,7 +15911,7 @@
       "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
       "registrationDate": "2026-12-13",
       "registrationTime": "04:02:12",
-      "accessStatus": "Active",
+      "accessStatus": "Awaiting Redemption",
       "demoAccessHistory": [
         {
           "registrationId": "DREQ-2026-0001",
@@ -21423,7 +21423,7 @@
       "approvalStatus": "Approved",
       "grantedAt": "2026-12-13T04:03:09.149Z",
       "expiresAt": "2026-12-20T04:03:09.149Z",
-      "accessStatus": "Active",
+      "accessStatus": "Awaiting Redemption",
       "totalAccessCount": 0,
       "extensions": [],
       "adminNotes": [],

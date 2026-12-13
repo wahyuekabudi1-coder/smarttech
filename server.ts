@@ -11,9 +11,13 @@ import {
   setupFirstAdmin,
   verifyAdminLogin,
   resetAdminPasswordWithRecovery,
-  revokeAdminToken,
-  extractBearerToken,
-  verifyAdminToken,
+  revokeAdminSessionByToken,
+  extractAdminSessionToken,
+  verifyAdminSessionToken,
+  setAdminSessionCookie,
+  clearAdminSessionCookie,
+  verifyAdminCsrf,
+  validateAuthStartupConfig,
   requireAdminAuth,
   checkLoginRateLimit,
   resetLoginRateLimit,
@@ -72,6 +76,7 @@ export const app = express();
 app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
+validateAuthStartupConfig();
 
 // ============================================================================
 // RATE LIMITER & INPUT VALIDATION HELPERS (Anti-Spam & Security)
@@ -638,16 +643,22 @@ app.post('/api/admin/auth/setup', async (req: Request, res: Response) => {
   }
 
   const { email, password, name } = req.body || {};
-  const result = await setupFirstAdmin(email, password, name);
-  if (!result.success) {
-    return res.status(result.statusCode || 400).json({ success: false, error: result.error });
+  const result = await setupFirstAdmin(email, password, name, req);
+  if (!result.success || !result.token) {
+    return res.status(result.statusCode || 400).json({
+      success: false,
+      code: result.code,
+      error: result.error,
+    });
   }
 
   resetLoginRateLimit(req);
+  setAdminSessionCookie(req, res, result.token);
   res.status(201).json({
     success: true,
     message: 'Akun administrator Smart Tech berhasil diaktifkan.',
     token: result.token,
+    expiresAt: result.expiresAt,
     user: result.user,
   });
 });
@@ -662,25 +673,41 @@ app.post('/api/admin/auth/login', async (req: Request, res: Response) => {
   }
 
   const { email, password } = req.body || {};
-  const result = await verifyAdminLogin(email, password);
-  if (!result.success) {
-    return res.status(401).json({ success: false, error: result.error });
+  const result = await verifyAdminLogin(email, password, req);
+  if (!result.success || !result.token) {
+    return res.status(result.statusCode || 401).json({
+      success: false,
+      code: result.code,
+      error: result.error,
+    });
   }
 
   resetLoginRateLimit(req);
+  setAdminSessionCookie(req, res, result.token);
   res.json({
     success: true,
     message: 'Login berhasil.',
     token: result.token,
+    expiresAt: result.expiresAt,
     user: result.user,
   });
 });
 
-app.post('/api/admin/auth/logout', requireAdminAuth, (req: Request, res: Response) => {
-  const token = extractBearerToken(req);
-  if (token) {
-    revokeAdminToken(token);
+app.post('/api/admin/auth/logout', async (req: Request, res: Response) => {
+  if (!verifyAdminCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'ADMIN_CSRF_INVALID',
+      error: 'Permintaan logout ditolak oleh validasi keamanan origin/CSRF.',
+    });
   }
+
+  const { token } = extractAdminSessionToken(req);
+  if (token) {
+    await revokeAdminSessionByToken(token, 'logout');
+  }
+  clearAdminSessionCookie(req, res);
+
   const adminUser = (req as any).adminUser;
   if (adminUser?.email) {
     adminStore.logActivity(adminUser.email, 'Auth', 'Logout Admin', 'Keluar dari CRM Dashboard');
@@ -690,12 +717,18 @@ app.post('/api/admin/auth/logout', requireAdminAuth, (req: Request, res: Respons
 
 app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) => {
   const adminUser = (req as any).adminUser;
+  const sessionMeta = (req as any).adminSessionMeta || {};
   res.json({
     success: true,
     user: {
       email: adminUser.email,
       name: adminUser.name,
       role: adminUser.role,
+    },
+    session: {
+      id: adminUser.sid,
+      expiresAt: sessionMeta.expiresAt,
+      lastActivityAt: sessionMeta.lastActivityAt,
     },
   });
 });
@@ -1390,7 +1423,7 @@ app.use('/api/demo-access', (_req: Request, res: Response, next) => {
   next();
 });
 
-app.get('/api/demo-access/resolve/:slug', (req: Request, res: Response) => {
+app.get('/api/demo-access/resolve/:slug', async (req: Request, res: Response) => {
   const slug = String(req.params.slug || '').trim();
   const demo = adminStore.resolveDemoBySlug(slug);
   if (!demo) {
@@ -1400,8 +1433,9 @@ app.get('/api/demo-access/resolve/:slug', (req: Request, res: Response) => {
     });
   }
 
-  const adminToken = extractBearerToken(req);
-  const isAdmin = Boolean(adminToken && verifyAdminToken(adminToken));
+  const { token: adminToken } = extractAdminSessionToken(req);
+  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
+  const isAdmin = Boolean(adminCheck?.valid && adminCheck.session);
 
   if (!demo.active && !isAdmin) {
     return res.status(403).json({
@@ -1417,7 +1451,7 @@ app.get('/api/demo-access/resolve/:slug', (req: Request, res: Response) => {
   });
 });
 
-app.get('/api/demo-access/verify', (req: Request, res: Response) => {
+app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
   const slug = String(req.query.slug || '').trim();
   if (!slug) {
     return res.status(400).json({
@@ -1437,8 +1471,9 @@ app.get('/api/demo-access/verify', (req: Request, res: Response) => {
   }
 
   // 1. Authenticated Smart Tech Admin preview bypass (verified cryptographically on server)
-  const adminToken = extractBearerToken(req);
-  const adminSession = adminToken ? verifyAdminToken(adminToken) : null;
+  const { token: adminToken } = extractAdminSessionToken(req);
+  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
+  const adminSession = adminCheck?.valid ? adminCheck.session : null;
   if (adminSession) {
     return res.json({
       success: true,
@@ -1641,15 +1676,16 @@ app.get('/api/demo-access/verify', (req: Request, res: Response) => {
 });
 
 // Server-Authorized Demo Content Endpoint (strictly rejects unregistered, pending, awaiting-redemption, rejected, expired, or revoked requests)
-app.get('/api/demo-access/content/:slug', (req: Request, res: Response) => {
+app.get('/api/demo-access/content/:slug', async (req: Request, res: Response) => {
   const slug = String(req.params.slug || '').trim();
   const demo = adminStore.resolveDemoBySlug(slug);
   if (!demo) {
     return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
   }
 
-  const adminToken = extractBearerToken(req);
-  const adminSession = adminToken ? verifyAdminToken(adminToken) : null;
+  const { token: adminToken } = extractAdminSessionToken(req);
+  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
+  const adminSession = adminCheck?.valid ? adminCheck.session : null;
   if (adminSession) {
     return res.json({
       success: true,

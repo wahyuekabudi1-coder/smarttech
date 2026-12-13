@@ -456,6 +456,28 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_demo_slug ON demo_access_sessions (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_status ON demo_access_sessions (status);`);
 
+    // Admin Dashboard persistent sessions table (shared across all serverless instances)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS admin_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        admin_email VARCHAR(255) NOT NULL,
+        admin_name VARCHAR(255) NOT NULL,
+        role VARCHAR(32) NOT NULL DEFAULT 'admin',
+        token_hash VARCHAR(128) UNIQUE NOT NULL,
+        credential_version INT NOT NULL DEFAULT 1,
+        ip_address VARCHAR(128),
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        revoked_at TIMESTAMPTZ,
+        revoke_reason VARCHAR(128)
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions (token_hash);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_email ON admin_sessions (admin_email);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions (expires_at);`);
+
     await client.query('COMMIT');
     console.log('[PostgreSQL] Database schema verified & ready.');
     return true;
@@ -466,6 +488,44 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
   } finally {
     client.release();
   }
+}
+
+let adminSessionsSchemaPromise: Promise<boolean> | null = null;
+
+export async function ensureAdminSessionsTable(): Promise<boolean> {
+  if (!pool) return false;
+  if (!adminSessionsSchemaPromise) {
+    adminSessionsSchemaPromise = (async () => {
+      try {
+        await pool!.query(`
+          CREATE TABLE IF NOT EXISTS admin_sessions (
+            id VARCHAR(64) PRIMARY KEY,
+            admin_email VARCHAR(255) NOT NULL,
+            admin_name VARCHAR(255) NOT NULL,
+            role VARCHAR(32) NOT NULL DEFAULT 'admin',
+            token_hash VARCHAR(128) UNIQUE NOT NULL,
+            credential_version INT NOT NULL DEFAULT 1,
+            ip_address VARCHAR(128),
+            user_agent TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            revoked_at TIMESTAMPTZ,
+            revoke_reason VARCHAR(128)
+          );
+        `);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions (token_hash);`);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_email ON admin_sessions (admin_email);`);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions (expires_at);`);
+        return true;
+      } catch (err: any) {
+        adminSessionsSchemaPromise = null;
+        console.error('[PostgreSQL] Failed ensuring admin_sessions table:', err.message);
+        return false;
+      }
+    })();
+  }
+  return adminSessionsSchemaPromise;
 }
 
 /**

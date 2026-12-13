@@ -1,9 +1,10 @@
-import React, { useState, useEffect, useCallback, Suspense } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import type { Language } from './i18n';
 import type { AdminNotification, LeadSourceCategory } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
 import {
   adminFetch,
+  checkAdminSessionStatus,
   clearAdminSession,
   getAdminUser,
   onAdminUnauthorized,
@@ -118,6 +119,17 @@ export const App: React.FC = () => {
 
   // Admin Auth & Notifications
   const [adminUser, setAdminUser] = useState<AdminUserInfo | null>(() => getAdminUser());
+  const [adminAuthState, setAdminAuthState] = useState<
+    'checking' | 'authenticated' | 'unauthenticated' | 'error'
+  >(() => {
+    if (getAdminUser()) return 'authenticated';
+    return (window.location.pathname || '').startsWith('/admin') ? 'checking' : 'unauthenticated';
+  });
+  const [adminSessionError, setAdminSessionError] = useState<string>('');
+  const [adminSessionNotice, setAdminSessionNotice] = useState<string>('');
+  const adminAuthenticatedRef = useRef<boolean>(Boolean(getAdminUser()));
+  const isFetchingNotifsRef = useRef<boolean>(false);
+  const wasOnAdminRouteRef = useRef<boolean>((window.location.pathname || '').startsWith('/admin'));
   const [adminNotifications, setAdminNotifications] = useState<AdminNotification[]>([]);
   const [adminUnreadCount, setAdminUnreadCount] = useState<number>(0);
   const [pendingDemoApprovalsCount, setPendingDemoApprovalsCount] = useState<number>(0);
@@ -152,6 +164,9 @@ export const App: React.FC = () => {
     const currentFull = `${window.location.pathname}${window.location.search}`;
     if (currentFull !== path) {
       window.history.pushState(null, '', path);
+    }
+    if (path.split('?')[0].startsWith('/admin') && !adminUser) {
+      setAdminAuthState('checking');
     }
     setCurrentPath(path);
     window.scrollTo(0, 0);
@@ -225,39 +240,98 @@ export const App: React.FC = () => {
     }
   }, [currentPath]);
 
-  // Subscribe to global 401 handler for Admin session expiry
-  useEffect(() => {
-    return onAdminUnauthorized(() => {
+  const verifyCurrentAdminSession = useCallback(async () => {
+    setAdminAuthState('checking');
+    setAdminSessionError('');
+    const result = await checkAdminSessionStatus();
+    if (result.status === 'authenticated' && result.user) {
+      adminAuthenticatedRef.current = true;
+      setAdminUser(result.user);
+      setAdminAuthState('authenticated');
+      setAdminSessionNotice('');
+      setAdminSessionError('');
+    } else if (result.status === 'unauthenticated') {
+      adminAuthenticatedRef.current = false;
       setAdminUser(null);
+      setAdminAuthState('unauthenticated');
+      if (result.code && result.code !== 'ADMIN_AUTH_REQUIRED' && result.message) {
+        setAdminSessionNotice(result.message);
+      }
+    } else {
+      setAdminSessionError(
+        result.message || 'Gagal memverifikasi sesi administrator dengan server.'
+      );
+      setAdminAuthState('error');
+    }
+  }, []);
+
+  // Verify existing HttpOnly cookie session on initial load / refresh or navigation into /admin/*
+  useEffect(() => {
+    const isOnAdmin = currentPath.split('?')[0].startsWith('/admin');
+    const enteredAdminFromPublic = isOnAdmin && !wasOnAdminRouteRef.current;
+    wasOnAdminRouteRef.current = isOnAdmin;
+
+    if (!isOnAdmin) return;
+    if (adminUser) {
+      adminAuthenticatedRef.current = true;
+      if (adminAuthState !== 'authenticated') {
+        setAdminAuthState('authenticated');
+      }
+      return;
+    }
+
+    if (adminAuthState === 'checking' || enteredAdminFromPublic) {
+      verifyCurrentAdminSession();
+    }
+  }, [currentPath, adminUser, adminAuthState, verifyCurrentAdminSession]);
+
+  // Subscribe to global 401 handler ONLY for confirmed admin session termination
+  useEffect(() => {
+    return onAdminUnauthorized((event) => {
+      adminAuthenticatedRef.current = false;
+      setAdminUser(null);
+      setAdminAuthState('unauthenticated');
       setAdminNotifications([]);
       setAdminUnreadCount(0);
-      addToast('Sesi Admin Berakhir', 'Silakan login kembali untuk mengakses dashboard admin.', 'info');
+      setPendingDemoApprovalsCount(0);
+      if (event.message) {
+        setAdminSessionNotice(event.message);
+      }
+      addToast(
+        'Sesi Admin Berakhir',
+        event.message || 'Silakan login kembali untuk mengakses dashboard admin.',
+        'info'
+      );
     });
   }, [addToast]);
 
   // Fetch & poll admin notifications while authenticated on /admin/*
   const fetchAdminNotifications = useCallback(async () => {
-    if (!adminUser) return;
+    if (!adminAuthenticatedRef.current || !adminUser || isFetchingNotifsRef.current) return;
+    isFetchingNotifsRef.current = true;
     try {
       const res = await adminFetch('/api/admin/notifications');
-      if (!res.ok) return;
+      if (!res.ok || !adminAuthenticatedRef.current) return;
       const data = await res.json();
-      if (data.success) {
+      if (data.success && adminAuthenticatedRef.current) {
         setAdminNotifications(data.data || []);
         setAdminUnreadCount(data.unreadCount || 0);
         setPendingDemoApprovalsCount(data.pendingDemoApprovalsCount || 0);
       }
     } catch {
-      // ignore transient network errors
+      // Network/transient errors must never trigger logout
+    } finally {
+      isFetchingNotifsRef.current = false;
     }
   }, [adminUser]);
 
   useEffect(() => {
-    if (!adminUser || !currentPath.startsWith('/admin')) return;
+    const clean = currentPath.split('?')[0];
+    if (adminAuthState !== 'authenticated' || !adminUser || !clean.startsWith('/admin')) return;
     fetchAdminNotifications();
     const timer = setInterval(fetchAdminNotifications, 25000);
     return () => clearInterval(timer);
-  }, [adminUser, currentPath, fetchAdminNotifications]);
+  }, [adminAuthState, adminUser, currentPath, fetchAdminNotifications]);
 
   const handleMarkAllNotificationsRead = async () => {
     try {
@@ -291,15 +365,24 @@ export const App: React.FC = () => {
   };
 
   const handleAdminLogout = async () => {
+    adminAuthenticatedRef.current = false;
     try {
-      await adminFetch('/api/admin/auth/logout', { method: 'POST' });
+      await fetch('/api/admin/auth/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'SmartTechAdminClient' },
+      });
     } catch {
       // ignore
     }
     clearAdminSession();
     setAdminUser(null);
+    setAdminAuthState('unauthenticated');
+    setAdminSessionNotice('');
+    setAdminSessionError('');
     setAdminNotifications([]);
     setAdminUnreadCount(0);
+    setPendingDemoApprovalsCount(0);
     addToast('Logout Berhasil', 'Sesi administrator telah diakhiri dengan aman.', 'info');
   };
 
@@ -714,18 +797,85 @@ export const App: React.FC = () => {
     );
   }
 
-  // 2. Admin Workspace (Protected by Server-Side Admin Authentication)
+  // 2. Admin Workspace (Protected by Server-Side Persistent Admin Session)
   if (cleanPath.startsWith('/admin')) {
+    if (adminAuthState === 'checking') {
+      return (
+        <>
+          <div className="min-h-[100dvh] bg-[#F0F7FF] flex items-center justify-center p-6 font-body">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center space-y-3">
+              <div className="w-11 h-11 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto" />
+              <div className="font-heading font-bold text-sm text-[#171E24]">
+                Memeriksa Sesi Administrator...
+              </div>
+              <p className="text-xs text-slate-500">
+                Memvalidasi sesi aman Anda dengan server Smart Tech.
+              </p>
+            </div>
+          </div>
+          <Toast toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
+    if (adminAuthState === 'error' && !adminUser) {
+      return (
+        <>
+          <div className="min-h-[100dvh] bg-[#F0F7FF] flex items-center justify-center p-4 font-body">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 max-w-md w-full text-center space-y-4">
+              <div className="w-12 h-12 rounded-2xl bg-amber-50 border border-amber-200 text-amber-600 flex items-center justify-center mx-auto">
+                <span className="material-symbols-outlined text-2xl">cloud_off</span>
+              </div>
+              <div className="space-y-1.5">
+                <h2 className="font-heading font-extrabold text-lg text-[#171E24]">
+                  Verifikasi Sesi Terganggu
+                </h2>
+                <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                  {adminSessionError ||
+                    'Server sementara tidak merespons saat memeriksa sesi admin Anda.'}
+                </p>
+              </div>
+              <div className="flex flex-col gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={verifyCurrentAdminSession}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                >
+                  Coba Lagi
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setAdminSessionError('');
+                    setAdminAuthState('unauthenticated');
+                  }}
+                  className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Buka Halaman Login
+                </button>
+              </div>
+            </div>
+          </div>
+          <Toast toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+
     if (!adminUser) {
       return (
         <>
           <AdminLogin
             onAuthenticated={(user) => {
+              adminAuthenticatedRef.current = true;
               setAdminUser(user);
+              setAdminAuthState('authenticated');
+              setAdminSessionNotice('');
+              setAdminSessionError('');
               addToast('Login Berhasil', `Selamat datang di Smart Tech CRM, ${user.name}.`);
             }}
             onNavigate={navigate}
             logoVersion={logoVersion}
+            sessionNotice={adminSessionNotice}
           />
           <Toast toasts={toasts} onDismiss={dismissToast} />
         </>

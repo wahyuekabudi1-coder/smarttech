@@ -6,6 +6,7 @@ interface AdminLoginProps {
   onAuthenticated: (user: AdminUserInfo) => void;
   onNavigate: (path: string) => void;
   logoVersion: number;
+  sessionNotice?: string;
 }
 
 type ViewMode = 'login' | 'recovery';
@@ -108,11 +109,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
   onAuthenticated,
   onNavigate,
   logoVersion,
+  sessionNotice,
 }) => {
   const [checkingStatus, setCheckingStatus] = useState(true);
   const [needsSetup, setNeedsSetup] = useState(false);
   const [envPasswordLocked, setEnvPasswordLocked] = useState(false);
   const [recoveryConfigured, setRecoveryConfigured] = useState(true);
+  const [sessionSecretConfigured, setSessionSecretConfigured] = useState(true);
+  const [sessionConfigError, setSessionConfigError] = useState('');
   const [detectedAdminEmail, setDetectedAdminEmail] = useState('');
 
   const [viewMode, setViewMode] = useState<ViewMode>('login');
@@ -164,6 +168,14 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
         setEnvPasswordLocked(Boolean(payload.envPasswordLocked));
         if (typeof payload.recoveryConfigured === 'boolean') {
           setRecoveryConfigured(payload.recoveryConfigured);
+        }
+        if (typeof payload.sessionSecretConfigured === 'boolean') {
+          setSessionSecretConfigured(payload.sessionSecretConfigured);
+        }
+        if (typeof payload.sessionConfigError === 'string' && payload.sessionConfigError.trim()) {
+          setSessionConfigError(payload.sessionConfigError.trim());
+        } else {
+          setSessionConfigError('');
         }
         const hint = typeof payload.adminEmailHint === 'string' ? payload.adminEmailHint.trim() : '';
         if (hint) {
@@ -274,7 +286,11 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
 
       const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechAdminLogin',
+        },
+        credentials: 'same-origin',
         body: JSON.stringify(payload),
       });
       const data = await res.json();
@@ -439,6 +455,26 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
             </div>
           ) : viewMode === 'login' ? (
             <form onSubmit={handleSubmit} className="space-y-4">
+              {!sessionSecretConfigured && sessionConfigError && (
+                <div
+                  role="alert"
+                  className="p-3 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs flex items-start gap-2"
+                >
+                  <span className="material-symbols-outlined text-base shrink-0 mt-0.5">warning</span>
+                  <span className="leading-relaxed">{sessionConfigError}</span>
+                </div>
+              )}
+
+              {sessionNotice && !error && (
+                <div
+                  role="status"
+                  className="p-3 rounded-xl bg-[#F0F7FF] border border-[#2F70F2]/25 text-[#171E24] text-xs flex items-start gap-2"
+                >
+                  <span className="material-symbols-outlined text-base text-[#2F70F2] shrink-0 mt-0.5">info</span>
+                  <span className="leading-relaxed">{sessionNotice}</span>
+                </div>
+              )}
+
               {error && (
                 <div
                   role="alert"
