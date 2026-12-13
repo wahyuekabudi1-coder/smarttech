@@ -14,6 +14,8 @@ interface PortalQuickAccessData {
   password?: string;
   passwordSource?: 'env' | 'temporary_generated' | 'unavailable';
   canGenerateTemp: boolean;
+  requiresRecoveryAuth?: boolean;
+  envPasswordLocked?: boolean;
   notice: string;
 }
 
@@ -39,6 +41,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
   const [info, setInfo] = useState<PortalQuickAccessData | null>(null);
   const [showPassword, setShowPassword] = useState(false);
   const [copyToast, setCopyToast] = useState<'Email copied' | 'Password copied' | null>(null);
+  const [recoveryCode, setRecoveryCode] = useState('');
 
   // Sync initial portal selection when opened from footer buttons
   useEffect(() => {
@@ -47,6 +50,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
       setShowPassword(false);
       setCopyToast(null);
       setError('');
+      setRecoveryCode('');
       if (!initialPortal) {
         setInfo(null);
       }
@@ -99,12 +103,24 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
 
   const handlePrepareTestPassword = async () => {
     if (!selectedPortal || generating) return;
+    if (selectedPortal === 'admin' && !recoveryCode.trim()) {
+      setError('Masukkan recovery code untuk membuat password sementara admin.');
+      return;
+    }
     setGenerating(true);
     setError('');
     try {
       const res = await fetch(`/api/portal-access-info/${selectedPortal}/generate-temp`, {
         method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechQuickAccess',
+        },
         credentials: 'same-origin',
+        body:
+          selectedPortal === 'admin'
+            ? JSON.stringify({ recoveryCode: recoveryCode.trim() })
+            : undefined,
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
@@ -112,6 +128,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
       } else {
         setInfo(json.data as PortalQuickAccessData);
         setShowPassword(false);
+        setRecoveryCode('');
       }
     } catch {
       setError('Gagal menghubungi server.');
@@ -338,8 +355,20 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                 ) : (
                   <div className="rounded-xl bg-slate-50 border border-slate-200 p-3 space-y-2.5">
                     <p className="text-[11px] text-slate-600 leading-relaxed">
-                      Password akun tersimpan terenkripsi (hash) di server. Siapkan password uji sementara agar dapat disalin untuk login.
+                      {selectedPortal === 'admin'
+                        ? info.notice
+                        : 'Password akun tersimpan terenkripsi (hash) di server. Siapkan password uji sementara agar dapat disalin untuk login.'}
                     </p>
+                    {selectedPortal === 'admin' && info.canGenerateTemp && !info.envPasswordLocked && (
+                      <input
+                        type="password"
+                        autoComplete="off"
+                        value={recoveryCode}
+                        onChange={(e) => setRecoveryCode(e.target.value)}
+                        placeholder="Masukkan recovery code admin"
+                        className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
+                      />
+                    )}
                     {info.canGenerateTemp && (
                       <button
                         type="button"

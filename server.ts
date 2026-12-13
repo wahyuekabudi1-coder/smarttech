@@ -10,12 +10,15 @@ import {
   getAdminAuthStatus,
   setupFirstAdmin,
   verifyAdminLogin,
+  resetAdminPasswordWithRecovery,
   revokeAdminToken,
   extractBearerToken,
   verifyAdminToken,
   requireAdminAuth,
   checkLoginRateLimit,
   resetLoginRateLimit,
+  checkRecoveryRateLimit,
+  resetRecoveryRateLimit,
 } from './src/server/adminAuth.ts';
 import {
   issueDemoAccessSession,
@@ -637,7 +640,7 @@ app.post('/api/admin/auth/setup', async (req: Request, res: Response) => {
   const { email, password, name } = req.body || {};
   const result = await setupFirstAdmin(email, password, name);
   if (!result.success) {
-    return res.status(400).json({ success: false, error: result.error });
+    return res.status(result.statusCode || 400).json({ success: false, error: result.error });
   }
 
   resetLoginRateLimit(req);
@@ -697,9 +700,60 @@ app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) =>
   });
 });
 
+app.post('/api/admin/auth/recovery/reset', async (req: Request, res: Response) => {
+  if (!verifySameOriginCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Permintaan ditolak oleh validasi keamanan origin/CSRF.',
+    });
+  }
+
+  const rate = checkRecoveryRateLimit(req);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak percobaan pemulihan password. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  try {
+    const { email, recoveryCode, newPassword, confirmPassword } = req.body || {};
+    const result = await resetAdminPasswordWithRecovery({
+      email,
+      recoveryCode,
+      newPassword,
+      confirmPassword,
+    });
+
+    if (!result.success) {
+      return res.status(result.statusCode || 400).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      });
+    }
+
+    resetRecoveryRateLimit(req);
+    resetLoginRateLimit(req);
+    return res.json({
+      success: true,
+      message:
+        'Password admin berhasil diperbarui. Seluruh sesi admin sebelumnya telah dicabut dan recovery token telah diinvalidasi.',
+      email: result.email,
+      sessionsRevoked: true,
+      recoveryTokenInvalidated: true,
+    });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err.message || 'Gagal memproses pemulihan password admin.',
+    });
+  }
+});
+
 // ============================================================================
 // 6.6 PORTAL TEMPORARY ACCESS INFO ENDPOINTS (Strictly Separated Per Portal)
-// Disabled by default in production; never exposes all credentials at once.
+// Disabled by default in production; Admin temp generation strictly requires recovery authorization.
 // ============================================================================
 app.get('/api/portal-access-info/admin', async (req: Request, res: Response) => {
   const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 30, 10 * 60 * 1000);
@@ -718,18 +772,31 @@ app.get('/api/portal-access-info/admin', async (req: Request, res: Response) => 
 });
 
 app.post('/api/portal-access-info/admin/generate-temp', async (req: Request, res: Response) => {
-  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 60 : 10, 10 * 60 * 1000);
+  if (!verifySameOriginCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      error: 'Permintaan ditolak oleh validasi keamanan origin/CSRF.',
+    });
+  }
+
+  const rate = checkRecoveryRateLimit(req);
   if (!rate.allowed) {
     return res.status(429).json({
       success: false,
-      error: `Terlalu banyak permintaan. Coba kembali dalam ${rate.retryAfterSec} detik.`,
+      error: `Terlalu banyak percobaan otorisasi. Coba kembali dalam ${rate.retryAfterSec} detik.`,
     });
   }
+
   try {
     const result = await generateTemporaryAdminPassword(req);
     if (!result.success) {
-      return res.status(403).json({ success: false, error: result.error });
+      return res.status(result.statusCode || 403).json({
+        success: false,
+        code: result.code,
+        error: result.error,
+      });
     }
+    resetRecoveryRateLimit(req);
     return res.status(201).json({
       success: true,
       message: 'Password sementara Portal Admin berhasil dibuat dan disimpan sebagai hash aman.',

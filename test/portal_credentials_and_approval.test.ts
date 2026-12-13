@@ -78,15 +78,39 @@ async function runTests() {
       'Admin Portal and Client Portal MUST use separate accounts'
     );
 
-    // 2. Generate Temporary Password for Admin -> Only scrypt Hash Stored + Real Login Works
-    const genAdminRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
+    // 2. Unauthenticated Generate Temporary Password for Admin MUST be rejected (401)
+    const unauthGenAdminRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
       method: 'POST',
     });
-    assert.equal(genAdminRes.status, 201);
-    const genAdminJson = await genAdminRes.json();
-    const adminTempEmail: string = genAdminJson.data.username;
-    const adminTempPass: string = genAdminJson.data.password;
-    assert.ok(adminTempPass && adminTempPass.length >= 10, 'Generated admin temp password must be strong');
+    assert.equal(
+      unauthGenAdminRes.status,
+      401,
+      'Unauthenticated POST /api/portal-access-info/admin/generate-temp MUST be rejected'
+    );
+
+    // Authorized Generate Temporary Password via ADMIN_RECOVERY_TOKEN -> Only scrypt Hash Stored + Real Login Works
+    const originalRecoveryToken = process.env.ADMIN_RECOVERY_TOKEN;
+    process.env.ADMIN_RECOVERY_TOKEN = 'test-recovery-token-approval-suite-2026';
+    let adminTempEmail = '';
+    let adminTempPass = '';
+    try {
+      const genAdminRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechQuickAccess',
+        },
+        body: JSON.stringify({ recoveryCode: process.env.ADMIN_RECOVERY_TOKEN }),
+      });
+      assert.equal(genAdminRes.status, 201);
+      const genAdminJson = await genAdminRes.json();
+      adminTempEmail = genAdminJson.data.username;
+      adminTempPass = genAdminJson.data.password;
+      assert.ok(adminTempPass && adminTempPass.length >= 12, 'Generated admin temp password must be strong');
+    } finally {
+      if (originalRecoveryToken === undefined) delete process.env.ADMIN_RECOVERY_TOKEN;
+      else process.env.ADMIN_RECOVERY_TOKEN = originalRecoveryToken;
+    }
 
     const storedAdminCred = adminStore.getAdminCredential();
     assert.ok(storedAdminCred?.hash && storedAdminCred?.salt, 'Admin credential must store scrypt hash + salt');

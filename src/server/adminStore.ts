@@ -88,6 +88,8 @@ export interface StoredAdminCredential {
   salt: string;
   hash: string;
   createdAt: string;
+  credentialVersion?: number;
+  passwordUpdatedAt?: string;
 }
 
 export interface ActivityLog {
@@ -331,6 +333,9 @@ export interface AdminStoreData {
   leads: Lead[];
   notifications?: AdminNotification[];
   adminCredential?: StoredAdminCredential | null;
+  adminCredentialVersion?: number;
+  adminSigningSecret?: string;
+  consumedRecoveryTokenHashes?: string[];
   clientTestCredential?: StoredAdminCredential | null;
   consultations: Consultation[];
   clients: Client[];
@@ -724,7 +729,63 @@ export class AdminStore {
 
   public setAdminCredential(cred: StoredAdminCredential): void {
     this.data.adminCredential = cred;
+    if (typeof cred.credentialVersion === 'number') {
+      this.data.adminCredentialVersion = cred.credentialVersion;
+    }
     this.saveData();
+  }
+
+  public getAdminCredentialVersion(): number {
+    return (
+      this.data.adminCredentialVersion ??
+      this.data.adminCredential?.credentialVersion ??
+      1
+    );
+  }
+
+  public bumpAdminCredentialVersion(): number {
+    const nextVersion = this.getAdminCredentialVersion() + 1;
+    this.data.adminCredentialVersion = nextVersion;
+    if (this.data.adminCredential) {
+      this.data.adminCredential.credentialVersion = nextVersion;
+      this.data.adminCredential.passwordUpdatedAt = new Date().toISOString();
+    }
+    this.saveData();
+    return nextVersion;
+  }
+
+  public getAdminSigningSecret(): string | null {
+    const existing = this.data.adminSigningSecret;
+    return typeof existing === 'string' && existing.length >= 32 ? existing : null;
+  }
+
+  public setAdminSigningSecret(secret: string): void {
+    this.data.adminSigningSecret = secret;
+    this.saveData();
+  }
+
+  public getOrCreateAdminSigningSecret(): string {
+    const existing = this.getAdminSigningSecret();
+    if (existing) return existing;
+    const generated = crypto.randomBytes(48).toString('hex');
+    this.data.adminSigningSecret = generated;
+    this.saveData();
+    return generated;
+  }
+
+  public getConsumedRecoveryTokenHashes(): string[] {
+    return Array.isArray(this.data.consumedRecoveryTokenHashes)
+      ? this.data.consumedRecoveryTokenHashes
+      : [];
+  }
+
+  public markRecoveryTokenHashConsumed(tokenHash: string): void {
+    if (!tokenHash) return;
+    const current = this.getConsumedRecoveryTokenHashes();
+    if (!current.includes(tokenHash)) {
+      this.data.consumedRecoveryTokenHashes = [tokenHash, ...current].slice(0, 50);
+      this.saveData();
+    }
   }
 
   public getClientTestCredential(): StoredAdminCredential | null {
