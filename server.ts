@@ -19,8 +19,6 @@ import {
   requireAdminAuth,
   checkLoginRateLimit,
   resetLoginRateLimit,
-  checkRecoveryRateLimit,
-  resetRecoveryRateLimit,
 } from './src/server/adminAuth.ts';
 import {
   issueDemoAccessSession,
@@ -41,7 +39,6 @@ import {
 } from './src/server/emailService.ts';
 import {
   getAdminPortalAccessInfo,
-  generateTemporaryAdminPassword,
   getClientPortalAccessInfo,
   generateTemporaryClientPassword,
   verifyClientPortalEmailPassword,
@@ -631,15 +628,15 @@ app.get('/api/admin/auth/status', async (_req: Request, res: Response) => {
   }
 });
 
-app.post('/api/admin/auth/setup', (_req: Request, res: Response) => {
-  return res.status(403).json({
-    success: false,
-    code: 'ADMIN_REGISTRATION_DISABLED',
-    error: 'Alur registrasi akun admin dinonaktifkan. Silakan login menggunakan kredensial administrator yang telah ditetapkan.',
-  });
-});
-
 app.post('/api/admin/auth/login', async (req: Request, res: Response) => {
+  if (!verifyAdminCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'ADMIN_CSRF_INVALID',
+      error: 'Permintaan login ditolak oleh validasi keamanan origin/CSRF.',
+    });
+  }
+
   const rate = checkLoginRateLimit(req);
   if (!rate.allowed) {
     return res.status(429).json({
@@ -709,17 +706,9 @@ app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) =>
   });
 });
 
-app.post('/api/admin/auth/recovery/reset', (_req: Request, res: Response) => {
-  return res.status(403).json({
-    success: false,
-    code: 'ADMIN_RECOVERY_DISABLED',
-    error: 'Alur reset password admin dinonaktifkan. Kelola kredensial melalui ADMIN_EMAIL dan ADMIN_PASSWORD pada konfigurasi server.',
-  });
-});
-
 // ============================================================================
-// 6.6 PORTAL TEMPORARY ACCESS INFO ENDPOINTS (Strictly Separated Per Portal)
-// Disabled by default in production; Admin temp generation strictly requires recovery authorization.
+// 6.6 PORTAL TEMPORARY ACCESS INFO ENDPOINTS (Client Portal Testing Only)
+// Disabled by default in production. Admin credentials are never exposed.
 // ============================================================================
 app.get('/api/portal-access-info/admin', async (req: Request, res: Response) => {
   const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 30, 10 * 60 * 1000);
@@ -734,42 +723,6 @@ app.get('/api/portal-access-info/admin', async (req: Request, res: Response) => 
     return res.json({ success: true, data });
   } catch (err: any) {
     return res.status(500).json({ success: false, error: err.message || 'Gagal memuat informasi akses Portal Admin.' });
-  }
-});
-
-app.post('/api/portal-access-info/admin/generate-temp', async (req: Request, res: Response) => {
-  if (!verifySameOriginCsrf(req)) {
-    return res.status(403).json({
-      success: false,
-      error: 'Permintaan ditolak oleh validasi keamanan origin/CSRF.',
-    });
-  }
-
-  const rate = checkRecoveryRateLimit(req);
-  if (!rate.allowed) {
-    return res.status(429).json({
-      success: false,
-      error: `Terlalu banyak percobaan otorisasi. Coba kembali dalam ${rate.retryAfterSec} detik.`,
-    });
-  }
-
-  try {
-    const result = await generateTemporaryAdminPassword(req);
-    if (!result.success) {
-      return res.status(result.statusCode || 403).json({
-        success: false,
-        code: result.code,
-        error: result.error,
-      });
-    }
-    resetRecoveryRateLimit(req);
-    return res.status(201).json({
-      success: true,
-      message: 'Password sementara Portal Admin berhasil dibuat dan disimpan sebagai hash aman.',
-      data: result.data,
-    });
-  } catch (err: any) {
-    return res.status(500).json({ success: false, error: err.message || 'Gagal membuat password sementara.' });
   }
 });
 
@@ -4102,6 +4055,11 @@ app.post('/api/portal/feedback', (req: Request, res: Response) => {
   if (!rev) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
 
   res.json({ success: true, message: 'Masukan / revisi berhasil dikirim ke Technical Lead Smart Tech!', data: rev });
+});
+
+// Return JSON 404 for unmatched /api/* routes rather than falling through to SPA HTML
+app.all('/api/*', (_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'Endpoint API tidak ditemukan.' });
 });
 
 // Single Page Application / Static entry point fallback & Vite integration

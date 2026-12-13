@@ -29,67 +29,83 @@ async function runTests() {
   const baseUrl = `http://127.0.0.1:${port}`;
 
   try {
-    console.log('Running Simplified Fixed Admin Login & Security verification...');
+    console.log('Running Total-Rebuild Admin Authentication E2E verification...');
 
-    // 1. Auth status never exposes password and never prompts registration
+    // 1. Public auth status NEVER leaks admin email or password
     const statusRes = await fetch(`${baseUrl}/api/admin/auth/status`);
     assert.equal(statusRes.status, 200);
     const statusJson = await statusRes.json();
     assert.equal(statusJson.success, true);
     assert.equal(statusJson.data.configured, true);
-    assert.equal(statusJson.data.needsSetup, false);
-    assert.equal(statusJson.data.adminEmailHint, 'admin@smarttech.id');
     assert.equal(statusJson.data.sessionSecretConfigured, true);
-    assert.equal(statusJson.data.password, undefined);
+    assert.equal((statusJson.data as any).adminEmailHint, undefined);
+    assert.equal((statusJson.data as any).password, undefined);
+    assert.equal((statusJson.data as any).needsSetup, undefined);
 
-    // 2. Registration and password reset endpoints are disabled
+    // 2. Removed registration, reset, and admin temp-password endpoints are completely inaccessible
     const setupRes = await fetch(`${baseUrl}/api/admin/auth/setup`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'new@smarttech.id', password: 'SomePassword123!' }),
     });
-    assert.equal(setupRes.status, 403, 'Admin registration endpoint must be disabled (403)');
-    const setupJson = await setupRes.json();
-    assert.equal(setupJson.code, 'ADMIN_REGISTRATION_DISABLED');
+    assert.ok(setupRes.status === 401 || setupRes.status === 404, 'Registration endpoint must not exist');
 
     const recoveryRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'admin@smarttech.id',
-        recoveryCode: 'any',
-        newPassword: 'SomeNewPassword123!',
-        confirmPassword: 'SomeNewPassword123!',
-      }),
+      body: JSON.stringify({ email: 'admin@smarttech.id', newPassword: 'NewPassword123!' }),
     });
-    assert.equal(recoveryRes.status, 403, 'Admin recovery endpoint must be disabled (403)');
-    const recoveryJson = await recoveryRes.json();
-    assert.equal(recoveryJson.code, 'ADMIN_RECOVERY_DISABLED');
+    assert.ok(recoveryRes.status === 401 || recoveryRes.status === 404, 'Reset endpoint must not exist');
 
-    // 3. Portal access info for admin never returns or generates temp passwords
-    const qaInfoRes = await fetch(`${baseUrl}/api/portal-access-info/admin`);
-    assert.equal(qaInfoRes.status, 200);
-    const qaInfoJson = await qaInfoRes.json();
-    assert.equal(qaInfoJson.data.passwordAvailable, false);
-    assert.equal(qaInfoJson.data.password, undefined);
-    assert.equal(qaInfoJson.data.canGenerateTemp, false);
-
-    const qaGenRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
+    const tempGenRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({}),
     });
-    assert.equal(qaGenRes.status, 403);
+    assert.equal(tempGenRes.status, 404, 'Temp admin password endpoint must be removed');
 
-    // 4. Wrong credentials fail with 401
-    const badLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+    // 3. ALL Admin API routes reject unauthenticated access with 401
+    const protectedEndpoints: Array<{ method: string; path: string }> = [
+      { method: 'GET', path: '/api/admin/auth/me' },
+      { method: 'GET', path: '/api/admin/dashboard' },
+      { method: 'GET', path: '/api/admin/leads' },
+      { method: 'GET', path: '/api/admin/consultations' },
+      { method: 'GET', path: '/api/admin/clients' },
+      { method: 'GET', path: '/api/admin/proposals' },
+      { method: 'GET', path: '/api/admin/projects' },
+      { method: 'GET', path: '/api/admin/invoices' },
+      { method: 'GET', path: '/api/admin/calendar' },
+      { method: 'GET', path: '/api/admin/documents' },
+      { method: 'GET', path: '/api/admin/reports' },
+      { method: 'GET', path: '/api/admin/settings' },
+      { method: 'GET', path: '/api/orders' },
+      { method: 'POST', path: '/api/upload-logo' },
+    ];
+    for (const ep of protectedEndpoints) {
+      const unauthRes = await fetch(`${baseUrl}${ep.path}`, { method: ep.method });
+      assert.equal(unauthRes.status, 401, `${ep.method} ${ep.path} MUST reject unauthenticated access with 401`);
+    }
+
+    // 4. Wrong email or password returns 401 with unified generic message (no user enumeration)
+    const badPassRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ email: 'admin@smarttech.id', password: 'WrongPassword#999' }),
     });
-    assert.equal(badLoginRes.status, 401);
+    assert.equal(badPassRes.status, 401);
+    const badPassJson = await badPassRes.json();
+    assert.equal(badPassJson.error, 'Email atau password tidak sesuai.');
 
-    // 5. Valid credentials succeed, emit HttpOnly cookie, and access protected /me + dashboard data
+    const badEmailRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'unknown@smarttech.id', password: process.env.ADMIN_PASSWORD }),
+    });
+    assert.equal(badEmailRes.status, 401);
+    const badEmailJson = await badEmailRes.json();
+    assert.equal(badEmailJson.error, 'Email atau password tidak sesuai.');
+
+    // 5. Valid login succeeds, sets HttpOnly cookie, accesses all dashboard APIs, survives refresh/new tab, and revokes cleanly on logout
     const okLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
       method: 'POST',
       headers: {
@@ -114,43 +130,47 @@ async function runTests() {
     assert.ok(cookieMatch && cookieMatch[1]);
     const cookiePair = `st_admin_session=${cookieMatch[1]}`;
 
-    // Simulate page refresh calling /api/admin/auth/me and /api/admin/dashboard with cookie
-    const meRes = await fetch(`${baseUrl}/api/admin/auth/me`, {
+    // Verify all GET admin endpoints succeed with HttpOnly cookie (refresh + new tab simulation)
+    for (const ep of protectedEndpoints.filter((x) => x.method === 'GET')) {
+      const authedRes = await fetch(`${baseUrl}${ep.path}`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(authedRes.status, 200, `Authenticated GET ${ep.path} must succeed (200)`);
+    }
+
+    // Logout revokes session and clears cookie; subsequent use fails with 401
+    const logoutRes = await fetch(`${baseUrl}/api/admin/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Cookie: cookiePair,
+        'X-Requested-With': 'SmartTechAdminClient',
+      },
+    });
+    assert.equal(logoutRes.status, 200);
+    const logoutCookie = logoutRes.headers.get('set-cookie');
+    assert.ok(logoutCookie && logoutCookie.includes('Max-Age=0'));
+
+    const meAfterLogout = await fetch(`${baseUrl}/api/admin/auth/me`, {
       headers: { Cookie: cookiePair },
     });
-    assert.equal(meRes.status, 200);
-    const meJson = await meRes.json();
-    assert.equal(meJson.user.email, 'admin@smarttech.id');
+    assert.equal(meAfterLogout.status, 401);
+    const meAfterJson = await meAfterLogout.json();
+    assert.equal(meAfterJson.code, 'ADMIN_SESSION_REVOKED');
 
-    const dashRes = await fetch(`${baseUrl}/api/admin/dashboard`, {
-      headers: { Cookie: cookiePair },
-    });
-    assert.equal(dashRes.status, 200);
-
-    // 6. Frontend static security & simplification assertions
+    // 6. Frontend static verification
     const adminLoginSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/admin/AdminLogin.tsx'),
       'utf8'
     );
     assert.ok(adminLoginSrc.includes('Administrator Login'));
     assert.ok(adminLoginSrc.includes('/api/admin/auth/login'));
-    assert.ok(adminLoginSrc.includes('/api/admin/auth/status'));
-    assert.ok(!adminLoginSrc.includes('/api/admin/auth/setup'), 'AdminLogin must not have registration flow');
-    assert.ok(
-      !adminLoginSrc.includes('/api/admin/auth/recovery/reset'),
-      'AdminLogin must not have password reset flow'
-    );
-    assert.ok(!adminLoginSrc.includes('Lupa Password'), 'AdminLogin must not render Lupa Password');
-    assert.ok(
-      !adminLoginSrc.includes('PortalAccessInfoModal'),
-      'AdminLogin must not render temp password quick access modal'
-    );
-    assert.ok(
-      !adminLoginSrc.includes(process.env.ADMIN_PASSWORD),
-      'Frontend must never embed admin password'
-    );
+    assert.ok(!adminLoginSrc.includes('/api/admin/auth/setup'));
+    assert.ok(!adminLoginSrc.includes('/api/admin/auth/recovery/reset'));
+    assert.ok(!adminLoginSrc.includes('Lupa Password'));
+    assert.ok(!adminLoginSrc.includes('PortalAccessInfoModal'));
+    assert.ok(!adminLoginSrc.includes(process.env.ADMIN_PASSWORD));
 
-    console.log('✅ All Simplified Fixed Admin Login & Security tests passed!');
+    console.log('✅ All Total-Rebuild Admin Authentication E2E tests passed!');
   } finally {
     server.close();
     process.env.NODE_ENV = originalEnv.NODE_ENV;
@@ -164,6 +184,6 @@ async function runTests() {
 }
 
 runTests().catch((err) => {
-  console.error('❌ Simplified Fixed Admin Login test failed:', err);
+  console.error('❌ Total-Rebuild Admin Authentication test failed:', err);
   process.exit(1);
 });

@@ -1,5 +1,4 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
-import { getAdminToken } from '../../lib/adminAuthClient';
 import type { DemoAccessCodeStatus, DemoAccessStatus, DemoApprovalStatus } from '../../types';
 
 export interface PublicDemoPreview {
@@ -346,8 +345,6 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         const headers: Record<string, string> = {};
         const effectiveToken = overrideToken ?? demoToken;
         if (effectiveToken) headers['X-Demo-Token'] = effectiveToken;
-        const adminTok = getAdminToken();
-        if (adminTok) headers['Authorization'] = `Bearer ${adminTok}`;
 
         const res = await fetch(
           `/api/demo-access/verify?slug=${encodeURIComponent(slugOrAlias)}`,

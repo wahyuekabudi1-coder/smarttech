@@ -1,5 +1,6 @@
-// Admin client session helper: relies on HttpOnly server cookie + optional in-memory token
-// (never persisted to browser storage for XSS protection).
+// Cookie-only Admin client session helper.
+// Authentication relies exclusively on the server-issued HttpOnly cookie (`st_admin_session`);
+// zero session tokens are ever stored in browser JS memory or storage.
 
 export interface AdminUserInfo {
   email: string;
@@ -26,29 +27,22 @@ export const ADMIN_AUTH_TERMINAL_CODES = new Set<string>([
   'ADMIN_SESSION_REVOKED',
 ]);
 
-let inMemoryAdminToken: string | null = null;
-let inMemoryAdminUser: AdminUserInfo | null = null;
+let currentAdminUser: AdminUserInfo | null = null;
 let unauthorizedDispatched = false;
 let inFlightSessionCheck: Promise<AdminSessionCheckResult> | null = null;
 const unauthorizedListeners = new Set<(event: AdminUnauthorizedEvent) => void>();
 
-export function setAdminSession(token: string | null, user: AdminUserInfo): void {
-  inMemoryAdminToken = token && token.trim() ? token.trim() : null;
-  inMemoryAdminUser = user;
+export function setAdminUser(user: AdminUserInfo): void {
+  currentAdminUser = user;
   unauthorizedDispatched = false;
 }
 
 export function clearAdminSession(): void {
-  inMemoryAdminToken = null;
-  inMemoryAdminUser = null;
-}
-
-export function getAdminToken(): string | null {
-  return inMemoryAdminToken;
+  currentAdminUser = null;
 }
 
 export function getAdminUser(): AdminUserInfo | null {
-  return inMemoryAdminUser;
+  return currentAdminUser;
 }
 
 export function onAdminUnauthorized(listener: (event: AdminUnauthorizedEvent) => void): () => void {
@@ -79,24 +73,20 @@ export async function checkAdminSessionStatus(): Promise<AdminSessionCheckResult
   }
 
   inFlightSessionCheck = (async (): Promise<AdminSessionCheckResult> => {
-    const headers = new Headers();
-    headers.set('X-Requested-With', 'SmartTechAdminClient');
-    if (inMemoryAdminToken) {
-      headers.set('Authorization', `Bearer ${inMemoryAdminToken}`);
-    }
-
     try {
       const res = await fetch('/api/admin/auth/me', {
         method: 'GET',
         credentials: 'same-origin',
-        headers,
+        headers: {
+          'X-Requested-With': 'SmartTechAdminClient',
+        },
       });
 
       const payload = await res.json().catch(() => null);
       const code = typeof payload?.code === 'string' ? payload.code : '';
 
       if (res.ok && payload?.success && payload?.user) {
-        setAdminSession(inMemoryAdminToken, payload.user as AdminUserInfo);
+        setAdminUser(payload.user as AdminUserInfo);
         return {
           status: 'authenticated',
           user: payload.user as AdminUserInfo,
@@ -112,7 +102,6 @@ export async function checkAdminSessionStatus(): Promise<AdminSessionCheckResult
         };
       }
 
-      // Transient server errors (500/503) or configuration errors must NOT be treated as normal unauthenticated logout
       return {
         status: 'error',
         code: code || `HTTP_${res.status}`,
@@ -139,9 +128,6 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
   if (!headers.has('X-Requested-With')) {
     headers.set('X-Requested-With', 'SmartTechAdminClient');
   }
-  if (inMemoryAdminToken) {
-    headers.set('Authorization', `Bearer ${inMemoryAdminToken}`);
-  }
 
   const res = await fetch(input, {
     ...init,
@@ -150,7 +136,7 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
   });
 
   // Only invalidate admin session on HTTP 401 carrying explicit admin session error codes.
-  // Never log out on 403, 404, 500, 503, or generic business 401 responses.
+  // Never log out on 403, 404, 500, 503, or network errors.
   if (res.status === 401) {
     try {
       const cloned = res.clone();
@@ -163,7 +149,7 @@ export async function adminFetch(input: RequestInfo | URL, init: RequestInit = {
         });
       }
     } catch {
-      // Ignore parse failures so transient non-JSON 401 responses cannot wipe a valid session
+      // Ignore parse failures so non-JSON 401 responses cannot wipe a valid session
     }
   }
 

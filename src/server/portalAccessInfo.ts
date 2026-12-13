@@ -3,8 +3,7 @@ import type { Request } from 'express';
 import { pool } from './db.ts';
 import { adminStore, type StoredAdminCredential } from './adminStore.ts';
 import {
-  ensureAdminAuthReady,
-  getAdminAuthStatus,
+  getConfiguredAdminEmail,
 } from './adminAuth.ts';
 
 /**
@@ -192,8 +191,7 @@ export async function getAdminPortalAccessInfo(req: Request): Promise<PortalAcce
     };
   }
 
-  const authStatus = await getAdminAuthStatus();
-  const username = authStatus.adminEmailHint;
+  const username = getConfiguredAdminEmail();
 
   return {
     enabled: true,
@@ -211,24 +209,6 @@ export async function getAdminPortalAccessInfo(req: Request): Promise<PortalAcce
     requiresRecoveryAuth: false,
     notice:
       'Kredensial admin diverifikasi di backend (ADMIN_EMAIL / ADMIN_PASSWORD). Silakan masuk langsung melalui halaman login Admin Portal.',
-  };
-}
-
-export async function generateTemporaryAdminPassword(_req: Request): Promise<{
-  success: boolean;
-  statusCode?: number;
-  code?: string;
-  error?: string;
-  data?: PortalAccessInfoResponse;
-}> {
-  await ensureAdminAuthReady();
-
-  return {
-    success: false,
-    statusCode: 403,
-    code: 'ADMIN_TEMP_PASSWORD_DISABLED',
-    error:
-      'Pembuatan password sementara admin dinonaktifkan. Gunakan email dan password administrator yang telah ditetapkan.',
   };
 }
 

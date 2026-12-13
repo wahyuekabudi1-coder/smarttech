@@ -89,8 +89,8 @@ async function runTests() {
     });
     assert.equal(
       genAdminBlockedRes.status,
-      403,
-      'POST /api/portal-access-info/admin/generate-temp MUST be disabled (403)'
+      404,
+      'POST /api/portal-access-info/admin/generate-temp MUST be removed (404)'
     );
 
     const storedAdminCred = adminStore.getAdminCredential();
@@ -190,7 +190,7 @@ async function runTests() {
     const prodGenAdmin = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
       method: 'POST',
     });
-    assert.equal(prodGenAdmin.status, 403, 'Temp admin password generation MUST return 403 in production');
+    assert.equal(prodGenAdmin.status, 404, 'Removed temp admin password endpoint MUST return 404 in production');
 
     const prodGenClient = await fetch(`${baseUrl}/api/portal-access-info/client/generate-temp`, {
       method: 'POST',

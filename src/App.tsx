@@ -240,8 +240,11 @@ export const App: React.FC = () => {
     }
   }, [currentPath]);
 
-  const verifyCurrentAdminSession = useCallback(async () => {
-    setAdminAuthState('checking');
+  const verifyCurrentAdminSession = useCallback(async (options?: { background?: boolean }) => {
+    const isBackground = Boolean(options?.background);
+    if (!isBackground) {
+      setAdminAuthState('checking');
+    }
     setAdminSessionError('');
     const result = await checkAdminSessionStatus();
     if (result.status === 'authenticated' && result.user) {
@@ -257,7 +260,7 @@ export const App: React.FC = () => {
       if (result.code && result.code !== 'ADMIN_AUTH_REQUIRED' && result.message) {
         setAdminSessionNotice(result.message);
       }
-    } else {
+    } else if (!isBackground) {
       setAdminSessionError(
         result.message || 'Gagal memverifikasi sesi administrator dengan server.'
       );
@@ -276,6 +279,9 @@ export const App: React.FC = () => {
       adminAuthenticatedRef.current = true;
       if (adminAuthState !== 'authenticated') {
         setAdminAuthState('authenticated');
+      }
+      if (enteredAdminFromPublic) {
+        verifyCurrentAdminSession({ background: true });
       }
       return;
     }
@@ -838,7 +844,7 @@ export const App: React.FC = () => {
               <div className="flex flex-col gap-2 pt-1">
                 <button
                   type="button"
-                  onClick={verifyCurrentAdminSession}
+                  onClick={() => verifyCurrentAdminSession()}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
                   Coba Lagi

@@ -40,7 +40,7 @@ async function runTests() {
     adminFetch,
     checkAdminSessionStatus,
     onAdminUnauthorized,
-    setAdminSession,
+    setAdminUser,
     clearAdminSession,
     getAdminUser,
   } = await import('../src/lib/adminAuthClient.ts');
@@ -299,7 +299,7 @@ async function runTests() {
 
     try {
       const dummyUser = { email: 'admin@smarttech.id', name: 'Admin', role: 'admin' as const };
-      setAdminSession(null, dummyUser);
+      setAdminUser(dummyUser);
 
       // 403, 404, 500, 503, network errors, and non-admin 401 MUST NOT trigger logout
       for (const status of [403, 404, 500, 503]) {
@@ -389,6 +389,7 @@ async function runTests() {
     assert.ok(authClientSrc.includes('ADMIN_SESSION_REVOKED'));
     assert.ok(authClientSrc.includes('ADMIN_AUTH_REQUIRED'));
     assert.ok(authClientSrc.includes('ADMIN_SESSION_INVALID'));
+    assert.ok(!authClientSrc.includes('inMemoryAdminToken'), 'Client must not store tokens in JS memory');
     assert.ok(authClientSrc.includes("credentials: init.credentials || 'same-origin'"));
     assert.ok(adminLoginSrc.includes("credentials: 'same-origin'"));
 
