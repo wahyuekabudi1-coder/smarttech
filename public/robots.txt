@@ -1,0 +1,20 @@
+# Robots.txt — Smart Tech Digital Indonesia
+# Canonical Website: https://www.smarttechindo.com/
+
+User-agent: *
+Allow: /
+Allow: /images/
+Allow: /assets/
+
+# Block private portals, CRM admin, API endpoints, and registration-gated demos
+Disallow: /admin
+Disallow: /admin/
+Disallow: /portal
+Disallow: /portal/
+Disallow: /api/
+Disallow: /demo/
+Disallow: /elane-boutique
+Disallow: /elane-boutique/
+Disallow: /app-demo/
+
+Sitemap: https://www.smarttechindo.com/sitemap.xml

@@ -78,6 +78,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                 <img
                   src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
                   alt="Logo Smart Tech Digital Indonesia"
+                  width="36"
+                  height="36"
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-contain block"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
@@ -115,8 +119,13 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                 </a>
               </li>
               <li>
-                <a href="#inspirasi" onClick={(e) => handleAnchorLink(e, '#inspirasi')} className="hover:text-white transition-colors">
+                <a href="/demos" onClick={(e) => handleAnchorLink(e, '/demos')} className="hover:text-white transition-colors">
                   Demo Website &amp; Aplikasi
+                </a>
+              </li>
+              <li>
+                <a href="/portfolio" onClick={(e) => handleAnchorLink(e, '/portfolio')} className="hover:text-white transition-colors">
+                  Portfolio
                 </a>
               </li>
               <li>
@@ -127,6 +136,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               <li>
                 <a href="/konsultasi" onClick={(e) => handleAnchorLink(e, '/konsultasi')} className="hover:text-white transition-colors">
                   Contact
+                </a>
+              </li>
+              <li>
+                <a href="/privacy" onClick={(e) => handleAnchorLink(e, '/privacy')} className="hover:text-white transition-colors">
+                  Privacy Policy
                 </a>
               </li>
             </ul>

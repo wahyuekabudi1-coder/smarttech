@@ -300,6 +300,35 @@ app.use('/api', async (_req, _res, next) => {
   next();
 });
 
+// Ensure SEO files (robots.txt & sitemap.xml) always return exact MIME types and never fall through to SPA HTML
+app.get('/robots.txt', (_req: Request, res: Response) => {
+  const candidates = [
+    path.join(__dirname, 'public', 'robots.txt'),
+    path.join(__dirname, 'dist', 'robots.txt'),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  if (filePath) {
+    res.setHeader('Content-Type', 'text/plain; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(fs.readFileSync(filePath, 'utf8'));
+  }
+  return res.status(404).type('text/plain').send('robots.txt not found');
+});
+
+app.get('/sitemap.xml', (_req: Request, res: Response) => {
+  const candidates = [
+    path.join(__dirname, 'public', 'sitemap.xml'),
+    path.join(__dirname, 'dist', 'sitemap.xml'),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  if (filePath) {
+    res.setHeader('Content-Type', 'application/xml; charset=utf-8');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    return res.status(200).send(fs.readFileSync(filePath, 'utf8'));
+  }
+  return res.status(404).type('text/plain').send('sitemap.xml not found');
+});
+
 // Serve static assets from /public, /images, and root-level image/favicon files without intercepting src/ or index.html
 app.use('/public', express.static(path.join(__dirname, 'public')));
 app.use('/images', express.static(path.join(__dirname, 'public', 'images')));
@@ -4120,6 +4149,20 @@ const isServerless = Boolean(
   process.env.FUNCTION_NAME
 );
 
+function isNoIndexRoute(rawUrl: string): boolean {
+  const clean = rawUrl.split('?')[0].replace(/\/$/, '') || '/';
+  return (
+    clean === '/admin' ||
+    clean.startsWith('/admin/') ||
+    clean === '/portal' ||
+    clean.startsWith('/portal/') ||
+    (clean.startsWith('/demo') && clean !== '/demos') ||
+    clean === '/elane-boutique' ||
+    clean.startsWith('/elane-boutique/') ||
+    clean.startsWith('/app-demo/')
+  );
+}
+
 async function initApp() {
   if (process.env.NODE_ENV !== 'test' && !isServerless) {
     const isProd = process.env.NODE_ENV === 'production';
@@ -4128,7 +4171,10 @@ async function initApp() {
       app.use(['/images', '/assets'], (_req: Request, res: Response) => {
         res.status(404).json({ success: false, error: 'Asset statis tidak ditemukan.' });
       });
-      app.get('*', (_req: Request, res: Response) => {
+      app.get('*', (req: Request, res: Response) => {
+        if (isNoIndexRoute(req.originalUrl || req.path)) {
+          res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+        }
         res.sendFile(path.join(__dirname, 'dist', 'index.html'));
       });
     } else {
@@ -4146,6 +4192,9 @@ async function initApp() {
           if (fs.existsSync(indexPath)) {
             let template = fs.readFileSync(indexPath, 'utf-8');
             template = await vite.transformIndexHtml(url, template);
+            if (isNoIndexRoute(url)) {
+              res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+            }
             res.status(200).set({ 'Content-Type': 'text/html' }).end(template);
           } else {
             next();

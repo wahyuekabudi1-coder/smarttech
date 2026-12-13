@@ -102,22 +102,25 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
 
             <p className="text-neutral-muted text-base sm:text-[17px] leading-relaxed max-w-xl">
               {isId
-                ? 'Kami membangun website perusahaan, e-commerce, sistem booking, hingga aplikasi web kustom yang cepat, terukur, dan disesuaikan dengan operasional bisnis Anda.'
-                : 'We build corporate websites, e-commerce platforms, booking systems, and custom web applications tailored to accelerate your business operations.'}
+                ? 'Jasa pembuatan website perusahaan, e-commerce, sistem booking, aplikasi web kustom, aplikasi mobile Android & iOS, serta digital marketing & SEO untuk pertumbuhan bisnis Anda.'
+                : 'Custom website development, e-commerce platforms, booking systems, mobile applications, and SEO & digital marketing solutions tailored to accelerate your business operations.'}
             </p>
 
             {/* Primary & Secondary CTAs */}
             <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-2">
-              <button
-                type="button"
-                onClick={handleConsultClick}
+              <a
+                href="/konsultasi"
+                onClick={(e) => {
+                  e.preventDefault();
+                  handleConsultClick();
+                }}
                 className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-xs transition-colors cursor-pointer text-center"
               >
                 <span>{isId ? 'Mulai Konsultasi' : 'Start Consultation'}</span>
                 <span className="material-symbols-outlined text-lg shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
-              </button>
+              </a>
 
               <button
                 type="button"

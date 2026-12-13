@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react
 import type { Language } from './i18n';
 import type { AdminNotification, LeadSourceCategory } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
+import { applyRouteSeoToDocument } from './lib/seo';
 import {
   adminFetch,
   checkAdminSessionStatus,
@@ -162,7 +163,7 @@ export const App: React.FC = () => {
   };
 
   const navigate = (path: string) => {
-    const currentFull = `${window.location.pathname}${window.location.search}`;
+    const currentFull = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     if (currentFull !== path) {
       window.history.pushState(null, '', path);
     }
@@ -170,7 +171,16 @@ export const App: React.FC = () => {
       setAdminAuthState('checking');
     }
     setCurrentPath(path);
-    window.scrollTo(0, 0);
+    const hashIdx = path.indexOf('#');
+    if (hashIdx !== -1) {
+      const targetId = path.slice(hashIdx);
+      setTimeout(() => {
+        const el = document.querySelector(targetId);
+        if (el) el.scrollIntoView({ behavior: 'smooth' });
+      }, 60);
+    } else {
+      window.scrollTo(0, 0);
+    }
   };
 
   // Initialize UTM & referrer attribution on first load
@@ -186,59 +196,9 @@ export const App: React.FC = () => {
     return () => window.removeEventListener('popstate', handlePopState);
   }, []);
 
-  // Route-level SEO metadata (Title & Meta Description)
+  // Route-level SEO metadata (Title, Meta Description, Canonical, Robots, OpenGraph, Twitter & JSON-LD)
   useEffect(() => {
-    const clean = currentPath.split('?')[0].replace(/\/$/, '') || '/';
-    if (clean === '/elane-boutique' || clean.startsWith('/elane-boutique/')) {
-      return;
-    }
-    let title = 'Smart Tech Digital Indonesia — Website, Mobile Application & Digital Marketing';
-    let desc =
-      'Smart Tech Digital Indonesia menyediakan layanan Website Development, Mobile Application Development (Android & iOS), dan Digital Marketing (Google Ads Management & SEO) dengan harga transparan.';
-
-    if (clean === '/services/website-development') {
-      title = 'Website Development Services | Smart Tech Digital Indonesia';
-      desc =
-        'Layanan pembuatan website profesional, e-commerce, sistem booking, dashboard admin, integrasi API, dan aplikasi web custom untuk bisnis di Indonesia.';
-    } else if (clean === '/services/mobile-application-development') {
-      title = 'Mobile Application Development Services (Android & iOS) | Smart Tech Digital Indonesia';
-      desc =
-        'Custom Android & iOS Application Development untuk bisnis dan perusahaan: UI/UX design, backend API, push notification, integrasi sistem, dan publikasi App Store & Google Play.';
-    } else if (clean === '/services/digital-marketing') {
-      title = 'Digital Marketing & Google Ads Services | Smart Tech Digital Indonesia';
-      desc =
-        'Layanan Google Ads Management, Google Search Ads, Display Ads, YouTube Ads, SEO Management, dan strategi digital marketing terukur untuk bisnis Anda.';
-    } else if (clean === '/pricing/website-development' || clean === '/pricing' || clean === '/harga') {
-      title = 'Website Development Pricing | Smart Tech Digital Indonesia';
-      desc =
-        'Daftar harga paket pembuatan website Essential (Rp2.900.000), Professional (Rp5.900.000), Business (Rp11.900.000), dan Enterprise (Mulai Rp25.000.000).';
-    } else if (clean === '/pricing/mobile-application-development') {
-      title = 'Mobile Application Development Pricing (Android & iOS) | Smart Tech Digital Indonesia';
-      desc =
-        'Paket pengembangan aplikasi mobile Android & iOS: Business Starter (Rp25.000.000), Business Professional (Rp45.000.000), Enterprise Professional (Rp75.000.000), dan Enterprise Custom Solution (Mulai Rp125.000.000).';
-    } else if (clean === '/pricing/digital-marketing') {
-      title = 'Google Ads Management Pricing — Digital Marketing | Smart Tech Digital Indonesia';
-      desc =
-        'Paket jasa pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included) untuk 1 hingga 20 campaign.';
-    } else if (clean === '/konsultasi' || clean === '/kontak') {
-      title = 'Konsultasi Website, Aplikasi Mobile & Digital Marketing | Smart Tech Digital Indonesia';
-      desc =
-        'Jadwalkan konsultasi proyek Website Development, Mobile Application Development, atau strategi Google Ads Management bersama tim Smart Tech Digital Indonesia.';
-    } else if (clean === '/about') {
-      title = 'Tentang Kami | Smart Tech Digital Indonesia';
-      desc =
-        'Kenali Smart Tech Digital Indonesia, partner pengembangan website, aplikasi mobile Android & iOS, sistem bisnis custom, dan digital marketing terukur di Indonesia.';
-    } else if (clean === '/demos') {
-      title = 'Demo Website & Demo Aplikasi Interaktif | Smart Tech Digital Indonesia';
-      desc =
-        'Jelajahi koleksi Demo Website lintas industri serta Demo Aplikasi Mobile (TumpangGo Super App & Marketplace E-Commerce) karya Smart Tech Digital Indonesia.';
-    }
-
-    document.title = title;
-    const metaDesc = document.querySelector('meta[name="description"]');
-    if (metaDesc) {
-      metaDesc.setAttribute('content', desc);
-    }
+    applyRouteSeoToDocument(currentPath);
   }, [currentPath]);
 
   const verifyCurrentAdminSession = useCallback(async (options?: { background?: boolean }) => {
@@ -576,7 +536,7 @@ export const App: React.FC = () => {
   };
 
   // Route Parsing
-  const cleanPath = currentPath.split('?')[0].replace(/\/$/, '') || '/';
+  const cleanPath = currentPath.split('?')[0].split('#')[0].replace(/\/$/, '') || '/';
 
   // 0.4 Privacy Policy & Data Deletion Portal
   if (cleanPath === '/privacy' || cleanPath === '/privacy-policy') {
@@ -1285,6 +1245,7 @@ export const App: React.FC = () => {
           <PortfolioSection
             currentLang={currentLang}
             onOpenProject={(key) => setActiveProjectKey(key)}
+            asPage={true}
           />
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-12">
             <div className="bg-navy rounded-3xl p-8 sm:p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
@@ -1625,6 +1586,7 @@ export const App: React.FC = () => {
             onConsultMobileApp={handleConsultMobileAppDemo}
             onRequestCustomDemo={handleRequestCustomDemo}
             compactHomepage={false}
+            asPage={true}
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
@@ -1634,63 +1596,124 @@ export const App: React.FC = () => {
   }
 
   // 6. Default: Public Homepage (8-Section Redesigned Structure)
+  if (cleanPath === '/') {
+    return (
+      <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
+        {/* Section 1 — Header / Navigation */}
+        <Header
+          currentLang={currentLang}
+          onSetLang={setCurrentLang}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+
+        <main>
+          {/* Section 2 — Hero Section */}
+          <Hero currentLang={currentLang} onNavigate={navigate} />
+
+          {/* Section 3 — Trust Bar */}
+          <EngineeringBanner />
+
+          {/* Section 4 — Demo Website & Demo Aplikasi Showcase */}
+          <DemoShowcaseSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onConsultSimilar={handleConsultSimilarDemo}
+            onConsultMobileApp={handleConsultMobileAppDemo}
+            onRequestCustomDemo={handleRequestCustomDemo}
+            compactHomepage={true}
+          />
+
+          {/* Section 5 — Layanan & Solusi Digital */}
+          <ServicesSection
+            currentLang={currentLang}
+            onOpenDetail={(key) => setActiveServiceKey(key)}
+            onNavigate={navigate}
+          />
+
+          {/* Section 6 — Pricing / Pilihan Paket (4-Column Horizontal Grid) */}
+          <PricingSection
+            currentLang={currentLang}
+            onNavigate={navigate}
+            onSelectPackage={handleSelectPricingPackage}
+          />
+
+          {/* Section 7 — Work Process + Client Testimonials (Unified Section) */}
+          <ProcessTestimonialsSection currentLang={currentLang} />
+        </main>
+
+        {/* Section 8 — Footer */}
+        <Footer onNavigate={navigate} logoVersion={logoVersion} />
+
+        {/* Service Detail Modal */}
+        <ServiceDetailModal
+          serviceKey={activeServiceKey}
+          onClose={() => setActiveServiceKey(null)}
+          onSelectService={(title, cat) =>
+            handleSelectPackage(title, cat, 'Services', 'Konsultasi Proyek')
+          }
+        />
+
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </div>
+    );
+  }
+
+  // 7. 404 Not Found Page for Unmatched Routes (Prevents Soft-404 Indexing)
   return (
-    <div className="bg-ice text-navy font-body antialiased min-h-screen selection:bg-blue-soft selection:text-blue">
-      {/* Section 1 — Header / Navigation */}
+    <div className="bg-ice text-navy font-body antialiased min-h-screen flex flex-col justify-between selection:bg-blue-soft selection:text-blue">
       <Header
         currentLang={currentLang}
         onSetLang={setCurrentLang}
         onNavigate={navigate}
         logoVersion={logoVersion}
       />
-
-      <main>
-        {/* Section 2 — Hero Section */}
-        <Hero currentLang={currentLang} onNavigate={navigate} />
-
-        {/* Section 3 — Trust Bar */}
-        <EngineeringBanner />
-
-        {/* Section 4 — Demo Website & Demo Aplikasi Showcase */}
-        <DemoShowcaseSection
-          currentLang={currentLang}
-          onNavigate={navigate}
-          onConsultSimilar={handleConsultSimilarDemo}
-          onConsultMobileApp={handleConsultMobileAppDemo}
-          onRequestCustomDemo={handleRequestCustomDemo}
-          compactHomepage={true}
-        />
-
-        {/* Section 5 — Layanan & Solusi Digital */}
-        <ServicesSection
-          currentLang={currentLang}
-          onOpenDetail={(key) => setActiveServiceKey(key)}
-          onNavigate={navigate}
-        />
-
-        {/* Section 6 — Pricing / Pilihan Paket (4-Column Horizontal Grid) */}
-        <PricingSection
-          currentLang={currentLang}
-          onNavigate={navigate}
-          onSelectPackage={handleSelectPricingPackage}
-        />
-
-        {/* Section 7 — Work Process + Client Testimonials (Unified Section) */}
-        <ProcessTestimonialsSection currentLang={currentLang} />
+      <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-28 pb-20">
+        <div className="max-w-xl w-full bg-white rounded-2xl border border-neutral-border p-8 sm:p-10 text-center shadow-sm space-y-5">
+          <p className="font-mono text-xs font-bold tracking-widest text-blue uppercase">
+            Error 404
+          </p>
+          <h1 className="type-display text-navy">
+            Halaman Tidak Ditemukan
+          </h1>
+          <p className="text-sm sm:text-base text-neutral-muted leading-relaxed">
+            Alamat halaman yang Anda buka tidak tersedia atau telah dipindahkan. Anda dapat kembali ke beranda atau menjelajahi layanan Smart Tech Digital Indonesia di bawah ini.
+          </p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
+            <a
+              href="/"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/');
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue hover:bg-blue-hover text-white text-sm font-semibold transition-colors"
+            >
+              <span>Kembali ke Beranda</span>
+            </a>
+            <a
+              href="/services/website-development"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/services/website-development');
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-ice hover:bg-slate-100 border border-neutral-border text-navy text-sm font-semibold transition-colors"
+            >
+              <span>Lihat Layanan</span>
+            </a>
+            <a
+              href="/konsultasi"
+              onClick={(e) => {
+                e.preventDefault();
+                navigate('/konsultasi');
+              }}
+              className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-ice hover:bg-slate-100 border border-neutral-border text-navy text-sm font-semibold transition-colors"
+            >
+              <span>Konsultasi</span>
+            </a>
+          </div>
+        </div>
       </main>
-
-      {/* Section 8 — Footer */}
       <Footer onNavigate={navigate} logoVersion={logoVersion} />
-
-      {/* Service Detail Modal */}
-      <ServiceDetailModal
-        serviceKey={activeServiceKey}
-        onClose={() => setActiveServiceKey(null)}
-        onSelectService={(title, cat) =>
-          handleSelectPackage(title, cat, 'Services', 'Konsultasi Proyek')
-        }
-      />
-
       <Toast toasts={toasts} onDismiss={dismissToast} />
     </div>
   );

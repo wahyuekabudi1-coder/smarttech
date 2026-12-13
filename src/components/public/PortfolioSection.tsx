@@ -4,10 +4,16 @@ import { type Language, translations } from '../../i18n';
 interface PortfolioSectionProps {
   currentLang: Language;
   onOpenProject: (key: string) => void;
+  asPage?: boolean;
 }
 
-export const PortfolioSection: React.FC<PortfolioSectionProps> = ({ currentLang, onOpenProject }) => {
+export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
+  currentLang,
+  onOpenProject,
+  asPage = false,
+}) => {
   const t = translations[currentLang];
+  const HeadingTag = asPage ? 'h1' : 'h2';
 
   const projects = [
     {
@@ -56,9 +62,9 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({ currentLang,
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
               {t.portfolio_tag}
             </span>
-            <h2 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight">
+            <HeadingTag className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight">
               {t.portfolio_title}
-            </h2>
+            </HeadingTag>
             <p className="text-neutral-muted text-base mt-2">
               {t.portfolio_subtitle}
             </p>
@@ -78,7 +84,9 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({ currentLang,
               <div className="h-64 sm:h-72 overflow-hidden relative bg-neutral-subtle">
                 <img
                   src={p.image}
-                  alt={p.title}
+                  alt={`${p.title} — ${p.tag} oleh Smart Tech Digital Indonesia`}
+                  loading="lazy"
+                  decoding="async"
                   className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   onError={(e) => {
                     (e.target as HTMLImageElement).src =

@@ -22,6 +22,8 @@ interface DemoShowcaseSectionProps {
   onRequestCustomDemo?: () => void;
   /** When true (Homepage default), displays curated featured website demos + 2 flagship mobile app demos */
   compactHomepage?: boolean;
+  /** When true (/demos page), renders H1 instead of H2 for proper single-H1 document hierarchy */
+  asPage?: boolean;
 }
 
 type PrimaryShowcaseCategory = 'both' | 'website' | 'app';
@@ -42,6 +44,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
   onConsultMobileApp,
   onRequestCustomDemo,
   compactHomepage = true,
+  asPage = false,
 }) => {
   const [primaryCategory, setPrimaryCategory] = useState<PrimaryShowcaseCategory>('both');
   const [activeIndustry, setActiveIndustry] = useState<DemoCategoryId | 'all'>('all');
@@ -133,11 +136,19 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 ? 'Smart Tech Demo Showcase · Demo Website & Demo Aplikasi'
                 : 'Smart Tech Demo Showcase · Website & Mobile App Demos'}
             </p>
-            <h2 className="type-h2 text-navy">
-              {currentLang === 'id'
-                ? 'Eksplorasi Demo Website & Demo Aplikasi Mobile Interaktif'
-                : 'Explore Interactive Website & Mobile Application Demos'}
-            </h2>
+            {asPage ? (
+              <h1 className="type-h2 text-navy">
+                {currentLang === 'id'
+                  ? 'Eksplorasi Demo Website & Demo Aplikasi Mobile Interaktif'
+                  : 'Explore Interactive Website & Mobile Application Demos'}
+              </h1>
+            ) : (
+              <h2 className="type-h2 text-navy">
+                {currentLang === 'id'
+                  ? 'Eksplorasi Demo Website & Demo Aplikasi Mobile Interaktif'
+                  : 'Explore Interactive Website & Mobile Application Demos'}
+              </h2>
+            )}
             <p className="text-neutral-muted text-sm sm:text-base mt-2 leading-relaxed">
               {currentLang === 'id'
                 ? 'Lihat Demo kemampuan pengembangan Smart Tech Digital Indonesia dalam dua kategori utama: Demo Website lintas industri dan Demo Aplikasi Mobile siap uji coba dengan akses registrasi 7 hari.'
@@ -662,9 +673,12 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         {/* Streamlined Footer Bar */}
         <div className="mt-8 pt-6 border-t border-neutral-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
           {compactHomepage ? (
-            <button
-              type="button"
-              onClick={() => onNavigate('/demos')}
+            <a
+              href="/demos"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/demos');
+              }}
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
             >
               <span>
@@ -674,7 +688,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
               <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 grid_view
               </span>
-            </button>
+            </a>
           ) : (
             <div className="text-xs text-neutral-muted">
               Menampilkan{' '}

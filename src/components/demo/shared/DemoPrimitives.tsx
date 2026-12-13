@@ -87,6 +87,7 @@ export const DemoImage: React.FC<{
       src={src}
       alt={alt}
       loading="lazy"
+      decoding="async"
       referrerPolicy="no-referrer"
       onError={() => {
         console.warn(`[DemoImage] Gagal memuat gambar: ${src}`);

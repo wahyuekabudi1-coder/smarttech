@@ -14611,6 +14611,22 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxlytzp0-a3td",
+      "timestamp": "2026-12-13T14:55:23.124Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-064 (Smoke Test Client) -> smoke@test.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxlytzof-5k54",
+      "timestamp": "2026-12-13T14:55:23.102Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-064 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
+    },
+    {
       "id": "LOG-mxlnjhji-1532",
       "timestamp": "2026-12-13T09:39:17.262Z",
       "user": "Sarah Wijaya",
@@ -16193,22 +16209,6 @@
       "module": "Lead",
       "action": "Penugasan PIC Lead",
       "details": "LEAD-2026-046 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxjua5uk-08rz",
-      "timestamp": "2026-12-12T03:12:27.164Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-046 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxjua5uf-qon0",
-      "timestamp": "2026-12-12T03:12:27.159Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-046 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
     }
   ],
   "settings": {
@@ -16248,6 +16248,73 @@
     ]
   },
   "leads": [
+    {
+      "id": "LEAD-2026-064",
+      "name": "Smoke Test Client",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "Konsultasi Proyek",
+      "description": "",
+      "email": "smoke@test.id",
+      "whatsapp": "+628600370739",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "interestSource": "Website Fashion E-Commerce",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797173723102",
+          "date": "2026-12-13T14:55:23.102Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Website Fashion E-Commerce"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-13T14:55:23.116Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-064) -> smoke@test.id"
+        },
+        {
+          "date": "2026-12-13T14:55:23.102Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Ketertarikan: Website Fashion E-Commerce"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxlytzos-wwib",
+          "date": "2026-12-13T14:55:23.116Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "smoke@test.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-064)",
+          "message": "Halo Smoke Test Client,\n\nTerima kasih telah menghubungi Smart Tech terkait Konsultasi Proyek untuk layanan Solusi Digital Smart Tech.\n\nNomor Referensi Permintaan: LEAD-2026-064\nPerusahaan / Bisnis: -\nLayanan Diminati: Solusi Digital Smart Tech\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T14:55:23.102Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-13T14:55:23.102Z",
+      "updatedAt": "2026-12-13T14:55:23.116Z"
+    },
     {
       "id": "LEAD-2026-063",
       "name": "Ir. Rahmat Hidayat",
@@ -20360,6 +20427,18 @@
     }
   ],
   "notifications": [
+    {
+      "id": "NTF-mxlytzof-7ntt",
+      "type": "new_lead",
+      "title": "New Lead: Smoke Test Client",
+      "message": "Konsultasi Proyek untuk Solusi Digital via Demo Showcase.",
+      "leadId": "LEAD-2026-064",
+      "leadName": "Smoke Test Client",
+      "serviceInterest": "Umum",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-13T14:55:23.103Z"
+    },
     {
       "id": "NTF-mxlnjhgs-q078",
       "type": "new_lead",

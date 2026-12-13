@@ -115,23 +115,29 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/services/website-development')}
+                <a
+                  href="/services/website-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/services/website-development');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
                   <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/website-development')}
+                </a>
+                <a
+                  href="/pricing/website-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/website-development');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
-                </button>
+                </a>
               </div>
             </div>
 
@@ -153,23 +159,29 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-white/10">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/services/mobile-application-development')}
+                <a
+                  href="/services/mobile-application-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/services/mobile-application-development');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
                   <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/mobile-application-development')}
+                </a>
+                <a
+                  href="/pricing/mobile-application-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/mobile-application-development');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
-                </button>
+                </a>
               </div>
             </div>
 
@@ -191,23 +203,29 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/services/digital-marketing')}
+                <a
+                  href="/services/digital-marketing"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/services/digital-marketing');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
                   <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/digital-marketing')}
+                </a>
+                <a
+                  href="/pricing/digital-marketing"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/digital-marketing');
+                  }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Pricing</span>
-                </button>
+                </a>
               </div>
             </div>
           </div>
