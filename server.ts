@@ -8,9 +8,7 @@ import { adminStore } from './src/server/adminStore.ts';
 import { isPostgresConfigured, pool } from './src/server/db.ts';
 import {
   getAdminAuthStatus,
-  setupFirstAdmin,
   verifyAdminLogin,
-  resetAdminPasswordWithRecovery,
   revokeAdminSessionByToken,
   extractAdminSessionToken,
   verifyAdminSessionToken,
@@ -633,33 +631,11 @@ app.get('/api/admin/auth/status', async (_req: Request, res: Response) => {
   }
 });
 
-app.post('/api/admin/auth/setup', async (req: Request, res: Response) => {
-  const rate = checkLoginRateLimit(req);
-  if (!rate.allowed) {
-    return res.status(429).json({
-      success: false,
-      error: `Terlalu banyak percobaan. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
-    });
-  }
-
-  const { email, password, name } = req.body || {};
-  const result = await setupFirstAdmin(email, password, name, req);
-  if (!result.success || !result.token) {
-    return res.status(result.statusCode || 400).json({
-      success: false,
-      code: result.code,
-      error: result.error,
-    });
-  }
-
-  resetLoginRateLimit(req);
-  setAdminSessionCookie(req, res, result.token);
-  res.status(201).json({
-    success: true,
-    message: 'Akun administrator Smart Tech berhasil diaktifkan.',
-    token: result.token,
-    expiresAt: result.expiresAt,
-    user: result.user,
+app.post('/api/admin/auth/setup', (_req: Request, res: Response) => {
+  return res.status(403).json({
+    success: false,
+    code: 'ADMIN_REGISTRATION_DISABLED',
+    error: 'Alur registrasi akun admin dinonaktifkan. Silakan login menggunakan kredensial administrator yang telah ditetapkan.',
   });
 });
 
@@ -733,55 +709,12 @@ app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) =>
   });
 });
 
-app.post('/api/admin/auth/recovery/reset', async (req: Request, res: Response) => {
-  if (!verifySameOriginCsrf(req)) {
-    return res.status(403).json({
-      success: false,
-      error: 'Permintaan ditolak oleh validasi keamanan origin/CSRF.',
-    });
-  }
-
-  const rate = checkRecoveryRateLimit(req);
-  if (!rate.allowed) {
-    return res.status(429).json({
-      success: false,
-      error: `Terlalu banyak percobaan pemulihan password. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
-    });
-  }
-
-  try {
-    const { email, recoveryCode, newPassword, confirmPassword } = req.body || {};
-    const result = await resetAdminPasswordWithRecovery({
-      email,
-      recoveryCode,
-      newPassword,
-      confirmPassword,
-    });
-
-    if (!result.success) {
-      return res.status(result.statusCode || 400).json({
-        success: false,
-        code: result.code,
-        error: result.error,
-      });
-    }
-
-    resetRecoveryRateLimit(req);
-    resetLoginRateLimit(req);
-    return res.json({
-      success: true,
-      message:
-        'Password admin berhasil diperbarui. Seluruh sesi admin sebelumnya telah dicabut dan recovery token telah diinvalidasi.',
-      email: result.email,
-      sessionsRevoked: true,
-      recoveryTokenInvalidated: true,
-    });
-  } catch (err: any) {
-    return res.status(500).json({
-      success: false,
-      error: err.message || 'Gagal memproses pemulihan password admin.',
-    });
-  }
+app.post('/api/admin/auth/recovery/reset', (_req: Request, res: Response) => {
+  return res.status(403).json({
+    success: false,
+    code: 'ADMIN_RECOVERY_DISABLED',
+    error: 'Alur reset password admin dinonaktifkan. Kelola kredensial melalui ADMIN_EMAIL dan ADMIN_PASSWORD pada konfigurasi server.',
+  });
 });
 
 // ============================================================================

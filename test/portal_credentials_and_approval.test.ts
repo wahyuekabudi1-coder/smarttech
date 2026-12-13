@@ -78,67 +78,48 @@ async function runTests() {
       'Admin Portal and Client Portal MUST use separate accounts'
     );
 
-    // 2. Unauthenticated Generate Temporary Password for Admin MUST be rejected (401)
-    const unauthGenAdminRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
+    // 2. Temporary Password Generation for Admin is disabled (403) and password is never exposed
+    const genAdminBlockedRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
       method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SmartTechQuickAccess',
+      },
+      body: JSON.stringify({}),
     });
     assert.equal(
-      unauthGenAdminRes.status,
-      401,
-      'Unauthenticated POST /api/portal-access-info/admin/generate-temp MUST be rejected'
+      genAdminBlockedRes.status,
+      403,
+      'POST /api/portal-access-info/admin/generate-temp MUST be disabled (403)'
     );
-
-    // Authorized Generate Temporary Password via ADMIN_RECOVERY_TOKEN -> Only scrypt Hash Stored + Real Login Works
-    const originalRecoveryToken = process.env.ADMIN_RECOVERY_TOKEN;
-    process.env.ADMIN_RECOVERY_TOKEN = 'test-recovery-token-approval-suite-2026';
-    let adminTempEmail = '';
-    let adminTempPass = '';
-    try {
-      const genAdminRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'SmartTechQuickAccess',
-        },
-        body: JSON.stringify({ recoveryCode: process.env.ADMIN_RECOVERY_TOKEN }),
-      });
-      assert.equal(genAdminRes.status, 201);
-      const genAdminJson = await genAdminRes.json();
-      adminTempEmail = genAdminJson.data.username;
-      adminTempPass = genAdminJson.data.password;
-      assert.ok(adminTempPass && adminTempPass.length >= 12, 'Generated admin temp password must be strong');
-    } finally {
-      if (originalRecoveryToken === undefined) delete process.env.ADMIN_RECOVERY_TOKEN;
-      else process.env.ADMIN_RECOVERY_TOKEN = originalRecoveryToken;
-    }
 
     const storedAdminCred = adminStore.getAdminCredential();
     assert.ok(storedAdminCred?.hash && storedAdminCred?.salt, 'Admin credential must store scrypt hash + salt');
-    assert.ok(
-      !JSON.stringify(storedAdminCred).includes(adminTempPass),
-      'Plaintext admin password MUST NEVER be stored in credential object'
-    );
-    if (fs.existsSync(STORE_FILE)) {
-      const storeRaw = fs.readFileSync(STORE_FILE, 'utf8');
-      assert.ok(
-        !storeRaw.includes(adminTempPass),
-        'Plaintext admin password MUST NEVER appear in admin_store.json'
-      );
-    }
 
-    // Subsequent GET /api/portal-access-info/admin must NOT expose plaintext password again
+    // Subsequent GET /api/portal-access-info/admin must NOT expose plaintext password
     const adminInfoAfter = await (await fetch(`${baseUrl}/api/portal-access-info/admin`)).json();
     assert.equal(adminInfoAfter.data.password, undefined);
+    assert.equal(adminInfoAfter.data.canGenerateTemp, false);
 
-    // Real Admin Login with generated temporary credentials MUST succeed
-    const adminLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminTempEmail, password: adminTempPass }),
-    });
-    assert.equal(adminLoginRes.status, 200, 'Generated admin temp credentials must log in successfully');
-    const adminLoginJson = await adminLoginRes.json();
-    assert.ok(adminLoginJson.token, 'Admin login must return bearer token');
+    // Real Admin Login with configured backend credentials MUST succeed
+    const origTestAdminPass = process.env.ADMIN_PASSWORD;
+    process.env.ADMIN_PASSWORD = 'StrongTestPassword123!';
+    try {
+      const adminLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          email: adminInfoJson.data.username,
+          password: process.env.ADMIN_PASSWORD,
+        }),
+      });
+      assert.equal(adminLoginRes.status, 200, 'Admin credentials must log in successfully');
+      const adminLoginJson = await adminLoginRes.json();
+      assert.ok(adminLoginJson.token, 'Admin login must return bearer token');
+    } finally {
+      if (origTestAdminPass === undefined) delete process.env.ADMIN_PASSWORD;
+      else process.env.ADMIN_PASSWORD = origTestAdminPass;
+    }
 
     // 3. Generate Temporary Password for Client -> Only scrypt Hash Stored + Real Portal Login + Project Access Work
     const genClientRes = await fetch(`${baseUrl}/api/portal-access-info/client/generate-temp`, {

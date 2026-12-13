@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict';
-import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { AddressInfo } from 'node:net';
@@ -12,459 +11,152 @@ const originalStoreBackup = fs.existsSync(STORE_FILE)
   : null;
 
 async function runTests() {
+  const originalEnv = {
+    NODE_ENV: process.env.NODE_ENV,
+    SESSION_SECRET: process.env.SESSION_SECRET,
+    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
+    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
+  };
+
+  process.env.SESSION_SECRET = 'a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90';
+  process.env.ADMIN_EMAIL = 'admin@smarttech.id';
+  process.env.ADMIN_PASSWORD = 'TestFixedAdminPass#2026';
+
   const { app } = await import('../server.ts');
-  const { adminStore } = await import('../src/server/adminStore.ts');
-  const {
-    setupFirstAdmin,
-    verifyAdminToken,
-    hashPassword,
-  } = await import('../src/server/adminAuth.ts');
 
   const server = app.listen(0);
   const { port } = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const originalEnv = {
-    NODE_ENV: process.env.NODE_ENV,
-    ADMIN_PASSWORD: process.env.ADMIN_PASSWORD,
-    ADMIN_EMAIL: process.env.ADMIN_EMAIL,
-    ADMIN_RECOVERY_TOKEN: process.env.ADMIN_RECOVERY_TOKEN,
-    SESSION_SECRET: process.env.SESSION_SECRET,
-    ENABLE_PORTAL_DEMO_ACCESS: process.env.ENABLE_PORTAL_DEMO_ACCESS,
-  };
-
   try {
-    console.log('Running Admin Login Redesign, Password Recovery & Quick Access E2E verification...');
+    console.log('Running Simplified Fixed Admin Login & Security verification...');
 
-    delete process.env.ADMIN_PASSWORD;
-    delete process.env.ADMIN_EMAIL;
-    delete process.env.ADMIN_RECOVERY_TOKEN;
-    delete process.env.SESSION_SECRET;
-    delete process.env.ENABLE_PORTAL_DEMO_ACCESS;
-    process.env.NODE_ENV = 'test';
+    // 1. Auth status never exposes password and never prompts registration
+    const statusRes = await fetch(`${baseUrl}/api/admin/auth/status`);
+    assert.equal(statusRes.status, 200);
+    const statusJson = await statusRes.json();
+    assert.equal(statusJson.success, true);
+    assert.equal(statusJson.data.configured, true);
+    assert.equal(statusJson.data.needsSetup, false);
+    assert.equal(statusJson.data.adminEmailHint, 'admin@smarttech.id');
+    assert.equal(statusJson.data.sessionSecretConfigured, true);
+    assert.equal(statusJson.data.password, undefined);
 
-    // -------------------------------------------------------------------------
-    // 1. Unclaimed status -> Auto-detected email hint + First-time activation + Atomic concurrency guard
-    // -------------------------------------------------------------------------
-    const storeInternal = (adminStore as any).data;
-    storeInternal.adminCredential = null;
-    storeInternal.adminCredentialVersion = 1;
-    storeInternal.consumedRecoveryTokenHashes = [];
+    // 2. Registration and password reset endpoints are disabled
+    const setupRes = await fetch(`${baseUrl}/api/admin/auth/setup`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'new@smarttech.id', password: 'SomePassword123!' }),
+    });
+    assert.equal(setupRes.status, 403, 'Admin registration endpoint must be disabled (403)');
+    const setupJson = await setupRes.json();
+    assert.equal(setupJson.code, 'ADMIN_REGISTRATION_DISABLED');
 
-    const unclaimedStatusRes = await fetch(`${baseUrl}/api/admin/auth/status`);
-    assert.equal(unclaimedStatusRes.status, 200);
-    const unclaimedStatus = await unclaimedStatusRes.json();
-    assert.equal(unclaimedStatus.success, true);
-    assert.equal(unclaimedStatus.data.needsSetup, true);
-    assert.equal(unclaimedStatus.data.configured, false);
-    assert.equal(unclaimedStatus.data.mode, 'unclaimed');
-    assert.equal(unclaimedStatus.data.adminEmailHint, 'admin@smarttech.id');
-
-    // Enforce >= 12 char password during setup
-    const shortSetupRes = await fetch(`${baseUrl}/api/admin/auth/setup`, {
+    const recoveryRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         email: 'admin@smarttech.id',
-        password: 'TooShort1!',
-        name: 'Primary Admin',
+        recoveryCode: 'any',
+        newPassword: 'SomeNewPassword123!',
+        confirmPassword: 'SomeNewPassword123!',
       }),
     });
-    assert.equal(shortSetupRes.status, 400, 'Setup must reject passwords shorter than 12 characters');
+    assert.equal(recoveryRes.status, 403, 'Admin recovery endpoint must be disabled (403)');
+    const recoveryJson = await recoveryRes.json();
+    assert.equal(recoveryJson.code, 'ADMIN_RECOVERY_DISABLED');
 
-    // Concurrent first-claim race -> ONLY ONE setup succeeds (409 on loser)
-    const initialPass = 'InitialStrongAdmin#2026';
-    const [raceA, raceB] = await Promise.all([
-      setupFirstAdmin('admin@smarttech.id', initialPass, 'Primary Admin'),
-      setupFirstAdmin('attacker@smarttech.id', 'AttackerPassword#2026', 'Attacker'),
-    ]);
-    const winners = [raceA, raceB].filter((r) => r.success);
-    const losers = [raceA, raceB].filter((r) => !r.success);
-    assert.equal(winners.length, 1, 'Exactly one first-admin claim must win');
-    assert.equal(losers.length, 1, 'Second concurrent claim must lose');
-    assert.equal(losers[0].statusCode, 409, 'Losing concurrent setup must return 409');
-
-    // -------------------------------------------------------------------------
-    // 2. Auto-detected claimed email + Login success & wrong password failure
-    // -------------------------------------------------------------------------
-    const claimedStatusRes = await fetch(`${baseUrl}/api/admin/auth/status`);
-    const claimedStatus = await claimedStatusRes.json();
-    assert.equal(claimedStatus.data.needsSetup, false);
-    assert.equal(claimedStatus.data.configured, true);
-    assert.equal(claimedStatus.data.mode, 'claimed');
-    assert.equal(claimedStatus.data.adminEmailHint, winners[0].user!.email);
-    assert.equal(claimedStatus.data.recoveryConfigured, false);
-
-    // Ensure test uses deterministic email for remaining steps
-    const adminEmail = winners[0].user!.email;
-
-    // Login with correct password succeeds
-    const okLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, password: initialPass }),
-    });
-    assert.equal(okLoginRes.status, 200);
-    const okLoginJson = await okLoginRes.json();
-    assert.ok(okLoginJson.token, 'Login must issue admin Bearer token');
-    const oldSessionToken: string = okLoginJson.token;
-
-    // Old session works on protected endpoint before password reset
-    const meBeforeReset = await fetch(`${baseUrl}/api/admin/auth/me`, {
-      headers: { Authorization: `Bearer ${oldSessionToken}` },
-    });
-    assert.equal(meBeforeReset.status, 200);
-
-    // Login with wrong password fails with generic 401
-    const badLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, password: 'WrongPassword#2026' }),
-    });
-    assert.equal(badLoginRes.status, 401);
-
-    // -------------------------------------------------------------------------
-    // 3. Recovery fails when ADMIN_RECOVERY_TOKEN is not configured (503)
-    // -------------------------------------------------------------------------
-    const unconfiguredRecoveryRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'SmartTechAdminLogin',
-      },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: 'any-code',
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'ResetStrongPassword#2026',
-      }),
-    });
-    assert.equal(unconfiguredRecoveryRes.status, 503);
-
-    // -------------------------------------------------------------------------
-    // 4. ADMIN_PASSWORD env lock blocks password reset & temp generation with clear instruction
-    // -------------------------------------------------------------------------
-    process.env.ADMIN_PASSWORD = 'EnvManagedPassword#2026';
-    process.env.ADMIN_RECOVERY_TOKEN = 'RecToken-LockTest-2026';
-    const lockedStatus = await (await fetch(`${baseUrl}/api/admin/auth/status`)).json();
-    assert.equal(lockedStatus.data.envPasswordLocked, true);
-
-    const lockedResetRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'admin@smarttech.id',
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'ResetStrongPassword#2026',
-      }),
-    });
-    assert.equal(lockedResetRes.status, 409);
-    const lockedResetJson = await lockedResetRes.json();
-    assert.equal(lockedResetJson.code, 'ENV_PASSWORD_LOCKED');
-    assert.ok(lockedResetJson.error.includes('ADMIN_PASSWORD'));
-
-    delete process.env.ADMIN_PASSWORD;
-
-    // -------------------------------------------------------------------------
-    // 5. Recovery Validation: Wrong code, mismatched password, short password, wrong email
-    // -------------------------------------------------------------------------
-    process.env.ADMIN_RECOVERY_TOKEN = 'SmartTech-Rec-Token-Alpha-987654';
-    const readyStatus = await (await fetch(`${baseUrl}/api/admin/auth/status`)).json();
-    assert.equal(readyStatus.data.recoveryConfigured, true);
-
-    // Wrong recovery code -> 401
-    const wrongCodeRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: 'Wrong-Recovery-Code',
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'ResetStrongPassword#2026',
-      }),
-    });
-    assert.equal(wrongCodeRes.status, 401);
-
-    // Password mismatch -> 400
-    const mismatchRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'DifferentPassword#2026',
-      }),
-    });
-    assert.equal(mismatchRes.status, 400);
-
-    // Too short password -> 400
-    const shortResetRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: 'Short123!',
-        confirmPassword: 'Short123!',
-      }),
-    });
-    assert.equal(shortResetRes.status, 400);
-
-    // Wrong email -> 401 and must NOT consume recovery token
-    const wrongEmailRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: 'wrong@smarttech.id',
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'ResetStrongPassword#2026',
-      }),
-    });
-    assert.equal(wrongEmailRes.status, 401);
-
-    // -------------------------------------------------------------------------
-    // 6. Valid Recovery Reset: Scrypt hash+salt saved, NO plaintext, Old password & Old sessions revoked, Token invalidated
-    // -------------------------------------------------------------------------
-    const newStrongPassword = 'NewAdminPassword!2026#Secure';
-    const validResetRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'SmartTechAdminLogin',
-      },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: newStrongPassword,
-        confirmPassword: newStrongPassword,
-      }),
-    });
-    assert.equal(validResetRes.status, 200);
-    const validResetJson = await validResetRes.json();
-    assert.equal(validResetJson.success, true);
-    assert.equal(validResetJson.sessionsRevoked, true);
-    assert.equal(validResetJson.recoveryTokenInvalidated, true);
-
-    // Verify stored credential uses scrypt hash+salt and zero plaintext
-    const updatedCred = adminStore.getAdminCredential();
-    assert.ok(updatedCred?.hash && updatedCred.salt);
-    assert.equal(
-      updatedCred.hash,
-      hashPassword(newStrongPassword, updatedCred.salt).hash,
-      'Stored hash must match scrypt derivation of new password'
-    );
-    assert.ok(!JSON.stringify(updatedCred).includes(newStrongPassword));
-    if (fs.existsSync(STORE_FILE)) {
-      const rawStore = fs.readFileSync(STORE_FILE, 'utf8');
-      assert.ok(!rawStore.includes(newStrongPassword), 'Plaintext password must never appear in store');
-      assert.ok(
-        !rawStore.includes(process.env.ADMIN_RECOVERY_TOKEN),
-        'Plaintext recovery token must never appear in store'
-      );
-    }
-
-    // Old session token MUST be immediately rejected with 401 (credentialVersion bumped)
-    const meAfterReset = await fetch(`${baseUrl}/api/admin/auth/me`, {
-      headers: { Authorization: `Bearer ${oldSessionToken}` },
-    });
-    assert.equal(meAfterReset.status, 401, 'Old admin sessions MUST be revoked after password reset');
-
-    // Old password MUST fail
-    const oldPassLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, password: initialPass }),
-    });
-    assert.equal(oldPassLoginRes.status, 401, 'Old password must fail after reset');
-
-    // New password MUST succeed
-    const newPassLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: adminEmail, password: newStrongPassword }),
-    });
-    assert.equal(newPassLoginRes.status, 200, 'Login must succeed with newly reset password');
-    const newLoginJson = await newPassLoginRes.json();
-    assert.ok(newLoginJson.token);
-    const activeSessionToken: string = newLoginJson.token;
-
-    // Reusing the SAME recovery token MUST fail (consumed/invalidated)
-    const replayResetRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: process.env.ADMIN_RECOVERY_TOKEN,
-        newPassword: 'AnotherPassword!2026#Secure',
-        confirmPassword: 'AnotherPassword!2026#Secure',
-      }),
-    });
-    assert.equal(replayResetRes.status, 403, 'Consumed recovery token must be rejected on replay');
-    assert.equal((await replayResetRes.json()).code, 'RECOVERY_TOKEN_CONSUMED');
-
-    // -------------------------------------------------------------------------
-    // 7. Quick Access Security: Unauth generate-temp blocked, rotated token succeeds, old session revoked
-    // -------------------------------------------------------------------------
-    // GET portal access info never leaks password
+    // 3. Portal access info for admin never returns or generates temp passwords
     const qaInfoRes = await fetch(`${baseUrl}/api/portal-access-info/admin`);
     assert.equal(qaInfoRes.status, 200);
     const qaInfoJson = await qaInfoRes.json();
-    assert.equal(qaInfoJson.data.password, undefined);
     assert.equal(qaInfoJson.data.passwordAvailable, false);
-    assert.equal(qaInfoJson.data.requiresRecoveryAuth, true);
-    assert.equal(
-      qaInfoJson.data.notice,
-      'Password belum tersedia. Buat password sementara melalui proses pemulihan yang aman.'
-    );
+    assert.equal(qaInfoJson.data.password, undefined);
+    assert.equal(qaInfoJson.data.canGenerateTemp, false);
 
-    // Unauthenticated POST generate-temp MUST fail with 401
-    const unauthTempRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
-      method: 'POST',
-    });
-    assert.equal(unauthTempRes.status, 401);
-
-    // Rotate ADMIN_RECOVERY_TOKEN -> Quick Access temp password generation succeeds once and revokes previous session
-    process.env.ADMIN_RECOVERY_TOKEN = 'SmartTech-Rec-Token-Beta-654321';
-    const authTempRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'SmartTechQuickAccess',
-      },
-      body: JSON.stringify({ recoveryCode: process.env.ADMIN_RECOVERY_TOKEN }),
-    });
-    assert.equal(authTempRes.status, 201);
-    const authTempJson = await authTempRes.json();
-    assert.equal(authTempJson.data.passwordAvailable, true);
-    assert.equal(authTempJson.data.passwordSource, 'temporary_generated');
-    assert.ok(authTempJson.data.password.length >= 12);
-
-    // Token issued before generate-temp must now be revoked
-    const sessionAfterTempGen = await fetch(`${baseUrl}/api/admin/auth/me`, {
-      headers: { Authorization: `Bearer ${activeSessionToken}` },
-    });
-    assert.equal(sessionAfterTempGen.status, 401, 'Prior sessions must be revoked when temp password is generated');
-
-    // Generated temporary password works for real login
-    const tempLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+    const qaGenRes = await fetch(`${baseUrl}/api/portal-access-info/admin/generate-temp`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        email: authTempJson.data.username,
-        password: authTempJson.data.password,
-      }),
+      body: JSON.stringify({}),
     });
-    assert.equal(tempLoginRes.status, 200);
-    const tempLoginJson = await tempLoginRes.json();
+    assert.equal(qaGenRes.status, 403);
 
-    // -------------------------------------------------------------------------
-    // 8. Persistent signing secret & credentialVersion survive simulated cold start
-    // -------------------------------------------------------------------------
-    const persistedSecret = adminStore.getAdminSigningSecret();
-    assert.ok(persistedSecret && persistedSecret.length >= 32, 'Signing secret must persist when SESSION_SECRET is unset');
-    const verifiedSession = verifyAdminToken(tempLoginJson.token);
-    assert.ok(verifiedSession && verifiedSession.cv >= 3, 'Verified session must carry bumped credentialVersion');
+    // 4. Wrong credentials fail with 401
+    const badLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email: 'admin@smarttech.id', password: 'WrongPassword#999' }),
+    });
+    assert.equal(badLoginRes.status, 401);
 
-    // Cross-origin request without valid origin fails CSRF check
-    const csrfRes = await fetch(`${baseUrl}/api/admin/auth/recovery/reset`, {
+    // 5. Valid credentials succeed, emit HttpOnly cookie, and access protected /me + dashboard data
+    const okLoginRes = await fetch(`${baseUrl}/api/admin/auth/login`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Origin: 'https://evil-attacker.example',
+        'X-Forwarded-Proto': 'https',
+        'X-Requested-With': 'SmartTechAdminLogin',
       },
       body: JSON.stringify({
-        email: adminEmail,
-        recoveryCode: 'anything',
-        newPassword: 'ResetStrongPassword#2026',
-        confirmPassword: 'ResetStrongPassword#2026',
+        email: process.env.ADMIN_EMAIL,
+        password: process.env.ADMIN_PASSWORD,
       }),
     });
-    assert.equal(csrfRes.status, 403, 'Cross-origin request without CSRF defense must be rejected');
+    assert.equal(okLoginRes.status, 200);
+    const okLoginJson = await okLoginRes.json();
+    assert.equal(okLoginJson.success, true);
+    assert.equal(okLoginJson.user.email, 'admin@smarttech.id');
+    assert.equal(okLoginJson.user.password, undefined);
 
-    // -------------------------------------------------------------------------
-    // 9. Frontend Source & Security Hygiene Assertions
-    // -------------------------------------------------------------------------
+    const cookieHeader = okLoginRes.headers.get('set-cookie');
+    assert.ok(cookieHeader && cookieHeader.includes('HttpOnly'));
+    const cookieMatch = cookieHeader.match(/st_admin_session=([^;]+)/);
+    assert.ok(cookieMatch && cookieMatch[1]);
+    const cookiePair = `st_admin_session=${cookieMatch[1]}`;
+
+    // Simulate page refresh calling /api/admin/auth/me and /api/admin/dashboard with cookie
+    const meRes = await fetch(`${baseUrl}/api/admin/auth/me`, {
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(meRes.status, 200);
+    const meJson = await meRes.json();
+    assert.equal(meJson.user.email, 'admin@smarttech.id');
+
+    const dashRes = await fetch(`${baseUrl}/api/admin/dashboard`, {
+      headers: { Cookie: cookiePair },
+    });
+    assert.equal(dashRes.status, 200);
+
+    // 6. Frontend static security & simplification assertions
     const adminLoginSrc = fs.readFileSync(
       path.join(process.cwd(), 'src/components/admin/AdminLogin.tsx'),
       'utf8'
     );
-    const quickModalSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/components/common/PortalAccessInfoModal.tsx'),
-      'utf8'
-    );
-    const authClientSrc = fs.readFileSync(
-      path.join(process.cwd(), 'src/lib/adminAuthClient.ts'),
-      'utf8'
-    );
-    const envExampleSrc = fs.readFileSync(path.join(process.cwd(), '.env.example'), 'utf8');
-
-    // Required UI & design tokens
-    assert.ok(adminLoginSrc.includes('#2F70F2') && adminLoginSrc.includes('#00D2D3'));
-    assert.ok(adminLoginSrc.includes('#171E24') && adminLoginSrc.includes('#F0F7FF'));
     assert.ok(adminLoginSrc.includes('Administrator Login'));
-    assert.ok(adminLoginSrc.includes('Lupa Password?'));
-    assert.ok(adminLoginSrc.includes('Remember Email'));
-    assert.ok(adminLoginSrc.includes('Masuk ke Admin Dashboard'));
-    assert.ok(adminLoginSrc.includes('Kembali ke Website'));
+    assert.ok(adminLoginSrc.includes('/api/admin/auth/login'));
     assert.ok(adminLoginSrc.includes('/api/admin/auth/status'));
-    assert.ok(adminLoginSrc.includes('/api/admin/auth/recovery/reset'));
-
-    // Quick access UI contract
-    assert.ok(quickModalSrc.includes('Admin Quick Access'));
-    assert.ok(quickModalSrc.includes('ADMIN PORTAL'));
-    assert.ok(quickModalSrc.includes('Generate New Temporary Password'));
-    assert.ok(quickModalSrc.includes('Copy Password'));
-    assert.ok(quickModalSrc.includes('Copy Email'));
-    assert.ok(quickModalSrc.includes('Password Copied'));
-    assert.ok(quickModalSrc.includes('Back to Login'));
+    assert.ok(!adminLoginSrc.includes('/api/admin/auth/setup'), 'AdminLogin must not have registration flow');
     assert.ok(
-      quickModalSrc.includes(
-        'Password belum tersedia. Buat password sementara melalui proses pemulihan yang aman.'
-      )
+      !adminLoginSrc.includes('/api/admin/auth/recovery/reset'),
+      'AdminLogin must not have password reset flow'
+    );
+    assert.ok(!adminLoginSrc.includes('Lupa Password'), 'AdminLogin must not render Lupa Password');
+    assert.ok(
+      !adminLoginSrc.includes('PortalAccessInfoModal'),
+      'AdminLogin must not render temp password quick access modal'
+    );
+    assert.ok(
+      !adminLoginSrc.includes(process.env.ADMIN_PASSWORD),
+      'Frontend must never embed admin password'
     );
 
-    // Zero hardcoded recovery tokens or passwords in frontend & no token in localStorage
-    assert.ok(!adminLoginSrc.includes('ADMIN_RECOVERY_TOKEN='));
-    assert.ok(!adminLoginSrc.includes('STAdm#'));
-    assert.ok(!quickModalSrc.includes('STAdm#'));
-    assert.ok(!authClientSrc.includes('localStorage.'));
-    assert.ok(!authClientSrc.includes('sessionStorage.'));
-    assert.ok(!adminLoginSrc.includes('localStorage.setItem(\'smarttech_admin_token'));
-    assert.ok(envExampleSrc.includes('ADMIN_RECOVERY_TOKEN='));
-
-    // Ensure recovery token hash helper works cleanly
-    const expectedHash = crypto
-      .createHash('sha256')
-      .update('SmartTech-Rec-Token-Beta-654321', 'utf8')
-      .digest('hex');
-    assert.ok(
-      adminStore.getConsumedRecoveryTokenHashes().includes(expectedHash),
-      'Used recovery token SHA-256 hash must be recorded as consumed'
-    );
-
-    console.log('✅ All Admin Login Redesign, Password Recovery & Quick Access E2E tests passed!');
+    console.log('✅ All Simplified Fixed Admin Login & Security tests passed!');
   } finally {
     server.close();
-    if (originalEnv.NODE_ENV === undefined) delete process.env.NODE_ENV;
-    else process.env.NODE_ENV = originalEnv.NODE_ENV;
-    if (originalEnv.ADMIN_PASSWORD === undefined) delete process.env.ADMIN_PASSWORD;
-    else process.env.ADMIN_PASSWORD = originalEnv.ADMIN_PASSWORD;
-    if (originalEnv.ADMIN_EMAIL === undefined) delete process.env.ADMIN_EMAIL;
-    else process.env.ADMIN_EMAIL = originalEnv.ADMIN_EMAIL;
-    if (originalEnv.ADMIN_RECOVERY_TOKEN === undefined) delete process.env.ADMIN_RECOVERY_TOKEN;
-    else process.env.ADMIN_RECOVERY_TOKEN = originalEnv.ADMIN_RECOVERY_TOKEN;
-    if (originalEnv.SESSION_SECRET === undefined) delete process.env.SESSION_SECRET;
-    else process.env.SESSION_SECRET = originalEnv.SESSION_SECRET;
-    if (originalEnv.ENABLE_PORTAL_DEMO_ACCESS === undefined) {
-      delete process.env.ENABLE_PORTAL_DEMO_ACCESS;
-    } else {
-      process.env.ENABLE_PORTAL_DEMO_ACCESS = originalEnv.ENABLE_PORTAL_DEMO_ACCESS;
-    }
-
-    // Restore original data/admin_store.json untouched
+    process.env.NODE_ENV = originalEnv.NODE_ENV;
+    process.env.SESSION_SECRET = originalEnv.SESSION_SECRET;
+    process.env.ADMIN_EMAIL = originalEnv.ADMIN_EMAIL;
+    process.env.ADMIN_PASSWORD = originalEnv.ADMIN_PASSWORD;
     if (originalStoreBackup !== null) {
       fs.writeFileSync(STORE_FILE, originalStoreBackup, 'utf8');
     }
@@ -472,6 +164,6 @@ async function runTests() {
 }
 
 runTests().catch((err) => {
-  console.error('❌ Admin Login & Recovery tests failed:', err);
+  console.error('❌ Simplified Fixed Admin Login test failed:', err);
   process.exit(1);
 });

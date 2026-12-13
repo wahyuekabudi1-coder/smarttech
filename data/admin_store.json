@@ -14013,6 +14013,14 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxlglc5c-yzui",
+      "timestamp": "2026-12-13T06:24:46.272Z",
+      "user": "admin@smarttech.id",
+      "module": "Auth",
+      "action": "Login Admin",
+      "details": "Masuk ke CRM Dashboard Smart Tech"
+    },
+    {
       "id": "LOG-mxlf4b7o-pt9q",
       "timestamp": "2026-12-13T05:43:32.292Z",
       "user": "Smart Tech System",
@@ -15603,14 +15611,6 @@
       "module": "Lead",
       "action": "Catatan WhatsApp",
       "details": "LEAD-2026-042 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxjtxw41-lhbh",
-      "timestamp": "2026-12-12T03:02:54.673Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-042 (Ir. Rahmat Hidayat): 2026-10-25"
     }
   ],
   "settings": {
@@ -21603,9 +21603,11 @@
   "adminCredential": {
     "email": "admin@smarttech.id",
     "name": "Administrator Smart Tech",
-    "salt": "bab7eff3c9bd0745959231c9cd128b94",
-    "hash": "60192ad515be2ca5b260b7175b9685ab555df03715cf84cb4ba8931fdbfd65833a9ab5d0e2ec0ef78097024ae8991be075fef69ea16f35a0bfaefdab2c517759",
-    "createdAt": "2026-12-13T04:02:34.599Z"
+    "salt": "4c6e996b856dbde45d5506d65d8a9cd9",
+    "hash": "4d64d364a1f2210fd0e5722652177d689a1db6a91329c60f051e08b5a121e952d9cb17c26c20ef8c4a11303e72f08a04b0fe8ae7e14d2e8c4278bd2f62f6ddab",
+    "createdAt": "2026-12-13T04:02:34.599Z",
+    "credentialVersion": 1,
+    "passwordUpdatedAt": "2026-12-13T06:23:10.312Z"
   },
   "mobileAppPackages": [
     {
@@ -21786,5 +21788,23 @@
   ],
   "demoAccessCodes": [],
   "demoAccessSessions": [],
-  "adminSigningSecret": "e6741be328717d3b83def2f2a57a27abf4d5732e146e6ba3a24129e66ff1b21e95c92efc6e5c6d4c1fadbb73547ee699"
+  "adminSigningSecret": "e6741be328717d3b83def2f2a57a27abf4d5732e146e6ba3a24129e66ff1b21e95c92efc6e5c6d4c1fadbb73547ee699",
+  "adminCredentialVersion": 1,
+  "adminSessions": [
+    {
+      "id": "adm_sess_55a2251693804eeb89ff9a2ab1aa4c0d",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Administrator Smart Tech",
+      "role": "admin",
+      "tokenHash": "3abb1539a6faa57257b63a08b749172998ec405e76d9ba5a6388b0125bbe0fcb",
+      "credentialVersion": 1,
+      "ipAddress": "127.0.0.1",
+      "userAgent": "curl/7.88.1",
+      "createdAt": "2026-12-13T06:24:46.261Z",
+      "expiresAt": "2026-12-13T18:24:46.261Z",
+      "lastActivityAt": "2026-12-13T06:24:46.261Z",
+      "revokedAt": "2026-12-13T06:24:46.494Z",
+      "revokeReason": "logout"
+    }
+  ]
 }

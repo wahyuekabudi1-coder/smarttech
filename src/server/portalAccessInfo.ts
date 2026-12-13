@@ -3,13 +3,8 @@ import type { Request } from 'express';
 import { pool } from './db.ts';
 import { adminStore, type StoredAdminCredential } from './adminStore.ts';
 import {
-  consumeRecoveryTokenIfAuthorized,
   ensureAdminAuthReady,
-  extractAdminSessionToken,
   getAdminAuthStatus,
-  revokeAllAdminSessions,
-  saveClaimedCredential,
-  verifyAdminSessionToken,
 } from './adminAuth.ts';
 
 /**
@@ -200,26 +195,6 @@ export async function getAdminPortalAccessInfo(req: Request): Promise<PortalAcce
   const authStatus = await getAdminAuthStatus();
   const username = authStatus.adminEmailHint;
 
-  if (authStatus.envPasswordLocked) {
-    return {
-      enabled: true,
-      portal: 'admin',
-      portalLabel: 'Portal Admin Smart Tech',
-      portalPath,
-      portalUrl,
-      environmentMode: envMode,
-      username,
-      passwordAvailable: false,
-      passwordSource: 'env',
-      canGenerateTemp: false,
-      envPasswordLocked: true,
-      recoveryConfigured: authStatus.recoveryConfigured,
-      requiresRecoveryAuth: false,
-      notice:
-        'Password admin saat ini dikelola melalui environment variable ADMIN_PASSWORD pada server deployment (misalnya Vercel Environment Variables). Perbarui ADMIN_PASSWORD melalui konfigurasi server.',
-    };
-  }
-
   return {
     enabled: true,
     portal: 'admin',
@@ -229,17 +204,17 @@ export async function getAdminPortalAccessInfo(req: Request): Promise<PortalAcce
     environmentMode: envMode,
     username,
     passwordAvailable: false,
-    passwordSource: 'unavailable',
-    canGenerateTemp: true,
-    envPasswordLocked: false,
-    recoveryConfigured: authStatus.recoveryConfigured,
-    requiresRecoveryAuth: true,
+    passwordSource: 'env',
+    canGenerateTemp: false,
+    envPasswordLocked: true,
+    recoveryConfigured: false,
+    requiresRecoveryAuth: false,
     notice:
-      'Password belum tersedia. Buat password sementara melalui proses pemulihan yang aman.',
+      'Kredensial admin diverifikasi di backend (ADMIN_EMAIL / ADMIN_PASSWORD). Silakan masuk langsung melalui halaman login Admin Portal.',
   };
 }
 
-export async function generateTemporaryAdminPassword(req: Request): Promise<{
+export async function generateTemporaryAdminPassword(_req: Request): Promise<{
   success: boolean;
   statusCode?: number;
   code?: string;
@@ -248,106 +223,12 @@ export async function generateTemporaryAdminPassword(req: Request): Promise<{
 }> {
   await ensureAdminAuthReady();
 
-  if (!isPortalDemoAccessEnabled()) {
-    return {
-      success: false,
-      statusCode: 403,
-      error: 'Fitur generate password sementara dinonaktifkan di lingkungan production.',
-    };
-  }
-
-  if ((process.env.ADMIN_PASSWORD || '').trim()) {
-    return {
-      success: false,
-      statusCode: 409,
-      code: 'ENV_PASSWORD_LOCKED',
-      error:
-        'Password admin saat ini dikunci oleh environment variable ADMIN_PASSWORD pada server. Perbarui ADMIN_PASSWORD melalui konfigurasi server deployment.',
-    };
-  }
-
-  // Strictly require EITHER an active authenticated admin session OR a valid ADMIN_RECOVERY_TOKEN
-  const { token: sessionToken } = extractAdminSessionToken(req);
-  const sessionCheck = sessionToken ? await verifyAdminSessionToken(sessionToken) : null;
-  const activeAdminSession = sessionCheck?.valid ? sessionCheck.session : null;
-  const recoveryCode = typeof req.body?.recoveryCode === 'string' ? req.body.recoveryCode : '';
-
-  let markRecoveryConsumed: (() => Promise<void>) | null = null;
-  if (!activeAdminSession) {
-    if (!recoveryCode.trim()) {
-      return {
-        success: false,
-        statusCode: 401,
-        code: 'RECOVERY_AUTH_REQUIRED',
-        error: 'Otorisasi recovery code yang valid diperlukan untuk membuat password sementara admin.',
-      };
-    }
-    const recoveryAuth = await consumeRecoveryTokenIfAuthorized(recoveryCode);
-    if (!recoveryAuth.valid) {
-      return {
-        success: false,
-        statusCode: recoveryAuth.statusCode || 401,
-        code: recoveryAuth.code,
-        error: recoveryAuth.error || 'Recovery code tidak valid.',
-      };
-    }
-    markRecoveryConsumed = recoveryAuth.markConsumed;
-  }
-
-  const authStatus = await getAdminAuthStatus();
-  const existingCred = adminStore.getAdminCredential();
-  const email = authStatus.adminEmailHint;
-  const tempPassword = generateReadableStrongPassword('STAdm');
-  const { salt, hash } = hashSecret(tempPassword);
-  const nowIso = new Date().toISOString();
-  const nextVersion = adminStore.bumpAdminCredentialVersion();
-
-  const cred: StoredAdminCredential = {
-    email,
-    name: existingCred?.name || 'Administrator Smart Tech',
-    salt,
-    hash,
-    createdAt: existingCred?.createdAt || nowIso,
-    credentialVersion: nextVersion,
-    passwordUpdatedAt: nowIso,
-  };
-
-  // Persist ONLY scrypt hash + salt (never plaintext!)
-  await saveClaimedCredential(cred);
-  if (markRecoveryConsumed) {
-    await markRecoveryConsumed();
-  }
-  await revokeAllAdminSessions('temp_password_generated');
-
-  adminStore.logActivity(
-    email,
-    'Auth',
-    'Generate Password Sementara Admin',
-    'Password sementara Portal Admin dibuat melalui otorisasi pemulihan yang sah, disimpan sebagai scrypt hash, dan sesi sebelumnya dicabut.'
-  );
-
-  const origin = resolveRequestOrigin(req);
-  const portalPath = '/admin/dashboard';
   return {
-    success: true,
-    data: {
-      enabled: true,
-      portal: 'admin',
-      portalLabel: 'Portal Admin Smart Tech',
-      portalPath,
-      portalUrl: origin ? `${origin}${portalPath}` : portalPath,
-      environmentMode: getEnvironmentMode(),
-      username: email,
-      passwordAvailable: true,
-      password: tempPassword,
-      passwordSource: 'temporary_generated',
-      canGenerateTemp: true,
-      envPasswordLocked: false,
-      recoveryConfigured: authStatus.recoveryConfigured,
-      requiresRecoveryAuth: true,
-      notice:
-        'Password sementara baru telah dibuat dan disimpan sebagai hash aman di server. Salin sekarang sebelum kembali ke halaman login.',
-    },
+    success: false,
+    statusCode: 403,
+    code: 'ADMIN_TEMP_PASSWORD_DISABLED',
+    error:
+      'Pembuatan password sementara admin dinonaktifkan. Gunakan email dan password administrator yang telah ditetapkan.',
   };
 }
 

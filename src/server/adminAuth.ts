@@ -321,7 +321,7 @@ export async function getAdminAuthStatus(): Promise<{
 }> {
   await ensureAdminAuthReady();
   const secretCheck = validateSessionSecretConfig();
-  const recoveryConfigured = isAdminRecoveryTokenConfigured();
+  const envEmailOverride = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
   const envCfg = getEnvAdminConfig();
   if (envCfg) {
     return {
@@ -330,7 +330,7 @@ export async function getAdminAuthStatus(): Promise<{
       mode: 'env',
       adminEmailHint: envCfg.email,
       envPasswordLocked: true,
-      recoveryConfigured,
+      recoveryConfigured: false,
       sessionSecretConfigured: secretCheck.valid,
       ...(secretCheck.valid ? {} : { sessionConfigError: secretCheck.error }),
     };
@@ -342,22 +342,22 @@ export async function getAdminAuthStatus(): Promise<{
       configured: true,
       needsSetup: false,
       mode: 'claimed',
-      adminEmailHint: claimed.email,
+      adminEmailHint: envEmailOverride || claimed.email,
       envPasswordLocked: false,
-      recoveryConfigured,
+      recoveryConfigured: false,
       sessionSecretConfigured: secretCheck.valid,
       ...(secretCheck.valid ? {} : { sessionConfigError: secretCheck.error }),
     };
   }
 
-  const defaultEmail = (process.env.ADMIN_EMAIL || 'admin@smarttech.id').trim().toLowerCase();
+  const defaultEmail = envEmailOverride || 'admin@smarttech.id';
   return {
     configured: false,
-    needsSetup: true,
+    needsSetup: false,
     mode: 'unclaimed',
     adminEmailHint: defaultEmail,
     envPasswordLocked: false,
-    recoveryConfigured,
+    recoveryConfigured: false,
     sessionSecretConfigured: secretCheck.valid,
     ...(secretCheck.valid ? {} : { sessionConfigError: secretCheck.error }),
   };
