@@ -10,6 +10,7 @@ import {
   WEBSITE_DEVELOPMENT_FAQ,
   MOBILE_APPLICATION_FAQ,
   DIGITAL_MARKETING_FAQ,
+  SERVICE_CATEGORY_SEO_DETAILS,
   type ServiceCatalogItem,
   type ServiceLineCategory,
 } from '../../data/servicesCatalog';
@@ -66,6 +67,8 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
       ? MOBILE_APPLICATION_FAQ
       : DIGITAL_MARKETING_FAQ;
 
+  const seoDetail = SERVICE_CATEGORY_SEO_DETAILS[category];
+
   const [services, setServices] = useState<ServiceCatalogItem[]>(fallbackServices);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
 
@@ -106,41 +109,53 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
       {/* Hero Banner with Distinct Visual Character per Service Line */}
       <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-28 pb-16 border-b border-white/10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-          {/* 3-Line Services Switcher Tabs */}
+          {/* 3-Line Services Switcher Tabs (Crawlable Anchor Links) */}
           <div className="grid grid-cols-1 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 mb-7 w-full sm:w-auto">
-            <button
-              type="button"
-              onClick={() => onNavigate('/services/website-development')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
+            <a
+              href="/services/website-development"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/services/website-development');
+              }}
+              aria-current={isWebDev ? 'page' : undefined}
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center inline-flex items-center justify-center ${
                 isWebDev
                   ? 'bg-white text-[#171E24] shadow-xs'
                   : 'text-white/85 hover:text-white'
               }`}
             >
               Website Development
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/services/mobile-application-development')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
+            </a>
+            <a
+              href="/services/mobile-application-development"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/services/mobile-application-development');
+              }}
+              aria-current={isMobileApp ? 'page' : undefined}
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center inline-flex items-center justify-center ${
                 isMobileApp
                   ? 'bg-white text-[#171E24] shadow-xs'
                   : 'text-white/85 hover:text-white'
               }`}
             >
               Mobile Application Development
-            </button>
-            <button
-              type="button"
-              onClick={() => onNavigate('/services/digital-marketing')}
-              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center ${
+            </a>
+            <a
+              href="/services/digital-marketing"
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate('/services/digital-marketing');
+              }}
+              aria-current={isDigitalMarketing ? 'page' : undefined}
+              className={`min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer text-center inline-flex items-center justify-center ${
                 isDigitalMarketing
                   ? 'bg-white text-[#171E24] shadow-xs'
                   : 'text-white/85 hover:text-white'
               }`}
             >
               Digital Marketing
-            </button>
+            </a>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
@@ -189,9 +204,12 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     arrow_forward
                   </span>
                 </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate(targetPricingRoute)}
+                <a
+                  href={targetPricingRoute}
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate(targetPricingRoute);
+                  }}
                   className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer text-center"
                 >
                   <span>
@@ -201,7 +219,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                         ? 'Mobile Application Pricing'
                         : 'Google Ads Management Pricing'}
                   </span>
-                </button>
+                </a>
               </div>
             </div>
 
@@ -378,9 +396,12 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     : 'Pendekatan strategis berbasis data dengan transparansi penuh antara Management Fee bulanan dan Advertising Budget langsung ke platform iklan.'}
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => onNavigate(targetPricingRoute)}
+            <a
+              href={targetPricingRoute}
+              onClick={(e) => {
+                e.preventDefault();
+                onNavigate(targetPricingRoute);
+              }}
               className="w-full sm:w-auto self-start md:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center"
             >
               <span>
@@ -393,7 +414,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 arrow_forward
               </span>
-            </button>
+            </a>
           </div>
 
           <div
@@ -489,6 +510,115 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             ))}
           </div>
 
+          {/* Masalah Bisnis yang Diselesaikan & Target Pelanggan */}
+          <div className="mt-14 pt-12 border-t border-slate-200 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-7 space-y-5">
+              <div>
+                <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+                  Solusi Nyata untuk Bisnis
+                </p>
+                <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+                  {seoDetail.problemsHeading}
+                </h2>
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                {seoDetail.problemsSolved.map((item) => (
+                  <div
+                    key={item.problem}
+                    className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2"
+                  >
+                    <h3 className="font-heading font-bold text-sm text-[#171E24] leading-snug">
+                      {item.problem}
+                    </h3>
+                    <p className="text-xs text-slate-600 leading-relaxed">{item.solution}</p>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between gap-6">
+              <div>
+                <p className="font-mono text-xs text-[#00AEB0] font-semibold tracking-wider mb-1.5">
+                  Segmen Pengguna
+                </p>
+                <h2 className="font-heading font-bold text-xl sm:text-2xl text-[#171E24] tracking-tight">
+                  {seoDetail.audienceHeading}
+                </h2>
+                <ul className="mt-4 space-y-3">
+                  {seoDetail.targetAudience.map((aud) => (
+                    <li
+                      key={aud}
+                      className="flex items-start gap-2.5 text-xs sm:text-[13px] text-slate-700 leading-relaxed"
+                    >
+                      <span
+                        className="material-symbols-outlined text-[#2F70F2] text-base shrink-0 mt-0.5"
+                        aria-hidden="true"
+                      >
+                        check_circle
+                      </span>
+                      <span>{aud}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+
+              <div className="pt-4 border-t border-slate-100 flex flex-wrap items-center gap-3 text-xs font-semibold">
+                <a
+                  href="/demos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/demos');
+                  }}
+                  className="text-[#2F70F2] hover:underline inline-flex items-center gap-1"
+                >
+                  <span>Coba Demo Interaktif</span>
+                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
+                    arrow_forward
+                  </span>
+                </a>
+                <span aria-hidden="true" className="text-slate-300">·</span>
+                <a
+                  href="/portfolio"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/portfolio');
+                  }}
+                  className="text-[#171E24] hover:text-[#2F70F2] transition-colors"
+                >
+                  Lihat Studi Kasus Portfolio
+                </a>
+              </div>
+            </div>
+          </div>
+
+          {/* Alur Pengerjaan Terstruktur */}
+          <div className="mt-14 pt-12 border-t border-slate-200">
+            <div className="max-w-2xl mb-7">
+              <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
+                Metodologi Kerja
+              </p>
+              <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
+                {seoDetail.workflowHeading}
+              </h2>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {seoDetail.workflowSteps.map((wf) => (
+                <div
+                  key={wf.step}
+                  className="bg-white rounded-2xl border border-slate-200 p-5 space-y-2"
+                >
+                  <span className="font-mono text-xs font-bold text-[#2F70F2] block">
+                    {wf.step}.
+                  </span>
+                  <h3 className="font-heading font-bold text-base text-[#171E24] leading-snug">
+                    {wf.title}
+                  </h3>
+                  <p className="text-xs text-slate-600 leading-relaxed">{wf.detail}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+
           {/* Pricing Cross-Link Banner */}
           <div className="mt-14 rounded-2xl bg-[#171E24] text-white p-7 sm:p-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
             <div className="max-w-2xl">
@@ -515,9 +645,12 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               </p>
             </div>
             <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
-              <button
-                type="button"
-                onClick={() => onNavigate(targetPricingRoute)}
+              <a
+                href={targetPricingRoute}
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate(targetPricingRoute);
+                }}
                 className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-sm font-semibold transition-colors cursor-pointer text-center"
               >
                 <span>
@@ -530,7 +663,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                 <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
-              </button>
+              </a>
               <button
                 type="button"
                 onClick={() =>
@@ -593,11 +726,15 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                         expand_more
                       </span>
                     </button>
-                    {isOpen && (
-                      <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
-                        {faq.answer}
-                      </div>
-                    )}
+                    <div
+                      className={
+                        isOpen
+                          ? 'px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100'
+                          : 'hidden'
+                      }
+                    >
+                      {faq.answer}
+                    </div>
                   </div>
                 );
               })}

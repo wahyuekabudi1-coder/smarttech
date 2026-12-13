@@ -89,7 +89,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
           </h2>
           <p className="text-neutral-muted text-sm sm:text-base mt-2 leading-relaxed">
             {isId
-              ? 'Smart Tech Digital Indonesia memisahkan Website Development, Mobile Application Development, dan Digital Marketing secara jelas agar perusahaan Anda mendapatkan tim spesialis serta struktur harga yang transparan.'
+              ? 'Smart Tech Digital Indonesia menghadirkan jasa pembuatan website profesional, custom software development, pengembangan aplikasi mobile Android & iOS, serta digital marketing dan jasa SEO & Google Ads dengan struktur harga yang transparan.'
               : 'Smart Tech Digital Indonesia cleanly separates Website Development, Mobile Application Development, and Digital Marketing with dedicated specialists and transparent pricing.'}
           </p>
         </div>
@@ -258,22 +258,32 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
               </div>
 
               <div className="pt-3 border-t border-neutral-border/70">
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (service.pillar === 'Digital Marketing' && onNavigate) {
+                {service.pillar === 'Digital Marketing' && onNavigate ? (
+                  <a
+                    href="/services/digital-marketing"
+                    onClick={(e) => {
+                      e.preventDefault();
                       onNavigate('/services/digital-marketing');
-                    } else {
-                      onOpenDetail(service.key);
-                    }
-                  }}
-                  className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
-                >
-                  <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
-                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
-                </button>
+                    }}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
+                  >
+                    <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
+                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </a>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetail(service.key)}
+                    className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
+                  >
+                    <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
+                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
+                      arrow_forward
+                    </span>
+                  </button>
+                )}
               </div>
             </div>
           ))}

@@ -22,19 +22,19 @@ export interface FaqItem {
 export const SERVICE_CATALOG_VERSION = 2;
 
 export const WEBSITE_DEVELOPMENT_HEADER = {
-  eyebrow: 'Website Development Services',
+  eyebrow: 'Jasa Pembuatan Website · Website Development Indonesia',
   title: 'Website Development & Custom Web Solutions',
   description:
-    'We design and develop professional websites and custom digital solutions to help businesses establish their online presence, streamline operations, and grow their business.',
+    'Layanan jasa pembuatan website profesional, company profile perusahaan, toko online e-commerce, sistem reservasi, hingga custom web application yang cepat, aman, SEO-friendly, dan mudah dikembangkan sesuai kebutuhan bisnis.',
   primaryCta: 'Discuss Your Project',
 };
 
 export const MOBILE_APPLICATION_HEADER = {
-  eyebrow: 'Mobile Application Development Services',
+  eyebrow: 'Jasa Pembuatan Aplikasi Android & iOS',
   title: 'Mobile Application Development',
   subtitle: 'Custom Android & iOS Application Development',
   description:
-    'We build professional, scalable, and secure mobile applications tailored to your business needs. From concept and UI/UX design to backend development, deployment, and ongoing technical support.',
+    'Jasa pembuatan aplikasi mobile Android dan iOS custom yang aman, terstruktur, dan skalabel untuk bisnis. Mulai dari desain UI/UX, pengembangan backend & database, admin dashboard, pengujian QA, hingga pendampingan rilis resmi ke store.',
   primaryCta: 'Discuss Your Application Project',
   positioningHighlights: [
     'Custom mobile application development',
@@ -48,13 +48,193 @@ export const MOBILE_APPLICATION_HEADER = {
 };
 
 export const DIGITAL_MARKETING_HEADER = {
-  eyebrow: 'Digital Marketing Services',
+  eyebrow: 'Jasa Digital Marketing · Google Ads & SEO Optimization',
   title: 'Digital Marketing & Advertising Solutions',
   description:
-    'We help businesses reach their target audience, increase brand visibility, and generate more business opportunities through strategic digital marketing and advertising management.',
+    'Layanan jasa digital marketing, Google Ads Management (Search, Display, YouTube), dan jasa SEO website untuk membantu bisnis menjangkau calon pelanggan potensial secara terukur dan transparan.',
   primaryCta: 'Discuss Your Marketing Strategy',
   scopeDisclaimer:
     'Catatan ruang lingkup: Layanan Digital Marketing di atas dapat dikerjakan secara terpisah atau sesuai kontrak kerja sama yang disepakati. Paket Google Ads Management hanya mencakup pengelolaan kampanye Google Ads sesuai ketentuan masing-masing paket, bukan seluruh layanan digital marketing sekaligus.',
+};
+
+export interface ServiceCategorySeoDetail {
+  problemsHeading: string;
+  problemsSolved: Array<{ problem: string; solution: string }>;
+  audienceHeading: string;
+  targetAudience: string[];
+  workflowHeading: string;
+  workflowSteps: Array<{ step: string; title: string; detail: string }>;
+}
+
+export const SERVICE_CATEGORY_SEO_DETAILS: Record<
+  ServiceLineCategory,
+  ServiceCategorySeoDetail
+> = {
+  'website-development': {
+    problemsHeading: 'Masalah Bisnis yang Diselesaikan Layanan Website Development',
+    problemsSolved: [
+      {
+        problem: 'Website perusahaan terlihat kurang profesional atau lambat di smartphone',
+        solution:
+          'Kami membangun antarmuka modern yang responsif lintas perangkat dengan struktur visual kredibel dan waktu muat optimal.',
+      },
+      {
+        problem: 'Website sulit ditemukan calon pelanggan di pencarian Google',
+        solution:
+          'Penerapan struktur heading semantik, metadata unik, sitemap XML, dan konten terstruktur untuk fondasi SEO On-Page yang sehat.',
+      },
+      {
+        problem: 'Proses pemesanan, katalog, atau administrasi masih manual via chat',
+        solution:
+          'Otomatisasi melalui e-commerce, sistem booking & reservasi, serta admin dashboard terpusat agar tim bekerja lebih cepat.',
+      },
+      {
+        problem: 'Aplikasi bisnis terpisah-pisah dan tidak saling terhubung',
+        solution:
+          'Custom web application dan integrasi API yang menyatukan alur kerja operasional, hak akses user, dan pelaporan internal.',
+      },
+    ],
+    audienceHeading: 'Target Pelanggan Website Development',
+    targetAudience: [
+      'Perusahaan B2B & korporasi yang membutuhkan website company profile kredibel',
+      'Bisnis ritel & brand yang ingin membangun toko online e-commerce mandiri',
+      'Klinik, hotel, rental, travel, dan bisnis jasa yang memerlukan sistem reservasi',
+      'Perusahaan berkembang yang membutuhkan custom web application, ERP/CRM, atau portal klien',
+    ],
+    workflowHeading: 'Alur Pengerjaan Website & Custom Web Application',
+    workflowSteps: [
+      {
+        step: '01',
+        title: 'Konsultasi & Pemetaan Kebutuhan',
+        detail: 'Memahami tujuan bisnis, target audiens, fitur utama, serta referensi struktur halaman.',
+      },
+      {
+        step: '02',
+        title: 'Perencanaan Arsitektur & Desain UI/UX',
+        detail: 'Menyusun sitemap, wireframe navigasi, dan desain visual profesional sebelum implementasi.',
+      },
+      {
+        step: '03',
+        title: 'Pengembangan Frontend, Backend & SEO Dasar',
+        detail: 'Membangun kode bersih, integrasi database/API, formulir prospek, serta struktur SEO On-Page.',
+      },
+      {
+        step: '04',
+        title: 'Pengujian QA, Rilis & Serah Terima',
+        detail: 'Verifikasi responsivitas lintas perangkat, peluncuran ke domain resmi, dan penyerahan hak akses penuh.',
+      },
+    ],
+  },
+  'mobile-application': {
+    problemsHeading: 'Masalah Bisnis yang Diselesaikan Layanan Mobile Application',
+    problemsSolved: [
+      {
+        problem: 'Layanan pelanggan atau tim lapangan sulit mengakses sistem lewat web desktop',
+        solution:
+          'Aplikasi Android & iOS custom menghadirkan akses praktis di genggaman dengan alur interaksi khusus perangkat mobile.',
+      },
+      {
+        problem: 'Data aplikasi mobile tidak sinkron dengan sistem kantor atau stok cabang',
+        solution:
+          'Kami membangun backend, database relasional, serta REST API terpusat agar data mobile dan web selalu selaras.',
+      },
+      {
+        problem: 'Kesulitan mengelola transaksi, user multi-role, dan operasional dari satu tempat',
+        solution:
+          'Setiap paket pengembangan aplikasi mencakup admin dashboard web untuk kontrol operasional menyeluruh.',
+      },
+      {
+        problem: 'Kendala teknis saat mengajukan aplikasi ke Google Play Store & Apple App Store',
+        solution:
+          'Pendampingan QA testing, build produksi AAB/IPA, serta proses review store dengan akun developer tetap milik klien.',
+      },
+    ],
+    audienceHeading: 'Target Pelanggan Mobile Application Development',
+    targetAudience: [
+      'Perusahaan layanan & marketplace yang ingin menghadirkan aplikasi pelanggan di Android dan iOS',
+      'Bisnis distribusi, logistik, dan multi-cabang yang memerlukan aplikasi tim operasional & sales',
+      'Korporasi yang membutuhkan integrasi mobile app dengan ERP, CRM, atau payment gateway',
+      'Bisnis dengan validasi produk matang yang siap membangun investasi software jangka panjang',
+    ],
+    workflowHeading: 'Alur Pengerjaan Aplikasi Mobile Android & iOS',
+    workflowSteps: [
+      {
+        step: '01',
+        title: 'Discovery & Requirement Analysis',
+        detail: 'Mendefinisikan peran pengguna, platform target (Android, iOS, atau keduanya), dan ruang lingkup.',
+      },
+      {
+        step: '02',
+        title: 'UI/UX Wireframe & Prototype',
+        detail: 'Merancang alur layar yang intuitif dan konsisten sebelum tahap pemrograman dimulai.',
+      },
+      {
+        step: '03',
+        title: 'App, Backend & Admin Dashboard Engineering',
+        detail: 'Membangun aplikasi mobile, API server, database aman, serta panel admin web.',
+      },
+      {
+        step: '04',
+        title: 'QA Testing, Store Deployment & Maintenance',
+        detail: 'Uji skenario pengguna, rilis ke Google Play / App Store, dan opsi dukungan maintenance berkala.',
+      },
+    ],
+  },
+  'digital-marketing': {
+    problemsHeading: 'Masalah Bisnis yang Diselesaikan Layanan Digital Marketing',
+    problemsSolved: [
+      {
+        problem: 'Anggaran iklan Google habis tanpa struktur keyword dan negative keyword yang jelas',
+        solution:
+          'Pengelolaan Google Ads Management terstruktur untuk memfokuskan tayangan pada pencarian berintensitas beli.',
+      },
+      {
+        problem: 'Website bisnis sudah aktif tetapi belum teroptimasi untuk pencarian organik Google',
+        solution:
+          'Layanan SEO Management membenahi teknis on-page, hierarki konten, metadata, dan pemantauan Search Console.',
+      },
+      {
+        problem: 'Tidak memiliki transparansi antara jasa agensi dan biaya iklan ke Google',
+        solution:
+          'Pemisahan penuh Management Fee Only dan Advertising Budget yang dibayar langsung oleh klien ke akun Google Ads miliknya.',
+      },
+      {
+        problem: 'Sulit mengevaluasi efektivitas kampanye lintas Search, Display, dan YouTube',
+        solution:
+          'Pelaporan performa rutin yang merangkum klik, penayangan, pemakaian budget, dan rekomendasi perbaikan.',
+      },
+    ],
+    audienceHeading: 'Target Pelanggan Digital Marketing & SEO',
+    targetAudience: [
+      'Perusahaan B2B & penyedia jasa profesional yang ingin menjangkau pencari aktif di Google Search',
+      'Bisnis e-commerce, klinik, properti, dan ritel yang ingin meningkatkan prospek terukur',
+      'Brand yang membutuhkan awareness terarah melalui Google Display Network dan YouTube Ads',
+      'Pemilik website yang ingin membangun visibilitas organik jangka panjang melalui SEO Management',
+    ],
+    workflowHeading: 'Alur Kerja Pengelolaan Kampanye & SEO',
+    workflowSteps: [
+      {
+        step: '01',
+        title: 'Audit Website, Akun & Riset Keyword',
+        detail: 'Menganalisis kondisi website/landing page, profil audiens, serta kata kunci potensial bisnis.',
+      },
+      {
+        step: '02',
+        title: 'Perancangan Struktur Kampanye / On-Page SEO',
+        detail: 'Menyusun ad group, negative keyword, copy iklan, atau perbaikan struktur metadata & heading.',
+      },
+      {
+        step: '03',
+        title: 'Peluncuran & Pemantauan Rutin',
+        detail: 'Menjalankan kampanye dengan kontrol anggaran penuh di akun klien dan evaluasi search terms.',
+      },
+      {
+        step: '04',
+        title: 'Pelaporan Data & Optimasi Berkelanjutan',
+        detail: 'Menyampaikan laporan performa aktual disertai penyesuaian bidding, targeting, dan relevansi.',
+      },
+    ],
+  },
 };
 
 export const WEBSITE_DEVELOPMENT_SERVICES: ServiceCatalogItem[] = [
@@ -590,9 +770,19 @@ export const DEFAULT_SERVICE_CATALOG: ServiceCatalogItem[] = [
 
 export const WEBSITE_DEVELOPMENT_FAQ: FaqItem[] = [
   {
+    question: 'Berapa biaya jasa pembuatan website?',
+    answer:
+      'Biaya jasa pembuatan website di Smart Tech Digital Indonesia bersifat transparan dengan pembayaran satu kali: Paket Essential Rp2.900.000 (website company profile ringkas), Professional Rp5.900.000 (website bisnis + CMS), Business Rp11.900.000 (e-commerce/sistem transaksi & dashboard admin), dan Enterprise mulai Rp25.000.000 untuk custom web application.',
+  },
+  {
     question: 'Berapa lama proses pembuatan website?',
     answer:
       'Estimasi waktu pengerjaan bergantung pada ruang lingkup paket dan kelengkapan materi dari klien. Secara umum, paket Essential sekitar 5–7 hari kerja, Professional 10–14 hari kerja, Business 21–35 hari kerja, sedangkan Enterprise mengikuti jadwal milestone hasil analisis kebutuhan.',
+  },
+  {
+    question: 'Apakah website dapat dikembangkan sesuai kebutuhan perusahaan?',
+    answer:
+      'Ya. Website dan custom web application dibangun dengan struktur kode modular dan terdokumentasi sehingga dapat dikembangkan di masa mendatang, baik penambahan halaman, integrasi API, maupun modul operasional baru sesuai pertumbuhan bisnis Anda.',
   },
   {
     question: 'Apakah harga sudah termasuk domain dan hosting?',
@@ -600,62 +790,52 @@ export const WEBSITE_DEVELOPMENT_FAQ: FaqItem[] = [
       'Biaya paket adalah biaya pengembangan satu kali dan belum otomatis termasuk domain maupun hosting. Anda dapat menggunakan akun domain/hosting sendiri atau kami bantu proses pengadaan dan konfigurasinya secara terpisah agar kepemilikan penuh tetap berada pada klien.',
   },
   {
-    question: 'Apakah website dapat dikembangkan lagi?',
+    question: 'Apakah tersedia dashboard admin dan optimasi SEO dasar?',
     answer:
-      'Ya. Website dibangun dengan struktur kode yang rapi dan terdokumentasi sehingga dapat dikembangkan di masa mendatang, baik penambahan halaman, modul baru, maupun peningkatan ke sistem custom sesuai pertumbuhan bisnis Anda.',
+      'Ketersediaan dashboard admin mengikuti paket yang dipilih (CMS sederhana pada Professional, dashboard operasional & transaksi pada Business, hingga multi-role pada Enterprise). Seluruh paket tetap menerapkan struktur heading rapi, responsivitas mobile, dan metadata dasar yang ramah mesin pencari.',
   },
   {
-    question: 'Apakah tersedia dashboard admin?',
+    question: 'Apakah ada layanan maintenance dan pengembangan fitur lanjutan?',
     answer:
-      'Ketersediaan dashboard admin mengikuti paket yang dipilih. Paket Essential berfokus pada website profil statis tanpa CMS penuh; paket Professional mencakup CMS sederhana untuk konten dan blog; paket Business mencakup dashboard admin untuk produk, layanan, dan transaksi; sedangkan Enterprise menyediakan dashboard admin multi-level sesuai kebutuhan.',
-  },
-  {
-    question: 'Apakah ada layanan maintenance?',
-    answer:
-      'Tersedia. Setelah website dirilis dan masa garansi teknis selesai, Anda dapat melanjutkan pemeliharaan berkala, pembaruan sistem, dan dukungan teknis melalui layanan Website Maintenance atau kontrak SLA terpisah sesuai kebutuhan.',
-  },
-  {
-    question: 'Apakah fitur tambahan dikenakan biaya?',
-    answer:
-      'Ya. Permintaan fitur, integrasi API, atau halaman tambahan di luar ruang lingkup paket yang disepakati akan dihitung sebagai biaya tambahan dengan estimasi tertulis yang transparan sebelum pengerjaan dilakukan.',
+      'Tersedia. Setelah website dirilis, Anda dapat melanjutkan pemeliharaan berkala melalui layanan Website Maintenance atau SLA terpisah. Permintaan fitur maupun halaman tambahan di luar ruang lingkup awal dihitung transparan dengan estimasi tertulis sebelum dikerjakan.',
   },
 ];
 
 export const DIGITAL_MARKETING_FAQ: FaqItem[] = [
   {
-    question: 'Apakah harga paket sudah termasuk biaya iklan Google?',
+    question: 'Apa saja layanan digital marketing yang tersedia?',
     answer:
-      'Tidak. Seluruh harga pada paket Google Ads Management adalah Management Fee Only (biaya jasa pengelolaan kampanye oleh Smart Tech Digital Indonesia). Advertising budget atau biaya klik/tayang iklan ke Google tidak termasuk dalam harga paket.',
+      'Smart Tech Digital Indonesia menyediakan layanan Google Ads Management (Google Search Ads, Display Ads, dan YouTube Ads), Google Ads Optimization, SEO Management (optimasi on-page, struktur konten, dan Search Console), Social Media Marketing, serta Digital Marketing Strategy sesuai kontrak kerja sama yang disepakati.',
   },
   {
-    question: 'Siapa yang membayar advertising budget?',
+    question: 'Apa perbedaan jasa SEO website dan Google Ads?',
     answer:
-      'Advertising budget dibayarkan langsung oleh klien kepada Google melalui metode pembayaran yang terhubung pada akun Google Ads milik klien, terpisah sepenuhnya dari tagihan management fee Smart Tech Digital Indonesia.',
+      'Jasa SEO website berfokus pada perbaikan struktur teknis, konten, dan relevansi halaman untuk membangun visibilitas organik di Google secara bertahap. Google Ads adalah iklan berbayar yang menayangkan bisnis Anda langsung pada hasil pencarian, situs partner, atau YouTube sesuai anggaran iklan yang Anda tentukan.',
   },
   {
-    question: 'Apakah akun Google Ads tetap milik klien?',
+    question: 'Berapa lama SEO menunjukkan hasil?',
     answer:
-      'Ya, 100% akun Google Ads, data historis kampanye, dan pengaturan penagihan iklan tetap menjadi milik klien. Tim kami bekerja melalui akses pengelolaan resmi agar transparansi tetap terjaga.',
+      'Perubahan SEO bersifat bertahap dan tidak instan karena dipengaruhi oleh tingkat persaingan kata kunci, kondisi teknis website, kualitas konten, serta aktivitas pembaruan berkelanjutan. Kami berfokus pada fondasi teknis dan konten yang sehat sesuai pedoman Google tanpa menjanjikan peringkat tertentu.',
   },
   {
-    question: 'Apakah klien mendapatkan laporan performa?',
+    question: 'Apakah harga paket Google Ads sudah termasuk biaya iklan?',
     answer:
-      'Ya. Klien menerima laporan performa kampanye secara berkala yang merangkum data penayangan, klik, penggunaan anggaran iklan, serta rekomendasi optimasi lanjutan sesuai tujuan kampanye. Perlu diketahui bahwa performa iklan dipengaruhi banyak faktor pasar sehingga kami tidak menjanjikan jumlah leads atau omzet tertentu.',
+      'Tidak. Seluruh harga pada paket Google Ads Management (Starter Rp1.500.000/bulan hingga Enterprise Rp7.500.000/bulan) adalah Management Fee Only (biaya jasa pengelolaan kampanye). Advertising budget ke Google tidak termasuk dalam harga paket.',
   },
   {
-    question: 'Apakah landing page termasuk dalam paket?',
+    question: 'Siapa yang membayar advertising budget dan memiliki akun Google Ads?',
     answer:
-      'Tidak. Paket Google Ads Management fokus pada pengelolaan dan optimasi kampanye iklan Google. Pembuatan atau perbaikan landing page maupun website tersedia secara terpisah pada layanan Website Development.',
+      'Advertising budget dibayarkan langsung oleh klien kepada Google melalui akun Google Ads milik klien sendiri. Dengan demikian, 100% kepemilikan akun, data historis kampanye, dan kontrol pengeluaran iklan tetap berada di tangan klien.',
   },
   {
-    question: 'Bisakah klien meningkatkan paket?',
+    question: 'Apakah klien mendapatkan laporan performa dan apakah landing page termasuk?',
     answer:
-      'Tentu. Anda dapat meningkatkan (upgrade) paket ke tingkat jumlah campaign yang lebih tinggi pada periode penagihan berikutnya saat kebutuhan ekspansi kampanye bisnis Anda bertambah.',
+      'Ya, klien menerima laporan performa berkala berisi metrik penayangan, klik, pemakaian anggaran, serta rekomendasi optimasi tanpa janji jumlah prospek atau omzet tertentu. Pembuatan landing page atau website tidak otomatis termasuk dalam paket Google Ads dan tersedia terpisah pada layanan Website Development.',
   },
   {
-    question: 'Apakah jumlah campaign dapat disesuaikan?',
+    question: 'Bisakah klien meningkatkan paket atau menyesuaikan jumlah campaign?',
     answer:
-      'Jumlah campaign mengikuti kuota pada masing-masing paket (Starter: 1 Campaign, Professional: 2–4 Campaign, Business: 5–10 Campaign, Enterprise: 11–20 Campaign). Apabila perusahaan Anda membutuhkan pengelolaan di atas 20 campaign, tim kami dapat menyiapkan penawaran khusus berdasarkan ruang lingkup.',
+      'Tentu. Anda dapat melakukan upgrade paket pada periode penagihan berikutnya mengikuti kuota masing-masing tingkat (Starter: 1 Campaign, Professional: 2–4 Campaign, Business: 5–10 Campaign, Enterprise: 11–20 Campaign), atau meminta penawaran khusus jika membutuhkan lebih dari 20 campaign.',
   },
 ];
 

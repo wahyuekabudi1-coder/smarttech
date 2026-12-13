@@ -146,7 +146,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
                 You may request access, correction, withdrawal of communication consent, or complete deletion of your CRM record at any time using the Data Deletion Request form below or by emailing{' '}
-                <span className="font-semibold text-[#171E24]">hello@smarttech.id</span>.
+                <a href="mailto:halo@smarttech.id" className="font-semibold text-[#171E24] hover:text-[#2F70F2] underline">halo@smarttech.id</a>.
               </p>
             </div>
           </div>

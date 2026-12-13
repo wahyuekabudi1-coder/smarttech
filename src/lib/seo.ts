@@ -108,6 +108,18 @@ function buildOrganizationSchema(): Record<string, unknown> {
       '@type': 'Country',
       name: 'Indonesia',
     },
+    knowsAbout: [
+      'Jasa Pembuatan Website',
+      'Website Development Indonesia',
+      'Custom Web Application',
+      'Mobile Application Development',
+      'Jasa Pembuatan Aplikasi Android & iOS',
+      'Jasa Digital Marketing',
+      'SEO Optimization',
+      'Google Ads Management',
+      'Custom Software Development',
+      'IT Solutions Indonesia',
+    ],
     contactPoint: [
       {
         '@type': 'ContactPoint',
@@ -254,9 +266,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
 
   switch (canonicalPath) {
     case '/': {
-      const title = `${BRAND_NAME} — Jasa Website, Aplikasi Mobile & Digital Marketing`;
+      const title = `${BRAND_NAME} — Jasa Website, Aplikasi & IT Solutions`;
       const description =
-        'Smart Tech Digital Indonesia menyediakan jasa pembuatan website perusahaan, custom web application, aplikasi mobile Android & iOS, serta digital marketing & SEO.';
+        'Smart Tech Digital Indonesia menyediakan jasa pembuatan website profesional, custom software development, aplikasi mobile Android & iOS, dan digital marketing.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -290,9 +302,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/services/website-development': {
-      const title = `Jasa Pembuatan Website & Custom Web Application | ${BRAND_NAME}`;
+      const title = `Jasa Pembuatan Website & Custom Web | ${BRAND_NAME}`;
       const description =
-        'Layanan website development Indonesia: company profile, toko online e-commerce, sistem booking, dashboard admin, integrasi API, dan custom web application.';
+        'Jasa pembuatan website perusahaan, e-commerce, sistem booking, dan custom web application oleh jasa web developer berpengalaman. Konsultasi proyek sekarang.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -328,9 +340,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/services/mobile-application-development': {
-      const title = `Jasa Pembuatan Aplikasi Mobile Android & iOS | ${BRAND_NAME}`;
+      const title = `Jasa Pembuatan Aplikasi Android & iOS | ${BRAND_NAME}`;
       const description =
-        'Custom Mobile Application Development (Android & iOS) untuk bisnis: UI/UX design, backend API, database, admin dashboard, QA testing, dan rilis App Store & Play Store.';
+        'Jasa pembuatan aplikasi mobile Android dan iOS custom lengkap dengan UI/UX, backend API, database, admin dashboard, QA testing, dan rilis resmi ke store.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -366,9 +378,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/services/digital-marketing': {
-      const title = `Jasa Digital Marketing, Google Ads & SEO Website | ${BRAND_NAME}`;
+      const title = `Jasa Digital Marketing, SEO & Google Ads | ${BRAND_NAME}`;
       const description =
-        'Layanan digital marketing terukur: Google Ads Management (Search, Display, YouTube), jasa SEO website, riset keyword, dan optimasi kampanye bisnis.';
+        'Jasa digital marketing, optimasi SEO website, dan manajemen Google Ads (Search, Display, YouTube) dengan laporan terukur dan anggaran iklan transparan.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -404,9 +416,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/pricing/website-development': {
-      const title = `Harga Paket Pembuatan Website Transparan | ${BRAND_NAME}`;
+      const title = `Harga Jasa Pembuatan Website Perusahaan | ${BRAND_NAME}`;
       const description =
-        'Daftar harga jasa pembuatan website Essential (Rp2.900.000), Professional (Rp5.900.000), Business (Rp11.900.000), hingga Enterprise custom (Mulai Rp25.000.000).';
+        'Daftar harga jasa pembuatan website mulai Rp2.900.000 (Essential), Rp5.900.000 (Professional), Rp11.900.000 (Business), hingga paket Enterprise custom.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -444,9 +456,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/pricing/mobile-application-development': {
-      const title = `Harga Paket Pembuatan Aplikasi Mobile Android & iOS | ${BRAND_NAME}`;
+      const title = `Harga Pembuatan Aplikasi Android & iOS | ${BRAND_NAME}`;
       const description =
-        'Paket harga pengembangan aplikasi mobile Android & iOS mulai Rp25.000.000 hingga Enterprise Custom Solution lengkap dengan backend API dan admin dashboard.';
+        'Biaya jasa pembuatan aplikasi mobile Android & iOS mulai Rp25.000.000 hingga Enterprise Custom Solution, termasuk backend, database, dan dashboard admin.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -484,9 +496,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/pricing/digital-marketing': {
-      const title = `Harga Jasa Google Ads Management & Digital Marketing | ${BRAND_NAME}`;
+      const title = `Harga Jasa Google Ads & Digital Marketing | ${BRAND_NAME}`;
       const description =
-        'Paket jasa pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included) untuk kampanye bisnis terukur.';
+        'Paket biaya jasa Google Ads management bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included) untuk bisnis di Indonesia.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -524,9 +536,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/demos': {
-      const title = `Demo Website & Aplikasi Mobile Interaktif | ${BRAND_NAME}`;
+      const title = `Demo Website & Aplikasi Mobile Bisnis | ${BRAND_NAME}`;
       const description =
-        'Jelajahi koleksi 25+ demo website lintas industri (e-commerce, butik, hotel, klinik, properti) serta demo aplikasi mobile TumpangGo & Marketplace.';
+        'Coba langsung 25+ demo website lintas industri (toko online, klinik, hotel, properti) serta demo aplikasi mobile TumpangGo & Marketplace sebelum membangun.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -560,9 +572,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/about': {
-      const title = `Tentang Kami — Partner Software & IT Solutions | ${BRAND_NAME}`;
+      const title = `About Us — Software & IT Solutions | ${BRAND_NAME}`;
       const description =
-        'Kenali Smart Tech Digital Indonesia: perusahaan pengembangan website, software custom, aplikasi mobile Android & iOS, dan digital marketing terukur.';
+        'Partner IT consulting dan custom software development di Indonesia untuk pembuatan website, web application, aplikasi mobile Android & iOS, dan digital marketing.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -596,9 +608,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/portfolio': {
-      const title = `Portfolio Sistem Digital & Aplikasi Bisnis | ${BRAND_NAME}`;
+      const title = `Portfolio Sistem Web & Aplikasi Bisnis | ${BRAND_NAME}`;
       const description =
-        'Contoh studi kasus arsitektur perangkat lunak Smart Tech Digital Indonesia: e-commerce headless, reservasi klinik, ERP logistik, dan portal fintech.';
+        'Studi kasus arsitektur software development dan web application: e-commerce headless, sistem reservasi klinik, ERP logistik multi-gudang, dan portal fintech.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -631,9 +643,9 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/konsultasi': {
-      const title = `Konsultasi Website, Aplikasi Mobile & Digital Marketing | ${BRAND_NAME}`;
+      const title = `Konsultasi Proyek & Penawaran Harga | ${BRAND_NAME}`;
       const description =
-        'Jadwalkan konsultasi proyek website development, custom web application, aplikasi mobile, atau kampanye Google Ads bersama tim Smart Tech Digital Indonesia.';
+        'Jadwalkan konsultasi proyek jasa website, custom software, aplikasi Android & iOS, atau Google Ads & SEO bersama konsultan Smart Tech Digital Indonesia.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -669,7 +681,7 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     case '/privacy': {
       const title = `Kebijakan Privasi & Perlindungan Data | ${BRAND_NAME}`;
       const description =
-        'Kebijakan privasi, pengelolaan data leads & demo, serta mekanisme permohonan penghapusan data pribadi sesuai UU PDP di Smart Tech Digital Indonesia.';
+        'Kebijakan privasi, tata kelola data prospek dan akses demo, serta formulir permohonan penghapusan data pribadi sesuai UU PDP di Smart Tech Digital Indonesia.';
       return {
         canonicalPath,
         canonicalUrl,

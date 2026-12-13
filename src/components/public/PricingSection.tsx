@@ -168,27 +168,36 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         {onNavigate && (
           <div className="flex justify-center mb-7">
             <div className="grid grid-cols-1 sm:inline-flex items-center justify-center gap-1 p-1 rounded-xl bg-white border border-slate-200 shadow-2xs w-full sm:w-auto">
-              <button
-                type="button"
-                onClick={() => onNavigate('/pricing/website-development')}
-                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center"
+              <a
+                href="/pricing/website-development"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing/website-development');
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
                 Website Development Pricing
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/pricing/mobile-application-development')}
-                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
+              </a>
+              <a
+                href="/pricing/mobile-application-development"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing/mobile-application-development');
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
                 Mobile Application Development Pricing
-              </button>
-              <button
-                type="button"
-                onClick={() => onNavigate('/pricing/digital-marketing')}
-                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center"
+              </a>
+              <a
+                href="/pricing/digital-marketing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing/digital-marketing');
+                }}
+                className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
                 Digital Marketing Pricing
-              </button>
+              </a>
             </div>
           </div>
         )}
@@ -209,9 +218,34 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           </HeadingTag>
           <p className="text-slate-600 text-sm sm:text-base mt-3 leading-relaxed">
             {isId
-              ? 'Pilih paket pengembangan website company profile, website bisnis operasional, hingga aplikasi enterprise custom dengan ruang lingkup jelas dan biaya pengembangan satu kali.'
+              ? 'Pilih paket jasa pembuatan website company profile, website bisnis operasional, hingga aplikasi web enterprise custom dengan ruang lingkup jelas dan biaya pengembangan satu kali.'
               : 'Choose from company profile websites, operational business platforms, and custom enterprise applications with clear scope and one-time development fees.'}
           </p>
+          {onNavigate && (
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold">
+              <a
+                href="/services/website-development"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/services/website-development');
+                }}
+                className="inline-flex items-center gap-1 text-[#2F70F2] hover:underline"
+              >
+                <span>{isId ? 'Lihat Detail Layanan Website Development' : 'Explore Website Development Services'}</span>
+                <span className="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span>
+              </a>
+              <a
+                href="/demos"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/demos');
+                }}
+                className="inline-flex items-center gap-1 text-slate-600 hover:text-[#2F70F2] hover:underline"
+              >
+                <span>{isId ? 'Lihat Demo Website' : 'View Website Demos'}</span>
+              </a>
+            </div>
+          )}
         </div>
 
         {/* Mobile Quick Tier Switcher (< md) */}
@@ -616,16 +650,19 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               </h2>
             </div>
             {onNavigate && (
-              <button
-                type="button"
-                onClick={() => onNavigate('/pricing/digital-marketing')}
+              <a
+                href="/pricing/digital-marketing"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/pricing/digital-marketing');
+                }}
                 className="w-full sm:w-auto self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center sm:text-left"
               >
                 <span>Butuh Jasa Google Ads? Lihat Digital Marketing Pricing</span>
                 <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                   arrow_forward
                 </span>
-              </button>
+              </a>
             )}
           </div>
 
@@ -655,11 +692,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       expand_more
                     </span>
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
-                      {faq.answer}
-                    </div>
-                  )}
+                  <div
+                    className={
+                      isOpen
+                        ? 'px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100'
+                        : 'hidden'
+                    }
+                  >
+                    {faq.answer}
+                  </div>
                 </div>
               );
             })}

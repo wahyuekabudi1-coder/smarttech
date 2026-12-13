@@ -769,6 +769,37 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                   </span>
                 </div>
               </div>
+
+              <div className="pt-4 border-t border-neutral-border">
+                <span className="block font-mono text-[11px] text-neutral-muted uppercase mb-2.5">
+                  Eksplorasi Layanan &amp; Harga
+                </span>
+                <div className="flex flex-wrap gap-2 text-xs font-medium">
+                  {[
+                    { label: 'Layanan Website', href: '/services/website-development' },
+                    { label: 'Layanan Mobile App', href: '/services/mobile-application-development' },
+                    { label: 'Layanan Digital Marketing', href: '/services/digital-marketing' },
+                    { label: 'Harga Website', href: '/pricing/website-development' },
+                    { label: 'Harga Mobile App', href: '/pricing/mobile-application-development' },
+                    { label: 'Harga Google Ads', href: '/pricing/digital-marketing' },
+                    { label: 'Demo Website & Aplikasi', href: '/demos' },
+                  ].map((link) => (
+                    <a
+                      key={link.href}
+                      href={link.href}
+                      onClick={(e) => {
+                        e.preventDefault();
+                        window.history.pushState({}, '', link.href);
+                        window.dispatchEvent(new PopStateEvent('popstate'));
+                        window.scrollTo({ top: 0, behavior: 'smooth' });
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg bg-white border border-neutral-border text-slate-700 hover:border-blue hover:text-blue transition-colors"
+                    >
+                      {link.label}
+                    </a>
+                  ))}
+                </div>
+              </div>
             </div>
           </div>
 

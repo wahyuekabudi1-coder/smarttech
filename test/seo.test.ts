@@ -8,6 +8,12 @@ import {
   DEFAULT_OG_IMAGE,
   OFFICIAL_EMAIL,
 } from '../src/lib/seo.ts';
+import {
+  SERVICE_CATEGORY_SEO_DETAILS,
+  WEBSITE_DEVELOPMENT_FAQ,
+  MOBILE_APPLICATION_FAQ,
+  DIGITAL_MARKETING_FAQ,
+} from '../src/data/servicesCatalog.ts';
 
 async function runSeoVerification() {
   console.log('\n======================================================');
@@ -138,6 +144,68 @@ async function runSeoVerification() {
     assert.ok(fs.existsSync(path.resolve('dist/images/smart-tech-logo.png')), 'dist/images/smart-tech-logo.png must exist after build');
     console.log('✓ Test 7: Production dist/robots.txt, dist/sitemap.xml & OG image verified');
   }
+
+  // 7. Verify Organization knowsAbout, Service SEO enrichment, unique FAQs, DOM FAQ parity & crawlable internal links
+  const homeMeta = getRouteSeoMetadata('/');
+  const homeGraph = (homeMeta.jsonLd as any)['@graph'] as any[];
+  const orgNode = homeGraph.find((n) => n['@type'] === 'Organization');
+  assert.ok(Array.isArray(orgNode?.knowsAbout) && orgNode.knowsAbout.length >= 8, 'Organization JSON-LD must declare knowsAbout topics');
+
+  for (const cat of ['website-development', 'mobile-application', 'digital-marketing'] as const) {
+    const detail = SERVICE_CATEGORY_SEO_DETAILS[cat];
+    assert.ok(detail.problemsSolved.length >= 3, `${cat} must describe >=3 problems solved`);
+    assert.ok(detail.targetAudience.length >= 3, `${cat} must list >=3 target audience segments`);
+    assert.ok(detail.workflowSteps.length >= 4, `${cat} must document >=4 workflow steps`);
+  }
+
+  assert.ok(
+    WEBSITE_DEVELOPMENT_FAQ.some((f) => /biaya jasa pembuatan website/i.test(f.question)),
+    'Website FAQ must directly address website pricing query'
+  );
+  assert.ok(
+    DIGITAL_MARKETING_FAQ.some((f) => /seo.*google ads|google ads.*seo/i.test(f.question)) &&
+      DIGITAL_MARKETING_FAQ.some((f) => /berapa lama seo/i.test(f.question)),
+    'Digital Marketing FAQ must cover SEO vs Google Ads and realistic SEO timeline'
+  );
+  assert.ok(
+    MOBILE_APPLICATION_FAQ.some((f) => /android.*ios|ios.*android/i.test(f.question)),
+    'Mobile Application FAQ must cover Android & iOS platform choices'
+  );
+
+  // Ensure FAQ answers remain in DOM for FAQPage parity across service & pricing pages
+  for (const rel of [
+    'src/components/public/ServicesCategoryPage.tsx',
+    'src/components/public/PricingSection.tsx',
+    'src/components/public/MobileAppPricingSection.tsx',
+    'src/components/public/DigitalMarketingPricingSection.tsx',
+  ]) {
+    const src = fs.readFileSync(path.resolve(rel), 'utf8');
+    assert.ok(
+      src.includes("{faq.answer}") && !src.includes("{isOpen && (\n                    <div className=\"px-5 pb-4"),
+      `${rel} must keep FAQ answers rendered in DOM for FAQPage parity`
+    );
+  }
+
+  // Ensure crawlable <a href="..."> internal links connect core service, pricing, demo, portfolio & consultation flows
+  const servicesCatSrc = fs.readFileSync(path.resolve('src/components/public/ServicesCategoryPage.tsx'), 'utf8');
+  const servicesSecSrc = fs.readFileSync(path.resolve('src/components/public/ServicesSection.tsx'), 'utf8');
+  const pricingSecSrc = fs.readFileSync(path.resolve('src/components/public/PricingSection.tsx'), 'utf8');
+  const mobilePricingSecSrc = fs.readFileSync(path.resolve('src/components/public/MobileAppPricingSection.tsx'), 'utf8');
+  const dmPricingSecSrc = fs.readFileSync(path.resolve('src/components/public/DigitalMarketingPricingSection.tsx'), 'utf8');
+  const aboutSecSrc = fs.readFileSync(path.resolve('src/components/public/AboutSection.tsx'), 'utf8');
+  const inquirySecSrc = fs.readFileSync(path.resolve('src/components/public/InquirySection.tsx'), 'utf8');
+  const appSrc = fs.readFileSync(path.resolve('src/App.tsx'), 'utf8');
+
+  assert.ok(servicesCatSrc.includes('href="/services/website-development"') && servicesCatSrc.includes('href="/demos"') && servicesCatSrc.includes('href="/portfolio"'));
+  assert.ok(servicesSecSrc.includes('href="/services/website-development"') && servicesSecSrc.includes('href="/pricing/mobile-application-development"') && servicesSecSrc.includes('href="/services/digital-marketing"'));
+  assert.ok(pricingSecSrc.includes('href="/services/website-development"') && pricingSecSrc.includes('href="/pricing/digital-marketing"'));
+  assert.ok(mobilePricingSecSrc.includes('href="/services/mobile-application-development"') && mobilePricingSecSrc.includes('href="/pricing/website-development"'));
+  assert.ok(dmPricingSecSrc.includes('href="/services/digital-marketing"') && dmPricingSecSrc.includes('href="/pricing/mobile-application-development"'));
+  assert.ok(aboutSecSrc.includes('href="/services/website-development"') && aboutSecSrc.includes('href="/konsultasi"'));
+  assert.ok(inquirySecSrc.includes("href: '/services/website-development'") && inquirySecSrc.includes("href: '/demos'"));
+  assert.ok(appSrc.includes('href="/konsultasi"') && appSrc.includes('href="/demos"'));
+
+  console.log('✓ Test 7b: Service SEO enrichment, FAQ DOM parity, Organization knowsAbout & crawlable internal links verified');
 
   console.log('\n✅ ALL SEO VERIFICATION TESTS PASSED!');
 }

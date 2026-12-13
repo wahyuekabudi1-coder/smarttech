@@ -176,27 +176,36 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
           {onNavigate && (
             <div className="flex justify-center lg:justify-start mb-8">
               <div className="grid grid-cols-1 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 w-full sm:w-auto">
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/website-development')}
-                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center"
+                <a
+                  href="/pricing/website-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/website-development');
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
                   Website Development Pricing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/mobile-application-development')}
-                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-[#171E24] shadow-xs transition-colors cursor-pointer text-center"
+                </a>
+                <a
+                  href="/pricing/mobile-application-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/mobile-application-development');
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-[#171E24] shadow-xs transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
                   Mobile Application Development Pricing
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('/pricing/digital-marketing')}
-                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center"
+                </a>
+                <a
+                  href="/pricing/digital-marketing"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    onNavigate('/pricing/digital-marketing');
+                  }}
+                  className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
                   Digital Marketing Pricing
-                </button>
+                </a>
               </div>
             </div>
           )}
@@ -225,6 +234,32 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                 <span aria-hidden="true" className="text-white/30">/</span>
                 <span>One-Time Project Investment</span>
               </div>
+
+              {onNavigate && (
+                <div className="mt-5 flex flex-wrap items-center gap-4 text-xs font-semibold">
+                  <a
+                    href="/services/mobile-application-development"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/services/mobile-application-development');
+                    }}
+                    className="inline-flex items-center gap-1.5 text-[#00D2D3] hover:underline"
+                  >
+                    <span>Lihat Detail Layanan Mobile Application Development</span>
+                    <span className="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span>
+                  </a>
+                  <a
+                    href="/demos"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      onNavigate('/demos');
+                    }}
+                    className="inline-flex items-center gap-1 text-white/85 hover:text-white hover:underline"
+                  >
+                    <span>Lihat Demo Aplikasi Mobile</span>
+                  </a>
+                </div>
+              )}
             </div>
 
             {/* Mobile-Specific Visual Character: Android & iPhone Mockup + Backend Architecture */}
@@ -818,11 +853,15 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                       expand_more
                     </span>
                   </button>
-                  {isOpen && (
-                    <div className="px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100">
-                      {faq.answer}
-                    </div>
-                  )}
+                  <div
+                    className={
+                      isOpen
+                        ? 'px-5 pb-4 pt-1 text-xs sm:text-sm text-slate-600 leading-relaxed border-t border-slate-100'
+                        : 'hidden'
+                    }
+                  >
+                    {faq.answer}
+                  </div>
                 </div>
               );
             })}

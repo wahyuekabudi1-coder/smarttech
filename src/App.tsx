@@ -1260,22 +1260,35 @@ export const App: React.FC = () => {
                   Diskusikan kebutuhan sistem digital bisnis Anda bersama Technical Lead Smart Tech. Kami siapkan estimasi arsitektur, timeline, dan transparansi ruang lingkup.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => {
-                  recordLeadTouchpoint('Portfolio', 'Halaman Portfolio Smart Tech');
-                  setPrefillCategory('webapp');
-                  setPrefillRequestType('Konsultasi Proyek');
-                  setPrefillLeadSource('Portfolio');
-                  setPrefillInterestSource('Portfolio Smart Tech');
-                  setPrefillMessage('Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portfolio Smart Tech.');
-                  navigate('/konsultasi');
-                }}
-                className="inline-flex items-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
-              >
-                <span>Diskusikan Kebutuhan Anda</span>
-                <span className="material-symbols-outlined text-base">arrow_forward</span>
-              </button>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+                <a
+                  href="/demos"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    navigate('/demos');
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm px-5 py-3.5 rounded-xl transition-all shrink-0 cursor-pointer"
+                >
+                  <span>Lihat Demo Interaktif</span>
+                </a>
+                <a
+                  href="/konsultasi"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    recordLeadTouchpoint('Portfolio', 'Halaman Portfolio Smart Tech');
+                    setPrefillCategory('webapp');
+                    setPrefillRequestType('Konsultasi Proyek');
+                    setPrefillLeadSource('Portfolio');
+                    setPrefillInterestSource('Portfolio Smart Tech');
+                    setPrefillMessage('Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portfolio Smart Tech.');
+                    navigate('/konsultasi');
+                  }}
+                  className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
+                >
+                  <span>Diskusikan Kebutuhan Anda</span>
+                  <span className="material-symbols-outlined text-base">arrow_forward</span>
+                </a>
+              </div>
             </div>
           </div>
         </main>

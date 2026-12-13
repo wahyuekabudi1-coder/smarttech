@@ -255,25 +255,29 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               </div>
 
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-3">
-                <button
-                  type="button"
-                  onClick={() => handleNavigate('/services/website-development')}
+                <a
+                  href="/services/website-development"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleNavigate('/services/website-development');
+                  }}
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
                 >
                   <span>Explore Our Services</span>
                   <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                     arrow_forward
                   </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    handleConsultAction('Konsultasi Proyek', 'About Hero — Contact Our Team')
-                  }
+                </a>
+                <a
+                  href="/konsultasi"
+                  onClick={(e) => {
+                    e.preventDefault();
+                    handleConsultAction('Konsultasi Proyek', 'About Hero — Contact Our Team');
+                  }}
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                 >
                   <span>Contact Our Team</span>
-                </button>
+                </a>
               </div>
             </div>
 
@@ -680,16 +684,19 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 </div>
 
                 <div className="mt-8 pt-5 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleNavigate(pillar.href)}
+                  <a
+                    href={pillar.href}
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleNavigate(pillar.href);
+                    }}
                     className="w-full min-h-[44px] inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-left"
                   >
                     <span>{pillar.ctaLabel}</span>
                     <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
-                  </button>
+                  </a>
                 </div>
               </article>
             ))}
@@ -975,30 +982,32 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 </div>
 
                 <div className="flex flex-col sm:flex-row gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() =>
+                  <a
+                    href="/konsultasi"
+                    onClick={(e) => {
+                      e.preventDefault();
                       handleConsultAction(
                         'Konsultasi Proyek',
                         'About Commitment — Discuss Your Project'
-                      )
-                    }
+                      );
+                    }}
                     className="w-full sm:flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>Discuss Your Project</span>
                     <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                       arrow_forward
                     </span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      handleConsultAction('Informasi Layanan', 'About Commitment — Contact Us')
-                    }
+                  </a>
+                  <a
+                    href="/konsultasi"
+                    onClick={(e) => {
+                      e.preventDefault();
+                      handleConsultAction('Informasi Layanan', 'About Commitment — Contact Us');
+                    }}
                     className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>Contact Us</span>
-                  </button>
+                  </a>
                 </div>
               </div>
             </div>
