@@ -303,6 +303,9 @@ app.use('/api', async (_req, _res, next) => {
 // Serve static assets from /public, /images, and root-level image/favicon files without intercepting src/ or index.html
 app.use('/public', express.static(path.join(__dirname, 'public')));
 app.use('/images', express.static(path.join(__dirname, 'public', 'images')));
+app.use('/images', (_req: Request, res: Response) => {
+  res.status(404).json({ success: false, error: 'Asset gambar tidak ditemukan.' });
+});
 app.get(['/favicon*', '/smart-tech-logo*', '/screen.png'], (req, res, next) => {
   const filePath = path.join(__dirname, req.path);
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
@@ -4122,6 +4125,9 @@ async function initApp() {
     const isProd = process.env.NODE_ENV === 'production';
     if (isProd && fs.existsSync(path.join(__dirname, 'dist'))) {
       app.use(express.static(path.join(__dirname, 'dist')));
+      app.use(['/images', '/assets'], (_req: Request, res: Response) => {
+        res.status(404).json({ success: false, error: 'Asset statis tidak ditemukan.' });
+      });
       app.get('*', (_req: Request, res: Response) => {
         res.sendFile(path.join(__dirname, 'dist', 'index.html'));
       });

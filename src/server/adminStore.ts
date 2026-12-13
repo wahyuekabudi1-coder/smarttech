@@ -412,7 +412,17 @@ export class AdminStore {
             fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
           } catch (_) {}
           if (migratedPgAssets) {
-            this.saveData(this.data, { skipNormalizedSync: true });
+            try {
+              const updRes = await pool.query(
+                'UPDATE app_state SET value = $2, updated_at = NOW() WHERE key = $1 RETURNING updated_at',
+                ['admin_store', JSON.stringify(this.data)]
+              );
+              if (updRes.rows[0]?.updated_at) {
+                this.lastSyncTime = new Date(updRes.rows[0].updated_at).getTime();
+              }
+            } catch (migErr: any) {
+              console.warn('[AdminStore] Failed persisting migrated demo assets to PostgreSQL:', migErr?.message);
+            }
           }
           console.log('[AdminStore] Successfully synchronized state from PostgreSQL.');
           return;
@@ -451,7 +461,7 @@ export class AdminStore {
             if (pgData && Array.isArray(pgData.consultations)) {
               const preservedSessions = this.data.adminSessions;
               this.data = pgData;
-              this.migrateLegacyDemoAssets(this.data);
+              const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
               if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
                 this.data.adminSessions = preservedSessions;
               }
@@ -461,6 +471,17 @@ export class AdminStore {
               try {
                 fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
               } catch (_) {}
+              if (migratedOnSync) {
+                try {
+                  const updRes = await pool.query(
+                    'UPDATE app_state SET value = $2, updated_at = NOW() WHERE key = $1 RETURNING updated_at',
+                    ['admin_store', JSON.stringify(this.data)]
+                  );
+                  if (updRes.rows[0]?.updated_at) {
+                    this.lastSyncTime = new Date(updRes.rows[0].updated_at).getTime();
+                  }
+                } catch (_) {}
+              }
             }
           }
         }
