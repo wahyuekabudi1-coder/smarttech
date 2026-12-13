@@ -270,9 +270,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
             id="copyright-trigger"
             onClick={handleCopyrightClick}
             className="hover:text-slate-300 transition-colors text-left select-none cursor-default focus:outline-hidden font-mono"
-            aria-label="Copyright Smart Tech Digital Indonesia"
+            aria-label="Copyright PT. Smarttech Digital Indonesia"
           >
-            © {new Date().getFullYear()} Smart Tech Digital Indonesia. All rights reserved.
+            © {new Date().getFullYear()}{' '}
+            <span className="font-semibold text-slate-300">PT. Smarttech Digital Indonesia</span>. All rights reserved.
           </button>
           <span className="font-mono text-[11px] text-slate-500">
             Hak Kepemilikan Kode Penuh · NDA Resmi
