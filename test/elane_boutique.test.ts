@@ -105,10 +105,14 @@ assert.ok(
   )
 );
 
-// Verify all image assets exist on disk
+// Verify all image assets use public /images/demo/boutique/ paths and exist on disk under public/
 for (const imgPath of Object.values(ELANE_IMAGES)) {
-  const fullPath = path.join(rootDir, imgPath.replace(/^\//, ''));
-  assert.ok(fs.existsSync(fullPath), `Missing image asset: ${imgPath}`);
+  assert.ok(
+    imgPath.startsWith('/images/demo/boutique/'),
+    `Expected /images/demo/boutique/ path, got: ${imgPath}`
+  );
+  const fullPath = path.join(rootDir, 'public', imgPath.replace(/^\//, ''));
+  assert.ok(fs.existsSync(fullPath), `Missing image asset in public/: ${fullPath}`);
 }
 
 // Verify ZERO cross-category image mixing (no bridal photo in Family Wear, etc.)

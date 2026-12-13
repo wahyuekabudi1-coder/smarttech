@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   DEMO_CATEGORIES,
   DEMO_LIST,
@@ -50,6 +50,10 @@ export const DemoImage: React.FC<{
 }> = ({ src, alt, className = 'w-full h-full object-cover', accentColor = '#172554', fallbackLabel }) => {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   if (failed || !src) {
     return (
       <div
@@ -84,7 +88,10 @@ export const DemoImage: React.FC<{
       alt={alt}
       loading="lazy"
       referrerPolicy="no-referrer"
-      onError={() => setFailed(true)}
+      onError={() => {
+        console.warn(`[DemoImage] Gagal memuat gambar: ${src}`);
+        setFailed(true);
+      }}
       className={className}
     />
   );

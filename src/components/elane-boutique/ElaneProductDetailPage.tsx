@@ -15,6 +15,7 @@ import {
   getElaneProductsByCategory,
 } from '../../data/elaneBoutique';
 import { ElaneProductCard } from './ElaneProductCard';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneProductDetailPageProps {
   product: ElaneProduct;
@@ -110,10 +111,11 @@ export const ElaneProductDetailPage: React.FC<ElaneProductDetailPageProps> = ({
           {/* Multi-View Editorial Gallery */}
           <div className="lg:col-span-6 space-y-4">
             <div className="aspect-[3/4] w-full overflow-hidden bg-[#E8DFD2] border border-[#E8DFD2] relative">
-              <img
+              <ElaneImage
                 src={activeView.image}
                 alt={`${product.name} — ${activeView.label}`}
-                referrerPolicy="no-referrer"
+                fallbackLabel={product.name}
+                fallbackCode={product.code}
                 className={`w-full h-full object-cover ${activeView.objectPosition} ${
                   activeView.scaleClass || ''
                 } transition-transform duration-700 ease-out`}
@@ -135,10 +137,10 @@ export const ElaneProductDetailPage: React.FC<ElaneProductDetailPageProps> = ({
                       : 'border-[#E8DFD2] opacity-75 hover:opacity-100'
                   }`}
                 >
-                  <img
+                  <ElaneImage
                     src={view.image}
                     alt={`${product.name} ${view.label}`}
-                    referrerPolicy="no-referrer"
+                    compactFallback
                     className={`w-full h-full object-cover ${view.objectPosition} ${
                       view.scaleClass || ''
                     }`}

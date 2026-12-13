@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React from 'react';
 import {
   ElaneProduct,
   formatElanePrice,
 } from '../../data/elaneBoutique';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneProductCardProps {
   product: ElaneProduct;
@@ -17,8 +18,6 @@ export const ElaneProductCard: React.FC<ElaneProductCardProps> = ({
   onRentProduct,
   onBuyQuickAdd,
 }) => {
-  const [imgFailed, setImgFailed] = useState(false);
-
   const transactionModeLabel =
     product.availableForRent && product.availableForBuy
       ? 'Rent & Buy'
@@ -41,24 +40,13 @@ export const ElaneProductCard: React.FC<ElaneProductCardProps> = ({
         }}
         className="relative aspect-[3/4] w-full overflow-hidden bg-[#E8DFD2]/50 cursor-pointer"
       >
-        {!imgFailed ? (
-          <img
-            src={product.primaryImage}
-            alt={`${product.name} — ${product.categoryLabel}`}
-            referrerPolicy="no-referrer"
-            onError={() => setImgFailed(true)}
-            className={`w-full h-full object-cover ${product.primaryImagePosition} transition-transform duration-700 ease-out group-hover:scale-[1.04]`}
-          />
-        ) : (
-          <div className="w-full h-full flex flex-col items-center justify-center p-6 text-center bg-[#E8DFD2]/60 text-[#382B29]">
-            <span className="font-heading text-lg">
-              {product.name}
-            </span>
-            <span className="text-[10px] uppercase tracking-[0.2em] text-[#6D263D] mt-1">
-              {product.code}
-            </span>
-          </div>
-        )}
+        <ElaneImage
+          src={product.primaryImage}
+          alt={`${product.name} — ${product.categoryLabel}`}
+          fallbackLabel={product.name}
+          fallbackCode={product.code}
+          className={`w-full h-full object-cover ${product.primaryImagePosition} transition-transform duration-700 ease-out group-hover:scale-[1.04]`}
+        />
 
         {/* Quiet Editorial Top Strip (No Pill Spam) */}
         <div className="absolute top-3 left-3 right-3 flex items-center justify-between pointer-events-none">

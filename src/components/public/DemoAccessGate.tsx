@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
 import type { DemoAccessCodeStatus, DemoAccessStatus, DemoApprovalStatus } from '../../types';
+import { DemoImage } from '../demo/shared/DemoPrimitives';
 
 export interface PublicDemoPreview {
   id: string;
@@ -779,7 +780,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               alt="Smart Tech Digital Indonesia"
               className="w-full h-full object-contain block"
               onError={(e) => {
-                (e.currentTarget as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
+                const img = e.currentTarget as HTMLImageElement;
+                if (img.dataset.fallbackApplied) return;
+                img.dataset.fallbackApplied = '1';
+                img.src = `/smart-tech-logo.png?v=${logoVersion}`;
               }}
             />
           </div>
@@ -1396,7 +1400,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 alt="Smart Tech Digital Indonesia"
                 className="w-full h-full object-contain block"
                 onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
+                  const img = e.currentTarget as HTMLImageElement;
+                  if (img.dataset.fallbackApplied) return;
+                  img.dataset.fallbackApplied = '1';
+                  img.src = `/smart-tech-logo.png?v=${logoVersion}`;
                 }}
               />
             </div>
@@ -1452,13 +1459,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             {demoInfo && (
               <div className="bg-white rounded-2xl border border-slate-200/90 shadow-md overflow-hidden">
                 <div className="relative aspect-[16/10] bg-[#171E24] overflow-hidden">
-                  <img
+                  <DemoImage
                     src={demoInfo.thumbnail}
                     alt={demoInfo.name}
+                    accentColor={demoInfo.accentColor || '#171E24'}
+                    fallbackLabel={demoInfo.name}
                     className="w-full h-full object-cover"
-                    onError={(e) => {
-                      (e.currentTarget as HTMLImageElement).style.display = 'none';
-                    }}
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#171E24]/90 via-[#171E24]/30 to-transparent" />
                   <div className="absolute top-3 left-3 flex flex-wrap items-center gap-2">

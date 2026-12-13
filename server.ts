@@ -300,8 +300,9 @@ app.use('/api', async (_req, _res, next) => {
   next();
 });
 
-// Serve static assets from /public and root-level image/favicon files without intercepting src/ or index.html
+// Serve static assets from /public, /images, and root-level image/favicon files without intercepting src/ or index.html
 app.use('/public', express.static(path.join(__dirname, 'public')));
+app.use('/images', express.static(path.join(__dirname, 'public', 'images')));
 app.get(['/favicon*', '/smart-tech-logo*', '/screen.png'], (req, res, next) => {
   const filePath = path.join(__dirname, req.path);
   if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {

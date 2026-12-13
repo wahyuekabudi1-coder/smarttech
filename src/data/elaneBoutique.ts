@@ -163,24 +163,24 @@ export const ELANE_BRAND = {
 } as const;
 
 export const ELANE_IMAGES = {
-  heroEditorial: '/src/assets/images/elane_hero_editorial_1797127873114.jpg',
+  heroEditorial: '/images/demo/boutique/elane_hero_editorial_1797127873114.jpg',
   // 1. Wedding Collection (Bride & Groom Exclusive Imagery)
-  weddingCouple: '/src/assets/images/elane_wedding_couple_1797128539465.jpg',
+  weddingCouple: '/images/demo/boutique/elane_wedding_couple_1797128539465.jpg',
   weddingBridalGown:
-    '/src/assets/images/elane_wedding_bridal_gown_1797127874655.jpg',
+    '/images/demo/boutique/elane_wedding_bridal_gown_1797127874655.jpg',
   weddingReceptionDress:
-    '/src/assets/images/elane_wedding_reception_dress_1797127873745.jpg',
-  weddingGroomSuit: '/src/assets/images/elane_groom_suit_1797128541685.jpg',
+    '/images/demo/boutique/elane_wedding_reception_dress_1797127873745.jpg',
+  weddingGroomSuit: '/images/demo/boutique/elane_groom_suit_1797128541685.jpg',
   // 2. Party Wear & Family Collection (Coordinated Family Exclusive Imagery)
   familyBurgundySet:
-    '/src/assets/images/elane_family_burgundy_1797128544198.jpg',
+    '/images/demo/boutique/elane_family_burgundy_1797128544198.jpg',
   familyChampagneSet:
-    '/src/assets/images/elane_family_champagne_1797128544810.jpg',
+    '/images/demo/boutique/elane_family_champagne_1797128544810.jpg',
   // 3. Chinese Traditional Wear (Chinese Heritage Exclusive Imagery)
   chineseImperialQipao:
-    '/src/assets/images/elane_chinese_imperial_qipao_1797127873780.jpg',
+    '/images/demo/boutique/elane_chinese_imperial_qipao_1797127873780.jpg',
   chineseGroomFamily:
-    '/src/assets/images/elane_chinese_groom_family_1797128544700.jpg',
+    '/images/demo/boutique/elane_chinese_groom_family_1797128544700.jpg',
 } as const;
 
 export const ELANE_CATEGORIES: Record<ElaneCategorySlug, ElaneCategoryMeta> = {

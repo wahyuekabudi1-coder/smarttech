@@ -8,6 +8,7 @@ import {
   getElaneProductsByCategory,
 } from '../../data/elaneBoutique';
 import { ElaneProductCard } from './ElaneProductCard';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneCategoryPageProps {
   categorySlug: ElaneCategorySlug;
@@ -123,10 +124,10 @@ export const ElaneCategoryPage: React.FC<ElaneCategoryPageProps> = ({
 
             <div className="lg:col-span-5">
               <div className="aspect-[3/4] max-w-md mx-auto overflow-hidden border border-[#E8DFD2] bg-[#E8DFD2]">
-                <img
+                <ElaneImage
                   src={category.heroImage}
                   alt={category.heroImageAlt}
-                  referrerPolicy="no-referrer"
+                  fallbackLabel={category.name}
                   className={`w-full h-full object-cover ${category.heroImagePosition}`}
                 />
               </div>

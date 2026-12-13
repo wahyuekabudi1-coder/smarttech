@@ -403,6 +403,7 @@ export class AdminStore {
         const pgData = res.rows[0].value;
         if (pgData && Array.isArray(pgData.consultations)) {
           this.data = pgData;
+          const migratedPgAssets = this.migrateLegacyDemoAssets(this.data);
           if (res.rows[0].updated_at) {
             this.lastSyncTime = new Date(res.rows[0].updated_at).getTime();
           }
@@ -410,6 +411,9 @@ export class AdminStore {
           try {
             fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
           } catch (_) {}
+          if (migratedPgAssets) {
+            this.saveData(this.data, { skipNormalizedSync: true });
+          }
           console.log('[AdminStore] Successfully synchronized state from PostgreSQL.');
           return;
         }
@@ -447,6 +451,7 @@ export class AdminStore {
             if (pgData && Array.isArray(pgData.consultations)) {
               const preservedSessions = this.data.adminSessions;
               this.data = pgData;
+              this.migrateLegacyDemoAssets(this.data);
               if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
                 this.data.adminSessions = preservedSessions;
               }
@@ -514,6 +519,9 @@ export class AdminStore {
         ) {
           parsed.serviceCatalog = this.cloneDefaultServiceCatalog();
           parsed.serviceCatalogVersion = SERVICE_CATALOG_VERSION;
+          needsPersist = true;
+        }
+        if (this.migrateLegacyDemoAssets(parsed)) {
           needsPersist = true;
         }
         if (needsPersist) {
@@ -3125,6 +3133,36 @@ export class AdminStore {
     return digits;
   }
 
+  private normalizeDemoAssetUrl(rawUrl?: string): string {
+    const trimmed = String(rawUrl || '').trim();
+    if (!trimmed) return '';
+    if (!trimmed.includes('/src/assets/images/')) return trimmed;
+    const fileName = trimmed.split('/src/assets/images/').pop() || '';
+    if (fileName.startsWith('elane_')) {
+      return `/images/demo/boutique/${fileName}`;
+    }
+    if (fileName.startsWith('tumpang') || fileName.startsWith('marketplace')) {
+      return `/images/demo/mobile/${fileName}`;
+    }
+    return trimmed;
+  }
+
+  private migrateLegacyDemoAssets(targetData?: AdminStoreData): boolean {
+    const store = targetData || this.data;
+    if (!store || !Array.isArray(store.demoRegistry)) return false;
+    let changed = false;
+    for (const demo of store.demoRegistry) {
+      if (demo && typeof demo.thumbnail === 'string') {
+        const normalized = this.normalizeDemoAssetUrl(demo.thumbnail);
+        if (normalized && normalized !== demo.thumbnail) {
+          demo.thumbnail = normalized;
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
   private buildDefaultDemoRegistry(): ManagedDemo[] {
     const now = new Date().toISOString();
     const aliasMap: Record<string, string[]> = {
@@ -3146,7 +3184,7 @@ export class AdminStore {
         slug: 'fashion-boutique',
         aliases: ['elane-boutique', 'fashion-rental'],
         targetRoute: '/elane-boutique',
-        thumbnail: '/src/assets/images/elane_hero_editorial_1797127873114.jpg',
+        thumbnail: '/images/demo/boutique/elane_hero_editorial_1797127873114.jpg',
         accentColor: '#6D263D',
         active: true,
         createdAt: now,
@@ -3183,7 +3221,7 @@ export class AdminStore {
         slug: 'tumpanggo',
         aliases: ['tumpang-go', 'local-super-app', 'tumpanggo-app'],
         targetRoute: '/app-demo/tumpanggo',
-        thumbnail: '/src/assets/images/tumpanggo_app_showcase_1797130702453.jpg',
+        thumbnail: '/images/demo/mobile/tumpanggo_app_showcase_1797130702453.jpg',
         accentColor: '#047857',
         active: true,
         createdAt: now,
@@ -3198,7 +3236,7 @@ export class AdminStore {
         slug: 'marketplace-app',
         aliases: ['marketplace-ecommerce', 'ecommerce-app', 'marketplace-mobile'],
         targetRoute: '/app-demo/marketplace',
-        thumbnail: '/src/assets/images/marketplace_app_showcase_1797130703584.jpg',
+        thumbnail: '/images/demo/mobile/marketplace_app_showcase_1797130703584.jpg',
         accentColor: '#2563EB',
         active: true,
         createdAt: now,
@@ -3236,6 +3274,7 @@ export class AdminStore {
           existing.aliases = Array.from(new Set([...(existing.aliases || []), ...def.aliases]));
         }
       }
+      this.migrateLegacyDemoAssets(this.data);
     }
     if (!Array.isArray(this.data.demoRegistrations)) {
       this.data.demoRegistrations = [];
@@ -3357,8 +3396,8 @@ export class AdminStore {
       aliases: [],
       targetRoute: (payload.targetRoute || `/demo/${cleanSlug}`).trim(),
       thumbnail:
-        (payload.thumbnail || '').trim() ||
-        '/src/assets/images/elane_hero_editorial_1797127873114.jpg',
+        this.normalizeDemoAssetUrl(payload.thumbnail) ||
+        '/images/demo/boutique/elane_hero_editorial_1797127873114.jpg',
       accentColor: (payload.accentColor || '').trim() || '#2F70F2',
       active: payload.active !== false,
       createdAt: now,
@@ -3413,7 +3452,7 @@ export class AdminStore {
       demo.shortDescription = payload.shortDescription.trim();
     }
     if (typeof payload.thumbnail === 'string' && payload.thumbnail.trim()) {
-      demo.thumbnail = payload.thumbnail.trim();
+      demo.thumbnail = this.normalizeDemoAssetUrl(payload.thumbnail);
     }
     if (typeof payload.active === 'boolean') {
       demo.active = payload.active;

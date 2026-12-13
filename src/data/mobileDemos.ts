@@ -13,10 +13,10 @@ export interface MobileAppShowcaseItem {
 }
 
 export const MOBILE_APP_IMAGES = {
-  tumpanggoShowcase: '/src/assets/images/tumpanggo_app_showcase_1797130702453.jpg',
-  marketplaceShowcase: '/src/assets/images/marketplace_app_showcase_1797130703584.jpg',
-  tumpangFood: '/src/assets/images/tumpang_food_culinary_1797130704154.jpg',
-  tumpangNiaga: '/src/assets/images/tumpang_niaga_umkm_1797130705960.jpg',
+  tumpanggoShowcase: '/images/demo/mobile/tumpanggo_app_showcase_1797130702453.jpg',
+  marketplaceShowcase: '/images/demo/mobile/marketplace_app_showcase_1797130703584.jpg',
+  tumpangFood: '/images/demo/mobile/tumpang_food_culinary_1797130704154.jpg',
+  tumpangNiaga: '/images/demo/mobile/tumpang_niaga_umkm_1797130705960.jpg',
 } as const;
 
 export const MOBILE_APP_SHOWCASE_ITEMS: MobileAppShowcaseItem[] = [

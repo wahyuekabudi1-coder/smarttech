@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminFetch } from '../../lib/adminAuthClient';
 import type { ManagedDemo } from '../../types';
+import { DemoImage } from '../demo/shared/DemoPrimitives';
 
 interface DemoManagementViewProps {
   onNavigate: (path: string) => void;
@@ -395,13 +396,12 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                 <div className="p-5 flex flex-col sm:flex-row gap-4">
                   {/* Thumbnail */}
                   <div className="sm:w-36 sm:h-28 h-40 rounded-xl overflow-hidden bg-[#171E24] shrink-0 relative">
-                    <img
+                    <DemoImage
                       src={demo.thumbnail}
                       alt={demo.name}
+                      accentColor={demo.accentColor || '#171E24'}
+                      fallbackLabel={demo.name}
                       className="w-full h-full object-cover"
-                      onError={(e) => {
-                        (e.currentTarget as HTMLImageElement).style.display = 'none';
-                      }}
                     />
                     <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#171E24]/85 text-white text-[10px] font-bold">
                       {demo.id}

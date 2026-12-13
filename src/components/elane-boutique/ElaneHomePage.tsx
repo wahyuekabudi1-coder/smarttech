@@ -8,6 +8,7 @@ import {
   ElaneProduct,
 } from '../../data/elaneBoutique';
 import { ElaneProductCard } from './ElaneProductCard';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneHomePageProps {
   onNavigate: (path: string) => void;
@@ -36,7 +37,10 @@ export const ElaneHomePage: React.FC<ElaneHomePageProps> = ({
             src={ELANE_IMAGES.heroEditorial}
             alt="ÉLANE BOUTIQUE luxury editorial collection"
             referrerPolicy="no-referrer"
-            onError={() => setHeroImgFailed(true)}
+            onError={() => {
+              console.warn(`[ÉLANE BOUTIQUE] Gagal memuat gambar hero: ${ELANE_IMAGES.heroEditorial}`);
+              setHeroImgFailed(true);
+            }}
             className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
           />
         )}
@@ -117,10 +121,10 @@ export const ElaneHomePage: React.FC<ElaneHomePageProps> = ({
                 className="group cursor-pointer bg-white border border-[#E8DFD2] hover:border-[#C7A46A] transition-colors flex flex-col"
               >
                 <div className="relative aspect-[3/4] overflow-hidden bg-[#E8DFD2]">
-                  <img
+                  <ElaneImage
                     src={cat.cardImage}
                     alt={cat.cardImageAlt}
-                    referrerPolicy="no-referrer"
+                    fallbackLabel={cat.name}
                     className={`w-full h-full object-cover ${cat.cardImagePosition} transition-transform duration-700 ease-out group-hover:scale-[1.04]`}
                   />
                   <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#241A18]/75 to-transparent" />
@@ -471,18 +475,18 @@ export const ElaneHomePage: React.FC<ElaneHomePageProps> = ({
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-4 sm:gap-6">
             <div className="aspect-[3/4] overflow-hidden bg-[#E8DFD2] border border-[#E8DFD2]">
-              <img
+              <ElaneImage
                 src={ELANE_IMAGES.familyBurgundySet}
                 alt="ÉLANE BOUTIQUE coordinated family matching formal outfits"
-                referrerPolicy="no-referrer"
+                fallbackLabel="Party Wear & Family Collection"
                 className="w-full h-full object-cover object-[50%_15%]"
               />
             </div>
             <div className="aspect-[3/4] overflow-hidden bg-[#E8DFD2] border border-[#E8DFD2] mt-8 sm:mt-12">
-              <img
+              <ElaneImage
                 src={ELANE_IMAGES.chineseImperialQipao}
                 alt="ÉLANE BOUTIQUE imperial crimson cheongsam craftsmanship"
-                referrerPolicy="no-referrer"
+                fallbackLabel="Chinese Traditional Wear"
                 className="w-full h-full object-cover object-[50%_15%]"
               />
             </div>

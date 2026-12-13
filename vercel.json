@@ -16,7 +16,7 @@
       "destination": "/$1"
     },
     {
-      "source": "/((?!api).*)",
+      "source": "/((?!api|images).*)",
       "destination": "/index.html"
     }
   ]

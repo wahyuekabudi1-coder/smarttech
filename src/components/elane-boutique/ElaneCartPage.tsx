@@ -5,6 +5,7 @@ import {
   SIMULATED_SHIPPING_FEE,
   formatElanePrice,
 } from '../../data/elaneBoutique';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneCartPageProps {
   items: ElaneCartItem[];
@@ -87,10 +88,10 @@ export const ElaneCartPage: React.FC<ElaneCartPageProps> = ({
                   className="bg-white border border-[#E8DFD2] p-5 sm:p-6 flex flex-col sm:flex-row gap-6"
                 >
                   <div className="w-full sm:w-28 aspect-[3/4] shrink-0 overflow-hidden bg-[#E8DFD2] border border-[#E8DFD2]">
-                    <img
+                    <ElaneImage
                       src={item.image}
                       alt={item.name}
-                      referrerPolicy="no-referrer"
+                      compactFallback
                       className="w-full h-full object-cover object-top"
                     />
                   </div>

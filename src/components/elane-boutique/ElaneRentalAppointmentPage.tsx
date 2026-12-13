@@ -19,6 +19,7 @@ import {
   getSimulatedSessionAvailability,
   getTodayDateString,
 } from '../../data/elaneBoutique';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneRentalAppointmentPageProps {
   initialProductId?: string;
@@ -262,10 +263,11 @@ export const ElaneRentalAppointmentPage: React.FC<
             {/* Booking Details Grid */}
             <div className="grid grid-cols-1 sm:grid-cols-12 gap-6 items-start">
               <div className="sm:col-span-4 aspect-[3/4] overflow-hidden border border-[#E8DFD2] bg-[#E8DFD2]">
-                <img
+                <ElaneImage
                   src={confirmedBooking.productImage}
                   alt={confirmedBooking.productName}
-                  referrerPolicy="no-referrer"
+                  fallbackLabel={confirmedBooking.productName}
+                  fallbackCode={confirmedBooking.productCode}
                   className="w-full h-full object-cover object-top"
                 />
               </div>
@@ -774,12 +776,14 @@ export const ElaneRentalAppointmentPage: React.FC<
               </h2>
 
               <div className="flex items-start gap-4">
-                <img
-                  src={selectedProduct.primaryImage}
-                  alt={selectedProduct.name}
-                  referrerPolicy="no-referrer"
-                  className="w-20 aspect-[3/4] object-cover object-top border border-[#E8DFD2] shrink-0"
-                />
+                <div className="w-20 aspect-[3/4] border border-[#E8DFD2] shrink-0 overflow-hidden bg-[#E8DFD2]">
+                  <ElaneImage
+                    src={selectedProduct.primaryImage}
+                    alt={selectedProduct.name}
+                    compactFallback
+                    className="w-full h-full object-cover object-top"
+                  />
+                </div>
                 <div className="space-y-1">
                   <p className="text-[10px] uppercase tracking-[0.18em] text-[#C7A46A]">
                     {selectedProduct.categoryLabel}

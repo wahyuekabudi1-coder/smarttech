@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight, Calendar, ShoppingBag, Sparkles } from 'lucide-react';
 import { ELANE_IMAGES } from '../../data/elaneBoutique';
+import { ElaneImage } from './ElaneImage';
 
 interface StaticPageProps {
   onNavigate: (path: string) => void;
@@ -227,18 +228,18 @@ export const ElaneAboutPage: React.FC<StaticPageProps> = ({ onNavigate }) => {
 
           <div className="lg:col-span-6 grid grid-cols-2 gap-5">
             <div className="aspect-[3/4] overflow-hidden border border-[#E8DFD2] bg-[#E8DFD2]">
-              <img
+              <ElaneImage
                 src={ELANE_IMAGES.weddingCouple}
                 alt="ÉLANE BOUTIQUE bridal and groom wedding attire"
-                referrerPolicy="no-referrer"
+                fallbackLabel="Wedding Collection"
                 className="w-full h-full object-cover object-top"
               />
             </div>
             <div className="aspect-[3/4] overflow-hidden border border-[#E8DFD2] bg-[#E8DFD2] mt-10">
-              <img
+              <ElaneImage
                 src={ELANE_IMAGES.familyBurgundySet}
                 alt="ÉLANE BOUTIQUE coordinated family matching party outfits"
-                referrerPolicy="no-referrer"
+                fallbackLabel="Party Wear & Family Collection"
                 className="w-full h-full object-cover object-top"
               />
             </div>

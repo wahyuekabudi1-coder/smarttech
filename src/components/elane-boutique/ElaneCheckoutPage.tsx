@@ -6,6 +6,7 @@ import {
   SIMULATED_SHIPPING_FEE,
   formatElanePrice,
 } from '../../data/elaneBoutique';
+import { ElaneImage } from './ElaneImage';
 
 interface ElaneCheckoutPageProps {
   items: ElaneCartItem[];
@@ -428,12 +429,14 @@ export const ElaneCheckoutPage: React.FC<ElaneCheckoutPageProps> = ({
                   className="flex items-start justify-between gap-4 text-sm pb-3 border-b border-[#E8DFD2]/70"
                 >
                   <div className="flex items-start gap-3">
-                    <img
-                      src={item.image}
-                      alt={item.name}
-                      referrerPolicy="no-referrer"
-                      className="w-12 h-16 object-cover object-top border border-[#E8DFD2] shrink-0"
-                    />
+                    <div className="w-12 h-16 border border-[#E8DFD2] shrink-0 overflow-hidden bg-[#E8DFD2]">
+                      <ElaneImage
+                        src={item.image}
+                        alt={item.name}
+                        compactFallback
+                        className="w-full h-full object-cover object-top"
+                      />
+                    </div>
                     <div>
                       <p className="font-medium text-[#382B29] leading-snug">
                         {item.name}
