@@ -13,6 +13,7 @@ export type AdminPrimarySection =
   | 'overview'
   | 'crm-leads'
   | 'leads-sales'
+  | 'marketing'
   | 'projects'
   | 'finance'
   | 'website-demo'
@@ -129,6 +130,12 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Website & Demo',
       icon: 'web',
       path: '/admin/website-demo',
+    },
+    {
+      id: 'marketing',
+      label: 'Marketing & Referral',
+      icon: 'campaign',
+      path: '/admin/marketing',
     },
     {
       id: 'settings',

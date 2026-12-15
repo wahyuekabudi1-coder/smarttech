@@ -68,6 +68,8 @@ export function isPrivateOrGatedRoute(cleanPath: string): boolean {
     cleanPath.startsWith('/admin/') ||
     cleanPath === '/portal' ||
     cleanPath.startsWith('/portal/') ||
+    cleanPath === '/marketing' ||
+    cleanPath.startsWith('/marketing/') ||
     (cleanPath.startsWith('/demo') && cleanPath !== '/demos') ||
     cleanPath === '/elane-boutique' ||
     cleanPath.startsWith('/elane-boutique/') ||
@@ -220,6 +222,8 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
       privateTitle = `Admin Portal | ${BRAND_NAME}`;
     } else if (clean.startsWith('/portal')) {
       privateTitle = `Client Portal | ${BRAND_NAME}`;
+    } else if (clean.startsWith('/marketing')) {
+      privateTitle = `Marketing Portal | ${BRAND_NAME}`;
     } else if (clean.startsWith('/elane-boutique')) {
       privateTitle = `ÉLANE BOUTIQUE Demo | ${BRAND_NAME}`;
     } else if (clean.startsWith('/app-demo')) {

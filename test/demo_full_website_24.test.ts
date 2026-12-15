@@ -60,6 +60,7 @@ async function runTests() {
   const uniqueFooterVariants = new Set<string>();
   const uniqueCheckoutStepSets = new Set<string>();
   const usedHeadingFonts = new Set<string>();
+  const usedBodyFonts = new Set<string>();
   const seenEmails = new Set<string>();
   const seenAddresses = new Set<string>();
   const seenBusinessNames = new Set<string>();
@@ -108,6 +109,7 @@ async function runTests() {
     uniqueFooterVariants.add(blueprint.footerVariant);
     uniqueCheckoutStepSets.add(blueprint.checkoutSteps.join('|'));
     usedHeadingFonts.add(brand.typography.headingFont);
+    usedBodyFonts.add(brand.typography.bodyFont);
 
     assert.ok(!seenBusinessNames.has(demo.businessName), `Duplicate businessName: ${demo.businessName}`);
     seenBusinessNames.add(demo.businessName);
@@ -157,7 +159,21 @@ async function runTests() {
     24,
     `Expected 24 industry-native checkout step sets, got ${uniqueCheckoutStepSets.size}`
   );
-  assert.ok(usedHeadingFonts.size >= 5, `Expected >= 5 distinct heading font pairings`);
+  assert.deepEqual(
+    Array.from(usedHeadingFonts),
+    ['var(--font-heading)'],
+    'All 24 demos must use standardized Manrope heading font token var(--font-heading)'
+  );
+  assert.deepEqual(
+    Array.from(usedBodyFonts),
+    ['var(--font-body)'],
+    'All 24 demos must use standardized Inter body font token var(--font-body)'
+  );
+  const indexCss = fs.readFileSync(path.resolve('src/index.css'), 'utf-8');
+  assert.ok(
+    indexCss.includes("--font-heading: 'Manrope'") && indexCss.includes("--font-body: 'Inter'"),
+    'src/index.css must map --font-heading to Manrope and --font-body to Inter'
+  );
 
   console.log(
     `✓ Test 1 & 2 Passed: 24 unique headers, 24 unique heroes, ${uniqueSectionOrders.size} distinct IA section sequences, ${uniqueReviewVariants.size} review designs, ${uniqueFooterVariants.size} footer architectures, and 24 industry checkout flows verified.`

@@ -21,7 +21,7 @@ export interface ShopOrder {
   uniqueCode: number;
   grossAmount: number;
   currency: string;
-  status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'AMOUNT_MISMATCH';
+  status: 'PENDING' | 'PAID' | 'FAILED' | 'EXPIRED' | 'AMOUNT_MISMATCH' | 'CANCELLED' | 'REFUNDED';
   paymentId?: string;
   paymentUrl?: string;
   createdAt: string;
@@ -30,6 +30,7 @@ export interface ShopOrder {
   paymentMethod?: string;
   disputeReason?: string;
   notes?: string;
+  referralCode?: string;
 }
 
 export class PaymentGateway {
@@ -98,7 +99,8 @@ export class PaymentGateway {
               paidAt: row.paid_at ? new Date(row.paid_at).toISOString() : undefined,
               paymentMethod: row.payment_method || undefined,
               disputeReason: row.dispute_reason || undefined,
-              notes: row.notes || undefined
+              notes: row.notes || undefined,
+              referralCode: typeof row.notes === 'string' ? (row.notes.match(/REF:([A-Z0-9_-]+)/i)?.[1] || undefined) : undefined,
             };
             this.orders.set(ord.orderId, ord);
           }
@@ -235,6 +237,7 @@ export class PaymentGateway {
     expiryMinutes?: number;
     returnUrl?: string;
     callbackUrl?: string;
+    referralCode?: string;
   }): Promise<ShopOrder> {
     return await this.acquireLock(async () => {
       if (!params.items || params.items.length === 0) {
@@ -298,7 +301,8 @@ export class PaymentGateway {
         paymentUrl: paymentResult.paymentUrl,
         createdAt: now.toISOString(),
         expiresAt,
-        notes: `Artopay Sandbox: ${this.adapter.isSandboxMode() ? 'YES' : 'NO'}`
+        notes: `Artopay Sandbox: ${this.adapter.isSandboxMode() ? 'YES' : 'NO'}${params.referralCode ? ` | REF:${params.referralCode.trim().toUpperCase()}` : ''}`,
+        referralCode: params.referralCode ? params.referralCode.trim().toUpperCase() : undefined,
       };
 
       this.orders.set(orderId, newOrder);
@@ -424,6 +428,14 @@ export class PaymentGateway {
       } else if (incomingStatus === 'FAILED') {
         if (order.status === 'PENDING') {
           order.status = 'FAILED';
+        }
+      } else if (incomingStatus === 'CANCELLED') {
+        if (order.status === 'PENDING' || order.status === 'PAID') {
+          order.status = 'CANCELLED';
+        }
+      } else if (incomingStatus === 'REFUNDED') {
+        if (order.status === 'PAID' || order.status === 'PENDING') {
+          order.status = 'REFUNDED';
         }
       } else {
         return {

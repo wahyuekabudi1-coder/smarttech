@@ -1,7 +1,11 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type Language, translations } from '../../i18n';
-import { getLeadAttribution } from '../../lib/leadTracking';
+import {
+  getLeadAttribution,
+  getStoredReferralAttribution,
+  saveReferralAttribution,
+} from '../../lib/leadTracking';
 import {
   PRICING_PACKAGES,
   MOBILE_APP_PACKAGES,
@@ -229,6 +233,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
     budget: prefillBudget || '',
     timeline: '',
     followUpPreference: 'WhatsApp',
+    referralCode: getStoredReferralAttribution()?.referralCode || '',
     communicationConsent: false, // Default tidak dicentang
     marketingConsent: false, // Default tidak dicentang & terpisah
     // Honeypot anti-spam
@@ -566,6 +571,24 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
         ? 'contact'
         : 'consultation';
 
+      const storedReferral = getStoredReferralAttribution();
+      const normalizedReferralInput = formData.referralCode
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '');
+      const finalReferralCode = normalizedReferralInput || storedReferral?.referralCode || undefined;
+      const finalReferralSource = finalReferralCode
+        ? storedReferral &&
+          storedReferral.referralCode === finalReferralCode &&
+          storedReferral.referralSource === 'referral_link'
+          ? 'referral_link'
+          : 'manual_input'
+        : undefined;
+
+      if (finalReferralCode && finalReferralSource === 'manual_input') {
+        saveReferralAttribution(finalReferralCode, { referralSource: 'manual_input' });
+      }
+
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -608,7 +631,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           communicationConsent: formData.communicationConsent,
           marketingConsent: formData.marketingConsent,
           consent: formData.communicationConsent,
-          // Attribution & Demo/Portfolio interest
+          // Attribution, Marketing Referral & Demo/Portfolio interest
+          referralCode: finalReferralCode,
+          referralSource: finalReferralSource,
           leadSource: resolvedLeadSource,
           interestSource: resolvedInterestSource,
           demoInterest: prefillMessage || undefined,
@@ -669,6 +694,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
       budget: prefillBudget || '',
       timeline: '',
       followUpPreference: 'WhatsApp',
+      referralCode: getStoredReferralAttribution()?.referralCode || '',
       communicationConsent: false,
       marketingConsent: false,
       website_url: '',
@@ -1713,6 +1739,36 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           {fieldErrors.followUpPreference}
                         </p>
                       )}
+                    </div>
+
+                    {/* 5b. Kode Referral Marketing (Opsional / Auto-Terisi) */}
+                    <div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                        <label
+                          htmlFor="lead-referral-code"
+                          className="block text-xs font-semibold text-navy"
+                        >
+                          Kode Referral Marketing{' '}
+                          <span className="text-slate-400 font-normal">(opsional)</span>
+                        </label>
+                        {formData.referralCode && (
+                          <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                            Terhubung ke Kode: {formData.referralCode.toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <input
+                        id="lead-referral-code"
+                        type="text"
+                        name="referralCode"
+                        value={formData.referralCode}
+                        onChange={(e) => {
+                          const nextVal = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+                          setFormData((prev) => ({ ...prev, referralCode: nextVal }));
+                        }}
+                        placeholder="Contoh: BUDI10 (otomatis terisi jika membuka link referral)"
+                        className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border bg-white text-sm font-mono uppercase text-navy focus:outline-none focus:border-blue"
+                      />
                     </div>
 
                     {/* 6. Persetujuan Komunikasi (2 Checkbox Terpisah, Default Unchecked) */}

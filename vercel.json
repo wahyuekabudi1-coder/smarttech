@@ -42,9 +42,15 @@
       ]
     },
     {
-      "source": "/(favicon.*|smart-tech-logo.*|screen\\.png)",
+      "source": "/(favicon.*|apple-touch-icon.*|icon-.*|site\\.webmanifest|smart-tech-logo.*|screen\\.png)",
       "headers": [
         { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/site.webmanifest",
+      "headers": [
+        { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
       ]
     }
   ],
@@ -62,7 +68,7 @@
       "destination": "/$1"
     },
     {
-      "source": "/((?!api|images|assets|uploads|sitemap\\.xml|robots\\.txt|favicon|smart-tech-logo|screen\\.png).*)",
+      "source": "/((?!api|images|assets|uploads|sitemap\\.xml|robots\\.txt|favicon|apple-touch-icon|icon-|site\\.webmanifest|smart-tech-logo|screen\\.png).*)",
       "destination": "/index.html"
     }
   ]

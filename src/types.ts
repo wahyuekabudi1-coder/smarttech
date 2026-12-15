@@ -159,6 +159,10 @@ export interface Lead {
   referrer?: string;
   status: LeadStatus;
   assignedMarketing?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   nextFollowUpDate?: string;
   nextFollowUpTime?: string;
   notes: LeadNote[];
@@ -271,6 +275,11 @@ export interface Consultation {
   consultationDate?: string;
   consultationNotes?: string;
   assignedTo: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
+  leadId?: string;
   clientId?: string;
   proposalId?: string;
   projectId?: string;
@@ -292,6 +301,12 @@ export interface Client {
   totalValue: number;
   projectsCount: number;
   notes: string;
+  leadId?: string;
+  consultationId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   meetings: Array<{ id: string; date: string; title: string; notes: string; pic: string }>;
   createdAt: string;
   updatedAt: string;
@@ -300,6 +315,11 @@ export interface Client {
 export interface Proposal {
   id: string;
   consultationId?: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   clientId: string;
   clientName: string;
   clientCompany: string;
@@ -368,6 +388,11 @@ export interface ProjectFile {
 export interface Project {
   id: string;
   proposalId?: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   clientId: string;
   clientName: string;
   title: string;
@@ -389,16 +414,24 @@ export interface Project {
 
 export interface Invoice {
   id: string;
+  invoiceNumber?: string;
   projectId: string;
   projectTitle: string;
   clientId: string;
   clientName: string;
   clientEmail?: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   title: string;
   type: 'DP (Down Payment)' | 'Termin Berkala' | 'Pelunasan Akhir' | 'Maintenance Bulanan';
   amount: number;
+  paidAmount?: number;
+  refundedAmount?: number;
   dueDate: string;
-  status: 'Menunggu Pembayaran' | 'Lunas' | 'Terlambat' | 'Dibatalkan';
+  status: 'Menunggu Pembayaran' | 'Lunas' | 'Terlambat' | 'Jatuh Tempo' | 'Dibatalkan' | 'Refund';
   paymentDate?: string;
   paidAt?: string;
   paymentMethod?: string;
@@ -447,7 +480,9 @@ export interface ActivityLog {
     | 'Settings'
     | 'Portal'
     | 'Auth'
-    | 'Demo';
+    | 'Demo'
+    | 'Marketing'
+    | 'Commission';
   action: string;
   details: string;
 }
@@ -766,3 +801,116 @@ export interface PublicMediaConfig {
   profileImageUrl?: string;
   portfolioImages: Record<string, PortfolioMediaOverride>;
 }
+
+export type ReferralAttributionSource = 'referral_link' | 'manual_input' | 'admin_assigned';
+
+export type MarketingAccountStatus = 'active' | 'inactive';
+
+export interface MarketingAccount {
+  id: string;
+  name: string;
+  email: string;
+  whatsapp: string;
+  referralCode: string;
+  status: MarketingAccountStatus;
+  passwordHash: string;
+  passwordSalt: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketingAccountPublic {
+  id: string;
+  name: string;
+  email: string;
+  whatsapp: string;
+  referralCode: string;
+  referralLink: string;
+  status: MarketingAccountStatus;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type MarketingReferralEventType = 'click' | 'demo_register' | 'lead_submit' | 'manual_entry';
+
+export interface MarketingReferralEvent {
+  id: string;
+  marketingId: string;
+  referralCode: string;
+  eventType: MarketingReferralEventType;
+  leadId?: string;
+  demoSlug?: string;
+  sourcePage?: string;
+  landingPage?: string;
+  visitorKey?: string;
+  createdAt: string;
+}
+
+export type CommissionStatus = 'Pending' | 'Approved' | 'Paid' | 'Cancelled' | 'Refunded';
+
+export interface MarketingCommission {
+  id: string;
+  marketingId: string;
+  referralCode: string;
+  leadId?: string;
+  clientId?: string;
+  clientName?: string;
+  projectId?: string;
+  invoiceId?: string;
+  orderId?: string;
+  transactionRef: string;
+  paymentStageLabel?: string;
+  grossTransactionAmount: number;
+  netPaymentReceived: number;
+  commissionRate: number;
+  commissionAmount: number;
+  status: CommissionStatus;
+  paymentId?: string;
+  notes?: string;
+  approvedAt?: string;
+  approvedBy?: string;
+  paidAt?: string;
+  cancelledAt?: string;
+  cancelReason?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MarketingCommissionPayment {
+  id: string;
+  marketingId: string;
+  marketingName: string;
+  commissionIds: string[];
+  amount: number;
+  paymentDate: string;
+  paymentMethod: string;
+  referenceNumber?: string;
+  notes?: string;
+  paidBy: string;
+  createdAt: string;
+}
+
+export interface ReferralSettings {
+  defaultCommissionRate: number;
+  attributionWindowDays: number;
+  allowManualReferralCode: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface MarketingPerformanceSummary {
+  account: MarketingAccountPublic;
+  totalClicks: number;
+  totalLeads: number;
+  totalDemoRequests: number;
+  totalConvertedClients: number;
+  totalTransactionValue: number;
+  totalCommission: number;
+  pendingCommission: number;
+  approvedCommission: number;
+  paidCommission: number;
+  cancelledCommission: number;
+}
+

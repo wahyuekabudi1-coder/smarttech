@@ -53,6 +53,13 @@ import {
   generateTemporaryClientPassword,
   verifyClientPortalEmailPassword,
 } from './src/server/portalAccessInfo.ts';
+import {
+  checkMarketingLoginRateLimit,
+  resetMarketingLoginRateLimit,
+  issueMarketingToken,
+  revokeMarketingToken,
+  requireMarketingAuth,
+} from './src/server/marketingAuth.ts';
 import type { DemoAnalyticsEventType, Lead, LeadNote, LeadSourceCategory, LeadStatus } from './src/types.ts';
 import {
   PRICING_PACKAGE_BY_ID,
@@ -467,19 +474,25 @@ app.use(
 app.use('/images', (_req: Request, res: Response) => {
   res.status(404).json({ success: false, error: 'Asset gambar tidak ditemukan.' });
 });
-app.get(['/favicon*', '/smart-tech-logo*', '/screen.png'], (req, res, next) => {
-  const safeBaseName = path.basename(req.path);
-  const candidates = [
-    path.join(__dirname, 'public', safeBaseName),
-    path.join(__dirname, safeBaseName),
-  ];
-  const filePath = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
-  if (filePath) {
-    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
-    return res.sendFile(filePath);
+app.get(
+  ['/favicon*', '/apple-touch-icon*', '/icon-*', '/site.webmanifest', '/smart-tech-logo*', '/screen.png'],
+  (req, res, next) => {
+    const safeBaseName = path.basename(req.path);
+    const candidates = [
+      path.join(__dirname, 'public', safeBaseName),
+      path.join(__dirname, safeBaseName),
+    ];
+    const filePath = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+    if (filePath) {
+      if (safeBaseName === 'site.webmanifest') {
+        res.setHeader('Content-Type', 'application/manifest+json; charset=utf-8');
+      }
+      res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      return res.sendFile(filePath);
+    }
+    next();
   }
-  next();
-});
+);
 
 // Existing Smart Tech In-memory Store (preserves 100% existing data & functionality)
 const leads = [
@@ -603,7 +616,7 @@ app.get('/api/services', (req: Request, res: Response) => {
 // ============================================================================
 app.post('/api/checkout', async (req: Request, res: Response) => {
   try {
-    const { customerName, customerEmail, customerPhone, items, returnUrl, callbackUrl } = req.body;
+    const { customerName, customerEmail, customerPhone, items, returnUrl, callbackUrl, referralCode } = req.body;
 
     if (!customerName || !customerEmail) {
       return res.status(400).json({
@@ -619,13 +632,19 @@ app.post('/api/checkout', async (req: Request, res: Response) => {
       });
     }
 
+    const cleanReferralCode =
+      typeof referralCode === 'string' && referralCode.trim()
+        ? referralCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 24)
+        : undefined;
+
     const order = await paymentGateway.createCheckoutOrder({
       customerName,
       customerEmail,
       customerPhone,
       items,
       returnUrl,
-      callbackUrl
+      callbackUrl,
+      referralCode: cleanReferralCode,
     });
 
     res.status(201).json({
@@ -658,6 +677,39 @@ app.post('/api/payment/artopay/webhook', async (req: any, res: Response) => {
   const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}), 'utf8');
 
   const result = await paymentGateway.handleWebhook(rawBody, signature as string, timestamp as string);
+
+  if (result.success && !result.isDuplicate && result.orderId) {
+    try {
+      const order = paymentGateway.getOrder(result.orderId);
+      if (order) {
+        if (order.status === 'PAID') {
+          adminStore.recordPaymentCommission({
+            orderId: order.orderId,
+            grossAmount: order.grossAmount,
+            netPaymentReceived: order.grossAmount,
+            orderCustomerEmail: order.customerEmail,
+            explicitReferralCode: order.referralCode,
+            transactionRef: `ORDER:${order.orderId}`,
+            paymentStageLabel: 'Checkout Payment',
+            actor: 'ArtoPay Webhook',
+          });
+          await adminStore.flushToStorage();
+        } else if (order.status === 'CANCELLED' || order.status === 'REFUNDED') {
+          const cancelledCount = adminStore.cancelCommissionsForOrder(
+            order.orderId,
+            order.status === 'REFUNDED' ? 'Refunded' : 'Cancelled',
+            `Webhook status ${order.status}`,
+            'ArtoPay Webhook'
+          );
+          if (cancelledCount > 0) {
+            await adminStore.flushToStorage();
+          }
+        }
+      }
+    } catch (commErr: any) {
+      console.error('[WebhookCommission] Error processing order commission:', commErr?.message || commErr);
+    }
+  }
 
   res.status(result.statusCode).json({
     success: result.success,
@@ -1236,6 +1288,134 @@ app.post('/api/portal-access-info/client/generate-temp', async (req: Request, re
   }
 });
 
+// ============================================================================
+// 6.7 PUBLIC REFERRAL ATTRIBUTION & ISOLATED MARKETING PORTAL APIS
+// (Placed strictly BEFORE /api/admin requireAdminAuth boundary)
+// ============================================================================
+app.get('/api/referral/resolve/:code', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const rawCode = String(req.params.code || '').trim();
+  if (!rawCode || rawCode.length > 32) {
+    return res.status(400).json({ success: false, valid: false, error: 'Kode referral tidak valid.' });
+  }
+  const account = adminStore.resolveMarketingByReferralCode(rawCode, true);
+  const settings = adminStore.getReferralSettings();
+  if (!account) {
+    return res.status(404).json({
+      success: false,
+      valid: false,
+      error: 'Kode referral tidak ditemukan atau tidak aktif.',
+    });
+  }
+  return res.json({
+    success: true,
+    valid: true,
+    data: {
+      referralCode: account.referralCode,
+      marketingName: account.name,
+      attributionWindowDays: settings.attributionWindowDays,
+      allowManualReferralCode: settings.allowManualReferralCode,
+    },
+  });
+});
+
+app.post('/api/referral/track-click', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 40, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({ success: false, error: 'Terlalu banyak permintaan pelacakan referral.' });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const codeRaw = typeof req.body?.referralCode === 'string' ? req.body.referralCode.trim() : '';
+  if (!codeRaw || codeRaw.length > 32) {
+    return res.status(400).json({ success: false, tracked: false, error: 'Kode referral tidak valid.' });
+  }
+  const result = adminStore.trackReferralClick({
+    referralCode: codeRaw,
+    sourcePage: typeof req.body?.sourcePage === 'string' ? req.body.sourcePage.trim().slice(0, 300) : undefined,
+    landingPage: typeof req.body?.landingPage === 'string' ? req.body.landingPage.trim().slice(0, 300) : undefined,
+    visitorKey: typeof req.body?.visitorKey === 'string' ? req.body.visitorKey.trim().slice(0, 80) : undefined,
+  });
+  if (!result.tracked) {
+    return res.status(404).json({ success: false, tracked: false, error: 'Kode referral tidak ditemukan atau tidak aktif.' });
+  }
+  await adminStore.flushToStorage();
+  const settings = adminStore.getReferralSettings();
+  return res.json({
+    success: true,
+    tracked: true,
+    data: {
+      referralCode: result.referralCode,
+      marketingName: result.marketingName,
+      attributionWindowDays: settings.attributionWindowDays,
+    },
+  });
+});
+
+app.post('/api/marketing/auth/login', async (req: Request, res: Response) => {
+  const rate = checkMarketingLoginRateLimit(req);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      error: `Terlalu banyak percobaan login. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  await adminStore.syncFromPostgresIfStale();
+  const { email, password } = req.body || {};
+  const authRes = adminStore.authenticateMarketingUser(
+    typeof email === 'string' ? email : '',
+    typeof password === 'string' ? password : ''
+  );
+
+  if (!authRes.success || !authRes.account) {
+    return res.status(authRes.code === 'MARKETING_ACCOUNT_INACTIVE' ? 403 : 401).json({
+      success: false,
+      code: authRes.code,
+      error: authRes.error || 'Email atau password marketing tidak sesuai.',
+    });
+  }
+
+  resetMarketingLoginRateLimit(req);
+  const { token, expiresAt } = issueMarketingToken({
+    id: authRes.account.id,
+    email: authRes.account.email,
+    name: authRes.account.name,
+    referralCode: authRes.account.referralCode,
+  });
+  await adminStore.flushToStorage();
+
+  return res.json({
+    success: true,
+    message: 'Login Marketing Dashboard berhasil.',
+    token,
+    expiresAt,
+    user: authRes.account,
+  });
+});
+
+app.post('/api/marketing/auth/logout', requireMarketingAuth, async (req: Request, res: Response) => {
+  const token = (req as any).marketingToken as string;
+  if (token) {
+    revokeMarketingToken(token);
+    await adminStore.flushToStorage();
+  }
+  return res.json({ success: true, message: 'Berhasil keluar dari sesi Marketing Dashboard.' });
+});
+
+app.get('/api/marketing/auth/me', requireMarketingAuth, (req: Request, res: Response) => {
+  const user = (req as any).marketingUser;
+  return res.json({ success: true, user });
+});
+
+app.get('/api/marketing/dashboard', requireMarketingAuth, (req: Request, res: Response) => {
+  const user = (req as any).marketingUser;
+  const dashboard = adminStore.getMarketingDashboardData(user.id);
+  if (!dashboard) {
+    return res.status(404).json({ success: false, error: 'Akun marketing tidak ditemukan.' });
+  }
+  return res.json({ success: true, data: dashboard });
+});
+
 // Enforce Admin Auth globally for ALL remaining /api/admin/* routes
 app.use('/api/admin', requireAdminAuth);
 
@@ -1317,6 +1497,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     additionalFeatures,
     enterpriseSystemNeeds,
     enterpriseIntegrations,
+    referralCode,
+    referralSource,
   } = body;
 
   // 4. Validate required Step 1 fields
@@ -1672,6 +1854,11 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     marketingConsent: marketingConsent === true,
     marketingConsentAt: marketingConsent === true ? nowIso : undefined,
     submissionId: cleanSubmissionId,
+    referralCode: typeof referralCode === 'string' && referralCode.trim() ? referralCode.trim().slice(0, 32) : undefined,
+    referralSource:
+      referralSource === 'manual_input' || referralSource === 'referral_link' || referralSource === 'admin_assigned'
+        ? referralSource
+        : undefined,
     notes: initialNotes,
   }, 'Website Lead Form');
 
@@ -1717,6 +1904,7 @@ app.post('/api/leads', async (req: Request, res: Response) => {
       requestType: lead.requestType,
       followUpPreference: lead.followUpPreference,
       status: lead.status,
+      referralCode: lead.referralCode,
       confirmationEmailStatus,
       createdAt: lead.createdAt,
     },
@@ -1744,6 +1932,8 @@ app.post('/api/inquiry', async (req: Request, res: Response) => {
     leadSource,
     sourcePage,
     formType,
+    referralCode,
+    referralSource,
     website_url,
     _hp,
   } = req.body || {};
@@ -1833,12 +2023,22 @@ app.post('/api/inquiry', async (req: Request, res: Response) => {
     formType: resolvedFormType,
     landingPage: resolvedSourcePage,
     status: 'New Lead',
+    referralCode: typeof referralCode === 'string' && referralCode.trim() ? referralCode.trim().slice(0, 32) : undefined,
+    referralSource:
+      referralSource === 'manual_input' || referralSource === 'referral_link' || referralSource === 'admin_assigned'
+        ? referralSource
+        : undefined,
     consentGiven: true,
     communicationConsent: true,
   }, 'Website Visitor');
 
   // 2. Persist in AdminStore Consultation
   const consultation = adminStore.createConsultation({
+    leadId: lead.id,
+    marketingId: lead.marketingId,
+    referralCode: lead.referralCode,
+    referralSource: lead.referralSource,
+    referralAttributedAt: lead.referralAttributedAt,
     name: cleanName,
     email: cleanEmail,
     phone: cleanPhone || '-',
@@ -2382,6 +2582,15 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
 
   // Private Demo Access: registration ALWAYS starts as Pending Approval, codeStatus = Not Issued, accessStatus = Not Granted
   const resolvedDemoSourcePage = sanitizeSourcePage(body.sourcePage, req) || `/demo/${demo.slug}`;
+  const cleanDemoReferralCode =
+    typeof body.referralCode === 'string' && body.referralCode.trim()
+      ? body.referralCode.trim().slice(0, 32)
+      : undefined;
+  const cleanDemoReferralSource =
+    body.referralSource === 'manual_input' || body.referralSource === 'referral_link'
+      ? body.referralSource
+      : undefined;
+
   const { lead, registration, isRepeatContact } = adminStore.registerDemoAccess({
     fullName,
     email,
@@ -2395,6 +2604,8 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
     sourcePage: resolvedDemoSourcePage,
     referrer: typeof body.referrer === 'string' ? body.referrer.trim().slice(0, 300) : '',
     visitorKey: cleanVisitorKey,
+    referralCode: cleanDemoReferralCode,
+    referralSource: cleanDemoReferralSource,
   });
 
   await adminStore.flushToStorage();
@@ -3924,6 +4135,23 @@ app.post('/api/admin/leads/:id/convert-to-consultation', async (req: Request, re
   }
 });
 
+app.post('/api/admin/leads/:id/convert-to-client', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const result = adminStore.convertLeadToClient(req.params.id as string, actor);
+    await adminStore.flushToStorage();
+    res.json({
+      success: true,
+      message: result.alreadyConverted
+        ? 'Lead ini sudah terhubung dengan data Klien aktif.'
+        : 'Lead berhasil dikonversi menjadi Klien resmi!',
+      data: result,
+    });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message || 'Gagal mengonversi lead menjadi klien' });
+  }
+});
+
 app.delete('/api/admin/leads/:id', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || 'Admin';
   const ok = adminStore.deleteLead(req.params.id as string, actor);
@@ -3987,8 +4215,10 @@ app.get('/api/admin/clients', (req: Request, res: Response) => {
   res.json({ success: true, total: list.length, data: list });
 });
 
-app.post('/api/admin/clients', (req: Request, res: Response) => {
-  const item = adminStore.createClient(req.body, 'Admin');
+app.post('/api/admin/clients', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || 'Admin';
+  const item = adminStore.createClient(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Klien berhasil didaftarkan', data: item });
 });
 
@@ -4016,8 +4246,10 @@ app.get('/api/admin/proposals', (_req: Request, res: Response) => {
   res.json({ success: true, total: list.length, data: list });
 });
 
-app.post('/api/admin/proposals', (req: Request, res: Response) => {
-  const item = adminStore.createProposal(req.body, 'Admin');
+app.post('/api/admin/proposals', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || 'Admin';
+  const item = adminStore.createProposal(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proposal penawaran berhasil dibuat', data: item });
 });
 
@@ -4039,9 +4271,11 @@ app.delete('/api/admin/proposals/:id', (req: Request, res: Response) => {
   res.json({ success: true, message: 'Proposal berhasil dihapus' });
 });
 
-app.post('/api/admin/proposals/:id/convert-to-project', (req: Request, res: Response) => {
+app.post('/api/admin/proposals/:id/convert-to-project', async (req: Request, res: Response) => {
   try {
-    const result = adminStore.convertProposalToProject(req.params.id as string, 'Admin');
+    const actor = (req as any).adminUser?.name || 'Admin';
+    const result = adminStore.convertProposalToProject(req.params.id as string, actor);
+    await adminStore.flushToStorage();
     res.json({
       success: true,
       message: 'Proposal berhasil disetujui & dikonversi menjadi Proyek Aktif!',
@@ -4059,8 +4293,10 @@ app.get('/api/admin/projects', (req: Request, res: Response) => {
   res.json({ success: true, total: list.length, data: list });
 });
 
-app.post('/api/admin/projects', (req: Request, res: Response) => {
-  const item = adminStore.createProject(req.body, 'Admin');
+app.post('/api/admin/projects', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || 'Admin';
+  const item = adminStore.createProject(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proyek berhasil dibuat', data: item });
 });
 
@@ -4106,9 +4342,15 @@ app.get('/api/admin/invoices', (_req: Request, res: Response) => {
   res.json({ success: true, total: list.length, data: list });
 });
 
-app.post('/api/admin/invoices', (req: Request, res: Response) => {
-  const item = adminStore.createInvoice(req.body, 'Admin');
-  res.json({ success: true, message: 'Tagihan berhasil dibuat', data: item });
+app.post('/api/admin/invoices', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || 'Admin';
+    const item = adminStore.createInvoice(req.body, actor);
+    await adminStore.flushToStorage();
+    res.json({ success: true, message: 'Tagihan berhasil dibuat', data: item });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err.message || 'Gagal membuat tagihan' });
+  }
 });
 
 app.get('/api/admin/invoices/:id', (req: Request, res: Response) => {
@@ -4117,15 +4359,48 @@ app.get('/api/admin/invoices/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: item });
 });
 
-app.put('/api/admin/invoices/:id', (req: Request, res: Response) => {
-  const updated = adminStore.updateInvoice(req.params.id as string, req.body, 'Admin');
+app.put('/api/admin/invoices/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || 'Admin';
+  const updated = adminStore.updateInvoice(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Tagihan tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Tagihan berhasil diperbarui', data: updated });
 });
 
-app.delete('/api/admin/invoices/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteInvoice(req.params.id as string, 'Admin');
+app.post('/api/admin/invoices/:id/record-payment', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const result = adminStore.recordInvoicePayment(
+      req.params.id as string,
+      {
+        amount: Number(req.body?.amount),
+        paymentMethod: typeof req.body?.paymentMethod === 'string' ? req.body.paymentMethod : undefined,
+        paymentDate: typeof req.body?.paymentDate === 'string' ? req.body.paymentDate : undefined,
+        stageLabel: typeof req.body?.stageLabel === 'string' ? req.body.stageLabel : undefined,
+        transactionRef: typeof req.body?.transactionRef === 'string' ? req.body.transactionRef : undefined,
+        notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+      },
+      actor
+    );
+    if (!result) return res.status(404).json({ success: false, error: 'Tagihan tidak ditemukan' });
+    await adminStore.flushToStorage();
+    return res.json({
+      success: true,
+      message: result.commission
+        ? `Pembayaran dicatat dan komisi ${result.commission.referralCode} sebesar Rp ${result.commission.commissionAmount.toLocaleString('id-ID')} otomatis tercatat.`
+        : 'Pembayaran tagihan berhasil dicatat.',
+      data: result,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal mencatat pembayaran tagihan.' });
+  }
+});
+
+app.delete('/api/admin/invoices/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || 'Admin';
+  const ok = adminStore.deleteInvoice(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Tagihan tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Tagihan berhasil dihapus' });
 });
 
@@ -4183,6 +4458,264 @@ app.put('/api/admin/settings', (req: Request, res: Response) => {
 
 app.get('/api/admin/activity-logs', (_req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getActivityLogs() });
+});
+
+// ============================================================================
+// 8.5 ADMIN MARKETING REFERRAL & COMMISSION MANAGEMENT APIS
+// (Protected by global requireAdminAuth)
+// ============================================================================
+app.get('/api/admin/marketing/overview', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const data = adminStore.getAdminMarketingOverview({
+    marketingId: typeof req.query.marketingId === 'string' ? req.query.marketingId : undefined,
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+  });
+  return res.json({ success: true, data });
+});
+
+app.get('/api/admin/marketing/accounts', async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getAllMarketingAccounts() });
+});
+
+app.post('/api/admin/marketing/accounts', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const created = adminStore.createMarketingAccount(
+      {
+        name: typeof req.body?.name === 'string' ? req.body.name : '',
+        email: typeof req.body?.email === 'string' ? req.body.email : '',
+        whatsapp: typeof req.body?.whatsapp === 'string' ? req.body.whatsapp : '',
+        referralCode: typeof req.body?.referralCode === 'string' ? req.body.referralCode : undefined,
+        password: typeof req.body?.password === 'string' ? req.body.password : '',
+        status: req.body?.status === 'inactive' ? 'inactive' : 'active',
+        notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+      },
+      actor
+    );
+    await adminStore.flushToStorage();
+    return res.status(201).json({
+      success: true,
+      message: `Akun marketing ${created.name} (${created.referralCode}) berhasil dibuat.`,
+      data: created,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal membuat akun marketing.' });
+  }
+});
+
+app.put('/api/admin/marketing/accounts/:id', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const updated = adminStore.updateMarketingAccount(
+      String(req.params.id || ''),
+      {
+        name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+        email: typeof req.body?.email === 'string' ? req.body.email : undefined,
+        whatsapp: typeof req.body?.whatsapp === 'string' ? req.body.whatsapp : undefined,
+        referralCode: typeof req.body?.referralCode === 'string' ? req.body.referralCode : undefined,
+        password: typeof req.body?.password === 'string' ? req.body.password : undefined,
+        status: req.body?.status === 'active' || req.body?.status === 'inactive' ? req.body.status : undefined,
+        notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+      },
+      actor
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Akun marketing tidak ditemukan.' });
+    }
+    await adminStore.flushToStorage();
+    return res.json({
+      success: true,
+      message: 'Profil akun marketing berhasil diperbarui.',
+      data: updated,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal memperbarui akun marketing.' });
+  }
+});
+
+app.get('/api/admin/marketing/referrals', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const overview = adminStore.getAdminMarketingOverview({
+    marketingId: typeof req.query.marketingId === 'string' ? req.query.marketingId : undefined,
+  });
+  return res.json({
+    success: true,
+    data: {
+      events: overview.referrals,
+      referredLeads: overview.referredLeads,
+    },
+  });
+});
+
+app.get('/api/admin/marketing/performance', async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getMarketingPerformanceSummaries() });
+});
+
+app.get('/api/admin/marketing/commissions', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const overview = adminStore.getAdminMarketingOverview({
+    marketingId: typeof req.query.marketingId === 'string' ? req.query.marketingId : undefined,
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+  });
+  return res.json({ success: true, data: overview.commissions });
+});
+
+app.get('/api/admin/marketing/commissions/export', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const overview = adminStore.getAdminMarketingOverview({
+    marketingId: typeof req.query.marketingId === 'string' ? req.query.marketingId : undefined,
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+  });
+
+  const headers = [
+    'Commission ID',
+    'Tanggal',
+    'Marketing',
+    'Kode Referral',
+    'Nama Klien',
+    'Invoice ID',
+    'Order ID',
+    'Referensi Transaksi',
+    'Tahap Pembayaran',
+    'Nilai Transaksi Bruto',
+    'Pembayaran Bersih Diterima',
+    'Persentase Komisi (%)',
+    'Nominal Komisi (IDR)',
+    'Status',
+    'Payment ID',
+    'Tanggal Disetujui',
+    'Tanggal Dibayar',
+    'Alasan Pembatalan / Refund',
+  ];
+
+  const rows = overview.commissions.map((c) =>
+    [
+      c.id,
+      c.createdAt,
+      c.marketingName || '',
+      c.referralCode,
+      c.clientName || '',
+      c.invoiceId || '',
+      c.orderId || '',
+      c.transactionRef,
+      c.paymentStageLabel || '',
+      c.grossTransactionAmount,
+      c.netPaymentReceived,
+      c.commissionRate,
+      c.commissionAmount,
+      c.status,
+      c.paymentId || '',
+      c.approvedAt || '',
+      c.paidAt || '',
+      c.cancelReason || '',
+    ]
+      .map(csvEscapeCell)
+      .join(',')
+  );
+
+  const csvBody = '\uFEFF' + [headers.map(csvEscapeCell).join(','), ...rows].join('\r\n');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="smarttech-marketing-commissions-${todayStr}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  return res.status(200).send(csvBody);
+});
+
+app.post('/api/admin/marketing/commissions/:id/approve', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const updated = adminStore.approveCommission(
+      String(req.params.id || ''),
+      actor,
+      typeof req.body?.notes === 'string' ? req.body.notes : undefined
+    );
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Data komisi tidak ditemukan.' });
+    }
+    await adminStore.flushToStorage();
+    return res.json({ success: true, message: 'Komisi marketing berhasil disetujui.', data: updated });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal menyetujui komisi.' });
+  }
+});
+
+app.post('/api/admin/marketing/commissions/:id/cancel', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const reason = typeof req.body?.reason === 'string' && req.body.reason.trim()
+      ? req.body.reason.trim()
+      : 'Dibatalkan oleh Admin';
+    const updated = adminStore.cancelCommission(String(req.params.id || ''), reason, actor);
+    if (!updated) {
+      return res.status(404).json({ success: false, error: 'Data komisi tidak ditemukan.' });
+    }
+    await adminStore.flushToStorage();
+    return res.json({ success: true, message: 'Komisi marketing berhasil dibatalkan.', data: updated });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal membatalkan komisi.' });
+  }
+});
+
+app.get('/api/admin/marketing/payments', async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getAdminMarketingOverview().payments });
+});
+
+app.post('/api/admin/marketing/payments', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const result = adminStore.payCommissions(
+      {
+        marketingId: typeof req.body?.marketingId === 'string' ? req.body.marketingId : '',
+        commissionIds: Array.isArray(req.body?.commissionIds) ? req.body.commissionIds : [],
+        paymentDate: typeof req.body?.paymentDate === 'string' ? req.body.paymentDate : undefined,
+        paymentMethod: typeof req.body?.paymentMethod === 'string' ? req.body.paymentMethod : 'Transfer Bank BCA',
+        referenceNumber: typeof req.body?.referenceNumber === 'string' ? req.body.referenceNumber : undefined,
+        notes: typeof req.body?.notes === 'string' ? req.body.notes : undefined,
+      },
+      actor
+    );
+    await adminStore.flushToStorage();
+    return res.status(201).json({
+      success: true,
+      message: `Pembayaran komisi ${result.payment.id} sebesar Rp ${result.payment.amount.toLocaleString('id-ID')} berhasil dicatat.`,
+      data: result,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal memproses pembayaran komisi.' });
+  }
+});
+
+app.get('/api/admin/marketing/settings', async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getReferralSettings() });
+});
+
+app.put('/api/admin/marketing/settings', async (req: Request, res: Response) => {
+  try {
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+    const updated = adminStore.updateReferralSettings(
+      {
+        defaultCommissionRate: req.body?.defaultCommissionRate,
+        attributionWindowDays: req.body?.attributionWindowDays,
+        allowManualReferralCode: req.body?.allowManualReferralCode,
+      },
+      actor
+    );
+    await adminStore.flushToStorage();
+    return res.json({
+      success: true,
+      message: `Pengaturan referral diperbarui (Komisi default: ${updated.defaultCommissionRate}%).`,
+      data: updated,
+    });
+  } catch (err: any) {
+    return res.status(400).json({ success: false, error: err.message || 'Gagal memperbarui pengaturan referral.' });
+  }
 });
 
 // Admin Pricing Packages Management (Protected by requireAdminAuth)
@@ -4862,6 +5395,8 @@ function isNoIndexRoute(rawUrl: string): boolean {
   return (
     clean === '/admin' ||
     clean.startsWith('/admin/') ||
+    clean === '/marketing' ||
+    clean.startsWith('/marketing/') ||
     clean === '/portal' ||
     clean.startsWith('/portal/') ||
     (clean.startsWith('/demo') && clean !== '/demos') ||

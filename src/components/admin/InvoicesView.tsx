@@ -35,6 +35,13 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     status: 'Menunggu Pembayaran',
   });
 
+  // Staged / Partial Payment Form
+  const [partialAmount, setPartialAmount] = useState<string>('');
+  const [partialMethod, setPartialMethod] = useState('Transfer Bank BCA');
+  const [partialStageLabel, setPartialStageLabel] = useState('');
+  const [partialNotes, setPartialNotes] = useState('');
+  const [recordingPayment, setRecordingPayment] = useState(false);
+
   const fetchList = async () => {
     setLoading(true);
     try {
@@ -113,6 +120,43 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       }
     } catch (err: any) {
       onToast('Error', err.message);
+    }
+  };
+
+  const handleRecordPartialPayment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected || recordingPayment) return;
+    const numericAmount = Math.round(Number(partialAmount) || 0);
+    if (numericAmount <= 0) {
+      onToast('Nominal Tidak Valid', 'Masukkan nominal pembayaran bersih lebih dari Rp 0.');
+      return;
+    }
+    setRecordingPayment(true);
+    try {
+      const res = await adminFetch(`/api/admin/invoices/${selected.id}/record-payment`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          amount: numericAmount,
+          paymentMethod: partialMethod,
+          stageLabel: partialStageLabel.trim() || undefined,
+          notes: partialNotes.trim() || undefined,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success && data.data?.invoice) {
+        setSelected(data.data.invoice);
+        setPartialAmount('');
+        setPartialStageLabel('');
+        setPartialNotes('');
+        onToast('Pembayaran Dicatat', data.message || 'Pembayaran bertahap berhasil dicatat.');
+      } else {
+        onToast('Gagal', data.error || 'Gagal mencatat pembayaran.');
+      }
+    } catch (err: any) {
+      onToast('Error', err.message);
+    } finally {
+      setRecordingPayment(false);
     }
   };
 
@@ -289,6 +333,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 <option value="Lunas">Lunas</option>
                 <option value="Terlambat">Terlambat</option>
                 <option value="Dibatalkan">Dibatalkan</option>
+                <option value="Refund">Refund</option>
               </select>
             </div>
           </div>
@@ -327,11 +372,18 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 className={`px-2 py-0.5 rounded-full text-[10px] font-mono font-bold ${
                   selected.status === 'Lunas'
                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : selected.status === 'Dibatalkan' || selected.status === 'Refund'
+                    ? 'bg-rose-50 text-rose-700 border border-rose-200'
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
               >
                 {selected.status}
               </span>
+              {selected.referralCode && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Referral: {selected.referralCode}
+                </span>
+              )}
             </div>
             <h2 className="font-heading font-extrabold text-2xl text-navy">
               {selected.title}
@@ -427,9 +479,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 <span className="text-navy font-bold">BCA 8820-192-888 a.n. PT SMART TECH REKAYASA DIGITAL</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
+                <span className="text-slate-400">Total Pembayaran Bersih Diterima:</span>
+                <span className="text-emerald-700 font-bold">
+                  Rp {(selected.paidAmount ?? (selected.status === 'Lunas' ? selected.amount : 0)).toLocaleString('id-ID')} / Rp {(selected.amount || 0).toLocaleString('id-ID')}
+                </span>
+              </div>
+              <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
                 <span className="text-slate-400">Status Administrasi:</span>
                 <span className="text-blue font-semibold">
-                  {selected.status === 'Lunas' ? 'Lunas (Verifikasi Manual Diterima)' : 'Menunggu Konfirmasi Transfer Klien'}
+                  {selected.status === 'Lunas' ? 'Lunas (Verifikasi Manual Diterima)' : selected.status}
                 </span>
               </div>
               {(selected.paidAt || selected.paymentDate) && (
@@ -439,6 +497,67 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 </div>
               )}
             </div>
+
+            {selected.status !== 'Lunas' && selected.status !== 'Dibatalkan' && selected.status !== 'Refund' && (
+              <form
+                onSubmit={handleRecordPartialPayment}
+                className="p-4 bg-white rounded-xl border border-blue-200 space-y-3"
+              >
+                <span className="text-xs font-semibold text-navy block">
+                  Catat Pembayaran Bertahap / Termin Diterima (Otomatis Hitung Komisi Referral)
+                </span>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Nominal Diterima (Rp) *</label>
+                    <input
+                      type="number"
+                      required
+                      min={1}
+                      max={Math.max(1, (selected.amount || 0) - (selected.paidAmount || 0))}
+                      value={partialAmount}
+                      onChange={(e) => setPartialAmount(e.target.value)}
+                      placeholder="Contoh: 5000000"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono text-navy"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Tahap Pembayaran</label>
+                    <input
+                      type="text"
+                      value={partialStageLabel}
+                      onChange={(e) => setPartialStageLabel(e.target.value)}
+                      placeholder="Misal: DP Tahap 1"
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-semibold text-slate-600 mb-1">Metode</label>
+                    <input
+                      type="text"
+                      value={partialMethod}
+                      onChange={(e) => setPartialMethod(e.target.value)}
+                      className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
+                    />
+                  </div>
+                </div>
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <input
+                    type="text"
+                    value={partialNotes}
+                    onChange={(e) => setPartialNotes(e.target.value)}
+                    placeholder="Catatan referensi transfer (opsional)"
+                    className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy"
+                  />
+                  <button
+                    type="submit"
+                    disabled={recordingPayment}
+                    className="px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer shrink-0"
+                  >
+                    {recordingPayment ? 'Menyimpan...' : 'Simpan Pembayaran Bertahap'}
+                  </button>
+                </div>
+              </form>
+            )}
           </div>
         </div>
       </div>
@@ -495,7 +614,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     </td>
                     <td className="p-3.5">
                       <span className="font-semibold text-navy block text-sm">{inv.title}</span>
-                      <span className="text-[11px] text-slate-500 block">{inv.clientName}</span>
+                      <span className="text-[11px] text-slate-500 block">
+                        {inv.clientName}
+                        {inv.referralCode ? ` · Ref: ${inv.referralCode}` : ''}
+                      </span>
                     </td>
                     <td className="p-3.5 font-mono font-bold text-navy">
                       Rp {(inv.amount || 0).toLocaleString('id-ID')}

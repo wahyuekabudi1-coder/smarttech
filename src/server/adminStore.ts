@@ -48,6 +48,17 @@ import type {
   MediaAssetRecord,
   PortfolioMediaOverride,
   PublicMediaConfig,
+  ReferralAttributionSource,
+  MarketingAccountStatus,
+  MarketingAccount,
+  MarketingAccountPublic,
+  MarketingReferralEventType,
+  MarketingReferralEvent,
+  CommissionStatus,
+  MarketingCommission,
+  MarketingCommissionPayment,
+  ReferralSettings,
+  MarketingPerformanceSummary,
 } from '../types.ts';
 import { DEMO_LIST } from '../data/demoWebsites.ts';
 import {
@@ -142,9 +153,21 @@ export interface ActivityLog {
     | 'Settings'
     | 'Portal'
     | 'Auth'
-    | 'Demo';
+    | 'Demo'
+    | 'Marketing'
+    | 'Commission';
   action: string;
   details: string;
+}
+
+export interface StoredMarketingSession {
+  id: string;
+  marketingId: string;
+  email: string;
+  tokenHash: string;
+  createdAt: string;
+  expiresAt: string;
+  revokedAt?: string | null;
 }
 
 export interface Consultation {
@@ -174,6 +197,11 @@ export interface Consultation {
   consultationDate?: string;
   consultationNotes?: string;
   assignedTo: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   clientId?: string;
   proposalId?: string;
   projectId?: string;
@@ -195,6 +223,12 @@ export interface Client {
   totalValue: number;
   projectsCount: number;
   notes: string;
+  leadId?: string;
+  consultationId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   meetings: Array<{ id: string; date: string; title: string; notes: string; pic: string }>;
   createdAt: string;
   updatedAt: string;
@@ -203,6 +237,11 @@ export interface Client {
 export interface Proposal {
   id: string;
   consultationId?: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   clientId: string;
   clientName: string;
   clientCompany: string;
@@ -280,6 +319,11 @@ export interface Project {
   clientName: string;
   clientEmail: string;
   proposalId?: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   pic: string;
   teamMembers: Array<{ name: string; role: string }>;
   startDate: string;
@@ -310,11 +354,18 @@ export interface Invoice {
   clientId: string;
   clientName: string;
   clientEmail: string;
+  leadId?: string;
+  marketingId?: string;
+  referralCode?: string;
+  referralSource?: ReferralAttributionSource;
+  referralAttributedAt?: string;
   title: string;
   type: 'DP (Uang Muka)' | 'Termin Berkala' | 'Pelunasan Akhir' | 'Tagihan Custom';
   amount: number;
+  paidAmount?: number;
+  refundedAmount?: number;
   dueDate: string;
-  status: 'Menunggu Pembayaran' | 'Lunas' | 'Jatuh Tempo' | 'Dibatalkan';
+  status: 'Menunggu Pembayaran' | 'Lunas' | 'Jatuh Tempo' | 'Dibatalkan' | 'Refund';
   paymentUrl?: string;
   paymentMethod?: string;
   paidAt?: string;
@@ -402,6 +453,12 @@ export interface AdminStoreData {
   dataDeletionRequests?: DataDeletionRequest[];
   mediaAssets?: MediaAssetRecord[];
   portfolioImages?: Record<string, PortfolioMediaOverride>;
+  marketingAccounts?: MarketingAccount[];
+  marketingSessions?: StoredMarketingSession[];
+  marketingReferrals?: MarketingReferralEvent[];
+  marketingCommissions?: MarketingCommission[];
+  marketingCommissionPayments?: MarketingCommissionPayment[];
+  referralSettings?: ReferralSettings;
 }
 
 // ============================================================================
@@ -639,6 +696,9 @@ export class AdminStore {
           needsPersist = true;
         }
         if (this.migrateLegacyDemoAssets(parsed)) {
+          needsPersist = true;
+        }
+        if (this.ensureMarketingCollections(parsed)) {
           needsPersist = true;
         }
         if (needsPersist) {
@@ -1284,6 +1344,45 @@ export class AdminStore {
     const marketingConsent = Boolean(payload.marketingConsent);
     const resolvedSourcePage = (payload.sourcePage || payload.landingPage || '').trim();
 
+    // Server-side referral attribution resolution (never trusts arbitrary marketingId if invalid)
+    let resolvedAttr: {
+      marketingId: string;
+      referralCode: string;
+      referralSource: ReferralAttributionSource;
+      referralAttributedAt: string;
+      marketingName: string;
+    } | null = null;
+    if (payload.referralCode && payload.referralCode.trim()) {
+      const mkt = this.resolveMarketingByReferralCode(payload.referralCode, true);
+      if (mkt) {
+        resolvedAttr = {
+          marketingId: mkt.id,
+          referralCode: mkt.referralCode,
+          referralSource: payload.referralSource || 'referral_link',
+          referralAttributedAt: payload.referralAttributedAt || now,
+          marketingName: mkt.name,
+        };
+      }
+    } else if (payload.marketingId) {
+      const mkt = this.getMarketingAccountById(payload.marketingId);
+      if (mkt && mkt.status === 'active') {
+        resolvedAttr = {
+          marketingId: mkt.id,
+          referralCode: mkt.referralCode,
+          referralSource: payload.referralSource || 'admin_assigned',
+          referralAttributedAt: payload.referralAttributedAt || now,
+          marketingName: mkt.name,
+        };
+      }
+    }
+
+    const assignedMarketingName =
+      payload.assignedMarketing && payload.assignedMarketing !== 'Belum Ditugaskan'
+        ? payload.assignedMarketing
+        : resolvedAttr
+          ? resolvedAttr.marketingName
+          : 'Belum Ditugaskan';
+
     const lead: Lead = {
       id,
       name: (payload.name || '').trim(),
@@ -1307,7 +1406,11 @@ export class AdminStore {
       landingPage: (payload.landingPage || resolvedSourcePage || '').trim(),
       referrer: (payload.referrer || '').trim(),
       status: (payload.status as LeadStatus) || 'New Lead',
-      assignedMarketing: payload.assignedMarketing || 'Belum Ditugaskan',
+      assignedMarketing: assignedMarketingName,
+      marketingId: resolvedAttr?.marketingId,
+      referralCode: resolvedAttr?.referralCode,
+      referralSource: resolvedAttr?.referralSource,
+      referralAttributedAt: resolvedAttr?.referralAttributedAt,
       nextFollowUpDate: payload.nextFollowUpDate || '',
       nextFollowUpTime: payload.nextFollowUpTime || '',
       notes: payload.notes || [],
@@ -1320,7 +1423,7 @@ export class AdminStore {
           date: now,
           user: actor,
           action: 'New Lead Masuk',
-          note: `Lead diterima dari sumber "${payload.source || 'Direct Traffic'}"${resolvedSourcePage ? ` (${resolvedSourcePage})` : ''}${payload.serviceInterest ? ` • Layanan: ${payload.serviceInterest}` : ''}${payload.interestSource ? ` • Ketertarikan: ${payload.interestSource}` : ''}`,
+          note: `Lead diterima dari sumber "${payload.source || 'Direct Traffic'}"${resolvedSourcePage ? ` (${resolvedSourcePage})` : ''}${payload.serviceInterest ? ` • Layanan: ${payload.serviceInterest}` : ''}${payload.interestSource ? ` • Ketertarikan: ${payload.interestSource}` : ''}${resolvedAttr ? ` • Referral: ${resolvedAttr.referralCode} (${resolvedAttr.marketingName})` : ''}`,
         },
       ],
       followUpHistory: payload.followUpHistory || [],
@@ -1346,6 +1449,17 @@ export class AdminStore {
     };
 
     this.data.leads.unshift(lead);
+
+    if (resolvedAttr && payload.formType !== 'private_demo_registration') {
+      this.recordMarketingReferralEvent({
+        marketingId: resolvedAttr.marketingId,
+        referralCode: resolvedAttr.referralCode,
+        eventType: resolvedAttr.referralSource === 'manual_input' ? 'manual_entry' : 'lead_submit',
+        leadId: lead.id,
+        sourcePage: resolvedSourcePage || undefined,
+        landingPage: lead.landingPage || undefined,
+      });
+    }
 
     // Create internal admin notification
     const notif = this.createNotification({
@@ -1625,7 +1739,7 @@ export class AdminStore {
       }
     }
 
-    // Buat konsultasi baru secara seamless
+    // Buat konsultasi baru secara seamless dengan menjaga atribusi referral
     const consultation = this.createConsultation({
       name: lead.name,
       email: lead.email || 'belum-diisi@domain.id',
@@ -1641,6 +1755,11 @@ export class AdminStore {
       priority: 'Tinggi',
       status: 'Baru Masuk',
       assignedTo: lead.assignedMarketing && lead.assignedMarketing !== 'Belum Ditugaskan' ? lead.assignedMarketing : 'Aditya Pratama (Technical Lead)',
+      leadId: lead.id,
+      marketingId: lead.marketingId,
+      referralCode: lead.referralCode,
+      referralSource: lead.referralSource,
+      referralAttributedAt: lead.referralAttributedAt,
     }, actor);
 
     const legacyStatuses = new Set(['Baru', 'Belum Dihubungi', 'Sudah Dihubungi', 'Tertarik', 'Follow-up Lagi', 'Tidak Tertarik', 'Menjadi Klien']);
@@ -1671,6 +1790,13 @@ export class AdminStore {
     if (idx === -1) return false;
 
     const removed = this.data.leads.splice(idx, 1)[0];
+    if (Array.isArray(this.data.notifications)) {
+      for (const notif of this.data.notifications) {
+        if (notif.leadId === id) {
+          notif.leadId = undefined;
+        }
+      }
+    }
     this.saveData();
     if (pool) {
       deleteLeadInPostgres(id).catch(() => {});
@@ -1806,6 +1932,13 @@ export class AdminStore {
 
   public createConsultation(payload: Partial<Consultation>, actor = 'Admin') {
     const id = `CNS-2026-${String(this.data.consultations.length + 1).padStart(3, '0')}`;
+    const linkedLead = payload.leadId ? this.getLeadById(payload.leadId) : undefined;
+    const attr = this.resolveEntityAttribution({
+      marketingId: payload.marketingId || linkedLead?.marketingId,
+      referralCode: payload.referralCode || linkedLead?.referralCode,
+      referralSource: payload.referralSource || linkedLead?.referralSource,
+      referralAttributedAt: payload.referralAttributedAt || linkedLead?.referralAttributedAt,
+    });
     const item: Consultation = {
       id,
       name: payload.name || 'Calon Klien',
@@ -1822,6 +1955,11 @@ export class AdminStore {
       consultationDate: payload.consultationDate,
       consultationNotes: payload.consultationNotes || '',
       assignedTo: payload.assignedTo || 'Aditya Pratama (Technical Lead)',
+      leadId: payload.leadId || linkedLead?.id,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString(),
       history: [
@@ -1906,6 +2044,32 @@ export class AdminStore {
     const id = `CLI-${String(this.data.clients.length + 1).padStart(3, '0')}`;
     const code = `${payload.company ? payload.company.substring(0, 3).toUpperCase() : 'CLI'}-${Math.floor(1000 + Math.random() * 9000)}`;
 
+    const linkedConsultation = payload.consultationId
+      ? this.getConsultationById(payload.consultationId)
+      : undefined;
+    let linkedLead = payload.leadId
+      ? this.getLeadById(payload.leadId)
+      : linkedConsultation?.leadId
+        ? this.getLeadById(linkedConsultation.leadId)
+        : undefined;
+
+    if (!linkedLead && (payload.email || payload.phone)) {
+      const cleanEmail = (payload.email || '').trim().toLowerCase();
+      const canonicalPhone = this.normalizeWhatsAppCanonical(payload.phone || '');
+      linkedLead = (this.data.leads || []).find((l) => {
+        const lEmail = (l.email || '').trim().toLowerCase();
+        const lWa = this.normalizeWhatsAppCanonical(l.whatsapp || l.phone || '');
+        return Boolean((cleanEmail && lEmail === cleanEmail) || (canonicalPhone && lWa === canonicalPhone));
+      });
+    }
+
+    const attr = this.resolveEntityAttribution({
+      marketingId: payload.marketingId || linkedConsultation?.marketingId || linkedLead?.marketingId,
+      referralCode: payload.referralCode || linkedConsultation?.referralCode || linkedLead?.referralCode,
+      referralSource: payload.referralSource || linkedConsultation?.referralSource || linkedLead?.referralSource,
+      referralAttributedAt: payload.referralAttributedAt || linkedConsultation?.referralAttributedAt || linkedLead?.referralAttributedAt,
+    });
+
     const item: Client = {
       id,
       name: payload.name || 'Nama Klien',
@@ -1919,15 +2083,85 @@ export class AdminStore {
       totalValue: payload.totalValue || 0,
       projectsCount: payload.projectsCount || 0,
       notes: payload.notes || '',
+      leadId: payload.leadId || linkedLead?.id || linkedConsultation?.leadId,
+      consultationId: payload.consultationId || linkedConsultation?.id,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       meetings: payload.meetings || [],
       createdAt: new Date().toISOString(),
       updatedAt: new Date().toISOString()
     };
 
     this.data.clients.unshift(item);
-    this.logActivity(actor, 'Client', 'Tambah Klien Baru', `${item.id}: ${item.name} (${item.company})`);
+
+    if (linkedLead) {
+      linkedLead.clientId = item.id;
+      if (attr && !linkedLead.marketingId) {
+        linkedLead.marketingId = attr.marketingId;
+        linkedLead.referralCode = attr.referralCode;
+        linkedLead.referralSource = attr.referralSource;
+        linkedLead.referralAttributedAt = attr.referralAttributedAt;
+      }
+      linkedLead.updatedAt = new Date().toISOString();
+    }
+    if (linkedConsultation && !linkedConsultation.clientId) {
+      linkedConsultation.clientId = item.id;
+      linkedConsultation.updatedAt = new Date().toISOString();
+    }
+
+    this.logActivity(actor, 'Client', 'Tambah Klien Baru', `${item.id}: ${item.name} (${item.company})${item.referralCode ? ` [Ref: ${item.referralCode}]` : ''}`);
     this.saveData();
     return item;
+  }
+
+  public convertLeadToClient(leadId: string, actor = 'Admin'): { lead: Lead; client: Client; alreadyConverted: boolean } {
+    const lead = this.getLeadById(leadId);
+    if (!lead) {
+      throw new Error('Data Lead tidak ditemukan');
+    }
+    if (lead.clientId) {
+      const existing = this.getClientById(lead.clientId);
+      if (existing) {
+        return { lead, client: existing, alreadyConverted: true };
+      }
+    }
+    const client = this.createClient({
+      name: lead.name,
+      company: lead.company || lead.name,
+      email: lead.email || `${lead.id.toLowerCase()}@klien.smarttechindo.com`,
+      phone: lead.whatsapp || lead.phone || '-',
+      industry: lead.industry || 'Teknologi & Bisnis',
+      type: 'Klien Aktif',
+      address: lead.address || 'Jakarta, Indonesia',
+      notes: `Dikonversi dari Lead ${lead.id}${lead.referralCode ? ` (Referral ${lead.referralCode})` : ''}.`,
+      leadId: lead.id,
+      consultationId: lead.consultationId,
+      marketingId: lead.marketingId,
+      referralCode: lead.referralCode,
+      referralSource: lead.referralSource,
+      referralAttributedAt: lead.referralAttributedAt,
+    }, actor);
+
+    const now = new Date().toISOString();
+    lead.clientId = client.id;
+    lead.status = 'Won';
+    lead.updatedAt = now;
+    lead.activities.unshift({
+      id: this.generateLeadActivityId(),
+      leadId: lead.id,
+      activityType: 'conversion',
+      date: now,
+      user: actor,
+      action: 'Konversi Menjadi Klien',
+      note: `Lead resmi dikonversi menjadi Klien ${client.id} (${client.company}).`,
+    });
+    this.saveData();
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
+    return { lead, client, alreadyConverted: false };
   }
 
   public updateClient(id: string, payload: Partial<Client>, actor = 'Admin') {
@@ -1970,9 +2204,23 @@ export class AdminStore {
     const dpPct = payload.paymentTerms?.dpPercentage || 50;
     const settlementPct = payload.paymentTerms?.settlementPercentage || 50;
 
+    const linkedClient = payload.clientId ? this.getClientById(payload.clientId) : undefined;
+    const linkedCons = payload.consultationId ? this.getConsultationById(payload.consultationId) : undefined;
+    const attr = this.resolveEntityAttribution({
+      marketingId: payload.marketingId || linkedClient?.marketingId || linkedCons?.marketingId,
+      referralCode: payload.referralCode || linkedClient?.referralCode || linkedCons?.referralCode,
+      referralSource: payload.referralSource || linkedClient?.referralSource || linkedCons?.referralSource,
+      referralAttributedAt: payload.referralAttributedAt || linkedClient?.referralAttributedAt || linkedCons?.referralAttributedAt,
+    });
+
     const item: Proposal = {
       id,
       consultationId: payload.consultationId,
+      leadId: payload.leadId || linkedClient?.leadId || linkedCons?.leadId,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       clientId: payload.clientId || 'CLI-001',
       clientName: payload.clientName || 'Klien',
       clientCompany: payload.clientCompany || 'Perusahaan',
@@ -2102,6 +2350,15 @@ export class AdminStore {
     proposal.approvedAt = new Date().toISOString();
     proposal.updatedAt = new Date().toISOString();
 
+    const linkedClient = this.getClientById(proposal.clientId);
+    const attr = this.resolveEntityAttribution({
+      marketingId: proposal.marketingId || linkedClient?.marketingId,
+      referralCode: proposal.referralCode || linkedClient?.referralCode,
+      referralSource: proposal.referralSource || linkedClient?.referralSource,
+      referralAttributedAt: proposal.referralAttributedAt || linkedClient?.referralAttributedAt,
+    });
+    const resolvedLeadId = proposal.leadId || linkedClient?.leadId;
+
     // 1. Create Project
     const projectId = `PRJ-2026-${String(this.data.projects.length + 1).padStart(2, '0')}`;
     const project: Project = {
@@ -2109,8 +2366,13 @@ export class AdminStore {
       name: proposal.title,
       clientId: proposal.clientId,
       clientName: proposal.clientName,
-      clientEmail: this.getClientById(proposal.clientId)?.email || '',
+      clientEmail: linkedClient?.email || '',
       proposalId: proposal.id,
+      leadId: resolvedLeadId,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       pic: 'Aditya Pratama (Technical Lead)',
       teamMembers: [
         { name: 'Aditya Pratama', role: 'Lead Architect' },
@@ -2190,7 +2452,7 @@ export class AdminStore {
 
     this.data.projects.unshift(project);
 
-    // 2. Create DP Invoice
+    // 2. Create DP Invoice (preserving referral attribution)
     const invoiceId = `INV-2026-${String(this.data.invoices.length + 1).padStart(3, '0')}`;
     const dpInvoice: Invoice = {
       id: invoiceId,
@@ -2200,6 +2462,11 @@ export class AdminStore {
       clientId: proposal.clientId,
       clientName: proposal.clientName,
       clientEmail: project.clientEmail,
+      leadId: resolvedLeadId,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       title: `DP ${proposal.paymentTerms.dpPercentage}% - Kickoff Proyek ${project.name}`,
       type: 'DP (Uang Muka)',
       amount: proposal.paymentTerms.dpAmount,
@@ -2214,12 +2481,11 @@ export class AdminStore {
     this.data.invoices.unshift(dpInvoice);
 
     // 3. Update Client status & stats
-    const client = this.getClientById(proposal.clientId);
-    if (client) {
-      client.type = 'Klien Aktif';
-      client.totalValue += proposal.totalPrice;
-      client.projectsCount += 1;
-      client.updatedAt = new Date().toISOString();
+    if (linkedClient) {
+      linkedClient.type = 'Klien Aktif';
+      linkedClient.totalValue += proposal.totalPrice;
+      linkedClient.projectsCount += 1;
+      linkedClient.updatedAt = new Date().toISOString();
     }
 
     // 4. Update Consultation if linked
@@ -2229,6 +2495,16 @@ export class AdminStore {
         c.status = 'Proyek Dimulai';
         c.projectId = project.id;
         c.updatedAt = new Date().toISOString();
+      }
+    }
+
+    // 5. Mark linked Lead as Won when project starts
+    if (resolvedLeadId) {
+      const linkedLead = this.getLeadById(resolvedLeadId);
+      if (linkedLead) {
+        linkedLead.clientId = proposal.clientId;
+        linkedLead.status = 'Won';
+        linkedLead.updatedAt = new Date().toISOString();
       }
     }
 
@@ -2257,6 +2533,14 @@ export class AdminStore {
 
   public createProject(payload: Partial<Project>, actor = 'Admin') {
     const id = `PRJ-2026-${String(this.data.projects.length + 1).padStart(2, '0')}`;
+    const linkedProposal = payload.proposalId ? this.getProposalById(payload.proposalId) : undefined;
+    const linkedClient = payload.clientId ? this.getClientById(payload.clientId) : undefined;
+    const attr = this.resolveEntityAttribution({
+      marketingId: payload.marketingId || linkedProposal?.marketingId || linkedClient?.marketingId,
+      referralCode: payload.referralCode || linkedProposal?.referralCode || linkedClient?.referralCode,
+      referralSource: payload.referralSource || linkedProposal?.referralSource || linkedClient?.referralSource,
+      referralAttributedAt: payload.referralAttributedAt || linkedProposal?.referralAttributedAt || linkedClient?.referralAttributedAt,
+    });
     const item: Project = {
       id,
       name: payload.name || 'Proyek Baru',
@@ -2264,6 +2548,11 @@ export class AdminStore {
       clientName: payload.clientName || 'PT Nusantara Retailindo',
       clientEmail: payload.clientEmail || '',
       proposalId: payload.proposalId,
+      leadId: payload.leadId || linkedProposal?.leadId || linkedClient?.leadId,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       pic: payload.pic || 'Aditya Pratama (Technical Lead)',
       teamMembers: payload.teamMembers || [
         { name: 'Aditya Pratama', role: 'Lead Architect' },
@@ -2433,28 +2722,68 @@ export class AdminStore {
     const id = payload.invoiceNumber || `INV-2026-${String(this.data.invoices.length + 1).padStart(3, '0')}`;
     const amount = Number(payload.amount) || 5000000;
 
+    const linkedProject = payload.projectId ? this.getProjectById(payload.projectId) : undefined;
+    const linkedClient = payload.clientId ? this.getClientById(payload.clientId) : undefined;
+    const attr = this.resolveEntityAttribution({
+      marketingId: payload.marketingId || linkedProject?.marketingId || linkedClient?.marketingId,
+      referralCode: payload.referralCode || linkedProject?.referralCode || linkedClient?.referralCode,
+      referralSource: payload.referralSource || linkedProject?.referralSource || linkedClient?.referralSource,
+      referralAttributedAt: payload.referralAttributedAt || linkedProject?.referralAttributedAt || linkedClient?.referralAttributedAt,
+    });
+
+    const initialStatus = payload.status || 'Menunggu Pembayaran';
+    const nowIso = new Date().toISOString();
+    const initialPaidAmount =
+      initialStatus === 'Lunas'
+        ? (typeof payload.paidAmount === 'number' && payload.paidAmount > 0 ? payload.paidAmount : amount)
+        : (typeof payload.paidAmount === 'number' && payload.paidAmount > 0 ? payload.paidAmount : 0);
+
     const item: Invoice = {
       id,
       invoiceNumber: id,
       projectId: payload.projectId,
-      projectName: payload.projectName || 'Proyek Smart Tech',
+      projectName: payload.projectName || linkedProject?.name || 'Proyek Smart Tech',
       clientId: payload.clientId || 'CLI-001',
-      clientName: payload.clientName || 'Klien',
-      clientEmail: payload.clientEmail || '',
+      clientName: payload.clientName || linkedClient?.name || 'Klien',
+      clientEmail: payload.clientEmail || linkedClient?.email || '',
+      leadId: payload.leadId || linkedProject?.leadId || linkedClient?.leadId,
+      marketingId: attr?.marketingId,
+      referralCode: attr?.referralCode,
+      referralSource: attr?.referralSource,
+      referralAttributedAt: attr?.referralAttributedAt,
       title: payload.title || 'Tagihan Layanan Smart Tech',
       type: payload.type || 'DP (Uang Muka)',
       amount,
+      paidAmount: initialPaidAmount,
       dueDate: payload.dueDate || new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10),
-      status: payload.status || 'Menunggu Pembayaran',
+      status: initialStatus,
       paymentMethod: payload.paymentMethod || 'Transfer Bank Manual',
       paymentUrl: payload.paymentUrl || undefined,
+      paidAt: initialStatus === 'Lunas' ? (payload.paidAt || nowIso) : undefined,
       notes: payload.notes || '',
-      createdAt: new Date().toISOString(),
-      updatedAt: new Date().toISOString()
+      createdAt: nowIso,
+      updatedAt: nowIso
     };
 
     this.data.invoices.unshift(item);
     this.logActivity(actor, 'Invoice', 'Buat Tagihan Baru', `${item.id}: ${item.title} (Rp ${item.amount.toLocaleString('id-ID')})`);
+
+    if (initialPaidAmount > 0) {
+      this.recordPaymentCommission(
+        {
+          invoiceId: item.id,
+          clientId: item.clientId,
+          projectId: item.projectId,
+          grossAmount: item.amount,
+          netPaymentReceived: initialPaidAmount,
+          transactionRef: `INV:${item.id}:FULL`,
+          paymentStageLabel: item.type,
+          actor,
+        },
+        { deferSave: true }
+      );
+    }
+
     this.saveData();
     return item;
   }
@@ -2466,24 +2795,151 @@ export class AdminStore {
     const existing = this.data.invoices[idx];
     const prevStatus = existing.status;
     const newStatus = payload.status || existing.status;
+    const prevPaidAmount = Number(existing.paidAmount || (prevStatus === 'Lunas' ? existing.amount : 0));
+    const nowIso = new Date().toISOString();
+
+    let nextPaidAmount = payload.paidAmount !== undefined ? Number(payload.paidAmount) : prevPaidAmount;
+    if (newStatus === 'Lunas' && payload.paidAmount === undefined) {
+      nextPaidAmount = existing.amount;
+    }
 
     const updated: Invoice = {
       ...existing,
       ...payload,
       status: newStatus,
-      paidAt: newStatus === 'Lunas' && !existing.paidAt ? new Date().toISOString() : existing.paidAt,
-      updatedAt: new Date().toISOString()
+      paidAmount: nextPaidAmount,
+      refundedAmount:
+        newStatus === 'Refund' || newStatus === 'Dibatalkan'
+          ? (payload.refundedAmount ?? (prevPaidAmount > 0 ? prevPaidAmount : existing.refundedAmount))
+          : existing.refundedAmount,
+      paidAt: newStatus === 'Lunas' && !existing.paidAt ? nowIso : existing.paidAt,
+      updatedAt: nowIso
     };
 
     this.data.invoices[idx] = updated;
     this.logActivity(actor, 'Invoice', 'Update Tagihan', `${id}: Status ${newStatus}`);
+
+    // Commission trigger on newly received payment when transitioning to Lunas
+    if (newStatus === 'Lunas' && prevStatus !== 'Lunas') {
+      const netDelta = Math.max(0, nextPaidAmount - prevPaidAmount);
+      if (netDelta > 0) {
+        this.recordPaymentCommission(
+          {
+            invoiceId: updated.id,
+            clientId: updated.clientId,
+            projectId: updated.projectId,
+            grossAmount: updated.amount,
+            netPaymentReceived: netDelta,
+            transactionRef: prevPaidAmount > 0 ? `INV:${updated.id}:SETTLEMENT` : `INV:${updated.id}:FULL`,
+            paymentStageLabel: prevPaidAmount > 0 ? `Pelunasan Sisa (${updated.type})` : updated.type,
+            actor,
+          },
+          { deferSave: true }
+        );
+      }
+    }
+
+    // Refund or Cancelled invoice cancels/reverses associated commissions
+    if ((newStatus === 'Dibatalkan' || newStatus === 'Refund') && prevStatus !== newStatus) {
+      const targetCommStatus: CommissionStatus = newStatus === 'Refund' ? 'Refunded' : 'Cancelled';
+      this.cancelCommissionsForInvoice(
+        updated.id,
+        targetCommStatus,
+        `Invoice ${updated.id} diubah status menjadi ${newStatus}`,
+        actor,
+        { deferSave: true }
+      );
+    }
+
     this.saveData();
     return updated;
+  }
+
+  public recordInvoicePayment(
+    invoiceId: string,
+    params: {
+      amount: number;
+      paymentMethod?: string;
+      paymentDate?: string;
+      stageLabel?: string;
+      transactionRef?: string;
+      notes?: string;
+    },
+    actor = 'Admin'
+  ): { invoice: Invoice; commission: MarketingCommission | null } | null {
+    const idx = this.data.invoices.findIndex((i) => i.id === invoiceId);
+    if (idx === -1) return null;
+
+    const existing = this.data.invoices[idx];
+    if (existing.status === 'Dibatalkan' || existing.status === 'Refund') {
+      throw new Error(`Invoice ${invoiceId} berstatus ${existing.status} dan tidak dapat menerima pembayaran.`);
+    }
+
+    const paymentAmount = Math.round(Number(params.amount) || 0);
+    if (paymentAmount <= 0) {
+      throw new Error('Nominal pembayaran harus lebih dari Rp 0.');
+    }
+
+    const prevPaid = Number(existing.paidAmount || (existing.status === 'Lunas' ? existing.amount : 0));
+    const remaining = Math.max(0, existing.amount - prevPaid);
+    if (remaining === 0) {
+      throw new Error(`Invoice ${invoiceId} sudah lunas sepenuhnya.`);
+    }
+    const acceptedNetPayment = Math.min(paymentAmount, remaining);
+    const totalPaidAfter = prevPaid + acceptedNetPayment;
+    const isNowFull = totalPaidAfter >= existing.amount;
+    const nowIso = new Date().toISOString();
+
+    const updated: Invoice = {
+      ...existing,
+      paidAmount: totalPaidAfter,
+      status: isNowFull ? 'Lunas' : existing.status,
+      paymentMethod: params.paymentMethod || existing.paymentMethod || 'Transfer Bank Manual',
+      paidAt: isNowFull ? (params.paymentDate || nowIso) : existing.paidAt,
+      notes: params.notes ? `${existing.notes ? existing.notes + ' | ' : ''}${params.notes}` : existing.notes,
+      updatedAt: nowIso,
+    };
+
+    this.data.invoices[idx] = updated;
+    const txRef =
+      (params.transactionRef || '').trim() ||
+      `INV:${updated.id}:PARTIAL:${prevPaid}:${totalPaidAfter}`;
+    const stageLabel =
+      (params.stageLabel || '').trim() ||
+      (isNowFull && prevPaid > 0
+        ? `Pelunasan Tahap Akhir (${updated.type})`
+        : isNowFull
+          ? updated.type
+          : `Pembayaran Bertahap (${updated.type})`);
+
+    const commission = this.recordPaymentCommission(
+      {
+        invoiceId: updated.id,
+        clientId: updated.clientId,
+        projectId: updated.projectId,
+        grossAmount: updated.amount,
+        netPaymentReceived: acceptedNetPayment,
+        transactionRef: txRef,
+        paymentStageLabel: stageLabel,
+        actor,
+      },
+      { deferSave: true }
+    );
+
+    this.logActivity(
+      actor,
+      'Invoice',
+      isNowFull ? 'Pelunasan Invoice' : 'Pembayaran Bertahap Invoice',
+      `${updated.id}: diterima Rp ${acceptedNetPayment.toLocaleString('id-ID')} (Total dibayar Rp ${totalPaidAfter.toLocaleString('id-ID')} / Rp ${updated.amount.toLocaleString('id-ID')})`
+    );
+    this.saveData();
+    return { invoice: updated, commission };
   }
 
   public deleteInvoice(id: string, actor = 'Admin') {
     const idx = this.data.invoices.findIndex(i => i.id === id);
     if (idx === -1) return false;
+    this.cancelCommissionsForInvoice(id, 'Cancelled', `Invoice ${id} dihapus oleh admin`, actor, { deferSave: true });
     this.data.invoices.splice(idx, 1);
     this.logActivity(actor, 'Invoice', 'Hapus Tagihan', `Menghapus invoice ${id}`);
     this.saveData();
@@ -3161,6 +3617,18 @@ export class AdminStore {
       pricingVersion: PRICING_DATA_VERSION,
       serviceCatalog: this.cloneDefaultServiceCatalog(),
       serviceCatalogVersion: SERVICE_CATALOG_VERSION,
+      marketingAccounts: [],
+      marketingSessions: [],
+      marketingReferrals: [],
+      marketingCommissions: [],
+      marketingCommissionPayments: [],
+      referralSettings: {
+        defaultCommissionRate: 10,
+        attributionWindowDays: 30,
+        allowManualReferralCode: true,
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'System',
+      },
       consultations: [
         {
           id: 'CNS-2026-001',
@@ -5719,6 +6187,11 @@ export class AdminStore {
           industry: reg.businessCategory,
           type: 'Calon Klien',
           notes: `Dibuat dari Demo Lead ${reg.id} (${reg.demoName}).`,
+          leadId: lead.id,
+          marketingId: lead.marketingId,
+          referralCode: lead.referralCode,
+          referralSource: lead.referralSource,
+          referralAttributedAt: lead.referralAttributedAt,
         },
         actor
       );
@@ -5729,6 +6202,11 @@ export class AdminStore {
         clientId: client.id,
         clientName: client.name,
         clientCompany: client.company || reg.businessName,
+        leadId: lead.id,
+        marketingId: client.marketingId || lead.marketingId,
+        referralCode: client.referralCode || lead.referralCode,
+        referralSource: client.referralSource || lead.referralSource,
+        referralAttributedAt: client.referralAttributedAt || lead.referralAttributedAt,
         status: 'Draft',
         summary: `Penawaran pengembangan ${reg.selectedService} untuk ${reg.businessName} terinspirasi dari demo interaktif "${reg.demoName}" (${reg.demoId}).`,
         scopeOfWork: [
@@ -5784,6 +6262,8 @@ export class AdminStore {
     sourcePage?: string;
     referrer?: string;
     visitorKey: string;
+    referralCode?: string;
+    referralSource?: ReferralAttributionSource;
     submittedAtMs?: number;
   }): {
     lead: Lead;
@@ -5800,6 +6280,10 @@ export class AdminStore {
     const registrationTime = nowIso.slice(11, 19);
     const cleanEmail = params.email.trim().toLowerCase();
     const canonicalWa = this.normalizeWhatsAppCanonical(params.whatsapp);
+
+    const resolvedMkt = params.referralCode?.trim()
+      ? this.resolveMarketingByReferralCode(params.referralCode, true)
+      : undefined;
 
     // Safe deduplication: check existing lead by normalized email OR normalized WhatsApp
     const existingLead = this.data.leads.find((l) => {
@@ -5846,6 +6330,15 @@ export class AdminStore {
       lead.registrationDate = registrationDate;
       lead.registrationTime = registrationTime;
       lead.accessStatus = 'Not Granted';
+      if (!lead.marketingId && resolvedMkt) {
+        lead.marketingId = resolvedMkt.id;
+        lead.referralCode = resolvedMkt.referralCode;
+        lead.referralSource = params.referralSource || 'referral_link';
+        lead.referralAttributedAt = nowIso;
+        if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
+          lead.assignedMarketing = resolvedMkt.name;
+        }
+      }
       if (!lead.sourcePage && (params.sourcePage || params.demoUrl)) {
         lead.sourcePage = params.sourcePage || params.demoUrl;
       }
@@ -5870,7 +6363,7 @@ export class AdminStore {
         date: nowIso,
         user: 'Demo Access Gate',
         action: 'Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)',
-        note: `Prospek terdaftar mengajukan demo "${params.demo.name}" (${registrationId}). Status: Pending Approval.`,
+        note: `Prospek terdaftar mengajukan demo "${params.demo.name}" (${registrationId}). Status: Pending Approval.${lead.referralCode ? ` Referral: ${lead.referralCode}.` : ''}`,
       });
 
       this.createNotification({
@@ -5904,6 +6397,9 @@ export class AdminStore {
           interestSource: `${params.demo.id}: ${params.demo.name} (${params.demo.slug})`,
           landingPage: params.sourcePage || params.demoUrl,
           referrer: params.referrer || '',
+          referralCode: resolvedMkt?.referralCode,
+          referralSource: resolvedMkt ? (params.referralSource || 'referral_link') : undefined,
+          referralAttributedAt: resolvedMkt ? nowIso : undefined,
           status: 'New Demo Request',
           consentGiven: true,
           communicationConsent: true,
@@ -5933,6 +6429,19 @@ export class AdminStore {
         whatsapp: params.whatsapp.trim(),
         serviceInterest: params.selectedService,
         leadSource: 'Website Demo Registration',
+      });
+    }
+
+    if (lead.marketingId && lead.referralCode) {
+      this.recordMarketingReferralEvent({
+        marketingId: lead.marketingId,
+        referralCode: lead.referralCode,
+        eventType: 'demo_register',
+        leadId: lead.id,
+        demoSlug: params.demo.slug,
+        sourcePage: params.sourcePage || params.demoUrl,
+        landingPage: params.demoUrl,
+        visitorKey: params.visitorKey,
       });
     }
 
@@ -6462,6 +6971,1101 @@ export class AdminStore {
     );
     this.saveData();
     return reqItem;
+  }
+
+  // ==========================================================================
+  // MARKETING REFERRAL & 10% COMMISSION MANAGEMENT ENGINE
+  // ==========================================================================
+  private ensureMarketingCollections(target: AdminStoreData = this.data): boolean {
+    let changed = false;
+    if (!Array.isArray(target.marketingAccounts)) {
+      target.marketingAccounts = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.marketingSessions)) {
+      target.marketingSessions = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.marketingReferrals)) {
+      target.marketingReferrals = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.marketingCommissions)) {
+      target.marketingCommissions = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.marketingCommissionPayments)) {
+      target.marketingCommissionPayments = [];
+      changed = true;
+    }
+    if (!target.referralSettings || typeof target.referralSettings !== 'object') {
+      target.referralSettings = {
+        defaultCommissionRate: 10,
+        attributionWindowDays: 30,
+        allowManualReferralCode: true,
+        updatedAt: new Date().toISOString(),
+        updatedBy: 'System',
+      };
+      changed = true;
+    }
+    return changed;
+  }
+
+  public getPublicReferralBaseUrl(): string {
+    const envOrigin = (process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+    if (envOrigin) return envOrigin;
+    const raw = (this.data.settings?.websiteUrl || '').trim().replace(/\/+$/, '');
+    if (!raw || raw === 'https://smarttech.id' || raw === 'http://smarttech.id') {
+      return 'https://www.smarttechindo.com';
+    }
+    return raw;
+  }
+
+  public sanitizeMarketingAccount(account: MarketingAccount): MarketingAccountPublic {
+    const baseUrl = this.getPublicReferralBaseUrl();
+    return {
+      id: account.id,
+      name: account.name,
+      email: account.email,
+      whatsapp: account.whatsapp,
+      referralCode: account.referralCode,
+      referralLink: `${baseUrl}/?ref=${encodeURIComponent(account.referralCode)}`,
+      status: account.status,
+      notes: account.notes,
+      createdAt: account.createdAt,
+      updatedAt: account.updatedAt,
+    };
+  }
+
+  private hashMarketingSecret(password: string, salt?: string): { salt: string; hash: string } {
+    const usedSalt = salt || crypto.randomBytes(16).toString('hex');
+    const derived = crypto.scryptSync(password, usedSalt, 64).toString('hex');
+    return { salt: usedSalt, hash: derived };
+  }
+
+  private verifyMarketingSecret(password: string, salt: string, expectedHash: string): boolean {
+    if (!password || !salt || !expectedHash) return false;
+    const derived = crypto.scryptSync(password, salt, 64).toString('hex');
+    const bufA = Buffer.from(derived, 'hex');
+    const bufB = Buffer.from(expectedHash, 'hex');
+    if (bufA.length !== bufB.length) return false;
+    return crypto.timingSafeEqual(bufA, bufB);
+  }
+
+  public generateUniqueReferralCode(name: string, excludeId?: string): string {
+    this.ensureMarketingCollections();
+    const usedCodes = new Set(
+      this.data.marketingAccounts!
+        .filter((m) => m.id !== excludeId)
+        .map((m) => m.referralCode.trim().toUpperCase())
+    );
+    const firstWord = (name || 'MKT')
+      .trim()
+      .split(/\s+/)[0]
+      .replace(/[^a-zA-Z0-9]/g, '')
+      .toUpperCase()
+      .slice(0, 10) || 'MKT';
+    const baseCode = `${firstWord}10`;
+    if (!usedCodes.has(baseCode)) {
+      return baseCode;
+    }
+    let suffix = 2;
+    while (usedCodes.has(`${baseCode}${suffix}`)) {
+      suffix += 1;
+    }
+    return `${baseCode}${suffix}`;
+  }
+
+  private normalizeReferralCodeInput(rawCode: string): string {
+    return rawCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+  }
+
+  public resolveEntityAttribution(input: {
+    marketingId?: string;
+    referralCode?: string;
+    referralSource?: ReferralAttributionSource;
+    referralAttributedAt?: string;
+  }): {
+    marketingId: string;
+    referralCode: string;
+    referralSource: ReferralAttributionSource;
+    referralAttributedAt: string;
+  } | null {
+    this.ensureMarketingCollections();
+    const now = new Date().toISOString();
+    if (input.marketingId) {
+      const mkt = this.getMarketingAccountById(input.marketingId);
+      if (mkt) {
+        return {
+          marketingId: mkt.id,
+          referralCode: mkt.referralCode,
+          referralSource: input.referralSource || 'referral_link',
+          referralAttributedAt: input.referralAttributedAt || now,
+        };
+      }
+    }
+    if (input.referralCode && input.referralCode.trim()) {
+      const mkt = this.resolveMarketingByReferralCode(input.referralCode, true);
+      if (mkt) {
+        return {
+          marketingId: mkt.id,
+          referralCode: mkt.referralCode,
+          referralSource: input.referralSource || 'referral_link',
+          referralAttributedAt: input.referralAttributedAt || now,
+        };
+      }
+    }
+    return null;
+  }
+
+  public getAllMarketingAccounts(): MarketingAccountPublic[] {
+    this.ensureMarketingCollections();
+    return this.data.marketingAccounts!.map((a) => this.sanitizeMarketingAccount(a));
+  }
+
+  public getMarketingAccountById(id: string): MarketingAccount | undefined {
+    this.ensureMarketingCollections();
+    return this.data.marketingAccounts!.find((a) => a.id === id);
+  }
+
+  public resolveMarketingByReferralCode(code: string, activeOnly = true): MarketingAccount | undefined {
+    this.ensureMarketingCollections();
+    const normalized = this.normalizeReferralCodeInput(code || '');
+    if (!normalized) return undefined;
+    return this.data.marketingAccounts!.find(
+      (a) =>
+        a.referralCode.trim().toUpperCase() === normalized &&
+        (!activeOnly || a.status === 'active')
+    );
+  }
+
+  public createMarketingAccount(
+    payload: {
+      name: string;
+      email: string;
+      whatsapp?: string;
+      referralCode?: string;
+      password: string;
+      status?: MarketingAccountStatus;
+      notes?: string;
+    },
+    actor = 'Admin'
+  ): MarketingAccountPublic {
+    this.ensureMarketingCollections();
+    const cleanName = (payload.name || '').trim();
+    const cleanEmail = (payload.email || '').trim().toLowerCase();
+    const cleanPassword = payload.password || '';
+
+    if (!cleanName || !cleanEmail || !cleanEmail.includes('@')) {
+      throw new Error('Nama dan email marketing yang valid wajib diisi.');
+    }
+    if (cleanPassword.length < 6) {
+      throw new Error('Password akun marketing minimal 6 karakter.');
+    }
+    if (this.data.marketingAccounts!.some((a) => a.email.toLowerCase() === cleanEmail)) {
+      throw new Error(`Email ${cleanEmail} sudah terdaftar pada akun marketing lain.`);
+    }
+
+    let referralCode: string;
+    if (payload.referralCode && payload.referralCode.trim()) {
+      referralCode = this.normalizeReferralCodeInput(payload.referralCode);
+      if (referralCode.length < 3 || referralCode.length > 24) {
+        throw new Error('Kode referral harus terdiri dari 3–24 karakter alfanumerik.');
+      }
+      if (
+        this.data.marketingAccounts!.some(
+          (a) => a.referralCode.trim().toUpperCase() === referralCode
+        )
+      ) {
+        throw new Error(`Kode referral "${referralCode}" sudah digunakan oleh marketing lain.`);
+      }
+    } else {
+      referralCode = this.generateUniqueReferralCode(cleanName);
+    }
+
+    const existingNums = this.data.marketingAccounts!.map((a) => {
+      const m = a.id.match(/(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    });
+    const nextNum = Math.max(this.data.marketingAccounts!.length, ...existingNums) + 1;
+    const id = `MKT-${String(nextNum).padStart(3, '0')}`;
+    const now = new Date().toISOString();
+    const { salt, hash } = this.hashMarketingSecret(cleanPassword);
+
+    const account: MarketingAccount = {
+      id,
+      name: cleanName,
+      email: cleanEmail,
+      whatsapp: (payload.whatsapp || '').trim(),
+      referralCode,
+      status: payload.status === 'inactive' ? 'inactive' : 'active',
+      passwordHash: hash,
+      passwordSalt: salt,
+      notes: payload.notes?.trim() || undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.data.marketingAccounts!.unshift(account);
+    this.logActivity(
+      actor,
+      'Marketing',
+      'Tambah Akun Marketing',
+      `${account.id} - ${account.name} (Kode: ${account.referralCode})`
+    );
+    this.saveData();
+    return this.sanitizeMarketingAccount(account);
+  }
+
+  public updateMarketingAccount(
+    id: string,
+    payload: {
+      name?: string;
+      email?: string;
+      whatsapp?: string;
+      referralCode?: string;
+      password?: string;
+      status?: MarketingAccountStatus;
+      notes?: string;
+    },
+    actor = 'Admin'
+  ): MarketingAccountPublic | null {
+    this.ensureMarketingCollections();
+    const account = this.getMarketingAccountById(id);
+    if (!account) return null;
+
+    if (payload.email !== undefined) {
+      const cleanEmail = payload.email.trim().toLowerCase();
+      if (!cleanEmail || !cleanEmail.includes('@')) {
+        throw new Error('Email marketing tidak valid.');
+      }
+      if (
+        this.data.marketingAccounts!.some(
+          (a) => a.id !== id && a.email.toLowerCase() === cleanEmail
+        )
+      ) {
+        throw new Error(`Email ${cleanEmail} sudah digunakan akun marketing lain.`);
+      }
+      account.email = cleanEmail;
+    }
+
+    if (payload.referralCode !== undefined && payload.referralCode.trim()) {
+      const cleanCode = this.normalizeReferralCodeInput(payload.referralCode);
+      if (cleanCode.length < 3 || cleanCode.length > 24) {
+        throw new Error('Kode referral harus terdiri dari 3–24 karakter alfanumerik.');
+      }
+      if (
+        this.data.marketingAccounts!.some(
+          (a) => a.id !== id && a.referralCode.trim().toUpperCase() === cleanCode
+        )
+      ) {
+        throw new Error(`Kode referral "${cleanCode}" sudah digunakan oleh marketing lain.`);
+      }
+      account.referralCode = cleanCode;
+    }
+
+    if (payload.name !== undefined && payload.name.trim()) {
+      account.name = payload.name.trim();
+    }
+    if (payload.whatsapp !== undefined) {
+      account.whatsapp = payload.whatsapp.trim();
+    }
+    if (payload.status === 'active' || payload.status === 'inactive') {
+      account.status = payload.status;
+      if (payload.status === 'inactive') {
+        const nowIso = new Date().toISOString();
+        for (const sess of this.data.marketingSessions || []) {
+          if (sess.marketingId === id && !sess.revokedAt) {
+            sess.revokedAt = nowIso;
+          }
+        }
+      }
+    }
+    if (payload.notes !== undefined) {
+      account.notes = payload.notes.trim() || undefined;
+    }
+    if (payload.password && payload.password.trim()) {
+      if (payload.password.trim().length < 6) {
+        throw new Error('Password baru minimal 6 karakter.');
+      }
+      const { salt, hash } = this.hashMarketingSecret(payload.password.trim());
+      account.passwordSalt = salt;
+      account.passwordHash = hash;
+    }
+
+    account.updatedAt = new Date().toISOString();
+    this.logActivity(
+      actor,
+      'Marketing',
+      'Update Akun Marketing',
+      `${account.id} (${account.name}) • Status: ${account.status} • Kode: ${account.referralCode}`
+    );
+    this.saveData();
+    return this.sanitizeMarketingAccount(account);
+  }
+
+  public authenticateMarketingUser(
+    email: string,
+    password: string
+  ): { success: boolean; account?: MarketingAccountPublic; error?: string; code?: string } {
+    this.ensureMarketingCollections();
+    const cleanEmail = (email || '').trim().toLowerCase();
+    const rawPass = password || '';
+    if (!cleanEmail || !rawPass) {
+      return { success: false, code: 'VALIDATION_ERROR', error: 'Email dan password wajib diisi.' };
+    }
+    const account = this.data.marketingAccounts!.find(
+      (a) => a.email.trim().toLowerCase() === cleanEmail
+    );
+    if (!account || !this.verifyMarketingSecret(rawPass, account.passwordSalt, account.passwordHash)) {
+      return {
+        success: false,
+        code: 'INVALID_CREDENTIALS',
+        error: 'Email atau password marketing tidak sesuai.',
+      };
+    }
+    if (account.status !== 'active') {
+      return {
+        success: false,
+        code: 'MARKETING_ACCOUNT_INACTIVE',
+        error: 'Akun marketing Anda sedang dinonaktifkan. Hubungi Administrator.',
+      };
+    }
+    return { success: true, account: this.sanitizeMarketingAccount(account) };
+  }
+
+  public upsertMarketingSession(session: StoredMarketingSession): void {
+    this.ensureMarketingCollections();
+    const now = Date.now();
+    const filtered = this.data.marketingSessions!.filter((s) => {
+      if (s.id === session.id || s.tokenHash === session.tokenHash) return false;
+      const exp = Date.parse(s.expiresAt);
+      return Number.isFinite(exp) && exp > now - 24 * 60 * 60 * 1000;
+    });
+    this.data.marketingSessions = [session, ...filtered].slice(0, 200);
+    this.saveData(undefined, { skipNormalizedSync: true });
+  }
+
+  public findMarketingSessionByTokenHash(tokenHash: string): StoredMarketingSession | null {
+    this.ensureMarketingCollections();
+    return this.data.marketingSessions!.find((s) => s.tokenHash === tokenHash) || null;
+  }
+
+  public revokeMarketingSessionByTokenHash(tokenHash: string): void {
+    this.ensureMarketingCollections();
+    const target = this.data.marketingSessions!.find((s) => s.tokenHash === tokenHash);
+    if (target && !target.revokedAt) {
+      target.revokedAt = new Date().toISOString();
+      this.saveData(undefined, { skipNormalizedSync: true });
+    }
+  }
+
+  // ==========================================================================
+  // REFERRAL TRACKING & SETTINGS
+  // ==========================================================================
+  public getReferralSettings(): ReferralSettings {
+    this.ensureMarketingCollections();
+    return this.data.referralSettings!;
+  }
+
+  public updateReferralSettings(
+    payload: Partial<ReferralSettings>,
+    actor = 'Admin'
+  ): ReferralSettings {
+    this.ensureMarketingCollections();
+    const current = this.data.referralSettings!;
+    let nextRate = current.defaultCommissionRate;
+    if (payload.defaultCommissionRate !== undefined) {
+      const parsedRate = Number(payload.defaultCommissionRate);
+      if (!Number.isFinite(parsedRate) || parsedRate < 0 || parsedRate > 100) {
+        throw new Error('Persentase komisi harus berada di antara 0% hingga 100%.');
+      }
+      nextRate = Number(parsedRate.toFixed(2));
+    }
+    let nextWindow = current.attributionWindowDays;
+    if (payload.attributionWindowDays !== undefined) {
+      const parsedDays = Math.round(Number(payload.attributionWindowDays));
+      if (!Number.isFinite(parsedDays) || parsedDays < 1 || parsedDays > 365) {
+        throw new Error('Durasi atribusi referral harus di antara 1 hingga 365 hari.');
+      }
+      nextWindow = parsedDays;
+    }
+
+    const updated: ReferralSettings = {
+      defaultCommissionRate: nextRate,
+      attributionWindowDays: nextWindow,
+      allowManualReferralCode:
+        payload.allowManualReferralCode !== undefined
+          ? Boolean(payload.allowManualReferralCode)
+          : current.allowManualReferralCode,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor,
+    };
+
+    this.data.referralSettings = updated;
+    this.logActivity(
+      actor,
+      'Marketing',
+      'Update Pengaturan Referral',
+      `Komisi default: ${updated.defaultCommissionRate}% • Atribusi: ${updated.attributionWindowDays} hari`
+    );
+    this.saveData();
+    return updated;
+  }
+
+  public recordMarketingReferralEvent(params: {
+    marketingId: string;
+    referralCode: string;
+    eventType: MarketingReferralEventType;
+    leadId?: string;
+    demoSlug?: string;
+    sourcePage?: string;
+    landingPage?: string;
+    visitorKey?: string;
+  }): MarketingReferralEvent {
+    this.ensureMarketingCollections();
+    const evt: MarketingReferralEvent = {
+      id: `REVT-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+      marketingId: params.marketingId,
+      referralCode: params.referralCode,
+      eventType: params.eventType,
+      leadId: params.leadId,
+      demoSlug: params.demoSlug,
+      sourcePage: params.sourcePage,
+      landingPage: params.landingPage,
+      visitorKey: params.visitorKey,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.marketingReferrals!.unshift(evt);
+    if (this.data.marketingReferrals!.length > 2000) {
+      this.data.marketingReferrals = this.data.marketingReferrals!.slice(0, 2000);
+    }
+    return evt;
+  }
+
+  public trackReferralClick(params: {
+    referralCode: string;
+    sourcePage?: string;
+    landingPage?: string;
+    visitorKey?: string;
+  }): { tracked: boolean; marketingName?: string; referralCode?: string } {
+    const account = this.resolveMarketingByReferralCode(params.referralCode, true);
+    if (!account) {
+      return { tracked: false };
+    }
+    const cleanVisitor = (params.visitorKey || '').trim();
+    if (cleanVisitor) {
+      const sixHoursAgo = Date.now() - 6 * 60 * 60 * 1000;
+      const duplicateRecent = this.data.marketingReferrals!.some(
+        (ev) =>
+          ev.eventType === 'click' &&
+          ev.marketingId === account.id &&
+          ev.visitorKey === cleanVisitor &&
+          Date.parse(ev.createdAt) >= sixHoursAgo
+      );
+      if (duplicateRecent) {
+        return {
+          tracked: true,
+          marketingName: account.name,
+          referralCode: account.referralCode,
+        };
+      }
+    }
+
+    this.recordMarketingReferralEvent({
+      marketingId: account.id,
+      referralCode: account.referralCode,
+      eventType: 'click',
+      sourcePage: params.sourcePage,
+      landingPage: params.landingPage,
+      visitorKey: cleanVisitor || undefined,
+    });
+    this.saveData();
+    return {
+      tracked: true,
+      marketingName: account.name,
+      referralCode: account.referralCode,
+    };
+  }
+
+  // ==========================================================================
+  // SERVER-AUTHORITATIVE 10% COMMISSION ENGINE
+  // ==========================================================================
+  private resolveAttributionForCommission(params: {
+    invoiceId?: string;
+    projectId?: string;
+    clientId?: string;
+    leadId?: string;
+    orderCustomerEmail?: string;
+    explicitReferralCode?: string;
+  }): {
+    marketingId: string;
+    referralCode: string;
+    leadId?: string;
+    clientId?: string;
+    clientName?: string;
+    projectId?: string;
+  } | null {
+    const invoice = params.invoiceId ? this.getInvoiceById(params.invoiceId) : undefined;
+    const project =
+      params.projectId
+        ? this.getProjectById(params.projectId)
+        : invoice?.projectId
+          ? this.getProjectById(invoice.projectId)
+          : undefined;
+    const client =
+      params.clientId
+        ? this.getClientById(params.clientId)
+        : invoice?.clientId
+          ? this.getClientById(invoice.clientId)
+          : project?.clientId
+            ? this.getClientById(project.clientId)
+            : undefined;
+    const leadId =
+      params.leadId || invoice?.leadId || project?.leadId || client?.leadId;
+    const lead = leadId ? this.getLeadById(leadId) : undefined;
+
+    let matchingLead = lead;
+    if (!matchingLead && params.orderCustomerEmail) {
+      const cleanEmail = params.orderCustomerEmail.trim().toLowerCase();
+      matchingLead = (this.data.leads || []).find(
+        (l) => (l.email || '').trim().toLowerCase() === cleanEmail && Boolean(l.marketingId)
+      );
+    }
+
+    const marketingId =
+      invoice?.marketingId ||
+      project?.marketingId ||
+      client?.marketingId ||
+      matchingLead?.marketingId ||
+      (params.explicitReferralCode
+        ? this.resolveMarketingByReferralCode(params.explicitReferralCode, false)?.id
+        : undefined);
+
+    if (!marketingId) return null;
+    const account = this.getMarketingAccountById(marketingId);
+    if (!account) return null;
+
+    return {
+      marketingId: account.id,
+      referralCode: account.referralCode,
+      leadId: matchingLead?.id || leadId,
+      clientId: client?.id || invoice?.clientId || project?.clientId,
+      clientName: client?.name || invoice?.clientName || project?.clientName || matchingLead?.name,
+      projectId: project?.id || invoice?.projectId,
+    };
+  }
+
+  public recordPaymentCommission(
+    params: {
+      invoiceId?: string;
+      orderId?: string;
+      clientId?: string;
+      projectId?: string;
+      leadId?: string;
+      orderCustomerEmail?: string;
+      explicitReferralCode?: string;
+      grossAmount: number;
+      netPaymentReceived: number;
+      transactionRef: string;
+      paymentStageLabel?: string;
+      actor?: string;
+    },
+    options?: { deferSave?: boolean }
+  ): MarketingCommission | null {
+    this.ensureMarketingCollections();
+
+    const cleanTxRef = (params.transactionRef || '').trim();
+    if (!cleanTxRef) return null;
+
+    // Strictly prevent duplicate commission on the exact same transaction
+    const existing = this.data.marketingCommissions!.find(
+      (c) =>
+        c.transactionRef === cleanTxRef &&
+        c.status !== 'Cancelled' &&
+        c.status !== 'Refunded'
+    );
+    if (existing) {
+      return existing;
+    }
+
+    const netPaid = Math.round(Number(params.netPaymentReceived) || 0);
+    if (netPaid <= 0) return null;
+
+    const attr = this.resolveAttributionForCommission({
+      invoiceId: params.invoiceId,
+      projectId: params.projectId,
+      clientId: params.clientId,
+      leadId: params.leadId,
+      orderCustomerEmail: params.orderCustomerEmail,
+      explicitReferralCode: params.explicitReferralCode,
+    });
+    if (!attr) return null;
+
+    // Server-authoritative percentage from Admin Referral Settings (default 10%)
+    const rate = Number(this.getReferralSettings().defaultCommissionRate ?? 10);
+    const commissionAmount = Math.round((netPaid * rate) / 100);
+    if (commissionAmount <= 0) return null;
+
+    const existingNums = this.data.marketingCommissions!.map((c) => {
+      const m = c.id.match(/(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    });
+    const nextNum = Math.max(this.data.marketingCommissions!.length, ...existingNums) + 1;
+    const now = new Date().toISOString();
+
+    const commission: MarketingCommission = {
+      id: `COM-2026-${String(nextNum).padStart(4, '0')}`,
+      marketingId: attr.marketingId,
+      referralCode: attr.referralCode,
+      leadId: attr.leadId,
+      clientId: attr.clientId,
+      clientName: attr.clientName,
+      projectId: attr.projectId,
+      invoiceId: params.invoiceId,
+      orderId: params.orderId,
+      transactionRef: cleanTxRef,
+      paymentStageLabel: params.paymentStageLabel || 'Pembayaran Klien',
+      grossTransactionAmount: Math.round(Number(params.grossAmount) || netPaid),
+      netPaymentReceived: netPaid,
+      commissionRate: rate,
+      commissionAmount,
+      status: 'Pending',
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.data.marketingCommissions!.unshift(commission);
+    this.logActivity(
+      params.actor || 'System',
+      'Commission',
+      'Komisi Baru Tercatat',
+      `${commission.id} • ${commission.referralCode} • ${rate}% × Rp ${netPaid.toLocaleString('id-ID')} = Rp ${commissionAmount.toLocaleString('id-ID')} [${cleanTxRef}]`
+    );
+
+    if (!options?.deferSave) {
+      this.saveData();
+    }
+    return commission;
+  }
+
+  public cancelCommissionsForInvoice(
+    invoiceId: string,
+    targetStatus: 'Cancelled' | 'Refunded',
+    reason: string,
+    actor = 'Admin',
+    options?: { deferSave?: boolean }
+  ): number {
+    this.ensureMarketingCollections();
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const comm of this.data.marketingCommissions!) {
+      if (
+        comm.invoiceId === invoiceId &&
+        comm.status !== 'Cancelled' &&
+        comm.status !== 'Refunded'
+      ) {
+        comm.status = targetStatus;
+        comm.cancelledAt = now;
+        comm.cancelReason = reason;
+        comm.updatedAt = now;
+        count += 1;
+        this.logActivity(
+          actor,
+          'Commission',
+          `Komisi ${targetStatus}`,
+          `${comm.id} (${comm.referralCode}, Rp ${comm.commissionAmount.toLocaleString('id-ID')}) dibatalkan: ${reason}`
+        );
+      }
+    }
+    if (count > 0 && !options?.deferSave) {
+      this.saveData();
+    }
+    return count;
+  }
+
+  public cancelCommissionsForOrder(
+    orderId: string,
+    targetStatus: 'Cancelled' | 'Refunded',
+    reason: string,
+    actor = 'Webhook'
+  ): number {
+    this.ensureMarketingCollections();
+    const now = new Date().toISOString();
+    let count = 0;
+    for (const comm of this.data.marketingCommissions!) {
+      if (
+        comm.orderId === orderId &&
+        comm.status !== 'Cancelled' &&
+        comm.status !== 'Refunded'
+      ) {
+        comm.status = targetStatus;
+        comm.cancelledAt = now;
+        comm.cancelReason = reason;
+        comm.updatedAt = now;
+        count += 1;
+        this.logActivity(
+          actor,
+          'Commission',
+          `Komisi ${targetStatus}`,
+          `${comm.id} (Order ${orderId}) diubah ke ${targetStatus}: ${reason}`
+        );
+      }
+    }
+    if (count > 0) {
+      this.saveData();
+    }
+    return count;
+  }
+
+  public approveCommission(
+    commissionId: string,
+    actor = 'Admin',
+    notes?: string
+  ): MarketingCommission | null {
+    this.ensureMarketingCollections();
+    const comm = this.data.marketingCommissions!.find((c) => c.id === commissionId);
+    if (!comm) return null;
+    if (comm.status === 'Paid') {
+      throw new Error('Komisi yang sudah dibayarkan tidak dapat diubah ke Approved.');
+    }
+    if (comm.status === 'Cancelled' || comm.status === 'Refunded') {
+      throw new Error(`Komisi berstatus ${comm.status} tidak dapat disetujui.`);
+    }
+    const now = new Date().toISOString();
+    comm.status = 'Approved';
+    comm.approvedAt = now;
+    comm.approvedBy = actor;
+    if (notes?.trim()) comm.notes = notes.trim();
+    comm.updatedAt = now;
+    this.logActivity(
+      actor,
+      'Commission',
+      'Setujui Komisi',
+      `${comm.id} (${comm.referralCode}) sebesar Rp ${comm.commissionAmount.toLocaleString('id-ID')} disetujui`
+    );
+    this.saveData();
+    return comm;
+  }
+
+  public cancelCommission(
+    commissionId: string,
+    reason: string,
+    actor = 'Admin'
+  ): MarketingCommission | null {
+    this.ensureMarketingCollections();
+    const comm = this.data.marketingCommissions!.find((c) => c.id === commissionId);
+    if (!comm) return null;
+    if (comm.status === 'Paid') {
+      throw new Error('Komisi yang sudah dibayarkan hanya dapat dikoreksi melalui refund invoice.');
+    }
+    const now = new Date().toISOString();
+    comm.status = 'Cancelled';
+    comm.cancelledAt = now;
+    comm.cancelReason = reason?.trim() || 'Dibatalkan oleh Admin';
+    comm.updatedAt = now;
+    this.logActivity(
+      actor,
+      'Commission',
+      'Batalkan Komisi',
+      `${comm.id} (${comm.referralCode}): ${comm.cancelReason}`
+    );
+    this.saveData();
+    return comm;
+  }
+
+  public payCommissions(
+    params: {
+      marketingId: string;
+      commissionIds: string[];
+      paymentDate?: string;
+      paymentMethod: string;
+      referenceNumber?: string;
+      notes?: string;
+    },
+    actor = 'Admin'
+  ): { payment: MarketingCommissionPayment; updatedCommissions: MarketingCommission[] } {
+    this.ensureMarketingCollections();
+    const mkt = this.getMarketingAccountById(params.marketingId);
+    if (!mkt) {
+      throw new Error('Akun marketing penerima tidak ditemukan.');
+    }
+    if (!Array.isArray(params.commissionIds) || params.commissionIds.length === 0) {
+      throw new Error('Pilih minimal satu komisi yang akan dibayarkan.');
+    }
+
+    const targets: MarketingCommission[] = [];
+    for (const cid of params.commissionIds) {
+      const comm = this.data.marketingCommissions!.find((c) => c.id === cid);
+      if (!comm) {
+        throw new Error(`Komisi ${cid} tidak ditemukan.`);
+      }
+      if (comm.marketingId !== mkt.id) {
+        throw new Error(`Komisi ${cid} bukan milik marketing ${mkt.name}.`);
+      }
+      if (comm.status !== 'Approved' && comm.status !== 'Pending') {
+        throw new Error(`Komisi ${cid} berstatus ${comm.status} dan tidak memenuhi syarat pembayaran.`);
+      }
+      targets.push(comm);
+    }
+
+    // Server computes exact total from selected commission records
+    const totalAmount = targets.reduce((sum, c) => sum + c.commissionAmount, 0);
+    const now = new Date().toISOString();
+    const payDate = params.paymentDate?.trim() || now.slice(0, 10);
+    const paymentId = `CPAY-${Date.now().toString(36).toUpperCase()}`;
+
+    const payment: MarketingCommissionPayment = {
+      id: paymentId,
+      marketingId: mkt.id,
+      marketingName: mkt.name,
+      commissionIds: targets.map((c) => c.id),
+      amount: totalAmount,
+      paymentDate: payDate,
+      paymentMethod: params.paymentMethod?.trim() || 'Transfer Bank BCA',
+      referenceNumber: params.referenceNumber?.trim() || undefined,
+      notes: params.notes?.trim() || undefined,
+      paidBy: actor,
+      createdAt: now,
+    };
+
+    for (const comm of targets) {
+      comm.status = 'Paid';
+      comm.paymentId = payment.id;
+      comm.paidAt = now;
+      if (!comm.approvedAt) {
+        comm.approvedAt = now;
+        comm.approvedBy = actor;
+      }
+      comm.updatedAt = now;
+    }
+
+    this.data.marketingCommissionPayments!.unshift(payment);
+    this.logActivity(
+      actor,
+      'Commission',
+      'Pembayaran Komisi Marketing',
+      `${payment.id} ke ${mkt.name}: Rp ${totalAmount.toLocaleString('id-ID')} (${targets.length} item komisi via ${payment.paymentMethod})`
+    );
+    this.saveData();
+    return { payment, updatedCommissions: targets };
+  }
+
+  public getMarketingPerformanceSummaries(): MarketingPerformanceSummary[] {
+    this.ensureMarketingCollections();
+    const accounts = this.data.marketingAccounts || [];
+    const referrals = this.data.marketingReferrals || [];
+    const leads = this.data.leads || [];
+    const clients = this.data.clients || [];
+    const commissions = this.data.marketingCommissions || [];
+
+    return accounts.map((acc) => {
+      const myClicks = referrals.filter(
+        (r) => r.marketingId === acc.id && r.eventType === 'click'
+      ).length;
+      const myLeads = leads.filter((l) => l.marketingId === acc.id);
+      const myDemoRegs = (this.data.demoRegistrations || []).filter((reg) => {
+        const l = myLeads.find((x) => x.id === reg.leadId);
+        return Boolean(l);
+      });
+      const myClients = clients.filter((c) => c.marketingId === acc.id);
+      const myComms = commissions.filter((c) => c.marketingId === acc.id);
+
+      const pendingCommission = myComms
+        .filter((c) => c.status === 'Pending')
+        .reduce((s, c) => s + c.commissionAmount, 0);
+      const approvedCommission = myComms
+        .filter((c) => c.status === 'Approved')
+        .reduce((s, c) => s + c.commissionAmount, 0);
+      const paidCommission = myComms
+        .filter((c) => c.status === 'Paid')
+        .reduce((s, c) => s + c.commissionAmount, 0);
+      const cancelledCommission = myComms
+        .filter((c) => c.status === 'Cancelled' || c.status === 'Refunded')
+        .reduce((s, c) => s + c.commissionAmount, 0);
+      const activeComms = myComms.filter(
+        (c) => c.status !== 'Cancelled' && c.status !== 'Refunded'
+      );
+      const totalCommission = activeComms.reduce((s, c) => s + c.commissionAmount, 0);
+      const totalTransactionValue = activeComms.reduce(
+        (s, c) => s + c.netPaymentReceived,
+        0
+      );
+
+      return {
+        account: this.sanitizeMarketingAccount(acc),
+        totalClicks: myClicks,
+        totalLeads: myLeads.length,
+        totalDemoRequests: Math.max(
+          myDemoRegs.length,
+          myLeads.filter((l) => Boolean(l.demoId || l.formType === 'private_demo_registration')).length
+        ),
+        totalConvertedClients: Math.max(
+          myClients.length,
+          myLeads.filter((l) => Boolean(l.clientId || l.status === 'Won' || l.status === 'Menjadi Klien')).length
+        ),
+        totalTransactionValue,
+        totalCommission,
+        pendingCommission,
+        approvedCommission,
+        paidCommission,
+        cancelledCommission,
+      };
+    });
+  }
+
+  public getMarketingDashboardData(marketingId: string) {
+    this.ensureMarketingCollections();
+    const account = this.getMarketingAccountById(marketingId);
+    if (!account) return null;
+
+    const perf = this.getMarketingPerformanceSummaries().find(
+      (p) => p.account.id === marketingId
+    );
+    const myLeads = (this.data.leads || [])
+      .filter((l) => l.marketingId === marketingId)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const myCommissions = (this.data.marketingCommissions || [])
+      .filter((c) => c.marketingId === marketingId)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    const myPayments = (this.data.marketingCommissionPayments || [])
+      .filter((p) => p.marketingId === marketingId)
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+
+    const commissionByLeadId = new Map<string, MarketingCommission[]>();
+    for (const comm of myCommissions) {
+      const key = comm.leadId || comm.clientId || '';
+      if (!key) continue;
+      if (!commissionByLeadId.has(key)) commissionByLeadId.set(key, []);
+      commissionByLeadId.get(key)!.push(comm);
+    }
+
+    const clientRows = myLeads.map((l) => {
+      const linkedComms = [
+        ...(commissionByLeadId.get(l.id) || []),
+        ...(l.clientId ? commissionByLeadId.get(l.clientId) || [] : []),
+      ];
+      const activeComms = linkedComms.filter(
+        (c) => c.status !== 'Cancelled' && c.status !== 'Refunded'
+      );
+      const commAmount = activeComms.reduce((s, c) => s + c.commissionAmount, 0);
+      let commStatus: string = '-';
+      if (linkedComms.length > 0) {
+        if (linkedComms.some((c) => c.status === 'Paid')) commStatus = 'Paid';
+        else if (linkedComms.some((c) => c.status === 'Approved')) commStatus = 'Approved';
+        else if (linkedComms.some((c) => c.status === 'Pending')) commStatus = 'Pending';
+        else commStatus = linkedComms[0].status;
+      } else {
+        commStatus = 'Pending';
+      }
+
+      return {
+        id: l.id,
+        date: l.createdAt,
+        clientName: l.company ? `${l.name} (${l.company})` : l.name,
+        service: l.serviceInterest || l.demoName || 'Konsultasi Digital',
+        status: l.status,
+        commissionStatus: commStatus,
+        commissionAmount: commAmount,
+        source: l.source,
+      };
+    });
+
+    return {
+      profile: this.sanitizeMarketingAccount(account),
+      metrics: {
+        totalClicks: perf?.totalClicks || 0,
+        totalLeads: perf?.totalLeads || 0,
+        totalDemoRequests: perf?.totalDemoRequests || 0,
+        totalConvertedClients: perf?.totalConvertedClients || 0,
+        totalTransactionValue: perf?.totalTransactionValue || 0,
+        totalCommission: perf?.totalCommission || 0,
+        pendingCommission: perf?.pendingCommission || 0,
+        approvedCommission: perf?.approvedCommission || 0,
+        paidCommission: perf?.paidCommission || 0,
+        cancelledCommission: perf?.cancelledCommission || 0,
+        commissionRate: this.getReferralSettings().defaultCommissionRate,
+      },
+      clientRows,
+      commissions: myCommissions,
+      payments: myPayments,
+    };
+  }
+
+  public getAdminMarketingOverview(filters?: {
+    marketingId?: string;
+    status?: string;
+    search?: string;
+  }) {
+    this.ensureMarketingCollections();
+    const accounts = this.getAllMarketingAccounts();
+    const performance = this.getMarketingPerformanceSummaries();
+    const settings = this.getReferralSettings();
+
+    const accountNameById = new Map(accounts.map((a) => [a.id, a.name]));
+
+    let referrals = (this.data.marketingReferrals || []).map((r) => {
+      const lead = r.leadId ? this.getLeadById(r.leadId) : undefined;
+      return {
+        ...r,
+        marketingName: accountNameById.get(r.marketingId) || r.referralCode,
+        leadName: lead?.name,
+        leadCompany: lead?.company,
+        leadStatus: lead?.status,
+        serviceInterest: lead?.serviceInterest,
+      };
+    });
+
+    let commissions = (this.data.marketingCommissions || []).map((c) => ({
+      ...c,
+      marketingName: accountNameById.get(c.marketingId) || c.referralCode,
+    }));
+
+    if (filters?.marketingId && filters.marketingId !== 'all') {
+      referrals = referrals.filter((r) => r.marketingId === filters.marketingId);
+      commissions = commissions.filter((c) => c.marketingId === filters.marketingId);
+    }
+    if (filters?.status && filters.status !== 'all') {
+      commissions = commissions.filter((c) => c.status === filters.status);
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      commissions = commissions.filter(
+        (c) =>
+          c.id.toLowerCase().includes(q) ||
+          c.referralCode.toLowerCase().includes(q) ||
+          (c.clientName || '').toLowerCase().includes(q) ||
+          (c.marketingName || '').toLowerCase().includes(q) ||
+          c.transactionRef.toLowerCase().includes(q)
+      );
+    }
+
+    const referredLeads = (this.data.leads || [])
+      .filter((l) => Boolean(l.marketingId))
+      .map((l) => ({
+        id: l.id,
+        name: l.name,
+        company: l.company,
+        serviceInterest: l.serviceInterest,
+        source: l.source,
+        status: l.status,
+        marketingId: l.marketingId!,
+        marketingName: accountNameById.get(l.marketingId!) || l.assignedMarketing || '-',
+        referralCode: l.referralCode || '-',
+        referralSource: l.referralSource || 'referral_link',
+        createdAt: l.createdAt,
+        clientId: l.clientId,
+      }));
+
+    return {
+      accounts,
+      performance,
+      referrals: referrals.slice(0, 200),
+      referredLeads,
+      commissions,
+      payments: this.data.marketingCommissionPayments || [],
+      settings,
+    };
   }
 }
 

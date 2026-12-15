@@ -173,6 +173,10 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up_history JSONB DEFAULT '[]'::jsonb`,
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS source_page TEXT`,
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS form_type VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS referral_source VARCHAR(64)`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS referral_attributed_at TIMESTAMPTZ`,
       `ALTER TABLE leads ALTER COLUMN source TYPE VARCHAR(64)`,
     ];
     for (const stmt of leadAlterStatements) {
@@ -188,6 +192,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_budget ON leads (budget);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_whatsapp ON leads (whatsapp);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_email ON leads (email);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_marketing_id ON leads (marketing_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_referral_code ON leads (referral_code);`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_submission_id ON leads (submission_id) WHERE submission_id IS NOT NULL;`);
 
     // Normalized Lead Activities table (Relational 1-to-Many history linked to leads.id)
@@ -348,6 +354,18 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+
+    const attributionTables = ['consultations', 'clients', 'proposals', 'projects', 'invoices'];
+    for (const tbl of attributionTables) {
+      await client.query(`ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64)`);
+      await client.query(`ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64)`);
+      await client.query(`ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32)`);
+      await client.query(`ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS referral_source VARCHAR(64)`);
+      await client.query(`ALTER TABLE ${tbl} ADD COLUMN IF NOT EXISTS referral_attributed_at TIMESTAMPTZ`);
+    }
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS consultation_id VARCHAR(64)`);
+    await client.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS paid_amount NUMERIC`);
+    await client.query(`ALTER TABLE invoices ADD COLUMN IF NOT EXISTS refunded_amount NUMERIC`);
 
     // Activity Logs table
     await client.query(`
@@ -555,6 +573,95 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_media_assets_entity_key ON media_assets (entity_key);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_media_assets_created_at ON media_assets (created_at DESC);`);
 
+    // Marketing Accounts table (Referral marketers & isolated login credentials)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS marketing_accounts (
+        id VARCHAR(64) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        whatsapp VARCHAR(64) NOT NULL DEFAULT '',
+        referral_code VARCHAR(32) UNIQUE NOT NULL,
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        password_hash TEXT NOT NULL,
+        password_salt VARCHAR(64) NOT NULL,
+        notes TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_accounts_code ON marketing_accounts (referral_code);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_accounts_status ON marketing_accounts (status);`);
+
+    // Marketing Referral Events table (Clicks, Demo Registrations, Lead Submissions)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS marketing_referrals (
+        id VARCHAR(64) PRIMARY KEY,
+        marketing_id VARCHAR(64) NOT NULL,
+        referral_code VARCHAR(32) NOT NULL,
+        event_type VARCHAR(32) NOT NULL,
+        lead_id VARCHAR(64),
+        demo_slug VARCHAR(128),
+        source_page TEXT,
+        landing_page TEXT,
+        visitor_key VARCHAR(128),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_referrals_mkt_id ON marketing_referrals (marketing_id, created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_referrals_code ON marketing_referrals (referral_code);`);
+
+    // Marketing Commissions table (10% net payment received, strictly idempotent via transaction_ref)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS marketing_commissions (
+        id VARCHAR(64) PRIMARY KEY,
+        marketing_id VARCHAR(64) NOT NULL,
+        referral_code VARCHAR(32) NOT NULL,
+        lead_id VARCHAR(64),
+        client_id VARCHAR(64),
+        client_name VARCHAR(255),
+        project_id VARCHAR(64),
+        invoice_id VARCHAR(64),
+        order_id VARCHAR(64),
+        transaction_ref VARCHAR(128) UNIQUE NOT NULL,
+        payment_stage_label VARCHAR(128),
+        gross_transaction_amount NUMERIC NOT NULL DEFAULT 0,
+        net_payment_received NUMERIC NOT NULL DEFAULT 0,
+        commission_rate NUMERIC NOT NULL DEFAULT 10,
+        commission_amount NUMERIC NOT NULL DEFAULT 0,
+        status VARCHAR(32) NOT NULL DEFAULT 'Pending',
+        payment_id VARCHAR(64),
+        notes TEXT,
+        approved_at TIMESTAMPTZ,
+        approved_by VARCHAR(255),
+        paid_at TIMESTAMPTZ,
+        cancelled_at TIMESTAMPTZ,
+        cancel_reason TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_commissions_mkt_id ON marketing_commissions (marketing_id, created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_commissions_status ON marketing_commissions (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_commissions_invoice_id ON marketing_commissions (invoice_id);`);
+
+    // Marketing Commission Payments table (Payout batches)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS marketing_commission_payments (
+        id VARCHAR(64) PRIMARY KEY,
+        marketing_id VARCHAR(64) NOT NULL,
+        marketing_name VARCHAR(255) NOT NULL,
+        commission_ids JSONB NOT NULL DEFAULT '[]'::jsonb,
+        amount NUMERIC NOT NULL,
+        payment_date VARCHAR(64) NOT NULL,
+        payment_method VARCHAR(128) NOT NULL,
+        reference_number VARCHAR(128),
+        notes TEXT,
+        paid_by VARCHAR(255) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_payments_mkt_id ON marketing_commission_payments (marketing_id, created_at DESC);`);
+
     await client.query('COMMIT');
     console.log('[PostgreSQL] Database schema verified & ready.');
     return true;
@@ -680,21 +787,26 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       }
     }
 
-    // 1.5 Admin Notifications
+    // 1.5 Admin Notifications (guard lead_id FK against deleted leads)
+    const activeLeadIds = new Set(
+      Array.isArray(adminData.leads) ? adminData.leads.map((l: any) => l?.id).filter(Boolean) : []
+    );
     if (Array.isArray(adminData.notifications)) {
       for (const notif of adminData.notifications.slice(0, 100)) {
+        const safeLeadId = notif.leadId && activeLeadIds.has(notif.leadId) ? notif.leadId : null;
         await client.query(`
           INSERT INTO admin_notifications (
             id, type, title, message, lead_id, lead_name, service_interest, lead_source, read, created_at
           ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
           ON CONFLICT (id) DO UPDATE SET
+            lead_id = EXCLUDED.lead_id,
             read = EXCLUDED.read
         `, [
           notif.id,
           notif.type || 'new_lead',
           notif.title,
           notif.message,
-          notif.leadId || null,
+          safeLeadId,
           notif.leadName || null,
           notif.serviceInterest || null,
           notif.leadSource || null,
@@ -711,8 +823,9 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           INSERT INTO consultations (
             id, name, email, phone, company, category, category_name, budget, budget_range,
             message, priority, status, consultation_date, consultation_notes, assigned_to,
+            lead_id, marketing_id, referral_code, referral_source, referral_attributed_at,
             client_id, proposal_id, project_id, history, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
             email = EXCLUDED.email,
@@ -723,6 +836,11 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             consultation_date = EXCLUDED.consultation_date,
             consultation_notes = EXCLUDED.consultation_notes,
             assigned_to = EXCLUDED.assigned_to,
+            lead_id = EXCLUDED.lead_id,
+            marketing_id = EXCLUDED.marketing_id,
+            referral_code = EXCLUDED.referral_code,
+            referral_source = EXCLUDED.referral_source,
+            referral_attributed_at = EXCLUDED.referral_attributed_at,
             client_id = EXCLUDED.client_id,
             proposal_id = EXCLUDED.proposal_id,
             project_id = EXCLUDED.project_id,
@@ -733,6 +851,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           cons.category || null, cons.categoryName || null, cons.budget || null, cons.budgetRange || null,
           cons.message || null, cons.priority || 'Sedang', cons.status || 'Baru Masuk',
           cons.consultationDate || null, cons.consultationNotes || null, cons.assignedTo || null,
+          cons.leadId || null, cons.marketingId || null, cons.referralCode || null, cons.referralSource || null, cons.referralAttributedAt || null,
           cons.clientId || null, cons.proposalId || null, cons.projectId || null,
           JSON.stringify(cons.history || []), cons.createdAt || new Date().toISOString(), cons.updatedAt || new Date().toISOString()
         ]);
@@ -745,8 +864,10 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
         await client.query(`
           INSERT INTO clients (
             id, name, company, email, phone, industry, type, address, portal_access_code,
-            total_value, projects_count, notes, meetings, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)
+            total_value, projects_count, notes, meetings,
+            lead_id, consultation_id, marketing_id, referral_code, referral_source, referral_attributed_at,
+            created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
             company = EXCLUDED.company,
@@ -759,11 +880,18 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             projects_count = EXCLUDED.projects_count,
             notes = EXCLUDED.notes,
             meetings = EXCLUDED.meetings,
+            lead_id = EXCLUDED.lead_id,
+            consultation_id = EXCLUDED.consultation_id,
+            marketing_id = EXCLUDED.marketing_id,
+            referral_code = EXCLUDED.referral_code,
+            referral_source = EXCLUDED.referral_source,
+            referral_attributed_at = EXCLUDED.referral_attributed_at,
             updated_at = EXCLUDED.updated_at
         `, [
           c.id, c.name, c.company, c.email, c.phone, c.industry || null, c.type || 'Calon Klien',
           c.address || null, c.portalAccessCode, c.totalValue || 0, c.projectsCount || 0,
           c.notes || null, JSON.stringify(c.meetings || []),
+          c.leadId || null, c.consultationId || null, c.marketingId || null, c.referralCode || null, c.referralSource || null, c.referralAttributedAt || null,
           c.createdAt || new Date().toISOString(), c.updatedAt || new Date().toISOString()
         ]);
       }
@@ -774,11 +902,12 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       for (const prop of adminData.proposals) {
         await client.query(`
           INSERT INTO proposals (
-            id, consultation_id, client_id, client_name, client_company, title, summary,
+            id, consultation_id, lead_id, marketing_id, referral_code, referral_source, referral_attributed_at,
+            client_id, client_name, client_company, title, summary,
             scope_of_work, deliverables, tech_stack, total_price, payment_terms, timeline,
             estimated_start_date, status, revisions_count, revisions_history, approved_at,
             rejection_reason, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, $26)
           ON CONFLICT (id) DO UPDATE SET
             title = EXCLUDED.title,
             summary = EXCLUDED.summary,
@@ -793,9 +922,16 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             revisions_history = EXCLUDED.revisions_history,
             approved_at = EXCLUDED.approved_at,
             rejection_reason = EXCLUDED.rejection_reason,
+            lead_id = EXCLUDED.lead_id,
+            marketing_id = EXCLUDED.marketing_id,
+            referral_code = EXCLUDED.referral_code,
+            referral_source = EXCLUDED.referral_source,
+            referral_attributed_at = EXCLUDED.referral_attributed_at,
             updated_at = EXCLUDED.updated_at
         `, [
-          prop.id, prop.consultationId || null, prop.clientId, prop.clientName, prop.clientCompany || null,
+          prop.id, prop.consultationId || null,
+          prop.leadId || null, prop.marketingId || null, prop.referralCode || null, prop.referralSource || null, prop.referralAttributedAt || null,
+          prop.clientId, prop.clientName, prop.clientCompany || null,
           prop.title, prop.summary || null, JSON.stringify(prop.scopeOfWork || []), JSON.stringify(prop.deliverables || []),
           JSON.stringify(prop.techStack || []), prop.totalPrice, JSON.stringify(prop.paymentTerms || {}),
           prop.timeline || null, prop.estimatedStartDate || null, prop.status || 'Draft', prop.revisionsCount || 0,
@@ -810,10 +946,11 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       for (const p of adminData.projects) {
         await client.query(`
           INSERT INTO projects (
-            id, name, client_id, client_name, client_email, proposal_id, pic, team_members,
-            start_date, deadline, progress_percentage, status, milestones, tasks, revisions,
+            id, name, client_id, client_name, client_email, proposal_id,
+            lead_id, marketing_id, referral_code, referral_source, referral_attributed_at,
+            pic, team_members, start_date, deadline, progress_percentage, status, milestones, tasks, revisions,
             files, activity_log, created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24)
           ON CONFLICT (id) DO UPDATE SET
             name = EXCLUDED.name,
             pic = EXCLUDED.pic,
@@ -826,9 +963,15 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             revisions = EXCLUDED.revisions,
             files = EXCLUDED.files,
             activity_log = EXCLUDED.activity_log,
+            lead_id = EXCLUDED.lead_id,
+            marketing_id = EXCLUDED.marketing_id,
+            referral_code = EXCLUDED.referral_code,
+            referral_source = EXCLUDED.referral_source,
+            referral_attributed_at = EXCLUDED.referral_attributed_at,
             updated_at = EXCLUDED.updated_at
         `, [
           p.id, p.name, p.clientId, p.clientName, p.clientEmail || null, p.proposalId || null,
+          p.leadId || null, p.marketingId || null, p.referralCode || null, p.referralSource || null, p.referralAttributedAt || null,
           p.pic || null, JSON.stringify(p.teamMembers || []), p.startDate || null, p.deadline || null,
           p.progressPercentage || 0, p.status || 'Kickoff', JSON.stringify(p.milestones || []),
           JSON.stringify(p.tasks || []), JSON.stringify(p.revisions || []), JSON.stringify(p.files || []),
@@ -843,20 +986,30 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
         await client.query(`
           INSERT INTO invoices (
             id, invoice_number, project_id, project_name, client_id, client_name, client_email,
-            title, type, amount, due_date, status, payment_url, payment_method, paid_at, notes,
+            lead_id, marketing_id, referral_code, referral_source, referral_attributed_at,
+            title, type, amount, paid_amount, refunded_amount, due_date, status, payment_url, payment_method, paid_at, notes,
             created_at, updated_at
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25)
           ON CONFLICT (id) DO UPDATE SET
             status = EXCLUDED.status,
+            paid_amount = EXCLUDED.paid_amount,
+            refunded_amount = EXCLUDED.refunded_amount,
             payment_url = EXCLUDED.payment_url,
             payment_method = EXCLUDED.payment_method,
             paid_at = EXCLUDED.paid_at,
             notes = EXCLUDED.notes,
+            lead_id = EXCLUDED.lead_id,
+            marketing_id = EXCLUDED.marketing_id,
+            referral_code = EXCLUDED.referral_code,
+            referral_source = EXCLUDED.referral_source,
+            referral_attributed_at = EXCLUDED.referral_attributed_at,
             updated_at = EXCLUDED.updated_at
         `, [
           inv.id, inv.invoiceNumber, inv.projectId || null, inv.projectName || null,
-          inv.clientId, inv.clientName, inv.clientEmail || null, inv.title, inv.type,
-          inv.amount, inv.dueDate || null, inv.status || 'Menunggu Pembayaran',
+          inv.clientId, inv.clientName, inv.clientEmail || null,
+          inv.leadId || null, inv.marketingId || null, inv.referralCode || null, inv.referralSource || null, inv.referralAttributedAt || null,
+          inv.title, inv.type,
+          inv.amount, inv.paidAmount ?? null, inv.refundedAmount ?? null, inv.dueDate || null, inv.status || 'Menunggu Pembayaran',
           inv.paymentUrl || null, inv.paymentMethod || null, inv.paidAt || null, inv.notes || null,
           inv.createdAt || new Date().toISOString(), inv.updatedAt || new Date().toISOString()
         ]);
@@ -1063,6 +1216,104 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           sess.lastAccessedAt || null,
           sess.revokedAt || null,
           sess.accessCount || 0,
+        ]);
+      }
+    }
+
+    // 11. Marketing Accounts
+    if (Array.isArray(adminData.marketingAccounts)) {
+      for (const mkt of adminData.marketingAccounts) {
+        await client.query(`
+          INSERT INTO marketing_accounts (
+            id, name, email, whatsapp, referral_code, status,
+            password_hash, password_salt, notes, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            email = EXCLUDED.email,
+            whatsapp = EXCLUDED.whatsapp,
+            referral_code = EXCLUDED.referral_code,
+            status = EXCLUDED.status,
+            password_hash = EXCLUDED.password_hash,
+            password_salt = EXCLUDED.password_salt,
+            notes = EXCLUDED.notes,
+            updated_at = EXCLUDED.updated_at
+        `, [
+          mkt.id, mkt.name, mkt.email, mkt.whatsapp || '', mkt.referralCode, mkt.status || 'active',
+          mkt.passwordHash, mkt.passwordSalt, mkt.notes || null,
+          mkt.createdAt || new Date().toISOString(), mkt.updatedAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 12. Marketing Referral Events
+    if (Array.isArray(adminData.marketingReferrals)) {
+      for (const refEvt of adminData.marketingReferrals.slice(0, 1000)) {
+        await client.query(`
+          INSERT INTO marketing_referrals (
+            id, marketing_id, referral_code, event_type, lead_id,
+            demo_slug, source_page, landing_page, visitor_key, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+          ON CONFLICT (id) DO NOTHING
+        `, [
+          refEvt.id, refEvt.marketingId, refEvt.referralCode, refEvt.eventType, refEvt.leadId || null,
+          refEvt.demoSlug || null, refEvt.sourcePage || null, refEvt.landingPage || null,
+          refEvt.visitorKey || null, refEvt.createdAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 13. Marketing Commissions
+    if (Array.isArray(adminData.marketingCommissions)) {
+      for (const comm of adminData.marketingCommissions) {
+        await client.query(`
+          INSERT INTO marketing_commissions (
+            id, marketing_id, referral_code, lead_id, client_id, client_name,
+            project_id, invoice_id, order_id, transaction_ref, payment_stage_label,
+            gross_transaction_amount, net_payment_received, commission_rate, commission_amount,
+            status, payment_id, notes, approved_at, approved_by, paid_at, cancelled_at, cancel_reason,
+            created_at, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11,
+            $12, $13, $14, $15,
+            $16, $17, $18, $19, $20, $21, $22, $23,
+            $24, $25
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            status = EXCLUDED.status,
+            payment_id = EXCLUDED.payment_id,
+            notes = EXCLUDED.notes,
+            approved_at = EXCLUDED.approved_at,
+            approved_by = EXCLUDED.approved_by,
+            paid_at = EXCLUDED.paid_at,
+            cancelled_at = EXCLUDED.cancelled_at,
+            cancel_reason = EXCLUDED.cancel_reason,
+            updated_at = EXCLUDED.updated_at
+        `, [
+          comm.id, comm.marketingId, comm.referralCode, comm.leadId || null, comm.clientId || null, comm.clientName || null,
+          comm.projectId || null, comm.invoiceId || null, comm.orderId || null, comm.transactionRef, comm.paymentStageLabel || null,
+          comm.grossTransactionAmount || 0, comm.netPaymentReceived || 0, comm.commissionRate ?? 10, comm.commissionAmount || 0,
+          comm.status || 'Pending', comm.paymentId || null, comm.notes || null,
+          comm.approvedAt || null, comm.approvedBy || null, comm.paidAt || null, comm.cancelledAt || null, comm.cancelReason || null,
+          comm.createdAt || new Date().toISOString(), comm.updatedAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 14. Marketing Commission Payments
+    if (Array.isArray(adminData.marketingCommissionPayments)) {
+      for (const pay of adminData.marketingCommissionPayments) {
+        await client.query(`
+          INSERT INTO marketing_commission_payments (
+            id, marketing_id, marketing_name, commission_ids, amount,
+            payment_date, payment_method, reference_number, notes, paid_by, created_at
+          ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, $9, $10, $11)
+          ON CONFLICT (id) DO NOTHING
+        `, [
+          pay.id, pay.marketingId, pay.marketingName, JSON.stringify(pay.commissionIds || []),
+          pay.amount, pay.paymentDate, pay.paymentMethod, pay.referenceNumber || null,
+          pay.notes || null, pay.paidBy, pay.createdAt || new Date().toISOString(),
         ]);
       }
     }
@@ -1452,7 +1703,8 @@ async function upsertLeadRowWithClient(client: pg.PoolClient, lead: any): Promis
       id, name, company, industry, service_interest, request_type, description,
       email, whatsapp, phone, address, budget, timeline, follow_up_preference,
       source, source_page, form_type, interest_source, utm, landing_page, referrer,
-      status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+      status, assigned_marketing, marketing_id, referral_code, referral_source, referral_attributed_at,
+      next_follow_up_date, next_follow_up_time,
       consent_given, communication_consent, communication_consent_at,
       marketing_consent, marketing_consent_at, submission_id,
       consultation_id, client_id, notes, activities, follow_up_history,
@@ -1461,11 +1713,11 @@ async function upsertLeadRowWithClient(client: pg.PoolClient, lead: any): Promis
       $1, $2, $3, $4, $5, $6, $7,
       $8, $9, $10, $11, $12, $13, $14,
       $15, $16, $17, $18, $19, $20, $21,
-      $22, $23, $24, $25,
-      $26, $27, $28,
-      $29, $30, $31,
-      $32, $33, $34, $35, $36,
-      $37, $38
+      $22, $23, $24, $25, $26, $27, $28, $29,
+      $30, $31, $32,
+      $33, $34, $35,
+      $36, $37, $38, $39, $40,
+      $41, $42
     )
     ON CONFLICT (id) DO UPDATE SET
       name = EXCLUDED.name,
@@ -1490,6 +1742,10 @@ async function upsertLeadRowWithClient(client: pg.PoolClient, lead: any): Promis
       referrer = EXCLUDED.referrer,
       status = EXCLUDED.status,
       assigned_marketing = EXCLUDED.assigned_marketing,
+      marketing_id = EXCLUDED.marketing_id,
+      referral_code = EXCLUDED.referral_code,
+      referral_source = EXCLUDED.referral_source,
+      referral_attributed_at = EXCLUDED.referral_attributed_at,
       next_follow_up_date = EXCLUDED.next_follow_up_date,
       next_follow_up_time = EXCLUDED.next_follow_up_time,
       communication_consent = EXCLUDED.communication_consent,
@@ -1526,6 +1782,10 @@ async function upsertLeadRowWithClient(client: pg.PoolClient, lead: any): Promis
       lead.referrer || null,
       lead.status || 'New Lead',
       lead.assignedMarketing || null,
+      lead.marketingId || null,
+      lead.referralCode || null,
+      lead.referralSource || null,
+      lead.referralAttributedAt || null,
       lead.nextFollowUpDate || null,
       lead.nextFollowUpTime || null,
       lead.consentGiven !== false,
@@ -1619,7 +1879,8 @@ export async function fetchLeadsAndActivitiesFromPostgres(): Promise<{
         `SELECT id, name, company, industry, service_interest, request_type, description,
                 email, whatsapp, phone, address, budget, timeline, follow_up_preference,
                 source, source_page, form_type, interest_source, utm, landing_page, referrer,
-                status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+                status, assigned_marketing, marketing_id, referral_code, referral_source, referral_attributed_at,
+                next_follow_up_date, next_follow_up_time,
                 consent_given, communication_consent, communication_consent_at,
                 marketing_consent, marketing_consent_at, submission_id,
                 consultation_id, client_id, notes, activities, follow_up_history,
@@ -1681,6 +1942,10 @@ export async function fetchLeadsAndActivitiesFromPostgres(): Promise<{
       referrer: r.referrer || '',
       status: r.status || 'New Lead',
       assignedMarketing: r.assigned_marketing || 'Belum Ditugaskan',
+      marketingId: r.marketing_id || undefined,
+      referralCode: r.referral_code || undefined,
+      referralSource: r.referral_source || undefined,
+      referralAttributedAt: toIso(r.referral_attributed_at),
       nextFollowUpDate: r.next_follow_up_date || '',
       nextFollowUpTime: r.next_follow_up_time || '',
       consentGiven: r.consent_given !== false,

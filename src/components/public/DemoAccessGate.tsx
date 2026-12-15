@@ -3,6 +3,10 @@ import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import type { DemoAccessCodeStatus, DemoAccessStatus, DemoApprovalStatus } from '../../types';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
+import {
+  getStoredReferralAttribution,
+  saveReferralAttribution,
+} from '../../lib/leadTracking';
 
 export interface PublicDemoPreview {
   id: string;
@@ -253,6 +257,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   const [businessName, setBusinessName] = useState('');
   const [businessCategory, setBusinessCategory] = useState('');
   const [businessWebsite, setBusinessWebsite] = useState('');
+  const [referralCode, setReferralCode] = useState<string>(
+    () => getStoredReferralAttribution()?.referralCode || ''
+  );
   const [selectedService, setSelectedService] = useState<string>(() => {
     const s = slugOrAlias.toLowerCase();
     if (
@@ -587,6 +594,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       const currentReferrer =
         typeof document !== 'undefined' && document.referrer ? document.referrer : undefined;
 
+      const storedReferral = getStoredReferralAttribution();
+      const cleanedRef = referralCode.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '');
+      const finalReferralCode = cleanedRef || storedReferral?.referralCode || undefined;
+      const finalReferralSource = finalReferralCode
+        ? storedReferral &&
+          storedReferral.referralCode === finalReferralCode &&
+          storedReferral.referralSource === 'referral_link'
+          ? 'referral_link'
+          : 'manual_input'
+        : undefined;
+
+      if (finalReferralCode && finalReferralSource === 'manual_input') {
+        saveReferralAttribution(finalReferralCode, { referralSource: 'manual_input' });
+      }
+
       const res = await fetch('/api/demo-access/register', {
         method: 'POST',
         credentials: 'include',
@@ -605,6 +627,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           company_fax: honeypot,
           sourcePage: currentSourcePage,
           referrer: currentReferrer,
+          referralCode: finalReferralCode,
+          referralSource: finalReferralSource,
         }),
       });
 
@@ -1857,6 +1881,34 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                     {formErrors.businessWebsite && (
                       <p className="text-xs text-red-600 mt-1">{formErrors.businessWebsite}</p>
                     )}
+                  </div>
+
+                  {/* Optional Marketing Referral Code */}
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                      <label
+                        htmlFor="demo-reg-referral"
+                        className="block text-sm font-semibold text-[#171E24]"
+                      >
+                        Kode Referral Marketing{' '}
+                        <span className="text-slate-400 font-normal">(Opsional)</span>
+                      </label>
+                      {referralCode && (
+                        <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
+                          Atribusi: {referralCode.toUpperCase()}
+                        </span>
+                      )}
+                    </div>
+                    <input
+                      id="demo-reg-referral"
+                      type="text"
+                      value={referralCode}
+                      onChange={(e) =>
+                        setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))
+                      }
+                      placeholder="Contoh: BUDI10 (otomatis terisi dari link referral)"
+                      className="w-full min-h-[46px] rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none transition"
+                    />
                   </div>
 
                   {/* Mandatory Privacy Consent Checkbox */}

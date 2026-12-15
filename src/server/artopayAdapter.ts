@@ -52,7 +52,7 @@ export interface WebhookPayload {
     payment_id: string;
     order_id: string;
     gross_amount: number;
-    status: 'PAID' | 'SETTLED' | 'PENDING' | 'EXPIRED' | 'FAILED';
+    status: 'PAID' | 'SETTLED' | 'PENDING' | 'EXPIRED' | 'FAILED' | 'CANCELLED' | 'REFUNDED';
     paid_at?: string;
     payment_method?: string;
     [key: string]: unknown;

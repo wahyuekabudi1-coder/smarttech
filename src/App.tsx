@@ -84,9 +84,12 @@ import { ProposalsView } from './components/admin/ProposalsView';
 import { ProjectsView } from './components/admin/ProjectsView';
 import { InvoicesView } from './components/admin/InvoicesView';
 import { SettingsView } from './components/admin/SettingsView';
+import { MarketingHubView } from './components/admin/MarketingHubView';
 
 import { PortalLogin } from './components/portal/PortalLogin';
 import { PortalDashboard } from './components/portal/PortalDashboard';
+import { MarketingLogin } from './components/marketing/MarketingLogin';
+import { MarketingDashboard } from './components/marketing/MarketingDashboard';
 
 import { Toast, type ToastData } from './components/common/Toast';
 import { PageBreadcrumb } from './components/common/PageBreadcrumb';
@@ -95,7 +98,7 @@ import {
   persistLogoVersion,
   setActiveBrandLogoUrl,
 } from './lib/imageOptimization';
-import type { PortfolioMediaOverride } from './types';
+import type { MarketingAccountPublic, PortfolioMediaOverride } from './types';
 
 export const App: React.FC = () => {
   const [currentPath, setCurrentPath] = useState(
@@ -176,6 +179,10 @@ export const App: React.FC = () => {
   const [portalClient, setPortalClient] = useState<any>(null);
   const [portalProject, setPortalProject] = useState<any>(null);
   const [portalAccessCode, setPortalAccessCode] = useState<string>('');
+
+  // Marketing Portal Session State (strictly in React memory)
+  const [marketingToken, setMarketingToken] = useState<string | null>(null);
+  const [marketingUser, setMarketingUser] = useState<MarketingAccountPublic | null>(null);
 
   // Server-signed Demo Access Session Token (held strictly in memory + HttpOnly cookie)
   const [demoAccessToken, setDemoAccessToken] = useState<string | null>(null);
@@ -701,6 +708,44 @@ export const App: React.FC = () => {
             setPortalProject(activeProj);
             setPortalAccessCode(code);
             addToast('Login Berhasil', `Selamat datang, ${client.name || client.company}!`);
+          }}
+          onNavigate={navigate}
+          logoVersion={logoVersion}
+        />
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
+  // 1.2 Isolated Marketing Referral Dashboard (/marketing, /marketing/login)
+  if (cleanPath === '/marketing' || cleanPath === '/marketing/login') {
+    if (marketingToken && marketingUser) {
+      return (
+        <>
+          <MarketingDashboard
+            token={marketingToken}
+            user={marketingUser}
+            onLogout={() => {
+              setMarketingToken(null);
+              setMarketingUser(null);
+              navigate('/marketing/login');
+            }}
+            onNavigate={navigate}
+            onToast={addToast}
+            logoVersion={logoVersion}
+          />
+          <Toast toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
+    return (
+      <>
+        <MarketingLogin
+          onLoginSuccess={(token, user) => {
+            setMarketingToken(token);
+            setMarketingUser(user);
+            addToast('Login Berhasil', `Selamat datang, ${user.name}!`);
+            navigate('/marketing');
           }}
           onNavigate={navigate}
           logoVersion={logoVersion}
@@ -1280,6 +1325,10 @@ export const App: React.FC = () => {
           onToast={addToast}
         />
       );
+    } else if (cleanPath === '/admin/marketing') {
+      adminView = 'marketing';
+      breadcrumbs.push({ label: 'Marketing & Referral', path: '/admin/marketing' });
+      subContent = <MarketingHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
       breadcrumbs.push({ label: 'Settings', path: '/admin/settings' });

@@ -34,6 +34,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     type: 'Klien Aktif',
     address: 'Jakarta, Indonesia',
     portalAccessCode: '',
+    referralCode: '',
     notes: '',
   });
 
@@ -261,14 +262,33 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             </div>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-navy mb-1">Alamat Kantor / Domisili</label>
-            <input
-              type="text"
-              value={formData.address || ''}
-              onChange={(e) => setFormData({ ...formData, address: e.target.value })}
-              className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1">Alamat Kantor / Domisili</label>
+              <input
+                type="text"
+                value={formData.address || ''}
+                onChange={(e) => setFormData({ ...formData, address: e.target.value })}
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                Kode Referral Marketing (Opsional)
+              </label>
+              <input
+                type="text"
+                value={formData.referralCode || ''}
+                onChange={(e) =>
+                  setFormData({
+                    ...formData,
+                    referralCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
+                  })
+                }
+                placeholder="Misal: BUDI10"
+                className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:border-blue outline-none"
+              />
+            </div>
           </div>
 
           <div>
@@ -314,6 +334,11 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200">
                 {selected.type}
               </span>
+              {selected.referralCode && (
+                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                  Ref: {selected.referralCode}
+                </span>
+              )}
             </div>
             <h2 className="font-heading font-extrabold text-2xl text-navy">
               {selected.company}
@@ -520,7 +545,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                     </td>
                     <td className="p-3.5">
                       <span className="font-semibold text-navy block text-sm">{c.company}</span>
-                      <span className="text-[11px] text-slate-500 block">PIC: {c.name}</span>
+                      <span className="text-[11px] text-slate-500 block">
+                        PIC: {c.name}
+                        {c.referralCode ? ` · Ref: ${c.referralCode}` : ''}
+                      </span>
                     </td>
                     <td className="p-3.5 font-mono text-[11px]">
                       <span className="text-slate-600 block">{c.email}</span>

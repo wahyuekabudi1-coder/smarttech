@@ -148,6 +148,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                   Privacy Policy
                 </a>
               </li>
+              <li>
+                <a href="/marketing/login" onClick={(e) => handleAnchorLink(e, '/marketing/login')} className="hover:text-white transition-colors">
+                  Marketing Portal
+                </a>
+              </li>
             </ul>
           </div>
 

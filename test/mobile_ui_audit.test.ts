@@ -19,20 +19,30 @@ assert.match(
   'Mobile form inputs must use 16px font-size to prevent iOS Safari auto-zoom'
 );
 
-// 2. Header & Official Logo Mobile Integrity
+// 2. Header, Deep Navy / Midnight Blue Theme, Technology Signature Bar & Official Logo Mobile Integrity
 const header = read('src/components/public/Header.tsx');
 assert.ok(
-  header.includes("data-scrolled={useLightHeader ? 'true' : 'false'}"),
-  'Header must track solid scroll state via data-scrolled'
+  header.includes("data-scrolled={isScrolled ? 'true' : 'false'}"),
+  'Header must track scroll elevation state via data-scrolled'
 );
 assert.ok(
-  header.includes('bg-white border-b border-slate-200 shadow-sm'),
-  'Scrolled header must transition to solid white background with subtle border & shadow'
+  header.includes('fixed top-0 left-0 right-0 w-full z-40 safe-top bg-gradient-to-r from-[#0B1433] via-[#172554] to-[#111D47]'),
+  'Header must use Deep Navy with Midnight Blue gradient across top and scroll states'
 );
 assert.ok(
-  header.includes('bg-[#172554] border-b border-white/10'),
-  'Top header must use solid navy background (no translucent bleed-through)'
+  header.includes('data-testid="technology-accent-strip"') &&
+    header.includes('h-[6px] w-full flex overflow-hidden') &&
+    header.includes('TECH_SIGNATURE_SEGMENTS') &&
+    header.includes("clipPath: 'polygon(") &&
+    header.includes("detail: 'circuit'"),
+  'Header must render asymmetric diagonal multi-segment Technology Signature Bar with micro-circuit details directly below header boundary'
 );
+for (const techColor of ['#2563EB', '#06B6D4', '#0D9488', '#6366F1', '#7C3AED', '#38BDF8']) {
+  assert.ok(
+    header.includes(techColor),
+    `Technology Signature Bar must include required palette color ${techColor}`
+  );
+}
 assert.ok(
   !header.includes('bg-navy/95') && !header.includes('backdrop-blur'),
   'Header must not use semi-transparent backdrop-blur that washes out the logo on scroll'
@@ -93,6 +103,14 @@ for (const rel of ['src/components/public/DemoAccessGate.tsx', 'src/components/p
 // 4. Button overflow & mobile stacking across public sections and mobile demos
 const hero = read('src/components/public/Hero.tsx');
 assert.ok(hero.includes('flex-col sm:flex-row') && hero.includes('min-h-[48px]'), 'Hero CTAs must stack cleanly on mobile');
+assert.ok(
+  hero.includes('#FFFFFF') && hero.includes('#EFF6FF') && hero.includes('#E0F7FF'),
+  'Hero must use bright futuristic white / ice-blue / soft-cyan background layers'
+);
+assert.ok(
+  hero.includes('/images/smart-tech-logo.png') && !/opacity-|invert|brightness-|contrast-|mix-blend-/.test(hero.match(/<img[\s\S]*?brandLogoSrc[\s\S]*?\/>/)?.[0] || ''),
+  'Hero 3D Laptop & Smartphone showcase must render official untouched smart-tech-logo.png without filters'
+);
 
 const showcase = read('src/components/public/DemoShowcaseSection.tsx');
 assert.ok(

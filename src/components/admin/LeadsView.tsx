@@ -198,6 +198,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [detailNextFollowUp, setDetailNextFollowUp] = useState('');
   const [savingDetailChanges, setSavingDetailChanges] = useState(false);
   const [convertingToConsultation, setConvertingToConsultation] = useState(false);
+  const [convertingToClient, setConvertingToClient] = useState(false);
 
   // Edit Lead Info Form State
   const [editLeadData, setEditLeadData] = useState({
@@ -606,6 +607,30 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       onToast('Error', 'Gagal menghubungi server', 'error');
     } finally {
       setConvertingToConsultation(false);
+    }
+  };
+
+  // Convert Lead to Client
+  const handleConvertToClient = async () => {
+    if (!id || convertingToClient) return;
+
+    setConvertingToClient(true);
+    try {
+      const res = await adminFetch(`/api/admin/leads/${id}/convert-to-client`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onToast('Berhasil Dikonversi ke Klien', data.message || 'Lead resmi tercatat sebagai Klien.');
+        fetchLeadDetail(id);
+      } else {
+        onToast('Peringatan', data.error || 'Gagal mengonversi lead ke klien', 'error');
+      }
+    } catch {
+      onToast('Error', 'Gagal menghubungi server', 'error');
+    } finally {
+      setConvertingToClient(false);
     }
   };
 
@@ -1198,6 +1223,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(selectedLead.status)}`}>
                   {selectedLead.status}
                 </span>
+                {selectedLead.referralCode && (
+                  <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
+                    Referral: {selectedLead.referralCode}
+                  </span>
+                )}
               </div>
               <span className="font-mono text-xs text-neutral-muted">
                 ID: {selectedLead.id} • Sumber: {selectedLead.source} • Masuk:{' '}
@@ -1221,6 +1251,26 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               <span className="material-symbols-outlined text-sm">edit</span>
               <span>Edit Informasi Lead</span>
             </button>
+            {selectedLead.clientId ? (
+              <button
+                type="button"
+                onClick={() => onNavigate(`/admin/clients/${selectedLead.clientId}`)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-sm">verified</span>
+                <span>Lihat Klien ({selectedLead.clientId})</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleConvertToClient}
+                disabled={convertingToClient}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-sm">person_check</span>
+                <span>{convertingToClient ? 'Mengonversi...' : 'Konversi ke Klien'}</span>
+              </button>
+            )}
             {selectedLead.consultationId ? (
               <button
                 type="button"
@@ -1311,6 +1361,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     <span className="text-neutral-muted shrink-0">Demo / Konteks Dilihat</span>
                     <span className="text-slate-700 text-right">
                       {selectedLead.interestSource}
+                    </span>
+                  </div>
+                )}
+                {selectedLead.referralCode && (
+                  <div className="py-2 flex justify-between gap-2">
+                    <span className="text-neutral-muted shrink-0">Referral Marketing</span>
+                    <span className="font-mono font-bold text-indigo-700 text-right">
+                      {selectedLead.referralCode}
+                      {selectedLead.assignedMarketing ? ` (${selectedLead.assignedMarketing})` : ''}
+                      {selectedLead.referralSource ? ` · ${selectedLead.referralSource}` : ''}
                     </span>
                   </div>
                 )}
@@ -2164,6 +2224,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           </p>
                           <p className="text-slate-500">
                             PIC: {lead.assignedMarketing || 'Belum Ditugaskan'}
+                            {lead.referralCode ? ` · Ref: ${lead.referralCode}` : ''}
                             {lead.nextFollowUpDate ? ` · Follow-up: ${lead.nextFollowUpDate}` : ''}
                           </p>
                         </div>
@@ -2282,6 +2343,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             <div className="font-medium text-slate-700 text-[11px]">
                               {lead.assignedMarketing || 'Belum Ditugaskan'}
                             </div>
+                            {lead.referralCode && (
+                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-mono font-bold">
+                                Ref: {lead.referralCode}
+                              </span>
+                            )}
                             {lead.nextFollowUpDate && (
                               <span className="block mt-0.5 text-sky-700 text-[10px] font-mono tabular-nums">
                                 {lead.nextFollowUpDate}

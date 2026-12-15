@@ -13,6 +13,7 @@ const expectedNavLabels = [
   "label: 'Overview'",
   "label: 'CRM & Leads'",
   "label: 'Leads & Sales'",
+  "label: 'Marketing & Referral'",
   "label: 'Projects'",
   "label: 'Finance'",
   "label: 'Website & Demo'",
@@ -24,8 +25,8 @@ for (const token of expectedNavLabels) {
 const navMatches = layoutSrc.match(/label:\s*'[^']+',\s*\n\s*icon:/g) || [];
 assert.equal(
   navMatches.length,
-  7,
-  `AdminLayout must have 7 primary sidebar items including CRM & Leads, found ${navMatches.length}`
+  8,
+  `AdminLayout must have 8 primary sidebar items including Marketing & Referral, found ${navMatches.length}`
 );
 assert.ok(layoutSrc.includes('Notification Center'), 'Notifications must live in Notification Center, not sidebar');
 assert.ok(layoutSrc.includes('safe-top'), 'Mobile admin header must respect safe-top');

@@ -99,7 +99,7 @@ async function runTests() {
     'public, max-age=3600, stale-while-revalidate=86400'
   );
   assert.equal(
-    findCacheHeader('/(favicon.*|smart-tech-logo.*|screen\\.png)'),
+    findCacheHeader('/(favicon.*|apple-touch-icon.*|icon-.*|site\\.webmanifest|smart-tech-logo.*|screen\\.png)'),
     'public, max-age=3600, stale-while-revalidate=86400'
   );
   assert.ok(
@@ -120,14 +120,39 @@ async function runTests() {
   for (const rootAsset of [
     'public/screen.png',
     'public/images/opt/screen.webp',
+    'public/favicon.ico',
     'public/favicon.png',
     'public/favicon-16x16.png',
     'public/favicon-32x32.png',
+    'public/favicon-48x48.png',
     'public/favicon.svg',
+    'public/apple-touch-icon.png',
+    'public/icon-192.png',
+    'public/icon-512.png',
+    'public/site.webmanifest',
     'public/smart-tech-logo.png',
     'public/images/smart-tech-logo.png',
   ]) {
     assert.ok(fs.existsSync(path.join(ROOT_DIR, rootAsset)), `Required public asset missing: ${rootAsset}`);
+  }
+
+  const svgFavicon = readText('public/favicon.svg');
+  assert.ok(
+    svgFavicon.includes('#071B3A') && svgFavicon.includes('#2F70F2'),
+    'public/favicon.svg must use #071B3A Deep Navy background and original #2F70F2 blue symbol'
+  );
+  const indexHtml = readText('index.html');
+  for (const iconRef of [
+    'href="/favicon.ico"',
+    'href="/favicon.svg"',
+    'href="/favicon-48x48.png"',
+    'href="/favicon-32x32.png"',
+    'href="/favicon-16x16.png"',
+    'href="/apple-touch-icon.png"',
+    'href="/site.webmanifest"',
+    'content="#071B3A"',
+  ]) {
+    assert.ok(indexHtml.includes(iconRef), `index.html missing Midnight Blue favicon tag: ${iconRef}`);
   }
 
   const manifestEntries = Object.entries(LOCAL_OPTIMIZED_IMAGE_MANIFEST);
@@ -164,7 +189,7 @@ async function runTests() {
   const baseUrl = `http://127.0.0.1:${address.port}`;
 
   try {
-    // 6a. Brand logo headers
+    // 6a. Brand logo & Midnight Blue Technology favicon headers
     const logoRes = await fetch(`${baseUrl}/images/smart-tech-logo.png?v=1`);
     assert.equal(logoRes.status, 200);
     assert.ok((logoRes.headers.get('content-type') || '').includes('image/png'));
@@ -172,6 +197,21 @@ async function runTests() {
       logoRes.headers.get('cache-control'),
       'public, max-age=3600, stale-while-revalidate=86400'
     );
+
+    for (const [iconPath, expectedMime] of [
+      ['/favicon.ico', 'image/'],
+      ['/favicon.svg', 'image/svg+xml'],
+      ['/favicon-48x48.png', 'image/png'],
+      ['/apple-touch-icon.png', 'image/png'],
+      ['/site.webmanifest', 'application/manifest+json'],
+    ] as const) {
+      const iconRes = await fetch(`${baseUrl}${iconPath}`);
+      assert.equal(iconRes.status, 200, `${iconPath} must return HTTP 200`);
+      assert.ok(
+        (iconRes.headers.get('content-type') || '').includes(expectedMime),
+        `${iconPath} must return ${expectedMime}`
+      );
+    }
 
     // 6b. Immutable demo WebP + JPG headers
     const webpRes = await fetch(
