@@ -27,9 +27,21 @@ import {
   verifyAdminCsrf,
   validateAuthStartupConfig,
   requireAdminAuth,
+  requirePermission,
+  requireSuperAdmin,
+  issueImpersonationToken,
+  verifyImpersonationToken,
+  extractImpersonationToken,
+  setImpersonationCookie,
+  clearImpersonationCookie,
   checkLoginRateLimit,
   resetLoginRateLimit,
 } from './src/server/adminAuth.ts';
+import {
+  ALL_PERMISSIONS,
+  VALID_STAFF_ROLES,
+  normalizeStaffRole,
+} from './src/server/commandPermissions.ts';
 import {
   issueDemoAccessSession,
   verifyDemoAccessToken,
@@ -60,7 +72,19 @@ import {
   revokeMarketingToken,
   requireMarketingAuth,
 } from './src/server/marketingAuth.ts';
-import type { DemoAnalyticsEventType, Lead, LeadNote, LeadSourceCategory, LeadStatus } from './src/types.ts';
+import type {
+  DemoAnalyticsEventType,
+  Lead,
+  LeadNote,
+  LeadSourceCategory,
+  LeadStatus,
+  Project,
+  StaffRole,
+  SupportTicketCategory,
+  SupportTicketPriority,
+  SupportTicketStatus,
+  SystemHealthReport,
+} from './src/types.ts';
 import {
   PRICING_PACKAGE_BY_ID,
   MOBILE_APP_PACKAGE_BY_ID,
@@ -627,6 +651,25 @@ app.get('/api/services', (req: Request, res: Response) => {
 // ============================================================================
 app.post('/api/checkout', async (req: Request, res: Response) => {
   try {
+    const impToken = extractImpersonationToken(req);
+    if (impToken) {
+      const impCheck = verifyImpersonationToken(impToken);
+      if (impCheck.valid && impCheck.payload) {
+        adminStore.logImpersonationActivity(impCheck.payload.impId, {
+          action: 'BLOCKED_PAYMENT_CHECKOUT',
+          path: '/api/checkout',
+          details: 'Percobaan checkout/pembayaran diblokir saat sesi View as Client',
+          blocked: true,
+        });
+        await adminStore.flushToStorage();
+        return res.status(403).json({
+          success: false,
+          code: 'IMPERSONATION_SENSITIVE_ACTION_BLOCKED',
+          error: 'Aksi pembayaran dan checkout diblokir secara ketat selama mode View as Client.',
+        });
+      }
+    }
+
     const { customerName, customerEmail, customerPhone, items, returnUrl, callbackUrl, referralCode } = req.body;
 
     if (!customerName || !customerEmail) {
@@ -756,7 +799,7 @@ app.get('/api/payment/status/:orderId', (req: Request, res: Response) => {
   });
 });
 
-app.get('/api/orders', requireAdminAuth, (_req: Request, res: Response) => {
+app.get('/api/orders', requireAdminAuth, requirePermission('finance.view'), (_req: Request, res: Response) => {
   res.json({
     success: true,
     total: paymentGateway.getAllOrders().length,
@@ -1228,9 +1271,11 @@ app.get('/api/admin/auth/me', requireAdminAuth, (req: Request, res: Response) =>
   res.json({
     success: true,
     user: {
+      userId: adminUser.userId,
       email: adminUser.email,
       name: adminUser.name,
       role: adminUser.role,
+      permissions: Array.isArray(adminUser.permissions) ? adminUser.permissions : [],
     },
     session: {
       id: adminUser.sid,
@@ -1427,8 +1472,903 @@ app.get('/api/marketing/dashboard', requireMarketingAuth, (req: Request, res: Re
   return res.json({ success: true, data: dashboard });
 });
 
+// ============================================================================
+// 6.8 PUBLIC SUPPORT CENTER TICKET SUBMISSION & SECURE TRACKING
+// (Placed strictly BEFORE /api/admin requireAdminAuth boundary)
+// ============================================================================
+const ALLOWED_SUPPORT_CATEGORIES = new Set<SupportTicketCategory>([
+  'Sales Inquiry',
+  'Technical Support',
+  'General Inquiry',
+  'Project Revision',
+  'Billing & Payment',
+]);
+const ALLOWED_SUPPORT_ATTACHMENT_MIMES = new Set([
+  'image/png',
+  'image/jpeg',
+  'image/jpg',
+  'image/webp',
+  'application/pdf',
+]);
+
+app.post('/api/support/tickets', async (req: Request, res: Response) => {
+  const maxReqs = process.env.NODE_ENV === 'test' ? 60 : 12;
+  const rate = checkPublicFormRateLimit(req, maxReqs, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      message: `Terlalu banyak permintaan support dari jaringan Anda. Mohon tunggu ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  const body = req.body || {};
+  if (
+    (typeof body._hp === 'string' && body._hp.trim().length > 0) ||
+    (typeof body.website_url === 'string' && body.website_url.trim().length > 0)
+  ) {
+    return res.status(400).json({ success: false, message: 'Permintaan tidak valid.' });
+  }
+  if (typeof body.formLoadedAt === 'number' && body.formLoadedAt > 0) {
+    const elapsedMs = Date.now() - body.formLoadedAt;
+    if (elapsedMs >= 0 && elapsedMs < 900) {
+      return res.status(400).json({
+        success: false,
+        message: 'Pengiriman terlalu cepat. Mohon periksa kembali data Anda.',
+      });
+    }
+  }
+
+  const cleanName = typeof body.name === 'string' ? body.name.trim() : '';
+  const cleanEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const cleanCompany = typeof body.company === 'string' ? body.company.trim().slice(0, 140) : undefined;
+  const cleanPhone = typeof body.phone === 'string' ? body.phone.trim().slice(0, 40) : undefined;
+  const cleanSubject = typeof body.subject === 'string' ? body.subject.trim() : '';
+  const cleanDesc = typeof body.description === 'string' ? body.description.trim() : '';
+  const rawCategory = typeof body.category === 'string' ? body.category.trim() : '';
+  const category: SupportTicketCategory = ALLOWED_SUPPORT_CATEGORIES.has(rawCategory as SupportTicketCategory)
+    ? (rawCategory as SupportTicketCategory)
+    : 'General Inquiry';
+
+  if (cleanName.length < 2 || cleanName.length > 120) {
+    return res.status(400).json({ success: false, field: 'fullName', message: 'Nama lengkap wajib diisi (2–120 karakter).' });
+  }
+  if (!cleanEmail || !isValidEmail(cleanEmail) || cleanEmail.length > 160) {
+    return res.status(400).json({ success: false, field: 'email', message: 'Email aktif tidak valid.' });
+  }
+  if (cleanSubject.length < 3 || cleanSubject.length > 160) {
+    return res.status(400).json({ success: false, field: 'subject', message: 'Subjek wajib diisi (3–160 karakter).' });
+  }
+  if (cleanDesc.length < 10 || cleanDesc.length > 3000) {
+    return res.status(400).json({ success: false, field: 'message', message: 'Deskripsi kebutuhan/kendala minimal 10 karakter.' });
+  }
+
+  let safeAttachment:
+    | { fileName: string; mimeType: string; sizeBytes: number; previewDataUrl?: string }
+    | undefined;
+  if (body.attachmentMeta && typeof body.attachmentMeta === 'object') {
+    const att = body.attachmentMeta;
+    const fileName = typeof att.fileName === 'string' ? att.fileName.trim().slice(0, 140) : '';
+    const mimeType = typeof att.mimeType === 'string' ? att.mimeType.trim().toLowerCase() : '';
+    const sizeBytes = Number(att.sizeBytes) || 0;
+    if (fileName && mimeType) {
+      if (!ALLOWED_SUPPORT_ATTACHMENT_MIMES.has(mimeType)) {
+        return res.status(400).json({
+          success: false,
+          message: 'Format lampiran harus berupa PNG, JPG, WebP, atau PDF.',
+        });
+      }
+      if (sizeBytes <= 0 || sizeBytes > 2 * 1024 * 1024) {
+        return res.status(400).json({
+          success: false,
+          message: 'Ukuran lampiran maksimal 2 MB.',
+        });
+      }
+      const previewDataUrl =
+        typeof att.previewDataUrl === 'string' &&
+        (att.previewDataUrl.startsWith('data:image/png;base64,') ||
+          att.previewDataUrl.startsWith('data:image/jpeg;base64,') ||
+          att.previewDataUrl.startsWith('data:image/webp;base64,')) &&
+        att.previewDataUrl.length < 3_000_000
+          ? att.previewDataUrl
+          : undefined;
+      safeAttachment = { fileName, mimeType, sizeBytes, previewDataUrl };
+    }
+  }
+
+  await adminStore.syncFromPostgresIfStale();
+  const ticket = adminStore.createSupportTicket(
+    {
+      name: cleanName,
+      email: cleanEmail,
+      company: cleanCompany,
+      phone: cleanPhone,
+      category,
+      subject: cleanSubject,
+      description: cleanDesc,
+      attachmentMeta: safeAttachment,
+      source: body.source === 'about_support' ? 'about_support' : 'floating_support',
+    },
+    'Customer Support Center'
+  );
+  await adminStore.flushToStorage();
+
+  let confirmationEmailStatus: 'sent' | 'recorded_in_system' = 'recorded_in_system';
+  try {
+    const mailRes = await sendEmailNotification({
+      to: cleanEmail,
+      subject: `Tiket Support ${ticket.ticketNumber} Diterima — PT. SmartTech Digital Indonesia`,
+      text: `Halo ${cleanName},\n\nTerima kasih telah menghubungi SmartTech Customer Support.\n\nNomor Tiket: ${ticket.ticketNumber}\nKategori: ${ticket.category}\nSubjek: ${ticket.subject}\nStatus: ${ticket.status}\n\nAnda dapat memantau progres tiket melalui panel SmartTech Support Center dengan memasukkan Nomor Tiket dan Email ini.\n\nSalam,\nTim SmartTech Digital Indonesia`,
+    });
+    if (mailRes.status === 'sent') {
+      confirmationEmailStatus = 'sent';
+    }
+  } catch {
+    // keep recorded_in_system status
+  }
+
+  return res.status(201).json({
+    success: true,
+    message: `Tiket support ${ticket.ticketNumber} berhasil dibuat.`,
+    data: {
+      id: ticket.id,
+      ticketNumber: ticket.ticketNumber,
+      status: ticket.status,
+      category: ticket.category,
+      priority: ticket.priority,
+      email: ticket.email,
+      createdAt: ticket.createdAt,
+      confirmationEmailStatus,
+    },
+  });
+});
+
+app.post('/api/support/tickets/track', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 60 : 20, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      message: `Terlalu banyak permintaan pengecekan tiket. Mohon tunggu ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  const ticketNumber = typeof req.body?.ticketNumber === 'string' ? req.body.ticketNumber.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  if (!ticketNumber || !email || !isValidEmail(email)) {
+    return res.status(400).json({
+      success: false,
+      message: 'Nomor Tiket dan Email yang digunakan saat pengajuan wajib diisi.',
+    });
+  }
+
+  await adminStore.syncFromPostgresIfStale();
+  const found = adminStore.lookupPublicSupportTicket(ticketNumber, email);
+  if (!found) {
+    return res.status(404).json({
+      success: false,
+      message: 'Tiket tidak ditemukan. Pastikan Nomor Tiket dan alamat Email sesuai.',
+    });
+  }
+
+  return res.json({
+    success: true,
+    data: {
+      id: found.id,
+      ticketNumber: found.ticketNumber,
+      name: found.name,
+      email: found.email,
+      company: found.company,
+      category: found.category,
+      subject: found.subject,
+      priority: found.priority,
+      status: found.status,
+      assignedTo: found.assignedTo,
+      createdAt: found.createdAt,
+      updatedAt: found.updatedAt,
+      resolvedAt: found.resolvedAt,
+      messages: found.messages,
+    },
+  });
+});
+
+app.post('/api/support/tickets/track/reply', async (req: Request, res: Response) => {
+  const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 40 : 15, 10 * 60 * 1000);
+  if (!rate.allowed) {
+    return res.status(429).json({
+      success: false,
+      message: `Terlalu banyak balasan. Mohon tunggu ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  const ticketNumber = typeof req.body?.ticketNumber === 'string' ? req.body.ticketNumber.trim() : '';
+  const email = typeof req.body?.email === 'string' ? req.body.email.trim().toLowerCase() : '';
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+
+  if (!ticketNumber || !email || !isValidEmail(email) || message.length < 2) {
+    return res.status(400).json({
+      success: false,
+      message: 'Nomor Tiket, Email, dan isi balasan wajib diisi.',
+    });
+  }
+
+  await adminStore.syncFromPostgresIfStale();
+  const found = adminStore.lookupPublicSupportTicket(ticketNumber, email);
+  if (!found) {
+    return res.status(404).json({
+      success: false,
+      message: 'Tiket tidak ditemukan atau email tidak cocok.',
+    });
+  }
+  if (found.status === 'Closed') {
+    return res.status(400).json({
+      success: false,
+      message: 'Tiket ini sudah ditutup (Closed). Silakan buat tiket baru jika butuh bantuan lanjutan.',
+    });
+  }
+
+  const resReply = adminStore.addSupportTicketReply(found.id, {
+    senderType: 'customer',
+    senderName: found.name,
+    senderRole: 'Pelanggan',
+    message: message.slice(0, 2000),
+  });
+  await adminStore.flushToStorage();
+
+  return res.json({
+    success: true,
+    message: 'Balasan Anda telah ditambahkan ke tiket.',
+    data: resReply ? adminStore.lookupPublicSupportTicket(ticketNumber, email) : null,
+  });
+});
+
 // Enforce Admin Auth globally for ALL remaining /api/admin/* routes
 app.use('/api/admin', requireAdminAuth);
+
+// Backend-enforced granular RBAC on existing /api/admin/* modules
+app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
+  const adminUser = (req as any).adminUser as { role?: StaffRole; permissions?: string[] } | undefined;
+  if (!adminUser) return next();
+  if (adminUser.role === 'SUPER_ADMIN') return next();
+
+  const p = req.path || '';
+  const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+  let required: import('./src/types.ts').PermissionKey | null = null;
+
+  if (p.startsWith('/notifications')) required = 'notifications.view';
+  else if (p === '/dashboard' || p.startsWith('/reports')) required = 'command.overview';
+  else if (p.startsWith('/leads') || p.startsWith('/consultations') || p.startsWith('/proposals') || p.startsWith('/marketing')) {
+    required = isWrite ? 'crm.manage' : 'crm.view';
+  } else if (p.startsWith('/demo-approvals') || p.startsWith('/demo-leads') || p.startsWith('/demos')) {
+    required = isWrite ? 'demo.manage' : 'demo.view';
+  } else if (p.startsWith('/clients')) {
+    required = isWrite ? 'clients.manage' : 'clients.view';
+  } else if (p.startsWith('/projects') || p.startsWith('/documents') || p.startsWith('/calendar')) {
+    required = isWrite ? 'projects.manage' : 'projects.view';
+  } else if (p.startsWith('/invoices')) {
+    required = isWrite ? 'finance.manage' : 'finance.view';
+  } else if (p.startsWith('/activity-logs')) {
+    required = 'activity.view';
+  } else if (p.startsWith('/pricing') || p.startsWith('/services') || p.startsWith('/settings') || p.startsWith('/media')) {
+    required = 'settings.manage';
+  }
+
+  if (!required) return next();
+  return requirePermission(required)(req, res, next);
+});
+
+// ============================================================================
+// 6.9 SMARTTECH CENTRAL COMMAND CENTER APIS (/api/command/*)
+// Protected strictly by requireAdminAuth + role permission enforcement
+// ============================================================================
+app.post('/api/command/impersonation/exit', async (req: Request, res: Response) => {
+  if (!verifyAdminCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'ADMIN_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const impToken = extractImpersonationToken(req);
+  const adminTokens = extractAllAdminSessionTokens(req);
+  let impCheck = impToken ? verifyImpersonationToken(impToken) : null;
+  let adminCheck: Awaited<ReturnType<typeof verifyAdminSessionToken>> | null = null;
+  for (const c of adminTokens) {
+    const r = await verifyAdminSessionToken(c.token);
+    if (r.valid && r.session) {
+      adminCheck = r;
+      break;
+    }
+  }
+
+  if (!impCheck?.valid && !adminCheck?.valid) {
+    clearImpersonationCookie(req, res);
+    return res.status(401).json({
+      success: false,
+      code: 'ADMIN_AUTH_REQUIRED',
+      error: 'Sesi admin atau View as Client tidak ditemukan.',
+    });
+  }
+
+  const actor = adminCheck?.session?.email || impCheck?.payload?.superAdminEmail || 'Owner / Super Admin';
+  if (impCheck?.valid && impCheck.payload) {
+    adminStore.endImpersonationSession(impCheck.payload.impId, 'manual_exit', actor);
+  } else {
+    const activeSessions = adminStore.getActiveImpersonationSessions();
+    for (const s of activeSessions) {
+      if (!adminCheck?.session?.email || s.superAdminEmail.toLowerCase() === adminCheck.session.email.toLowerCase()) {
+        adminStore.endImpersonationSession(s.id, 'manual_exit', actor);
+      }
+    }
+  }
+  await adminStore.flushToStorage();
+  clearImpersonationCookie(req, res);
+  return res.json({
+    success: true,
+    message: 'Mode View as Client telah diakhiri. Anda kembali ke SmartTech Command Center.',
+  });
+});
+
+app.use('/api/command', requireAdminAuth);
+
+app.get('/api/command/overview', requirePermission('command.overview'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  adminStore.syncCommandAlerts();
+  adminStore.syncDemoExpirationNotifications();
+  const orders = paymentGateway.getAllOrders();
+  const overview = adminStore.getCommandOverview(orders);
+  await adminStore.flushToStorage();
+  return res.json({ success: true, data: overview });
+});
+
+app.get('/api/command/clients', requirePermission('clients.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getGlobalClientsSummary() });
+});
+
+app.get('/api/command/clients/:id', requirePermission('clients.view'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const dossier = adminStore.getClientCommandDossier(String(req.params.id || ''), paymentGateway.getAllOrders());
+  if (!dossier) {
+    return res.status(404).json({ success: false, error: 'Klien tidak ditemukan.' });
+  }
+  return res.json({ success: true, data: dossier });
+});
+
+app.post('/api/command/clients/:id/impersonate', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const clientId = String(req.params.id || '').trim();
+  const client = adminStore.getClientById(clientId);
+  if (!client) {
+    return res.status(404).json({ success: false, error: 'Klien tidak ditemukan.' });
+  }
+
+  const adminUser = (req as any).adminUser;
+  const impId = `IMP-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+  const nowIso = new Date().toISOString();
+  const { token, tokenHash, expiresAt } = issueImpersonationToken({
+    impId,
+    superAdminEmail: adminUser.email,
+    superAdminName: adminUser.name,
+    clientId: client.id,
+  });
+
+  const session = adminStore.createImpersonationSession({
+    id: impId,
+    tokenHash,
+    superAdminEmail: adminUser.email,
+    superAdminName: adminUser.name,
+    clientId: client.id,
+    clientName: client.name,
+    clientCompany: client.company,
+    startedAt: nowIso,
+    expiresAt,
+  });
+  await adminStore.flushToStorage();
+
+  setImpersonationCookie(req, res, token);
+  return res.status(201).json({
+    success: true,
+    message: `Mode View as Client aktif untuk ${client.company || client.name}.`,
+    token,
+    data: {
+      impersonationId: session.id,
+      clientId: client.id,
+      clientName: client.name,
+      clientCompany: client.company,
+      expiresAt,
+      redirectUrl: '/portal',
+    },
+  });
+});
+
+app.get('/api/command/impersonation/active', (req: Request, res: Response) => {
+  const token = extractImpersonationToken(req);
+  if (!token) {
+    return res.json({ success: true, active: false });
+  }
+  const check = verifyImpersonationToken(token);
+  if (!check.valid || !check.record) {
+    return res.json({ success: true, active: false });
+  }
+  return res.json({
+    success: true,
+    active: true,
+    data: {
+      id: check.record.id,
+      clientId: check.record.clientId,
+      clientName: check.record.clientName,
+      clientCompany: check.record.clientCompany,
+      superAdminEmail: check.record.superAdminEmail,
+      startedAt: check.record.startedAt,
+      expiresAt: check.record.expiresAt,
+    },
+  });
+});
+
+app.get('/api/command/projects', requirePermission('projects.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({ success: true, data: adminStore.getCommandProjectsMonitor() });
+});
+
+app.patch('/api/command/projects/:id/stage', requirePermission('projects.manage'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const validStages = new Set(['Planning', 'Design', 'Development', 'Testing', 'Review', 'Deployment', 'Completed']);
+  const stage = typeof req.body?.stage === 'string' ? req.body.stage.trim() : '';
+  if (!validStages.has(stage)) {
+    return res.status(400).json({ success: false, error: 'Stage proyek tidak valid.' });
+  }
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateProjectStage(
+    String(req.params.id || ''),
+    stage as NonNullable<Project['stage']>,
+    actor
+  );
+  if (!updated) {
+    return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan.' });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, message: `Stage proyek diubah ke ${stage}.`, data: updated });
+});
+
+app.get('/api/command/support/tickets', requirePermission('support.view'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const tickets = adminStore.getAllSupportTickets({
+    status: typeof req.query.status === 'string' ? req.query.status : undefined,
+    priority: typeof req.query.priority === 'string' ? req.query.priority : undefined,
+    category: typeof req.query.category === 'string' ? req.query.category : undefined,
+    assignedTo: typeof req.query.assignedTo === 'string' ? req.query.assignedTo : undefined,
+    clientId: typeof req.query.clientId === 'string' ? req.query.clientId : undefined,
+    search: typeof req.query.search === 'string' ? req.query.search : undefined,
+  });
+  return res.json({ success: true, total: tickets.length, data: tickets });
+});
+
+app.get('/api/command/support/tickets/:id', requirePermission('support.view'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const ticket = adminStore.getSupportTicketById(String(req.params.id || ''));
+  if (!ticket) {
+    return res.status(404).json({ success: false, error: 'Tiket support tidak ditemukan.' });
+  }
+  return res.json({ success: true, data: ticket });
+});
+
+app.post('/api/command/support/tickets', requirePermission('support.manage'), async (req: Request, res: Response) => {
+  const body = req.body || {};
+  const cleanName = typeof body.name === 'string' ? body.name.trim() : '';
+  const cleanEmail = typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+  const cleanSubject = typeof body.subject === 'string' ? body.subject.trim() : '';
+  const cleanDesc = typeof body.description === 'string' ? body.description.trim() : '';
+  if (!cleanName || !cleanEmail || !isValidEmail(cleanEmail) || !cleanSubject || !cleanDesc) {
+    return res.status(400).json({ success: false, error: 'Nama, email valid, subjek, dan deskripsi wajib diisi.' });
+  }
+  const category = ALLOWED_SUPPORT_CATEGORIES.has(body.category) ? body.category : 'General Inquiry';
+  const validPriorities = new Set<SupportTicketPriority>(['Low', 'Normal', 'High', 'Urgent']);
+  const priority = validPriorities.has(body.priority) ? body.priority : 'Normal';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const ticket = adminStore.createSupportTicket(
+    {
+      name: cleanName,
+      email: cleanEmail,
+      company: typeof body.company === 'string' ? body.company.trim() : undefined,
+      phone: typeof body.phone === 'string' ? body.phone.trim() : undefined,
+      clientId: typeof body.clientId === 'string' ? body.clientId.trim() : undefined,
+      projectId: typeof body.projectId === 'string' ? body.projectId.trim() : undefined,
+      category,
+      subject: cleanSubject,
+      description: cleanDesc,
+      priority,
+      source: 'admin_manual',
+    },
+    actor
+  );
+  await adminStore.flushToStorage();
+  return res.status(201).json({ success: true, data: ticket });
+});
+
+app.post('/api/command/support/tickets/:id/reply', requirePermission('support.manage'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const message = typeof req.body?.message === 'string' ? req.body.message.trim() : '';
+  if (!message) {
+    return res.status(400).json({ success: false, error: 'Isi balasan tidak boleh kosong.' });
+  }
+  const validStatuses = new Set<SupportTicketStatus>([
+    'Submitted',
+    'In Progress',
+    'Waiting for Customer',
+    'Resolved',
+    'Closed',
+  ]);
+  const nextStatus = validStatuses.has(req.body?.nextStatus) ? (req.body.nextStatus as SupportTicketStatus) : undefined;
+  const adminUser = (req as any).adminUser;
+  const result = adminStore.addSupportTicketReply(String(req.params.id || ''), {
+    senderType: 'staff',
+    senderName: adminUser.name || adminUser.email,
+    senderRole: adminUser.role,
+    message: message.slice(0, 3000),
+    isInternal: Boolean(req.body?.isInternal),
+    nextStatus,
+  });
+  if (!result) {
+    return res.status(404).json({ success: false, error: 'Tiket support tidak ditemukan.' });
+  }
+  await adminStore.flushToStorage();
+  return res.status(201).json({ success: true, data: result.ticket });
+});
+
+app.patch('/api/command/support/tickets/:id', requirePermission('support.manage'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const validStatuses = new Set<SupportTicketStatus>([
+    'Submitted',
+    'In Progress',
+    'Waiting for Customer',
+    'Resolved',
+    'Closed',
+  ]);
+  const validPriorities = new Set<SupportTicketPriority>(['Low', 'Normal', 'High', 'Urgent']);
+  const status = validStatuses.has(req.body?.status) ? (req.body.status as SupportTicketStatus) : undefined;
+  const priority = validPriorities.has(req.body?.priority) ? (req.body.priority as SupportTicketPriority) : undefined;
+  const assignedTo = typeof req.body?.assignedTo === 'string' ? req.body.assignedTo : undefined;
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+
+  const updated = adminStore.updateSupportTicket(
+    String(req.params.id || ''),
+    { status, priority, assignedTo },
+    actor
+  );
+  if (!updated) {
+    return res.status(404).json({ success: false, error: 'Tiket support tidak ditemukan.' });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, data: updated });
+});
+
+app.post('/api/command/support/tickets/:id/takeover', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const adminUser = (req as any).adminUser;
+  const updated = adminStore.takeOverSupportTicket(
+    String(req.params.id || ''),
+    adminUser.name || adminUser.email || 'Owner / Super Admin'
+  );
+  if (!updated) {
+    return res.status(404).json({ success: false, error: 'Tiket support tidak ditemukan.' });
+  }
+  await adminStore.flushToStorage();
+  return res.json({
+    success: true,
+    message: `Tiket ${updated.ticketNumber} telah diambil alih oleh Super Admin.`,
+    data: updated,
+  });
+});
+
+app.get('/api/command/finance', requirePermission('finance.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const invoices = adminStore.getAllInvoices();
+  const orders = paymentGateway.getAllOrders();
+  const overview = adminStore.getCommandOverview(orders);
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const overdueInvoices = invoices.filter(
+    (inv) =>
+      (inv.status === 'Menunggu Pembayaran' || inv.status === 'Jatuh Tempo') &&
+      inv.dueDate &&
+      inv.dueDate < todayStr
+  );
+  return res.json({
+    success: true,
+    data: {
+      summary: overview.finance,
+      invoices,
+      orders,
+      overdueInvoices,
+    },
+  });
+});
+
+app.get('/api/command/team', requirePermission('team.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const overview = adminStore.getCommandOverview(paymentGateway.getAllOrders());
+  const staffUsers = adminStore.getStaffUsers();
+  const studioMembers = adminStore.getSettings().teamMembers || [];
+  const marketingAccounts = adminStore.getAllMarketingAccounts();
+  return res.json({
+    success: true,
+    data: {
+      staffUsers,
+      studioMembers,
+      marketingAccounts,
+      workload: overview.teamPerformance.members,
+    },
+  });
+});
+
+app.get('/api/command/activities', requirePermission('activity.view'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const moduleFilter = typeof req.query.module === 'string' ? req.query.module.trim() : 'all';
+  const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
+  let logs = adminStore.getActivityLogs(250);
+  if (moduleFilter && moduleFilter !== 'all') {
+    logs = logs.filter((l) => l.module.toLowerCase() === moduleFilter.toLowerCase());
+  }
+  if (search) {
+    logs = logs.filter(
+      (l) =>
+        l.user.toLowerCase().includes(search) ||
+        l.action.toLowerCase().includes(search) ||
+        l.details.toLowerCase().includes(search) ||
+        l.module.toLowerCase().includes(search)
+    );
+  }
+  return res.json({
+    success: true,
+    data: {
+      activities: logs,
+      activeImpersonations: adminStore.getActiveImpersonationSessions().map((s) => ({
+        id: s.id,
+        superAdminEmail: s.superAdminEmail,
+        clientId: s.clientId,
+        clientName: s.clientName,
+        startedAt: s.startedAt,
+        expiresAt: s.expiresAt,
+      })),
+    },
+  });
+});
+
+app.get('/api/command/notifications', requirePermission('notifications.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  adminStore.syncCommandAlerts();
+  adminStore.syncDemoExpirationNotifications();
+  await adminStore.flushToStorage();
+  const notifications = adminStore.getNotifications(100);
+  return res.json({
+    success: true,
+    unreadCount: notifications.filter((n) => !n.read).length,
+    data: notifications,
+  });
+});
+
+app.get('/api/command/system-health', requirePermission('system_health.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  let dbConnected = false;
+  let dbLatencyMs: number | null = null;
+  let dbError: string | undefined;
+
+  if (isPostgresConfigured && pool) {
+    const start = Date.now();
+    try {
+      await pool.query('SELECT 1');
+      dbConnected = true;
+      dbLatencyMs = Date.now() - start;
+    } catch (err: any) {
+      dbConnected = false;
+      dbLatencyMs = Date.now() - start;
+      dbError = 'Koneksi PostgreSQL gagal diverifikasi.';
+      console.warn('[CommandSystemHealth] PostgreSQL ping failed:', err?.message || 'unknown');
+    }
+  } else {
+    dbConnected = true;
+    dbLatencyMs = 0;
+  }
+
+  const authStatus = await getAdminAuthStatus();
+  const mediaStatus = getSupabaseStorageStatus();
+  const incidents = adminStore.getSystemIncidents();
+  const unresolvedCount = incidents.filter((i) => !i.resolved).length;
+  const emailConfigured = Boolean(
+    process.env.SMTP_HOST && process.env.SMTP_USER && process.env.SMTP_PASS
+  );
+
+  const report: SystemHealthReport = {
+    checkedAt: new Date().toISOString(),
+    overallStatus: !dbConnected
+      ? 'unavailable'
+      : !authStatus.sessionSigningReady || unresolvedCount > 0
+        ? 'degraded'
+        : 'healthy',
+    api: {
+      status: 'operational',
+      uptimeSeconds: Math.round(process.uptime()),
+      nodeVersion: process.version,
+      environment: isServerlessRuntime() ? 'serverless' : 'node_server',
+    },
+    database: {
+      provider: isPostgresConfigured ? 'postgresql' : 'local_json_fallback',
+      configured: isPostgresConfigured,
+      connected: dbConnected,
+      latencyMs: dbLatencyMs,
+      error: dbError,
+    },
+    services: {
+      adminAuthConfigured: authStatus.credentialsConfigured,
+      sessionSigningReady: authStatus.sessionSigningReady,
+      emailSmtpConfigured: emailConfigured,
+      mediaStorageProvider: mediaStatus.storageMode,
+      paymentGatewayMode: artopayAdapter.isSandboxMode() ? 'sandbox' : 'production',
+      paymentGatewayConfigured: Boolean(artopayAdapter.getMaskedKey()),
+    },
+    incidents,
+    unresolvedIncidentsCount: unresolvedCount,
+  };
+
+  return res.json({ success: true, data: report });
+});
+
+app.post('/api/command/system-health/incidents/:id/resolve', requirePermission('settings.manage'), async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Super Admin';
+  const resolved = adminStore.resolveSystemIncident(String(req.params.id || ''), actor);
+  if (!resolved) {
+    return res.status(404).json({ success: false, error: 'Insiden tidak ditemukan.' });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, data: resolved });
+});
+
+app.get('/api/command/users', requirePermission('users_roles.manage'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const authStatus = await getAdminAuthStatus();
+  const staffUsers = adminStore.getStaffUsers();
+  const ownerEmail = (process.env.ADMIN_EMAIL || authStatus.configuredEmail || 'admin@smarttech.id').toLowerCase();
+  const ownerRecord = {
+    id: 'OWNER-SUPER-ADMIN',
+    name: 'Owner / Super Admin',
+    email: ownerEmail,
+    role: 'SUPER_ADMIN' as StaffRole,
+    status: 'active' as const,
+    department: 'Executive Board',
+    createdAt: '2026-01-01T00:00:00.000Z',
+    updatedAt: new Date().toISOString(),
+    isPrimaryOwner: true,
+  };
+  return res.json({
+    success: true,
+    data: [ownerRecord, ...staffUsers],
+  });
+});
+
+app.post('/api/command/users', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const { name, email, role, password, phone, department, status } = req.body || {};
+  const normalizedRole = normalizeStaffRole(role);
+  if (!normalizedRole) {
+    return res.status(400).json({ success: false, error: 'Role staff tidak valid.' });
+  }
+  const emailStr = typeof email === 'string' ? email.trim() : '';
+  if (!emailStr || !isValidEmail(emailStr)) {
+    return res.status(400).json({ success: false, error: 'Format email staff tidak valid.' });
+  }
+  const actor = (req as any).adminUser?.email || 'Owner / Super Admin';
+  const result = adminStore.createStaffUser(
+    {
+      name: typeof name === 'string' ? name : '',
+      email: emailStr,
+      role: normalizedRole,
+      password: typeof password === 'string' ? password : '',
+      phone: typeof phone === 'string' ? phone : undefined,
+      department: typeof department === 'string' ? department : undefined,
+      status: status === 'inactive' ? 'inactive' : 'active',
+    },
+    actor
+  );
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  await adminStore.flushToStorage();
+  return res.status(201).json({ success: true, data: result.user });
+});
+
+app.put('/api/command/users/:id', requireSuperAdmin, async (req: Request, res: Response) => {
+  const id = String(req.params.id || '');
+  if (id === 'OWNER-SUPER-ADMIN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Akun utama Owner / SUPER_ADMIN tidak dapat dimodifikasi atau diturunkan hak aksesnya.',
+    });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const normalizedRole = req.body?.role !== undefined ? normalizeStaffRole(req.body.role) : undefined;
+  if (req.body?.role !== undefined && !normalizedRole) {
+    return res.status(400).json({ success: false, error: 'Role staff tidak valid.' });
+  }
+  const actor = (req as any).adminUser?.email || 'Owner / Super Admin';
+  const result = adminStore.updateStaffUser(
+    id,
+    {
+      name: typeof req.body?.name === 'string' ? req.body.name : undefined,
+      role: normalizedRole || undefined,
+      status: req.body?.status === 'inactive' || req.body?.status === 'active' ? req.body.status : undefined,
+      phone: typeof req.body?.phone === 'string' ? req.body.phone : undefined,
+      department: typeof req.body?.department === 'string' ? req.body.department : undefined,
+      password: typeof req.body?.password === 'string' ? req.body.password : undefined,
+    },
+    actor
+  );
+  if (!result.success) {
+    return res.status(400).json({ success: false, error: result.error });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, data: result.user });
+});
+
+app.delete('/api/command/users/:id', requireSuperAdmin, async (req: Request, res: Response) => {
+  const id = String(req.params.id || '');
+  if (id === 'OWNER-SUPER-ADMIN') {
+    return res.status(403).json({
+      success: false,
+      error: 'Akun utama Owner / SUPER_ADMIN tidak dapat dihapus.',
+    });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const actor = (req as any).adminUser?.email || 'Owner / Super Admin';
+  const result = adminStore.deleteStaffUser(id, actor);
+  if (!result.success) {
+    return res.status(404).json({ success: false, error: result.error });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, message: 'User internal berhasil dihapus.' });
+});
+
+app.get('/api/command/roles', requirePermission('users_roles.manage'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({
+    success: true,
+    allPermissions: ALL_PERMISSIONS,
+    roles: Array.from(VALID_STAFF_ROLES),
+    data: adminStore.getRolePermissions(),
+  });
+});
+
+app.put('/api/command/roles/:role', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const actor = (req as any).adminUser?.email || 'Owner / Super Admin';
+  const result = adminStore.updateRolePermissions(
+    String(req.params.role || ''),
+    req.body?.permissions,
+    actor
+  );
+  if (!result.success) {
+    return res.status(result.error?.includes('SUPER_ADMIN') ? 403 : 400).json({
+      success: false,
+      error: result.error,
+    });
+  }
+  await adminStore.flushToStorage();
+  return res.json({ success: true, message: 'Izin role berhasil diperbarui.', data: result.data });
+});
+
+app.get('/api/command/audit-logs', requirePermission('audit_logs.view'), async (_req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  return res.json({
+    success: true,
+    data: {
+      activityLogs: adminStore.getActivityLogs(250),
+      impersonationSessions: adminStore.getActiveImpersonationSessions().length > 0
+        ? adminStore.getCommandOverview().clientService.activeImpersonations
+        : 0,
+      impersonationHistory: (adminStore as any).data?.impersonationSessions || [],
+    },
+  });
+});
 
 // ============================================================================
 // 7. PUBLIC LEAD CAPTURE API (Hardened: Rate-Limited, Anti-Spam, Validated)
@@ -3127,8 +4067,8 @@ app.post('/api/privacy/data-deletion', (req: Request, res: Response) => {
   });
 });
 
-// Protected: Public GET /api/leads is strictly restricted to authenticated admins
-app.get('/api/leads', requireAdminAuth, (_req: Request, res: Response) => {
+// Protected: Public GET /api/leads is strictly restricted to authenticated admins with CRM read access
+app.get('/api/leads', requireAdminAuth, requirePermission('crm.view'), (_req: Request, res: Response) => {
   const list = adminStore.getAllLeads();
   res.json({ success: true, brand: 'Smart Tech', total: list.length, leads: list });
 });
@@ -5328,8 +6268,159 @@ app.post('/api/admin/services/reset', (req: Request, res: Response) => {
 });
 
 // ============================================================================
-// 9. CLIENT PORTAL SECURE ENDPOINTS
+// 9. CLIENT PORTAL SECURE ENDPOINTS & SUPER ADMIN IMPERSONATION BOUNDARY
 // ============================================================================
+function resolvePortalAuth(req: Request, targetClientId?: string):
+  | {
+      authorized: true;
+      mode: 'impersonation';
+      clientId: string;
+      impersonation: NonNullable<ReturnType<typeof verifyImpersonationToken>>;
+    }
+  | {
+      authorized: true;
+      mode: 'client';
+      clientId: string;
+      client: NonNullable<ReturnType<typeof adminStore.getClientByAccessCode>>;
+    }
+  | {
+      authorized: false;
+      status: 401 | 403;
+      error: string;
+    } {
+  const impToken = extractImpersonationToken(req);
+  if (impToken) {
+    const imp = verifyImpersonationToken(impToken);
+    if (imp.valid && imp.payload) {
+      if (targetClientId && imp.payload.clientId !== targetClientId) {
+        return {
+          authorized: false,
+          status: 403,
+          error: 'Sesi View as Client terikat pada klien lain dan tidak diizinkan mengakses data klien ini.',
+        };
+      }
+      return {
+        authorized: true,
+        mode: 'impersonation',
+        clientId: imp.payload.clientId,
+        impersonation: imp,
+      };
+    }
+  }
+
+  const portalCode = String(req.headers['x-portal-code'] || req.query.code || '').trim();
+  if (!portalCode) {
+    return {
+      authorized: false,
+      status: 401,
+      error: 'Autentikasi Diperlukan: Kode akses portal wajib disertakan.',
+    };
+  }
+  const authorizedClient = adminStore.getClientByAccessCode(portalCode);
+  if (!authorizedClient || (targetClientId && authorizedClient.id !== targetClientId)) {
+    return {
+      authorized: false,
+      status: 403,
+      error: 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengakses data proyek klien lain.',
+    };
+  }
+  return {
+    authorized: true,
+    mode: 'client',
+    clientId: authorizedClient.id,
+    client: authorizedClient,
+  };
+}
+
+app.get('/api/portal/session', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const auth = resolvePortalAuth(req);
+  if (!auth.authorized) {
+    return res.json({
+      success: true,
+      authenticated: false,
+      impersonation: { active: false },
+    });
+  }
+
+  const client = adminStore.getClientById(auth.clientId);
+  if (!client) {
+    return res.json({
+      success: true,
+      authenticated: false,
+      impersonation: { active: false },
+    });
+  }
+
+  const projects = adminStore.getAllProjects().filter((p) => p.clientId === client.id);
+  const invoices = adminStore.getAllInvoices().filter((i) => i.clientId === client.id);
+  const supportTickets = adminStore.getAllSupportTickets({ clientId: client.id });
+
+  if (auth.mode === 'impersonation' && auth.impersonation.payload && auth.impersonation.record) {
+    adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
+      action: 'VIEW_CLIENT_PORTAL',
+      path: '/portal',
+      details: `Memuat workspace portal klien ${client.company || client.name}`,
+    });
+  }
+
+  return res.json({
+    success: true,
+    authenticated: true,
+    mode: auth.mode,
+    accessCode: auth.mode === 'impersonation' ? `VIEW-AS-CLIENT` : client.portalAccessCode,
+    client: {
+      id: client.id,
+      name: client.name,
+      company: client.company,
+      email: client.email,
+    },
+    activeProject: projects[0] || null,
+    projects,
+    invoices,
+    supportTickets: supportTickets.map((t) => ({
+      ...t,
+      messages: (t.messages || []).filter((m) => !m.isInternal),
+    })),
+    impersonation:
+      auth.mode === 'impersonation' && auth.impersonation.record
+        ? {
+            active: true,
+            id: auth.impersonation.record.id,
+            superAdminEmail: auth.impersonation.record.superAdminEmail,
+            superAdminName: auth.impersonation.record.superAdminName,
+            clientId: client.id,
+            clientName: client.name,
+            clientCompany: client.company,
+            startedAt: auth.impersonation.record.startedAt,
+            expiresAt: auth.impersonation.record.expiresAt,
+          }
+        : { active: false },
+  });
+});
+
+app.post('/api/portal/impersonation/exit', async (req: Request, res: Response) => {
+  if (!verifyAdminCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'ADMIN_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const impToken = extractImpersonationToken(req);
+  const imp = impToken ? verifyImpersonationToken(impToken) : null;
+  if (imp?.valid && imp.payload) {
+    adminStore.endImpersonationSession(imp.payload.impId, 'manual_exit', imp.payload.superAdminEmail);
+    await adminStore.flushToStorage();
+  }
+  clearImpersonationCookie(req, res);
+  return res.json({
+    success: true,
+    message: 'Mode View as Client telah diakhiri.',
+  });
+});
+
 app.post('/api/portal/login', async (req: Request, res: Response) => {
   const rate = checkLoginRateLimit(req);
   if (!rate.allowed) {
@@ -5339,13 +6430,14 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
     });
   }
 
-  const { code, email, password } = req.body || {};
+  const { code, accessCode, email, password } = req.body || {};
+  const effectiveCode = typeof code === 'string' && code.trim() ? code : accessCode;
 
   let client: ReturnType<typeof adminStore.getAllClients>[number] | undefined;
-  let authMethod: 'email_password' | 'access_code' = 'access_code';
+  let authMethod: 'portal_email' | 'portal_code' = 'portal_code';
 
   if (typeof email === 'string' && email.trim()) {
-    authMethod = 'email_password';
+    authMethod = 'portal_email';
     const verified = await verifyClientPortalEmailPassword(email, typeof password === 'string' ? password : '');
     if (!verified.success || !verified.client) {
       return res.status(401).json({
@@ -5354,9 +6446,9 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
       });
     }
     client = verified.client;
-  } else if (typeof code === 'string' && code.trim()) {
-    authMethod = 'access_code';
-    client = adminStore.getClientByAccessCode(code.trim());
+  } else if (typeof effectiveCode === 'string' && effectiveCode.trim()) {
+    authMethod = 'portal_code';
+    client = adminStore.getClientByAccessCode(effectiveCode.trim());
     if (!client) {
       return res.status(401).json({
         success: false,
@@ -5372,16 +6464,21 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
 
   resetLoginRateLimit(req);
 
-  // Find client projects
   const projects = adminStore.getAllProjects().filter(p => p.clientId === client!.id);
   const activeProject = projects[0] || null;
 
+  adminStore.recordClientPortalLogin(client.id, {
+    timestamp: new Date().toISOString(),
+    method: authMethod,
+    actor: authMethod === 'portal_email' ? client.email : client.name,
+  });
   adminStore.logActivity(
     client.name,
     'Portal',
     'Login Client Portal',
-    authMethod === 'email_password' ? `Email login: ${client.email}` : `Kode akses portal`
+    authMethod === 'portal_email' ? `Email login: ${client.email}` : `Kode akses portal`
   );
+  await adminStore.flushToStorage();
 
   return res.json({
     success: true,
@@ -5394,68 +6491,152 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
       email: client.email,
     },
     activeProject,
+    projects,
   });
 });
 
-app.get('/api/portal/project/:id', (req: Request, res: Response) => {
+app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const project = adminStore.getProjectById(req.params.id as string);
   if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
 
-  // Client Data Isolation Guard: If access code is supplied or missing, verify ownership
-  const portalCode = (req.headers['x-portal-code'] || req.query.code) as string;
-  if (!portalCode) {
-    return res.status(401).json({
+  const auth = resolvePortalAuth(req, project.clientId);
+  if (!auth.authorized) {
+    return res.status(auth.status).json({
       success: false,
-      error: 'Autentikasi Diperlukan: Kode akses portal wajib disertakan.'
+      error: auth.error,
     });
   }
 
-  const authorizedClient = adminStore.getClientByAccessCode(portalCode);
-  if (!authorizedClient || authorizedClient.id !== project.clientId) {
-    return res.status(403).json({
-      success: false,
-      error: 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengakses data proyek klien lain.'
+  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+    adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
+      action: 'VIEW_PROJECT_DETAIL',
+      path: `/api/portal/project/${project.id}`,
+      details: `Melihat detail proyek ${project.name}`,
     });
   }
 
-  // Invoices strictly for this project
   const invoices = adminStore.getAllInvoices().filter(i => i.projectId === project.id);
-  // Allowed documents strictly filtered with allowedForClient
   const documents = project.files.filter(f => f.allowedForClient);
 
   res.json({
     success: true,
+    mode: auth.mode,
     data: {
       project,
       invoices,
-      documents
-    }
+      documents,
+    },
   });
 });
 
-app.post('/api/portal/feedback', (req: Request, res: Response) => {
-  const { projectId, title, description, clientName } = req.body;
+app.post('/api/portal/feedback', async (req: Request, res: Response) => {
+  const { projectId, title, description, clientName } = req.body || {};
   if (!projectId || !title) {
     return res.status(400).json({ success: false, error: 'ID Proyek dan Judul Revisi wajib diisi.' });
   }
 
-  const portalCode = (req.headers['x-portal-code'] || req.query.code) as string;
-  if (portalCode) {
-    const project = adminStore.getProjectById(projectId);
-    if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
-    const authorizedClient = adminStore.getClientByAccessCode(portalCode);
-    if (!authorizedClient || authorizedClient.id !== project.clientId) {
-      return res.status(403).json({
-        success: false,
-        error: 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengirim revisi untuk proyek ini.'
-      });
-    }
+  const project = adminStore.getProjectById(projectId);
+  if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+
+  const auth = resolvePortalAuth(req, project.clientId);
+  if (!auth.authorized) {
+    return res.status(auth.status).json({
+      success: false,
+      error: auth.error,
+    });
+  }
+  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+    adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
+      action: 'BLOCKED_PORTAL_REVISION_MUTATION',
+      path: '/api/portal/feedback',
+      details: `Percobaan kirim revisi atas nama klien pada proyek ${project.id} diblokir di mode View as Client`,
+      blocked: true,
+    });
+    await adminStore.flushToStorage();
+    return res.status(403).json({
+      success: false,
+      code: 'IMPERSONATION_SENSITIVE_ACTION_BLOCKED',
+      error: 'Mode View as Client bersifat pengawasan baca-saja untuk perubahan data klien. Keluar dari View Mode untuk mengedit sebagai admin.',
+    });
   }
 
-  const rev = adminStore.addProjectRevision(projectId, { title, description }, clientName || 'Klien');
+  const rev = adminStore.addProjectRevision(projectId, { title, description }, clientName || auth.client.name || 'Klien');
   if (!rev) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
 
   res.json({ success: true, message: 'Masukan / revisi berhasil dikirim ke Technical Lead Smart Tech!', data: rev });
+});
+
+app.post('/api/portal/support/tickets', async (req: Request, res: Response) => {
+  const auth = resolvePortalAuth(req);
+  if (!auth.authorized) {
+    return res.status(auth.status).json({ success: false, error: auth.error });
+  }
+  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+    adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
+      action: 'BLOCKED_PORTAL_TICKET_CREATE',
+      path: '/api/portal/support/tickets',
+      details: 'Pembuatan tiket atas nama klien diblokir saat mode View as Client',
+      blocked: true,
+    });
+    await adminStore.flushToStorage();
+    return res.status(403).json({
+      success: false,
+      code: 'IMPERSONATION_SENSITIVE_ACTION_BLOCKED',
+      error: 'Aksi pembuatan tiket atas nama klien diblokir saat mode View as Client.',
+    });
+  }
+
+  const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
+  const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+  const category = ALLOWED_SUPPORT_CATEGORIES.has(req.body?.category)
+    ? req.body.category
+    : 'Technical Support';
+  if (subject.length < 3 || description.length < 10) {
+    return res.status(400).json({ success: false, error: 'Subjek dan deskripsi minimal 10 karakter.' });
+  }
+
+  const client = auth.client;
+  const ticket = adminStore.createSupportTicket(
+    {
+      name: client.name,
+      email: client.email,
+      company: client.company,
+      phone: client.phone,
+      clientId: client.id,
+      projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
+      category,
+      subject,
+      description,
+      source: 'client_portal',
+    },
+    client.name
+  );
+  await adminStore.flushToStorage();
+  return res.status(201).json({ success: true, data: ticket });
+});
+
+app.all('/api/portal/security/*', async (req: Request, res: Response) => {
+  const auth = resolvePortalAuth(req);
+  if (!auth.authorized) {
+    return res.status(auth.status).json({ success: false, error: auth.error });
+  }
+  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+    adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
+      action: 'BLOCKED_SECURITY_CREDENTIAL_MUTATION',
+      path: req.originalUrl || req.path,
+      details: 'Perubahan kredensial / keamanan akun klien diblokir saat mode View as Client',
+      blocked: true,
+    });
+    await adminStore.flushToStorage();
+    return res.status(403).json({
+      success: false,
+      code: 'IMPERSONATION_SENSITIVE_ACTION_BLOCKED',
+      error: 'Perubahan password, kepemilikan, atau keamanan akun diblokir selama mode View as Client.',
+    });
+  }
+  return res.status(404).json({ success: false, error: 'Endpoint keamanan tidak tersedia.' });
 });
 
 // Ensure errors on /api/* always return structured JSON (never HTML error pages)

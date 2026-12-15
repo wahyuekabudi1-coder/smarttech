@@ -2,12 +2,28 @@ import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
 import { pool, ensureAdminSessionsTable, isServerlessRuntime } from './db.ts';
 import { adminStore, type StoredAdminSession } from './adminStore.ts';
+import type { PermissionKey, StaffRole } from '../types.ts';
+import {
+  ALL_PERMISSIONS,
+  normalizeStaffRole,
+} from './commandPermissions.ts';
 
 export interface AdminUserSession {
   sid: string;
+  userId?: string;
   email: string;
   name: string;
-  role: 'admin';
+  role: StaffRole;
+  permissions: PermissionKey[];
+  iat: number;
+  exp: number;
+}
+
+export interface ImpersonationTokenPayload {
+  impId: string;
+  superAdminEmail: string;
+  superAdminName: string;
+  clientId: string;
   iat: number;
   exp: number;
 }
@@ -20,7 +36,13 @@ export type AdminAuthErrorCode =
   | 'ADMIN_CSRF_INVALID'
   | 'SESSION_SECRET_NOT_CONFIGURED'
   | 'ADMIN_CREDENTIALS_NOT_CONFIGURED'
-  | 'ADMIN_AUTH_UNAVAILABLE';
+  | 'ADMIN_AUTH_UNAVAILABLE'
+  | 'STAFF_ACCOUNT_INACTIVE'
+  | 'FORBIDDEN_INSUFFICIENT_ROLE';
+
+export const IMPERSONATION_COOKIE_NAME = 'st_impersonation_session';
+export const IMPERSONATION_TTL_MS = 30 * 60 * 1000; // 30 minutes
+export const IMPERSONATION_TTL_SEC = Math.floor(IMPERSONATION_TTL_MS / 1000);
 
 export const ADMIN_SESSION_COOKIE_NAME = 'st_admin_session';
 export const ADMIN_SESSION_TTL_MS = 12 * 60 * 60 * 1000; // 12 hours
@@ -240,19 +262,29 @@ export async function getAdminAuthStatus(): Promise<{
 }
 
 function buildSignedSessionToken(params: {
+  userId?: string;
   email: string;
   name: string;
+  role?: StaffRole;
+  permissions?: PermissionKey[];
   nowMs?: number;
 }): { rawToken: string; tokenHash: string; payload: AdminUserSession } {
   const signingSecret = resolveSigningSecretOrThrow();
   const now = params.nowMs ?? Date.now();
   const sid = `adm_sess_${crypto.randomBytes(16).toString('hex')}`;
   const nonce = crypto.randomBytes(32).toString('base64url');
+  const resolvedRole: StaffRole = params.role || 'SUPER_ADMIN';
+  const resolvedPermissions =
+    params.permissions && params.permissions.length > 0
+      ? params.permissions
+      : adminStore.getPermissionsForRole(resolvedRole);
   const payload: AdminUserSession = {
     sid,
+    ...(params.userId ? { userId: params.userId } : {}),
     email: params.email,
     name: params.name,
-    role: 'admin',
+    role: resolvedRole,
+    permissions: resolvedPermissions,
     iat: now,
     exp: now + ADMIN_SESSION_TTL_MS,
   };
@@ -268,8 +300,11 @@ function buildSignedSessionToken(params: {
 }
 
 export async function createAdminSession(params: {
+  userId?: string;
   email: string;
   name: string;
+  role?: StaffRole;
+  permissions?: PermissionKey[];
   req?: Request;
 }): Promise<{
   token: string;
@@ -283,8 +318,11 @@ export async function createAdminSession(params: {
   await ensureAdminAuthReady();
   const now = Date.now();
   const { rawToken, tokenHash, payload } = buildSignedSessionToken({
+    userId: params.userId,
     email: params.email,
     name: params.name,
+    role: params.role || 'SUPER_ADMIN',
+    permissions: params.permissions,
     nowMs: now,
   });
 
@@ -295,9 +333,11 @@ export async function createAdminSession(params: {
 
   const sessionRecord: StoredAdminSession = {
     id: payload.sid,
+    userId: payload.userId,
     adminEmail: payload.email,
     adminName: payload.name,
-    role: 'admin',
+    role: payload.role,
+    permissions: payload.permissions,
     tokenHash,
     credentialVersion: 1,
     ipAddress,
@@ -316,14 +356,16 @@ export async function createAdminSession(params: {
     }
     await pool.query(
       `INSERT INTO admin_sessions (
-        id, admin_email, admin_name, role, token_hash, credential_version,
+        id, user_id, admin_email, admin_name, role, permissions, token_hash, credential_version,
         ip_address, user_agent, created_at, expires_at, last_activity_at, revoked_at, revoke_reason
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, NULL, NULL)`,
+      ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, $12, $13, NULL, NULL)`,
       [
         sessionRecord.id,
+        sessionRecord.userId || null,
         sessionRecord.adminEmail,
         sessionRecord.adminName,
         sessionRecord.role,
+        JSON.stringify(sessionRecord.permissions || []),
         sessionRecord.tokenHash,
         sessionRecord.credentialVersion,
         sessionRecord.ipAddress || null,
@@ -341,13 +383,27 @@ export async function createAdminSession(params: {
 }
 
 /**
- * Synchronous session-issuing helper preserved for existing backend integration tests.
+ * Synchronous session-issuing helper preserved for existing backend integration tests & RBAC tests.
  */
-export function issueAdminToken(user: { email: string; name: string }): string {
+export function issueAdminToken(user: {
+  email: string;
+  name: string;
+  role?: StaffRole;
+  userId?: string;
+  permissions?: PermissionKey[];
+}): string {
   const now = Date.now();
+  const role: StaffRole = user.role || 'SUPER_ADMIN';
+  const permissions =
+    user.permissions && user.permissions.length > 0
+      ? user.permissions
+      : adminStore.getPermissionsForRole(role);
   const { rawToken, tokenHash, payload } = buildSignedSessionToken({
+    userId: user.userId,
     email: user.email,
     name: user.name,
+    role,
+    permissions,
     nowMs: now,
   });
   const createdAt = new Date(now).toISOString();
@@ -355,9 +411,11 @@ export function issueAdminToken(user: { email: string; name: string }): string {
 
   const sessionRecord: StoredAdminSession = {
     id: payload.sid,
+    userId: payload.userId,
     adminEmail: payload.email,
     adminName: payload.name,
-    role: 'admin',
+    role: payload.role,
+    permissions: payload.permissions,
     tokenHash,
     credentialVersion: 1,
     createdAt,
@@ -373,15 +431,17 @@ export function issueAdminToken(user: { email: string; name: string }): string {
       .then(() =>
         pool!.query(
           `INSERT INTO admin_sessions (
-            id, admin_email, admin_name, role, token_hash, credential_version,
+            id, user_id, admin_email, admin_name, role, permissions, token_hash, credential_version,
             created_at, expires_at, last_activity_at, revoked_at, revoke_reason
-          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, NULL, NULL)
+          ) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7, $8, $9, $10, $11, NULL, NULL)
           ON CONFLICT (token_hash) DO NOTHING`,
           [
             sessionRecord.id,
+            sessionRecord.userId || null,
             sessionRecord.adminEmail,
             sessionRecord.adminName,
             sessionRecord.role,
+            JSON.stringify(sessionRecord.permissions || []),
             sessionRecord.tokenHash,
             sessionRecord.credentialVersion,
             sessionRecord.createdAt,
@@ -407,7 +467,7 @@ export async function verifyAdminLogin(
   error?: string;
   token?: string;
   expiresAt?: string;
-  user?: { email: string; name: string; role: 'admin' };
+  user?: { userId?: string; email: string; name: string; role: StaffRole; permissions: PermissionKey[] };
 }> {
   const secretCheck = validateSessionSecretConfig();
   if (!secretCheck.valid) {
@@ -452,12 +512,11 @@ export async function verifyAdminLogin(
     };
   }
 
-  // 1. Single source of truth in Vercel / Production: ADMIN_EMAIL + ADMIN_PASSWORD
+  // 1. Primary Owner / Super Admin from Environment Variables (or local stored credential)
   const envCfg = getEnvAdminConfig();
-  if (envCfg) {
-    const emailMatches = safeEqualDigest(cleanEmail, envCfg.email);
+  if (envCfg && safeEqualDigest(cleanEmail, envCfg.email)) {
     const passMatches = safeEqualDigest(rawPassword, envCfg.password);
-    if (!emailMatches || !passMatches) {
+    if (!passMatches) {
       return {
         success: false,
         statusCode: 401,
@@ -467,22 +526,34 @@ export async function verifyAdminLogin(
     }
 
     try {
+      const permissions = [...ALL_PERMISSIONS];
       const created = await createAdminSession({
         email: envCfg.email,
-        name: 'Administrator Smart Tech',
+        name: 'Owner / Super Admin',
+        role: 'SUPER_ADMIN',
+        permissions,
         req,
       });
-      adminStore.logActivity(envCfg.email, 'Auth', 'Login Admin', 'Masuk ke CRM Dashboard Smart Tech', {
-        skipNormalizedSync: true,
-      });
+      adminStore.logActivity(
+        envCfg.email,
+        'Auth',
+        'Login Super Admin',
+        'Masuk ke SmartTech Central Command Center',
+        { skipNormalizedSync: true }
+      );
       return {
         success: true,
         token: created.token,
         expiresAt: created.expiresAt,
-        user: { email: envCfg.email, name: 'Administrator Smart Tech', role: 'admin' },
+        user: {
+          email: envCfg.email,
+          name: 'Owner / Super Admin',
+          role: 'SUPER_ADMIN',
+          permissions,
+        },
       };
     } catch (err: any) {
-      console.error('[AdminAuth] Failed creating admin session:', err?.message || 'unknown error');
+      console.error('[AdminAuth] Failed creating Super Admin session:', err?.message || 'unknown error');
       return {
         success: false,
         statusCode: 503,
@@ -492,7 +563,80 @@ export async function verifyAdminLogin(
     }
   }
 
-  // In production, ADMIN_PASSWORD must be explicitly set in Vercel Environment Variables
+  // 2. Staff Users in Central Command RBAC directory (active across both PostgreSQL & local dev)
+  await adminStore.waitForReady();
+  const staffMatch = adminStore.findStaffUserByEmail(cleanEmail);
+  if (staffMatch) {
+    const { hash } = hashPassword(rawPassword, staffMatch.passwordSalt);
+    if (!safeEqualString(hash, staffMatch.passwordHash)) {
+      return {
+        success: false,
+        statusCode: 401,
+        code: 'INVALID_CREDENTIALS',
+        error: INVALID_CREDENTIALS_MESSAGE,
+      };
+    }
+    if (staffMatch.status !== 'active') {
+      return {
+        success: false,
+        statusCode: 403,
+        code: 'STAFF_ACCOUNT_INACTIVE',
+        error: 'Akun internal ini sedang dinonaktifkan oleh Super Admin.',
+      };
+    }
+
+    const permissions = adminStore.getPermissionsForRole(staffMatch.role);
+    try {
+      const created = await createAdminSession({
+        userId: staffMatch.id,
+        email: staffMatch.email,
+        name: staffMatch.name,
+        role: staffMatch.role,
+        permissions,
+        req,
+      });
+      adminStore.markStaffUserLastLogin(staffMatch.id);
+      adminStore.logActivity(
+        staffMatch.email,
+        'Auth',
+        `Login ${staffMatch.role}`,
+        `${staffMatch.name} masuk ke sistem sebagai ${staffMatch.role}`,
+        { skipNormalizedSync: true }
+      );
+      return {
+        success: true,
+        token: created.token,
+        expiresAt: created.expiresAt,
+        user: {
+          userId: staffMatch.id,
+          email: staffMatch.email,
+          name: staffMatch.name,
+          role: staffMatch.role,
+          permissions,
+        },
+      };
+    } catch (err: any) {
+      console.error('[AdminAuth] Failed creating staff session:', err?.message || 'unknown error');
+      return {
+        success: false,
+        statusCode: 503,
+        code: 'ADMIN_AUTH_UNAVAILABLE',
+        error: 'Layanan penyimpanan sesi sementara tidak tersedia. Silakan coba lagi.',
+      };
+    }
+  }
+
+  // In production, if envCfg was configured and email didn't match envCfg or staff user, fail cleanly
+  if (envCfg) {
+    return {
+      success: false,
+      statusCode: 401,
+      code: 'INVALID_CREDENTIALS',
+      error: INVALID_CREDENTIALS_MESSAGE,
+    };
+  }
+
+  // In production without ADMIN_PASSWORD env, report configuration error
   if (isProductionAuthEnvironment()) {
     return {
       success: false,
@@ -503,8 +647,7 @@ export async function verifyAdminLogin(
     };
   }
 
-  // 2. Local preview / development fallback (scrypt hash only, never plaintext)
-  await adminStore.waitForReady();
+  // 3. Local preview / development Owner fallback (scrypt hash only, never plaintext)
   const storedCred = adminStore.getAdminCredential();
   if (!storedCred) {
     return {
@@ -529,16 +672,19 @@ export async function verifyAdminLogin(
   }
 
   try {
+    const permissions = [...ALL_PERMISSIONS];
     const created = await createAdminSession({
       email: storedCred.email,
-      name: storedCred.name || 'Administrator Smart Tech',
+      name: storedCred.name || 'Owner / Super Admin',
+      role: 'SUPER_ADMIN',
+      permissions,
       req,
     });
     adminStore.logActivity(
       storedCred.email,
       'Auth',
-      'Login Admin',
-      'Masuk ke CRM Dashboard Smart Tech',
+      'Login Super Admin',
+      'Masuk ke SmartTech Central Command Center',
       { skipNormalizedSync: true }
     );
     return {
@@ -547,8 +693,9 @@ export async function verifyAdminLogin(
       expiresAt: created.expiresAt,
       user: {
         email: storedCred.email,
-        name: storedCred.name || 'Administrator Smart Tech',
-        role: 'admin',
+        name: storedCred.name || 'Owner / Super Admin',
+        role: 'SUPER_ADMIN',
+        permissions,
       },
     };
   } catch (err: any) {
@@ -613,11 +760,21 @@ function parseSignedTokenParts(token: string): { payload: AdminUserSession } | n
   try {
     const payload = JSON.parse(
       Buffer.from(encodedPayload, 'base64url').toString('utf8')
-    ) as AdminUserSession;
-    if (!payload || payload.role !== 'admin' || !payload.exp || !payload.sid || !payload.email) {
+    ) as AdminUserSession & { role: string };
+    const normalizedRole = normalizeStaffRole(payload?.role);
+    if (!payload || !normalizedRole || !payload.exp || !payload.sid || !payload.email) {
       return null;
     }
-    return { payload };
+    return {
+      payload: {
+        ...payload,
+        role: normalizedRole,
+        permissions:
+          Array.isArray(payload.permissions) && payload.permissions.length > 0
+            ? payload.permissions
+            : adminStore.getPermissionsForRole(normalizedRole),
+      },
+    };
   } catch {
     return null;
   }
@@ -692,7 +849,7 @@ export async function verifyAdminSessionToken(token: string): Promise<{
         throw new Error('admin_sessions table unavailable');
       }
       const res = await pool.query(
-        `SELECT id, admin_email, admin_name, role, expires_at, last_activity_at, revoked_at, revoke_reason
+        `SELECT id, user_id, admin_email, admin_name, role, permissions, expires_at, last_activity_at, revoked_at, revoke_reason
          FROM admin_sessions
          WHERE token_hash = $1
          LIMIT 1`,
@@ -709,7 +866,8 @@ export async function verifyAdminSessionToken(token: string): Promise<{
       }
 
       const row = res.rows[0];
-      if (row.role !== 'admin') {
+      const normalizedRole = normalizeStaffRole(row.role);
+      if (!normalizedRole) {
         return {
           valid: false,
           statusCode: 401,
@@ -738,6 +896,23 @@ export async function verifyAdminSessionToken(token: string): Promise<{
         };
       }
 
+      if (row.user_id) {
+        const staffRecord = adminStore.getStaffUserById(row.user_id);
+        if (staffRecord && staffRecord.status !== 'active') {
+          return {
+            valid: false,
+            statusCode: 403,
+            code: 'STAFF_ACCOUNT_INACTIVE',
+            error: 'Akun staff ini telah dinonaktifkan oleh Super Admin.',
+          };
+        }
+      }
+
+      const effectiveRole = row.user_id
+        ? adminStore.getStaffUserById(row.user_id)?.role || normalizedRole
+        : normalizedRole;
+      const effectivePermissions = adminStore.getPermissionsForRole(effectiveRole);
+
       const lastActivityMs = row.last_activity_at ? new Date(row.last_activity_at).getTime() : 0;
       let lastActivityIso = row.last_activity_at
         ? new Date(row.last_activity_at).toISOString()
@@ -757,9 +932,11 @@ export async function verifyAdminSessionToken(token: string): Promise<{
         valid: true,
         session: {
           sid: row.id,
+          userId: row.user_id || undefined,
           email: row.admin_email,
           name: row.admin_name,
-          role: 'admin',
+          role: effectiveRole,
+          permissions: effectivePermissions,
           iat: payload.iat,
           exp: dbExpiresMs,
         },
@@ -787,7 +964,8 @@ export async function verifyAdminSessionToken(token: string): Promise<{
       error: 'Sesi admin tidak ditemukan. Silakan login kembali.',
     };
   }
-  if (stored.role !== 'admin') {
+  const normalizedRole = normalizeStaffRole(stored.role);
+  if (!normalizedRole) {
     return {
       valid: false,
       statusCode: 401,
@@ -814,6 +992,23 @@ export async function verifyAdminSessionToken(token: string): Promise<{
     };
   }
 
+  if (stored.userId) {
+    const staffRecord = adminStore.getStaffUserById(stored.userId);
+    if (staffRecord && staffRecord.status !== 'active') {
+      return {
+        valid: false,
+        statusCode: 403,
+        code: 'STAFF_ACCOUNT_INACTIVE',
+        error: 'Akun staff ini telah dinonaktifkan oleh Super Admin.',
+      };
+    }
+  }
+
+  const effectiveRole = stored.userId
+    ? adminStore.getStaffUserById(stored.userId)?.role || normalizedRole
+    : normalizedRole;
+  const effectivePermissions = adminStore.getPermissionsForRole(effectiveRole);
+
   const lastActivityMs = Date.parse(stored.lastActivityAt);
   let lastActivityIso = stored.lastActivityAt;
   if (!Number.isFinite(lastActivityMs) || now - lastActivityMs > ACTIVITY_TOUCH_INTERVAL_MS) {
@@ -825,9 +1020,11 @@ export async function verifyAdminSessionToken(token: string): Promise<{
     valid: true,
     session: {
       sid: stored.id,
+      userId: stored.userId,
       email: stored.adminEmail,
       name: stored.adminName,
-      role: 'admin',
+      role: effectiveRole,
+      permissions: effectivePermissions,
       iat: payload.iat,
       exp: expMs,
     },
@@ -1039,3 +1236,192 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
     next(err);
   }
 }
+
+export function requirePermission(permission: PermissionKey) {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    const adminUser = (req as any).adminUser as AdminUserSession | undefined;
+    if (!adminUser) {
+      res.status(401).json({
+        success: false,
+        code: 'ADMIN_AUTH_REQUIRED',
+        error: 'Autentikasi diperlukan.',
+      });
+      return;
+    }
+    if (adminUser.role === 'SUPER_ADMIN') {
+      next();
+      return;
+    }
+    const perms = Array.isArray(adminUser.permissions) ? adminUser.permissions : [];
+    if (!perms.includes(permission)) {
+      res.status(403).json({
+        success: false,
+        code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+        requiredPermission: permission,
+        userRole: adminUser.role,
+        error: `Akses ditolak: role ${adminUser.role} tidak memiliki izin (${permission}).`,
+      });
+      return;
+    }
+    next();
+  };
+}
+
+export function requireSuperAdmin(req: Request, res: Response, next: NextFunction): void {
+  const adminUser = (req as any).adminUser as AdminUserSession | undefined;
+  if (!adminUser) {
+    res.status(401).json({
+      success: false,
+      code: 'ADMIN_AUTH_REQUIRED',
+      error: 'Autentikasi diperlukan.',
+    });
+    return;
+  }
+  if (adminUser.role !== 'SUPER_ADMIN') {
+    res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+      userRole: adminUser.role,
+      error: 'Akses ditolak: fitur ini khusus untuk Owner / SUPER_ADMIN.',
+    });
+    return;
+  }
+  next();
+}
+
+// ============================================================================
+// SUPER ADMIN VIEW-AS-CLIENT IMPERSONATION ENGINE
+// ============================================================================
+
+export function issueImpersonationToken(params: {
+  impId: string;
+  superAdminEmail: string;
+  superAdminName: string;
+  clientId: string;
+  nowMs?: number;
+}): { token: string; tokenHash: string; expiresAt: string } {
+  const signingSecret = resolveSigningSecretOrThrow();
+  const now = params.nowMs ?? Date.now();
+  const exp = now + IMPERSONATION_TTL_MS;
+  const payload: ImpersonationTokenPayload = {
+    impId: params.impId,
+    superAdminEmail: params.superAdminEmail,
+    superAdminName: params.superAdminName,
+    clientId: params.clientId,
+    iat: now,
+    exp,
+  };
+  const nonce = crypto.randomBytes(24).toString('base64url');
+  const encodedPayload = Buffer.from(JSON.stringify(payload), 'utf8').toString('base64url');
+  const body = `${encodedPayload}.${nonce}`;
+  const signature = crypto
+    .createHmac('sha256', signingSecret)
+    .update(body)
+    .digest('base64url');
+  const token = `${body}.${signature}`;
+  return {
+    token,
+    tokenHash: sha256Hex(token),
+    expiresAt: new Date(exp).toISOString(),
+  };
+}
+
+export function extractImpersonationToken(req: Request): string | null {
+  const headerToken = req.headers['x-impersonation-token'];
+  if (typeof headerToken === 'string' && headerToken.trim()) {
+    return headerToken.trim();
+  }
+  const cookieTokens = extractCookieValuesByName(req, IMPERSONATION_COOKIE_NAME);
+  if (cookieTokens.length > 0) {
+    return cookieTokens[0];
+  }
+  return null;
+}
+
+export function setImpersonationCookie(req: Request, res: Response, token: string): void {
+  const expiresHttpDate = new Date(Date.now() + IMPERSONATION_TTL_MS).toUTCString();
+  const baseAttrs = `Path=/; Max-Age=${IMPERSONATION_TTL_SEC}; Expires=${expiresHttpDate}; HttpOnly`;
+  if (isHttpsRequest(req)) {
+    res.append(
+      'Set-Cookie',
+      `${IMPERSONATION_COOKIE_NAME}=${encodeURIComponent(token)}; ${baseAttrs}; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.append(
+      'Set-Cookie',
+      `${IMPERSONATION_COOKIE_NAME}=${encodeURIComponent(token)}; ${baseAttrs}; SameSite=Lax`
+    );
+  }
+}
+
+export function clearImpersonationCookie(req: Request, res: Response): void {
+  const expiredDate = 'Thu, 01 Jan 1970 00:00:00 GMT';
+  const baseAttrs = `Path=/; Max-Age=0; Expires=${expiredDate}; HttpOnly`;
+  if (isHttpsRequest(req)) {
+    res.append(
+      'Set-Cookie',
+      `${IMPERSONATION_COOKIE_NAME}=; ${baseAttrs}; Secure; SameSite=None; Partitioned`
+    );
+  } else {
+    res.append('Set-Cookie', `${IMPERSONATION_COOKIE_NAME}=; ${baseAttrs}; SameSite=Lax`);
+  }
+}
+
+export function verifyImpersonationToken(token: string | null): {
+  valid: boolean;
+  payload?: ImpersonationTokenPayload;
+  record?: import('../types.ts').ImpersonationSessionRecord;
+  error?: string;
+} {
+  if (!token || typeof token !== 'string') {
+    return { valid: false, error: 'Token impersonation tidak tersedia.' };
+  }
+  const parts = token.trim().split('.');
+  if (parts.length !== 3) {
+    return { valid: false, error: 'Format token impersonation tidak valid.' };
+  }
+  const [encodedPayload, nonce, sig] = parts;
+  let signingSecret: string;
+  try {
+    signingSecret = resolveSigningSecretOrThrow();
+  } catch {
+    return { valid: false, error: 'Konfigurasi session secret belum siap.' };
+  }
+
+  const expectedSig = crypto
+    .createHmac('sha256', signingSecret)
+    .update(`${encodedPayload}.${nonce}`)
+    .digest('base64url');
+  if (!safeEqualString(sig, expectedSig)) {
+    return { valid: false, error: 'Tanda tangan token impersonation tidak valid.' };
+  }
+
+  let payload: ImpersonationTokenPayload;
+  try {
+    payload = JSON.parse(Buffer.from(encodedPayload, 'base64url').toString('utf8'));
+  } catch {
+    return { valid: false, error: 'Payload token impersonation rusak.' };
+  }
+  if (!payload?.impId || !payload?.clientId || !payload?.exp) {
+    return { valid: false, error: 'Token impersonation tidak lengkap.' };
+  }
+  if (Date.now() >= payload.exp) {
+    return { valid: false, error: 'Sesi View as Client telah kedaluwarsa.' };
+  }
+
+  const tokenHash = sha256Hex(token.trim());
+  const sessionRecord = adminStore.findImpersonationSession(payload.impId, tokenHash);
+  if (!sessionRecord) {
+    return { valid: false, error: 'Sesi View as Client tidak ditemukan.' };
+  }
+  if (sessionRecord.endedAt) {
+    return { valid: false, error: 'Sesi View as Client telah diakhiri.' };
+  }
+  if (Date.now() >= Date.parse(sessionRecord.expiresAt)) {
+    adminStore.endImpersonationSession(sessionRecord.id, 'expired');
+    return { valid: false, error: 'Sesi View as Client telah kedaluwarsa.' };
+  }
+
+  return { valid: true, payload, record: sessionRecord };
+}
+

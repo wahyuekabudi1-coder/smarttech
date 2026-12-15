@@ -59,7 +59,31 @@ import type {
   MarketingCommissionPayment,
   ReferralSettings,
   MarketingPerformanceSummary,
+  StaffRole,
+  PermissionKey,
+  StaffUserRecord,
+  StaffUserPublic,
+  RolePermissionEntry,
+  ImpersonationSessionRecord,
+  ImpersonationActivityEntry,
+  SupportTicketCategory,
+  SupportTicketPriority,
+  SupportTicketStatus,
+  SupportTicketMessage,
+  SupportTicketRecord,
+  SupportTicketAttachmentMeta,
+  SystemIncidentRecord,
+  CommandOverviewData,
+  ClientLoginHistoryEntry,
 } from '../types.ts';
+import {
+  ALL_PERMISSIONS,
+  DEFAULT_ROLE_PERMISSIONS,
+  ROLE_METADATA,
+  buildDefaultRolePermissionEntries,
+  normalizeStaffRole,
+  sanitizePermissionsList,
+} from './commandPermissions.ts';
 import { DEMO_LIST } from '../data/demoWebsites.ts';
 import {
   DEMO_ACCESS_DURATION_HOURS,
@@ -125,9 +149,11 @@ export interface StoredAdminCredential {
 
 export interface StoredAdminSession {
   id: string;
+  userId?: string;
   adminEmail: string;
   adminName: string;
-  role: 'admin';
+  role: StaffRole | 'admin';
+  permissions?: PermissionKey[];
   tokenHash: string;
   credentialVersion: number;
   ipAddress?: string;
@@ -155,7 +181,13 @@ export interface ActivityLog {
     | 'Auth'
     | 'Demo'
     | 'Marketing'
-    | 'Commission';
+    | 'Commission'
+    | 'Support'
+    | 'Command'
+    | 'RBAC'
+    | 'Impersonation'
+    | 'System'
+    | 'Finance';
   action: string;
   details: string;
 }
@@ -229,6 +261,8 @@ export interface Client {
   referralCode?: string;
   referralSource?: ReferralAttributionSource;
   referralAttributedAt?: string;
+  lastPortalAccessAt?: string;
+  loginHistory?: ClientLoginHistoryEntry[];
   meetings: Array<{ id: string; date: string; title: string; notes: string; pic: string }>;
   createdAt: string;
   updatedAt: string;
@@ -337,6 +371,7 @@ export interface Project {
     | 'Pelunasan'
     | 'Serah Terima'
     | 'Selesai';
+  stage?: 'Planning' | 'Design' | 'Development' | 'Testing' | 'Review' | 'Deployment' | 'Completed';
   milestones: ProjectMilestone[];
   tasks: ProjectTask[];
   revisions: ProjectRevision[];
@@ -459,6 +494,11 @@ export interface AdminStoreData {
   marketingCommissions?: MarketingCommission[];
   marketingCommissionPayments?: MarketingCommissionPayment[];
   referralSettings?: ReferralSettings;
+  staffUsers?: StaffUserRecord[];
+  rolePermissions?: RolePermissionEntry[];
+  impersonationSessions?: ImpersonationSessionRecord[];
+  supportTickets?: SupportTicketRecord[];
+  systemIncidents?: SystemIncidentRecord[];
 }
 
 // ============================================================================
@@ -722,6 +762,9 @@ export class AdminStore {
           needsPersist = true;
         }
         if (this.ensureMarketingCollections(parsed)) {
+          needsPersist = true;
+        }
+        if (this.ensureCommandCollections(parsed)) {
           needsPersist = true;
         }
         if (needsPersist) {
@@ -2134,6 +2177,18 @@ export class AdminStore {
       linkedConsultation.updatedAt = new Date().toISOString();
     }
 
+    if (item.type === 'Klien Aktif') {
+      this.createNotification({
+        type: 'new_client',
+        title: `Klien Resmi Baru: ${item.company}`,
+        message: `${item.name} (${item.company}) resmi terdaftar sebagai Klien Aktif dengan kode akses portal ${item.portalAccessCode}.`,
+        priority: 'normal',
+        entityType: 'client',
+        entityId: item.id,
+        linkUrl: `/admin/clients/${item.id}`,
+      });
+    }
+
     this.logActivity(actor, 'Client', 'Tambah Klien Baru', `${item.id}: ${item.name} (${item.company})${item.referralCode ? ` [Ref: ${item.referralCode}]` : ''}`);
     this.saveData();
     return item;
@@ -2844,6 +2899,15 @@ export class AdminStore {
 
     // Commission trigger on newly received payment when transitioning to Lunas
     if (newStatus === 'Lunas' && prevStatus !== 'Lunas') {
+      this.createNotification({
+        type: 'payment_received',
+        title: `Pembayaran Lunas: ${updated.invoiceNumber}`,
+        message: `Pembayaran sebesar Rp ${nextPaidAmount.toLocaleString('id-ID')} dari ${updated.clientName} (${updated.title}) telah diterima.`,
+        priority: 'normal',
+        entityType: 'invoice',
+        entityId: updated.id,
+        linkUrl: `/admin/finance`,
+      });
       const netDelta = Math.max(0, nextPaidAmount - prevPaidAmount);
       if (netDelta > 0) {
         this.recordPaymentCommission(
@@ -8082,6 +8146,1225 @@ export class AdminStore {
       commissions,
       payments: this.data.marketingCommissionPayments || [],
       settings,
+    };
+  }
+
+  // ==========================================================================
+  // SMARTTECH CENTRAL COMMAND CENTER: RBAC, USERS, IMPERSONATION, SUPPORT, OPS
+  // ==========================================================================
+  private ensureCommandCollections(target: AdminStoreData = this.data): boolean {
+    let changed = false;
+    if (!Array.isArray(target.staffUsers)) {
+      target.staffUsers = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.rolePermissions) || target.rolePermissions.length === 0) {
+      target.rolePermissions = buildDefaultRolePermissionEntries();
+      changed = true;
+    } else {
+      const byRole = new Map(target.rolePermissions.map((rp) => [rp.role, rp]));
+      for (const def of buildDefaultRolePermissionEntries()) {
+        if (!byRole.has(def.role)) {
+          target.rolePermissions.push(def);
+          changed = true;
+        }
+      }
+      const sa = target.rolePermissions.find((rp) => rp.role === 'SUPER_ADMIN');
+      if (sa) {
+        sa.permissions = [...ALL_PERMISSIONS];
+        sa.isSystemImmutable = true;
+      }
+    }
+    if (!Array.isArray(target.impersonationSessions)) {
+      target.impersonationSessions = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.supportTickets)) {
+      target.supportTickets = [];
+      changed = true;
+    }
+    if (!Array.isArray(target.systemIncidents)) {
+      target.systemIncidents = [];
+      changed = true;
+    }
+    return changed;
+  }
+
+  private hashStaffPassword(password: string, salt?: string): { salt: string; hash: string } {
+    const usedSalt = salt || crypto.randomBytes(16).toString('hex');
+    const hash = crypto.scryptSync(password, usedSalt, 64).toString('hex');
+    return { salt: usedSalt, hash };
+  }
+
+  public getRolePermissions(): RolePermissionEntry[] {
+    this.ensureCommandCollections();
+    return (this.data.rolePermissions || []).map((rp) => ({
+      ...rp,
+      permissions: rp.role === 'SUPER_ADMIN' ? [...ALL_PERMISSIONS] : [...rp.permissions],
+    }));
+  }
+
+  public getPermissionsForRole(role: StaffRole): PermissionKey[] {
+    if (role === 'SUPER_ADMIN') {
+      return [...ALL_PERMISSIONS];
+    }
+    this.ensureCommandCollections();
+    const found = (this.data.rolePermissions || []).find((rp) => rp.role === role);
+    if (found && Array.isArray(found.permissions)) {
+      return [...found.permissions];
+    }
+    return [...(DEFAULT_ROLE_PERMISSIONS[role] || [])];
+  }
+
+  public updateRolePermissions(
+    roleInput: StaffRole | string,
+    permissionsInput: unknown,
+    actor = 'Owner / Super Admin'
+  ): { success: boolean; error?: string; data?: RolePermissionEntry } {
+    this.ensureCommandCollections();
+    const role = normalizeStaffRole(roleInput);
+    if (!role) {
+      return { success: false, error: 'Role tidak valid.' };
+    }
+    if (role === 'SUPER_ADMIN') {
+      return {
+        success: false,
+        error: 'Izin role SUPER_ADMIN bersifat permanen (Full Access) dan tidak dapat dikurangi.',
+      };
+    }
+    const cleanPerms = sanitizePermissionsList(permissionsInput);
+    const idx = (this.data.rolePermissions || []).findIndex((rp) => rp.role === role);
+    const meta = ROLE_METADATA[role];
+    const updated: RolePermissionEntry = {
+      role,
+      label: idx >= 0 ? this.data.rolePermissions![idx].label : meta.label,
+      description: idx >= 0 ? this.data.rolePermissions![idx].description : meta.description,
+      permissions: cleanPerms,
+      isSystemImmutable: false,
+      updatedAt: new Date().toISOString(),
+      updatedBy: actor,
+    };
+    if (idx >= 0) {
+      this.data.rolePermissions![idx] = updated;
+    } else {
+      this.data.rolePermissions!.push(updated);
+    }
+    this.logActivity(
+      actor,
+      'RBAC',
+      `Update Role Permissions (${role})`,
+      `Memperbarui ${cleanPerms.length} izin akses untuk role ${role}`
+    );
+    this.saveData();
+    return { success: true, data: updated };
+  }
+
+  private sanitizeStaffUser(user: StaffUserRecord): StaffUserPublic {
+    return {
+      id: user.id,
+      name: user.name,
+      email: user.email,
+      role: user.role,
+      status: user.status,
+      phone: user.phone,
+      department: user.department,
+      lastLoginAt: user.lastLoginAt,
+      createdAt: user.createdAt,
+      updatedAt: user.updatedAt,
+    };
+  }
+
+  public getStaffUsers(): StaffUserPublic[] {
+    this.ensureCommandCollections();
+    return (this.data.staffUsers || [])
+      .map((u) => this.sanitizeStaffUser(u))
+      .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+  }
+
+  public getStaffUserById(id: string): StaffUserRecord | null {
+    this.ensureCommandCollections();
+    return (this.data.staffUsers || []).find((u) => u.id === id) || null;
+  }
+
+  public findStaffUserByEmail(email: string): StaffUserRecord | null {
+    this.ensureCommandCollections();
+    const clean = email.trim().toLowerCase();
+    return (this.data.staffUsers || []).find((u) => u.email.trim().toLowerCase() === clean) || null;
+  }
+
+  public markStaffUserLastLogin(id: string): void {
+    this.ensureCommandCollections();
+    const target = (this.data.staffUsers || []).find((u) => u.id === id);
+    if (target) {
+      target.lastLoginAt = new Date().toISOString();
+      this.saveData(undefined, { skipNormalizedSync: true });
+    }
+  }
+
+  public createStaffUser(
+    payload: {
+      name: string;
+      email: string;
+      role: StaffRole;
+      password: string;
+      phone?: string;
+      department?: string;
+      status?: 'active' | 'inactive';
+    },
+    actor = 'Owner / Super Admin'
+  ): { success: boolean; error?: string; user?: StaffUserPublic } {
+    this.ensureCommandCollections();
+    const cleanEmail = payload.email.trim().toLowerCase();
+    if (!cleanEmail || !payload.name.trim()) {
+      return { success: false, error: 'Nama dan email wajib diisi.' };
+    }
+    if (payload.password.length < 8) {
+      return { success: false, error: 'Password minimal 8 karakter.' };
+    }
+    const envOwnerEmail = (process.env.ADMIN_EMAIL || '').trim().toLowerCase();
+    const storedOwnerEmail = this.data.adminCredential?.email?.trim().toLowerCase();
+    if (
+      cleanEmail === envOwnerEmail ||
+      cleanEmail === storedOwnerEmail ||
+      (this.data.staffUsers || []).some((u) => u.email.toLowerCase() === cleanEmail)
+    ) {
+      return { success: false, error: 'Email sudah terdaftar di sistem admin.' };
+    }
+    const { salt, hash } = this.hashStaffPassword(payload.password);
+    const now = new Date().toISOString();
+    const record: StaffUserRecord = {
+      id: `USR-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`.toUpperCase(),
+      name: payload.name.trim(),
+      email: cleanEmail,
+      role: payload.role,
+      status: payload.status === 'inactive' ? 'inactive' : 'active',
+      passwordHash: hash,
+      passwordSalt: salt,
+      phone: payload.phone?.trim() || undefined,
+      department: payload.department?.trim() || undefined,
+      createdAt: now,
+      updatedAt: now,
+    };
+    this.data.staffUsers!.unshift(record);
+    this.logActivity(
+      actor,
+      'RBAC',
+      'Tambah User Internal',
+      `${record.name} (${record.email}) ditambahkan dengan role ${record.role}`
+    );
+    this.saveData();
+    return { success: true, user: this.sanitizeStaffUser(record) };
+  }
+
+  public updateStaffUser(
+    id: string,
+    payload: {
+      name?: string;
+      role?: StaffRole;
+      status?: 'active' | 'inactive';
+      phone?: string;
+      department?: string;
+      password?: string;
+    },
+    actor = 'Owner / Super Admin'
+  ): { success: boolean; error?: string; user?: StaffUserPublic } {
+    this.ensureCommandCollections();
+    const idx = (this.data.staffUsers || []).findIndex((u) => u.id === id);
+    if (idx === -1) {
+      return { success: false, error: 'User internal tidak ditemukan.' };
+    }
+    const current = this.data.staffUsers![idx];
+    const nextRole = payload.role || current.role;
+    const nextStatus = payload.status || current.status;
+    let passwordHash = current.passwordHash;
+    let passwordSalt = current.passwordSalt;
+    if (payload.password && payload.password.trim()) {
+      if (payload.password.trim().length < 8) {
+        return { success: false, error: 'Password baru minimal 8 karakter.' };
+      }
+      const hashed = this.hashStaffPassword(payload.password.trim());
+      passwordHash = hashed.hash;
+      passwordSalt = hashed.salt;
+    }
+
+    const updated: StaffUserRecord = {
+      ...current,
+      name: payload.name ? payload.name.trim() : current.name,
+      role: nextRole,
+      status: nextStatus,
+      phone: payload.phone !== undefined ? payload.phone.trim() || undefined : current.phone,
+      department:
+        payload.department !== undefined ? payload.department.trim() || undefined : current.department,
+      passwordHash,
+      passwordSalt,
+      updatedAt: new Date().toISOString(),
+    };
+    this.data.staffUsers![idx] = updated;
+    this.logActivity(
+      actor,
+      'RBAC',
+      'Update User Internal',
+      `${updated.email}: Role=${updated.role}, Status=${updated.status}`
+    );
+    this.saveData();
+    return { success: true, user: this.sanitizeStaffUser(updated) };
+  }
+
+  public deleteStaffUser(id: string, actor = 'Owner / Super Admin'): { success: boolean; error?: string } {
+    this.ensureCommandCollections();
+    const idx = (this.data.staffUsers || []).findIndex((u) => u.id === id);
+    if (idx === -1) {
+      return { success: false, error: 'User internal tidak ditemukan.' };
+    }
+    const target = this.data.staffUsers![idx];
+    this.data.staffUsers!.splice(idx, 1);
+    this.logActivity(actor, 'RBAC', 'Hapus User Internal', `Menghapus user ${target.email} (${target.role})`);
+    this.saveData();
+    return { success: true };
+  }
+
+  // ==========================================================================
+  // IMPERSONATION SESSIONS (SUPER ADMIN VIEW AS CLIENT)
+  // ==========================================================================
+  public createImpersonationSession(payload: Omit<ImpersonationSessionRecord, 'activities'>): ImpersonationSessionRecord {
+    this.ensureCommandCollections();
+    const record: ImpersonationSessionRecord = {
+      ...payload,
+      activities: [
+        {
+          id: `IMPACT-${Date.now().toString(36)}`,
+          timestamp: payload.startedAt,
+          action: 'IMPERSONATION_STARTED',
+          path: '/portal',
+          details: `Super Admin ${payload.superAdminEmail} membuka Client Portal sebagai ${payload.clientName} (${payload.clientId})`,
+        },
+      ],
+    };
+    this.data.impersonationSessions!.unshift(record);
+    if (this.data.impersonationSessions!.length > 200) {
+      this.data.impersonationSessions = this.data.impersonationSessions!.slice(0, 200);
+    }
+    this.recordClientPortalLogin(payload.clientId, {
+      timestamp: payload.startedAt,
+      method: 'impersonation_super_admin',
+      actor: payload.superAdminEmail,
+    });
+    this.logActivity(
+      payload.superAdminEmail,
+      'Impersonation',
+      'Mulai View as Client',
+      `Mengakses portal klien ${payload.clientName} (${payload.clientId}) [Session ${record.id}]`
+    );
+    this.saveData();
+    return record;
+  }
+
+  public findImpersonationSession(impId: string, tokenHash?: string): ImpersonationSessionRecord | null {
+    this.ensureCommandCollections();
+    const found = (this.data.impersonationSessions || []).find((s) => s.id === impId);
+    if (!found) return null;
+    if (tokenHash && found.tokenHash !== tokenHash) return null;
+    return found;
+  }
+
+  public getActiveImpersonationSessions(): ImpersonationSessionRecord[] {
+    this.ensureCommandCollections();
+    const now = Date.now();
+    return (this.data.impersonationSessions || []).filter(
+      (s) => !s.endedAt && Date.parse(s.expiresAt) > now
+    );
+  }
+
+  public logImpersonationActivity(
+    impId: string,
+    entry: Omit<ImpersonationActivityEntry, 'id' | 'timestamp'>
+  ): void {
+    this.ensureCommandCollections();
+    const target = (this.data.impersonationSessions || []).find((s) => s.id === impId);
+    if (!target) return;
+    target.activities.unshift({
+      id: `IMPACT-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      timestamp: new Date().toISOString(),
+      ...entry,
+    });
+    target.activities = target.activities.slice(0, 80);
+    if (entry.blocked) {
+      this.logActivity(
+        target.superAdminEmail,
+        'Impersonation',
+        'Aksi Sensitif Diblokir (View Mode)',
+        `${entry.action} diblokir pada sesi View as Client ${target.clientId}`
+      );
+    }
+    this.saveData(undefined, { skipNormalizedSync: true });
+  }
+
+  public endImpersonationSession(
+    impId: string,
+    reason: 'manual_exit' | 'expired' | 'revoked' = 'manual_exit',
+    actor?: string
+  ): ImpersonationSessionRecord | null {
+    this.ensureCommandCollections();
+    const target = (this.data.impersonationSessions || []).find((s) => s.id === impId);
+    if (!target) return null;
+    if (!target.endedAt) {
+      const nowIso = new Date().toISOString();
+      target.endedAt = nowIso;
+      target.endedReason = reason;
+      target.activities.unshift({
+        id: `IMPACT-${Date.now().toString(36)}`,
+        timestamp: nowIso,
+        action: 'IMPERSONATION_ENDED',
+        details: `Sesi View as Client diakhiri (${reason}) oleh ${actor || target.superAdminEmail}`,
+      });
+      this.logActivity(
+        actor || target.superAdminEmail,
+        'Impersonation',
+        'Keluar dari View as Client',
+        `Sesi ${target.id} untuk klien ${target.clientName} diakhiri (${reason})`
+      );
+      this.saveData();
+    }
+    return target;
+  }
+
+  public recordClientPortalLogin(
+    clientId: string,
+    entry: Omit<ClientLoginHistoryEntry, 'id'>
+  ): void {
+    const client = this.getClientById(clientId);
+    if (!client) return;
+    if (!Array.isArray(client.loginHistory)) {
+      client.loginHistory = [];
+    }
+    client.loginHistory.unshift({
+      id: `CLOG-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      ...entry,
+    });
+    client.loginHistory = client.loginHistory.slice(0, 50);
+    client.lastPortalAccessAt = entry.timestamp;
+    this.saveData(undefined, { skipNormalizedSync: true });
+  }
+
+  // ==========================================================================
+  // SUPPORT TICKET ENGINE (GLOBAL + FLOATING SUPPORT + PORTAL)
+  // ==========================================================================
+  public createSupportTicket(
+    payload: {
+      name: string;
+      email: string;
+      company?: string;
+      phone?: string;
+      clientId?: string;
+      projectId?: string;
+      category: SupportTicketCategory;
+      subject: string;
+      description: string;
+      priority?: SupportTicketPriority;
+      attachmentMeta?: SupportTicketAttachmentMeta;
+      source?: SupportTicketRecord['source'];
+    },
+    actor = 'Customer Support Form'
+  ): SupportTicketRecord {
+    this.ensureCommandCollections();
+    const now = new Date().toISOString();
+    const cleanEmail = payload.email.trim().toLowerCase();
+    const matchingClient =
+      (payload.clientId ? this.getClientById(payload.clientId) : undefined) ||
+      this.data.clients.find((c) => c.email.trim().toLowerCase() === cleanEmail);
+
+    const seq = (this.data.supportTickets?.length || 0) + 1;
+    const year = new Date().getUTCFullYear();
+    const ticketNumber = `TKT-${year}-${String(seq).padStart(4, '0')}`;
+    const id = `STKT-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`.toUpperCase();
+    const priority: SupportTicketPriority =
+      payload.priority ||
+      (payload.category === 'Billing & Payment' || payload.category === 'Technical Support'
+        ? 'High'
+        : 'Normal');
+
+    // Sync Sales Inquiry cleanly to CRM Leads if not already a recent lead
+    let linkedLeadId: string | undefined;
+    if (payload.category === 'Sales Inquiry') {
+      const recentSame = (this.data.leads || []).find(
+        (l) =>
+          (l.email || '').toLowerCase() === cleanEmail &&
+          Date.now() - Date.parse(l.createdAt) < 10 * 60 * 1000
+      );
+      if (recentSame) {
+        linkedLeadId = recentSame.id;
+      } else {
+        const createdLead = this.createLead(
+          {
+            name: payload.name.trim(),
+            email: cleanEmail,
+            company: payload.company?.trim() || '',
+            whatsapp: payload.phone?.trim() || '',
+            serviceInterest: payload.subject.trim(),
+            requestType: 'Sales Inquiry (Support Center)',
+            description: payload.description.trim(),
+            source: 'Contact Form',
+            sourcePage: '/support',
+            status: 'New Lead',
+            consentGiven: true,
+            communicationConsent: true,
+          },
+          actor
+        );
+        linkedLeadId = createdLead.id;
+      }
+    }
+
+    const initialMessage: SupportTicketMessage = {
+      id: `TMSG-${Date.now().toString(36)}`,
+      ticketId: id,
+      senderType: 'customer',
+      senderName: payload.name.trim(),
+      senderRole: matchingClient ? 'Klien' : 'Pengunjung',
+      message: payload.description.trim(),
+      isInternal: false,
+      createdAt: now,
+    };
+
+    const ticket: SupportTicketRecord = {
+      id,
+      ticketNumber,
+      name: payload.name.trim(),
+      email: cleanEmail,
+      company: payload.company?.trim() || matchingClient?.company || undefined,
+      phone: payload.phone?.trim() || matchingClient?.phone || undefined,
+      clientId: matchingClient?.id,
+      projectId: payload.projectId,
+      leadId: linkedLeadId,
+      category: payload.category,
+      subject: payload.subject.trim(),
+      description: payload.description.trim(),
+      priority,
+      status: 'Submitted',
+      attachmentMeta: payload.attachmentMeta,
+      source: payload.source || 'floating_support',
+      messages: [initialMessage],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    this.data.supportTickets!.unshift(ticket);
+    this.createNotification({
+      type: priority === 'Urgent' || priority === 'High' ? 'support_ticket_urgent' : 'support_ticket_new',
+      title: `Tiket Support Baru ${ticket.ticketNumber}`,
+      message: `${ticket.name}${ticket.company ? ` (${ticket.company})` : ''} — [${ticket.category}] ${ticket.subject}`,
+      priority: priority === 'Urgent' ? 'critical' : priority === 'High' ? 'high' : 'normal',
+      entityType: 'support_ticket',
+      entityId: ticket.id,
+      linkUrl: `/admin/support`,
+    });
+    this.logActivity(
+      actor,
+      'Support',
+      'Tiket Support Dibuat',
+      `${ticket.ticketNumber} (${ticket.category} · ${ticket.priority}): ${ticket.subject}`
+    );
+    this.saveData();
+    return ticket;
+  }
+
+  public getAllSupportTickets(filters?: {
+    status?: string;
+    priority?: string;
+    category?: string;
+    assignedTo?: string;
+    clientId?: string;
+    search?: string;
+  }): SupportTicketRecord[] {
+    this.ensureCommandCollections();
+    let list = [...(this.data.supportTickets || [])];
+    if (filters?.status && filters.status !== 'all') {
+      list = list.filter((t) => t.status === filters.status);
+    }
+    if (filters?.priority && filters.priority !== 'all') {
+      list = list.filter((t) => t.priority === filters.priority);
+    }
+    if (filters?.category && filters.category !== 'all') {
+      list = list.filter((t) => t.category === filters.category);
+    }
+    if (filters?.assignedTo && filters.assignedTo !== 'all') {
+      list = list.filter((t) => t.assignedTo === filters.assignedTo);
+    }
+    if (filters?.clientId) {
+      const client = this.getClientById(filters.clientId);
+      const clientEmail = client?.email?.toLowerCase();
+      list = list.filter(
+        (t) => t.clientId === filters.clientId || (clientEmail && t.email.toLowerCase() === clientEmail)
+      );
+    }
+    if (filters?.search && filters.search.trim()) {
+      const q = filters.search.trim().toLowerCase();
+      list = list.filter(
+        (t) =>
+          t.ticketNumber.toLowerCase().includes(q) ||
+          t.subject.toLowerCase().includes(q) ||
+          t.name.toLowerCase().includes(q) ||
+          t.email.toLowerCase().includes(q) ||
+          (t.company || '').toLowerCase().includes(q)
+      );
+    }
+    return list.sort((a, b) => Date.parse(b.updatedAt) - Date.parse(a.updatedAt));
+  }
+
+  public getSupportTicketById(id: string): SupportTicketRecord | null {
+    this.ensureCommandCollections();
+    return (
+      (this.data.supportTickets || []).find(
+        (t) => t.id === id || t.ticketNumber.toUpperCase() === id.trim().toUpperCase()
+      ) || null
+    );
+  }
+
+  public lookupPublicSupportTicket(
+    ticketNumber: string,
+    email: string
+  ): Omit<SupportTicketRecord, 'messages'> & { messages: SupportTicketMessage[] } | null {
+    this.ensureCommandCollections();
+    const cleanNum = ticketNumber.trim().toUpperCase();
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanNum || !cleanEmail) return null;
+    const found = (this.data.supportTickets || []).find(
+      (t) => t.ticketNumber.toUpperCase() === cleanNum && t.email.trim().toLowerCase() === cleanEmail
+    );
+    if (!found) return null;
+    return {
+      ...found,
+      messages: (found.messages || []).filter((m) => !m.isInternal),
+    };
+  }
+
+  public addSupportTicketReply(
+    id: string,
+    payload: {
+      senderType: 'customer' | 'staff' | 'system';
+      senderName: string;
+      senderRole?: string;
+      message: string;
+      isInternal?: boolean;
+      nextStatus?: SupportTicketStatus;
+    }
+  ): { ticket: SupportTicketRecord; reply: SupportTicketMessage } | null {
+    this.ensureCommandCollections();
+    const ticket = this.getSupportTicketById(id);
+    if (!ticket) return null;
+    const now = new Date().toISOString();
+    const reply: SupportTicketMessage = {
+      id: `TMSG-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`,
+      ticketId: ticket.id,
+      senderType: payload.senderType,
+      senderName: payload.senderName.trim(),
+      senderRole: payload.senderRole,
+      message: payload.message.trim(),
+      isInternal: Boolean(payload.isInternal),
+      createdAt: now,
+    };
+    ticket.messages.push(reply);
+    if (payload.senderType === 'staff' && !payload.isInternal && !ticket.firstResponseAt) {
+      ticket.firstResponseAt = now;
+    }
+    if (payload.nextStatus) {
+      ticket.status = payload.nextStatus;
+    } else if (payload.senderType === 'staff' && !payload.isInternal && ticket.status === 'Submitted') {
+      ticket.status = 'In Progress';
+    } else if (payload.senderType === 'customer' && ticket.status === 'Waiting for Customer') {
+      ticket.status = 'In Progress';
+    }
+    if (ticket.status === 'Resolved' && !ticket.resolvedAt) {
+      ticket.resolvedAt = now;
+    }
+    if (ticket.status === 'Closed' && !ticket.closedAt) {
+      ticket.closedAt = now;
+    }
+    ticket.updatedAt = now;
+    this.logActivity(
+      payload.senderName,
+      'Support',
+      payload.isInternal ? 'Catatan Internal Tiket' : 'Balas Tiket Support',
+      `${ticket.ticketNumber}: ${payload.message.trim().slice(0, 90)}`
+    );
+    this.saveData();
+    return { ticket, reply };
+  }
+
+  public updateSupportTicket(
+    id: string,
+    payload: {
+      status?: SupportTicketStatus;
+      priority?: SupportTicketPriority;
+      assignedTo?: string;
+    },
+    actor = 'Admin'
+  ): SupportTicketRecord | null {
+    this.ensureCommandCollections();
+    const ticket = this.getSupportTicketById(id);
+    if (!ticket) return null;
+    const now = new Date().toISOString();
+    if (payload.status) {
+      ticket.status = payload.status;
+      if (payload.status === 'Resolved' && !ticket.resolvedAt) ticket.resolvedAt = now;
+      if (payload.status === 'Closed' && !ticket.closedAt) ticket.closedAt = now;
+    }
+    if (payload.priority) {
+      ticket.priority = payload.priority;
+    }
+    if (payload.assignedTo !== undefined) {
+      ticket.assignedTo = payload.assignedTo.trim() || undefined;
+    }
+    ticket.updatedAt = now;
+    this.logActivity(
+      actor,
+      'Support',
+      'Update Tiket Support',
+      `${ticket.ticketNumber}: status=${ticket.status}, priority=${ticket.priority}${ticket.assignedTo ? `, PIC=${ticket.assignedTo}` : ''}`
+    );
+    this.saveData();
+    return ticket;
+  }
+
+  public takeOverSupportTicket(id: string, superAdminName: string): SupportTicketRecord | null {
+    this.ensureCommandCollections();
+    const ticket = this.getSupportTicketById(id);
+    if (!ticket) return null;
+    const now = new Date().toISOString();
+    ticket.takenOverBy = superAdminName;
+    ticket.assignedTo = superAdminName;
+    if (ticket.status === 'Submitted') {
+      ticket.status = 'In Progress';
+    }
+    ticket.messages.push({
+      id: `TMSG-${Date.now().toString(36)}`,
+      ticketId: ticket.id,
+      senderType: 'system',
+      senderName: 'SmartTech Command Center',
+      senderRole: 'SUPER_ADMIN',
+      message: `Tiket diambil alih langsung oleh ${superAdminName} (Super Admin Takeover).`,
+      isInternal: true,
+      createdAt: now,
+    });
+    ticket.updatedAt = now;
+    this.logActivity(
+      superAdminName,
+      'Support',
+      'Super Admin Takeover Tiket',
+      `Super Admin ${superAdminName} mengambil alih penanganan ${ticket.ticketNumber}`
+    );
+    this.saveData();
+    return ticket;
+  }
+
+  // ==========================================================================
+  // PROACTIVE ALERTS, SYSTEM INCIDENTS, CLIENT DOSSIER & COMMAND OVERVIEW
+  // ==========================================================================
+  public recordSystemIncident(payload: {
+    severity: SystemIncidentRecord['severity'];
+    service: string;
+    message: string;
+    details?: string;
+  }): SystemIncidentRecord {
+    this.ensureCommandCollections();
+    const item: SystemIncidentRecord = {
+      id: `INC-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}`.toUpperCase(),
+      severity: payload.severity,
+      service: payload.service,
+      message: payload.message,
+      details: payload.details,
+      resolved: false,
+      createdAt: new Date().toISOString(),
+    };
+    this.data.systemIncidents!.unshift(item);
+    if (this.data.systemIncidents!.length > 200) {
+      this.data.systemIncidents = this.data.systemIncidents!.slice(0, 200);
+    }
+    if (payload.severity === 'error' || payload.severity === 'critical') {
+      this.createNotification({
+        type: 'system_failure',
+        title: `Insiden Sistem (${payload.service})`,
+        message: payload.message,
+        priority: 'critical',
+        entityType: 'system_incident',
+        entityId: item.id,
+        linkUrl: '/admin/system-health',
+      });
+    }
+    this.saveData();
+    return item;
+  }
+
+  public resolveSystemIncident(id: string, actor = 'Super Admin'): SystemIncidentRecord | null {
+    this.ensureCommandCollections();
+    const item = (this.data.systemIncidents || []).find((i) => i.id === id);
+    if (!item) return null;
+    item.resolved = true;
+    item.resolvedAt = new Date().toISOString();
+    this.logActivity(actor, 'System', 'Tandai Insiden Selesai', `${item.id}: ${item.service}`);
+    this.saveData();
+    return item;
+  }
+
+  public getSystemIncidents(): SystemIncidentRecord[] {
+    this.ensureCommandCollections();
+    return [...(this.data.systemIncidents || [])].sort(
+      (a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)
+    );
+  }
+
+  public syncCommandAlerts(): void {
+    this.ensureCommandCollections();
+    if (!this.data.notifications) this.data.notifications = [];
+    const existingKeys = new Set(
+      this.data.notifications
+        .filter((n) => n.entityType && n.entityId)
+        .map((n) => `${n.type}:${n.entityType}:${n.entityId}`)
+    );
+    const todayStr = new Date().toISOString().slice(0, 10);
+    let added = false;
+
+    for (const p of this.data.projects || []) {
+      const isClosed = p.status === 'Selesai' || p.status === 'Serah Terima';
+      if (!isClosed && p.deadline && p.deadline < todayStr) {
+        const key = `project_overdue:project:${p.id}`;
+        if (!existingKeys.has(key)) {
+          this.createNotification({
+            type: 'project_overdue',
+            title: `Proyek Terlambat: ${p.name}`,
+            message: `Deadline proyek ${p.name} (${p.clientName}) telah melewati batas waktu ${p.deadline}.`,
+            priority: 'high',
+            entityType: 'project',
+            entityId: p.id,
+            linkUrl: `/admin/projects/${p.id}`,
+          });
+          existingKeys.add(key);
+          added = true;
+        }
+      }
+    }
+
+    for (const inv of this.data.invoices || []) {
+      const isPending = inv.status === 'Menunggu Pembayaran' || inv.status === 'Jatuh Tempo';
+      if (isPending && inv.dueDate && inv.dueDate < todayStr) {
+        const key = `invoice_overdue:invoice:${inv.id}`;
+        if (!existingKeys.has(key)) {
+          this.createNotification({
+            type: 'invoice_overdue',
+            title: `Invoice Jatuh Tempo: ${inv.invoiceNumber}`,
+            message: `Tagihan Rp ${inv.amount.toLocaleString('id-ID')} untuk ${inv.clientName} melewati jatuh tempo ${inv.dueDate}.`,
+            priority: 'high',
+            entityType: 'invoice',
+            entityId: inv.id,
+            linkUrl: `/admin/finance`,
+          });
+          existingKeys.add(key);
+          added = true;
+        }
+      }
+    }
+
+    if (added) {
+      this.saveData(undefined, { skipNormalizedSync: true });
+    }
+  }
+
+  public mapProjectStage(
+    p: Project
+  ): 'Planning' | 'Design' | 'Development' | 'Testing' | 'Review' | 'Deployment' | 'Completed' {
+    if (p.stage) return p.stage;
+    switch (p.status) {
+      case 'Kickoff':
+        return 'Planning';
+      case 'Pengerjaan':
+        return 'Development';
+      case 'Review Klien':
+        return 'Review';
+      case 'Revisi':
+        return 'Testing';
+      case 'Pelunasan':
+      case 'Serah Terima':
+        return 'Deployment';
+      case 'Selesai':
+        return 'Completed';
+      default:
+        return 'Planning';
+    }
+  }
+
+  public getCommandProjectsMonitor() {
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const nowMs = Date.now();
+    return (this.data.projects || []).map((p) => {
+      const tasks = Array.isArray(p.tasks) ? p.tasks : [];
+      const milestones = Array.isArray(p.milestones) ? p.milestones : [];
+      const completedTasks = tasks.filter((t) => t.status === 'Done').length;
+      const completedMilestones = milestones.filter((m) => m.status === 'Selesai').length;
+      const calculatedProgress =
+        tasks.length > 0
+          ? Math.round((completedTasks / tasks.length) * 100)
+          : milestones.length > 0
+            ? Math.round((completedMilestones / milestones.length) * 100)
+            : p.progressPercentage || 0;
+      const stage = this.mapProjectStage(p);
+      const isCompleted = stage === 'Completed' || p.status === 'Selesai';
+      const isOverdue = Boolean(!isCompleted && p.deadline && p.deadline < todayStr);
+      const lastUpdateMs = Date.parse(p.updatedAt || p.createdAt);
+      const daysSinceUpdate = Number.isFinite(lastUpdateMs)
+        ? Math.floor((nowMs - lastUpdateMs) / 86400000)
+        : 0;
+      const isStale = Boolean(!isCompleted && daysSinceUpdate >= 7);
+
+      return {
+        ...p,
+        title: p.name,
+        stage,
+        calculatedProgress,
+        completedTasks,
+        totalTasks: tasks.length,
+        completedMilestones,
+        totalMilestones: milestones.length,
+        isOverdue,
+        isStale,
+        daysSinceUpdate,
+      };
+    });
+  }
+
+  public updateProjectStage(
+    projectId: string,
+    stage: NonNullable<Project['stage']>,
+    actor = 'Admin'
+  ) {
+    const p = this.getProjectById(projectId);
+    if (!p) return null;
+    p.stage = stage;
+    const statusMap: Record<NonNullable<Project['stage']>, Project['status']> = {
+      Planning: 'Kickoff',
+      Design: 'Pengerjaan',
+      Development: 'Pengerjaan',
+      Testing: 'Revisi',
+      Review: 'Review Klien',
+      Deployment: 'Serah Terima',
+      Completed: 'Selesai',
+    };
+    p.status = statusMap[stage];
+    if (stage === 'Completed') {
+      p.progressPercentage = 100;
+    }
+    p.updatedAt = new Date().toISOString();
+    p.activityLog.unshift({
+      date: p.updatedAt,
+      user: actor,
+      action: `Ubah Stage ke ${stage}`,
+      note: `Status proyek disesuaikan menjadi ${p.status}`,
+    });
+    this.logActivity(actor, 'Project', `Stage Proyek (${stage})`, `${p.id}: ${p.name}`);
+    this.saveData();
+    return p;
+  }
+
+  public getGlobalClientsSummary() {
+    this.ensureCommandCollections();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    return (this.data.clients || []).map((c) => {
+      const clientProjects = (this.data.projects || []).filter((p) => p.clientId === c.id);
+      const clientInvoices = (this.data.invoices || []).filter((i) => i.clientId === c.id);
+      const clientTickets = (this.data.supportTickets || []).filter(
+        (t) => t.clientId === c.id || t.email.toLowerCase() === c.email.toLowerCase()
+      );
+      const totalPaid = clientInvoices
+        .filter((i) => i.status === 'Lunas')
+        .reduce((sum, i) => sum + Number(i.paidAmount ?? i.amount ?? 0), 0);
+      const overdueCount = clientInvoices.filter(
+        (i) =>
+          (i.status === 'Menunggu Pembayaran' || i.status === 'Jatuh Tempo') &&
+          i.dueDate &&
+          i.dueDate < todayStr
+      ).length;
+
+      return {
+        ...c,
+        activeProjectsCount: clientProjects.filter((p) => p.status !== 'Selesai').length,
+        totalProjectsCount: clientProjects.length,
+        totalPaid,
+        overdueInvoicesCount: overdueCount,
+        openTicketsCount: clientTickets.filter(
+          (t) => t.status !== 'Resolved' && t.status !== 'Closed'
+        ).length,
+      };
+    });
+  }
+
+  public getClientCommandDossier(clientId: string, checkoutOrders: any[] = []) {
+    this.ensureCommandCollections();
+    const client = this.getClientById(clientId);
+    if (!client) return null;
+    const cleanEmail = client.email.trim().toLowerCase();
+
+    const projects = this.getCommandProjectsMonitor().filter((p) => p.clientId === client.id);
+    const projectIds = new Set(projects.map((p) => p.id));
+
+    const timeline = projects
+      .flatMap((p) =>
+        (p.milestones || []).map((m) => ({
+          projectId: p.id,
+          projectName: p.name,
+          ...m,
+        }))
+      )
+      .sort((a, b) => (a.dueDate || '').localeCompare(b.dueDate || ''));
+
+    const projectFiles = projects.flatMap((p) =>
+      (p.files || []).map((f) => ({
+        id: f.id,
+        title: f.name,
+        type: f.category,
+        relatedProject: p.name,
+        size: f.size,
+        url: f.url,
+        updatedAt: f.uploadedAt,
+        source: 'project_file' as const,
+      }))
+    );
+    const docs = (this.data.documents || [])
+      .filter(
+        (d) =>
+          d.relatedClient.toLowerCase() === client.company.toLowerCase() ||
+          d.relatedClient.toLowerCase() === client.name.toLowerCase() ||
+          (d.relatedProject && projects.some((p) => p.name === d.relatedProject))
+      )
+      .map((d) => ({
+        id: d.id,
+        title: d.title,
+        type: d.type,
+        relatedProject: d.relatedProject || 'Umum',
+        size: d.fileSize,
+        url: d.url,
+        updatedAt: d.updatedAt,
+        source: 'document_vault' as const,
+      }));
+
+    const invoices = (this.data.invoices || []).filter((i) => i.clientId === client.id);
+    const orders = checkoutOrders.filter(
+      (o) => typeof o?.customerEmail === 'string' && o.customerEmail.trim().toLowerCase() === cleanEmail
+    );
+    const proposals = (this.data.proposals || []).filter((pr) => pr.clientId === client.id);
+    const leads = (this.data.leads || []).filter(
+      (l) => l.id === client.leadId || l.clientId === client.id || (l.email || '').toLowerCase() === cleanEmail
+    );
+    const consultations = (this.data.consultations || []).filter(
+      (c) => c.id === client.consultationId || c.clientId === client.id || (c.email || '').toLowerCase() === cleanEmail
+    );
+    const supportTickets = (this.data.supportTickets || []).filter(
+      (t) => t.clientId === client.id || t.email.toLowerCase() === cleanEmail
+    );
+    const impersonationHistory = (this.data.impersonationSessions || []).filter(
+      (s) => s.clientId === client.id
+    );
+    const portalActivities = [
+      ...projects.flatMap((p) =>
+        (p.activityLog || []).map((act, idx) => ({
+          id: `${p.id}-ACT-${idx}`,
+          timestamp: act.date,
+          user: act.user,
+          action: act.action,
+          details: act.note || '',
+          projectName: p.name,
+        }))
+      ),
+      ...(this.data.activityLogs || [])
+        .filter(
+          (log) =>
+            log.details.includes(client.id) ||
+            log.details.includes(client.company) ||
+            log.details.includes(client.name) ||
+            Array.from(projectIds).some((pid) => log.details.includes(pid))
+        )
+        .map((log) => ({
+          id: log.id,
+          timestamp: log.timestamp,
+          user: log.user,
+          action: log.action,
+          details: log.details,
+          projectName: log.module,
+        })),
+    ].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp));
+
+    return {
+      client,
+      projects,
+      timeline,
+      documents: [...projectFiles, ...docs],
+      invoices,
+      orders,
+      proposals,
+      communications: {
+        meetings: client.meetings || [],
+        leads,
+        consultations,
+      },
+      supportTickets,
+      loginHistory: client.loginHistory || [],
+      impersonationHistory,
+      portalActivities: portalActivities.slice(0, 60),
+    };
+  }
+
+  public getCommandOverview(checkoutOrders: any[] = []): CommandOverviewData {
+    this.ensureCommandCollections();
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const projects = this.getCommandProjectsMonitor();
+    const clients = this.data.clients || [];
+    const leads = this.data.leads || [];
+    const consultations = this.data.consultations || [];
+    const proposals = this.data.proposals || [];
+    const demoRegs = this.data.demoRegistrations || [];
+    const demoSessions = this.data.demoAccessSessions || [];
+    const tickets = this.data.supportTickets || [];
+    const invoices = this.data.invoices || [];
+    const notifications = this.data.notifications || [];
+    const staffUsers = this.data.staffUsers || [];
+
+    const openTickets = tickets.filter((t) => t.status !== 'Resolved' && t.status !== 'Closed');
+    const urgentTickets = openTickets.filter(
+      (t) => t.priority === 'Urgent' || t.priority === 'High'
+    );
+
+    const responseDurationsMin = tickets
+      .filter((t) => t.firstResponseAt && t.createdAt)
+      .map((t) => Math.max(0, Math.round((Date.parse(t.firstResponseAt!) - Date.parse(t.createdAt)) / 60000)))
+      .filter((m) => Number.isFinite(m));
+    const avgFirstResponseMinutes =
+      responseDurationsMin.length > 0
+        ? Math.round(responseDurationsMin.reduce((a, b) => a + b, 0) / responseDurationsMin.length)
+        : 0;
+
+    const unfollowedStatuses = new Set(['New Lead', 'New Demo Request', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
+    const wonLeads = leads.filter((l) => l.status === 'Won' || l.status === 'Menjadi Klien' || l.status === 'Converted').length;
+
+    let totalInvoicedAmount = 0;
+    let paidInvoiceRevenue = 0;
+    let pendingInvoiceAmount = 0;
+    let overdueInvoicesCount = 0;
+    let overdueInvoicesAmount = 0;
+    for (const inv of invoices) {
+      totalInvoicedAmount += Number(inv.amount || 0);
+      if (inv.status === 'Lunas') {
+        paidInvoiceRevenue += Number(inv.paidAmount ?? inv.amount ?? 0);
+      } else if (inv.status === 'Menunggu Pembayaran' || inv.status === 'Jatuh Tempo') {
+        pendingInvoiceAmount += Number(inv.amount || 0);
+        if (inv.dueDate && inv.dueDate < todayStr) {
+          overdueInvoicesCount += 1;
+          overdueInvoicesAmount += Number(inv.amount || 0);
+        }
+      }
+    }
+
+    let paidCheckoutRevenue = 0;
+    let pendingCheckoutAmount = 0;
+    for (const ord of checkoutOrders) {
+      if (ord?.status === 'PAID') {
+        paidCheckoutRevenue += Number(ord.grossAmount || ord.baseAmount || 0);
+      } else if (ord?.status === 'PENDING' || ord?.status === 'WAITING_VERIFICATION') {
+        pendingCheckoutAmount += Number(ord.grossAmount || ord.baseAmount || 0);
+      }
+    }
+
+    // Build honest Team Performance list from real staffUsers & configured studio teamMembers
+    const directoryMap = new Map<string, { name: string; email: string; role: StaffRole | 'MARKETING' }>();
+    for (const u of staffUsers) {
+      directoryMap.set(u.email.toLowerCase(), { name: u.name, email: u.email, role: u.role });
+    }
+    for (const tm of this.data.settings?.teamMembers || []) {
+      const em = (tm.email || '').toLowerCase();
+      if (em && !directoryMap.has(em)) {
+        const mappedRole = normalizeStaffRole(tm.role) || 'ADMIN';
+        directoryMap.set(em, { name: tm.name, email: tm.email, role: mappedRole });
+      }
+    }
+
+    const members = Array.from(directoryMap.values()).map((m) => {
+      const mLower = m.name.toLowerCase();
+      const mProjects = projects.filter(
+        (p) =>
+          p.pic?.toLowerCase().includes(mLower) ||
+          (p.teamMembers || []).some((tm) => tm.name.toLowerCase().includes(mLower))
+      );
+      const mTasks = mProjects.flatMap((p) => p.tasks || []).filter((t) =>
+        t.assignee?.toLowerCase().includes(mLower)
+      );
+      const mTickets = tickets.filter((t) => t.assignedTo?.toLowerCase().includes(mLower));
+      const mLeads = leads.filter((l) => l.assignedMarketing?.toLowerCase().includes(mLower));
+
+      return {
+        name: m.name,
+        email: m.email,
+        role: m.role,
+        assignedProjects: mProjects.length,
+        completedTasks: mTasks.filter((t) => t.status === 'Done').length,
+        totalTasks: mTasks.length,
+        assignedTickets: mTickets.length,
+        resolvedTickets: mTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length,
+        assignedLeads: mLeads.length,
+      };
+    });
+
+    return {
+      generatedAt: new Date().toISOString(),
+      companyOverview: {
+        totalClients: clients.length,
+        activeClients: clients.filter((c) => c.type === 'Klien Aktif').length,
+        totalProjects: projects.length,
+        activeProjects: projects.filter((p) => p.stage !== 'Completed' && p.status !== 'Selesai').length,
+        completedProjects: projects.filter((p) => p.stage === 'Completed' || p.status === 'Selesai').length,
+        overdueProjects: projects.filter((p) => p.isOverdue).length,
+        staleProjects: projects.filter((p) => p.isStale).length,
+        openSupportTickets: openTickets.length,
+        urgentSupportTickets: urgentTickets.length,
+        unreadNotifications: notifications.filter((n) => !n.read).length,
+      },
+      salesAndCrm: {
+        totalLeads: leads.length,
+        newLeadsToday: leads.filter((l) => (l.createdAt || '').startsWith(todayStr)).length,
+        pendingFollowUpLeads: leads.filter((l) => unfollowedStatuses.has(l.status)).length,
+        totalConsultations: consultations.length,
+        pendingProposals: proposals.filter((p) => p.status === 'Terkirim' || p.status === 'Revisi Klien').length,
+        approvedProposals: proposals.filter((p) => p.status === 'Disetujui' || p.status === 'Dikonversi ke Proyek').length,
+        leadConversionRate: leads.length > 0 ? Math.round((wonLeads / leads.length) * 100) : 0,
+        totalDemoRequests: demoRegs.length,
+        pendingDemoApprovals: demoRegs.filter(
+          (r) => r.approvalStatus === 'Pending Approval' || r.approvalStatus === 'Under Review'
+        ).length,
+        activeDemoSessions: demoSessions.filter(
+          (s) => s.status === 'Active' && Date.parse(s.expiresAt) > Date.now()
+        ).length,
+      },
+      clientService: {
+        totalTickets: tickets.length,
+        submittedTickets: tickets.filter((t) => t.status === 'Submitted').length,
+        inProgressTickets: tickets.filter((t) => t.status === 'In Progress').length,
+        waitingCustomerTickets: tickets.filter((t) => t.status === 'Waiting for Customer').length,
+        resolvedTickets: tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length,
+        avgFirstResponseMinutes,
+        activeImpersonations: this.getActiveImpersonationSessions().length,
+      },
+      finance: {
+        totalInvoicedAmount,
+        paidInvoiceRevenue,
+        pendingInvoiceAmount,
+        overdueInvoicesCount,
+        overdueInvoicesAmount,
+        totalCheckoutOrders: checkoutOrders.length,
+        paidCheckoutRevenue,
+        pendingCheckoutAmount,
+        combinedCollectedRevenue: paidInvoiceRevenue + paidCheckoutRevenue,
+      },
+      teamPerformance: {
+        totalStaffUsers: staffUsers.length + (this.data.settings?.teamMembers?.length || 0),
+        activeStaffUsers: staffUsers.filter((u) => u.status === 'active').length + (this.data.settings?.teamMembers?.length || 0),
+        members,
+      },
     };
   }
 }

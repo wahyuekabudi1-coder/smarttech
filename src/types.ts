@@ -210,7 +210,14 @@ export interface AdminNotification {
     | 'demo_rejected'
     | 'demo_expiring'
     | 'demo_expired'
-    | 'demo_accessed';
+    | 'demo_accessed'
+    | 'new_client'
+    | 'support_ticket_new'
+    | 'support_ticket_urgent'
+    | 'project_overdue'
+    | 'invoice_overdue'
+    | 'payment_received'
+    | 'system_failure';
   title: string;
   message: string;
   leadId?: string;
@@ -222,6 +229,10 @@ export interface AdminNotification {
   expiresAt?: string;
   serviceInterest?: string;
   leadSource?: string;
+  priority?: 'low' | 'normal' | 'high' | 'critical';
+  linkUrl?: string;
+  entityType?: string;
+  entityId?: string;
   read: boolean;
   createdAt: string;
 }
@@ -288,6 +299,16 @@ export interface Consultation {
   history: Array<{ date: string; user: string; status: string; note: string }>;
 }
 
+export interface ClientLoginHistoryEntry {
+  id: string;
+  timestamp: string;
+  method: 'portal_code' | 'impersonation_super_admin';
+  actor: string;
+  ipAddress?: string;
+  userAgent?: string;
+  projectId?: string;
+}
+
 export interface Client {
   id: string;
   name: string;
@@ -307,6 +328,8 @@ export interface Client {
   referralCode?: string;
   referralSource?: ReferralAttributionSource;
   referralAttributedAt?: string;
+  lastPortalAccessAt?: string;
+  loginHistory?: ClientLoginHistoryEntry[];
   meetings: Array<{ id: string; date: string; title: string; notes: string; pic: string }>;
   createdAt: string;
   updatedAt: string;
@@ -404,6 +427,7 @@ export interface Project {
   deadline: string;
   progressPercentage: number;
   status: 'Kickoff' | 'Development' | 'Testing & QA' | 'UAT' | 'Handover Selesai' | 'Maintenance';
+  stage?: 'Planning' | 'Design' | 'Development' | 'Testing' | 'Review' | 'Deployment' | 'Completed';
   milestones: Milestone[];
   tasks: ProjectTask[];
   revisions: ProjectRevision[];
@@ -482,7 +506,13 @@ export interface ActivityLog {
     | 'Auth'
     | 'Demo'
     | 'Marketing'
-    | 'Commission';
+    | 'Commission'
+    | 'Support'
+    | 'Command'
+    | 'RBAC'
+    | 'Impersonation'
+    | 'System'
+    | 'Finance';
   action: string;
   details: string;
 }
@@ -913,4 +943,267 @@ export interface MarketingPerformanceSummary {
   paidCommission: number;
   cancelledCommission: number;
 }
+
+// ============================================================================
+// SMARTTECH CENTRAL COMMAND CENTER: RBAC, IMPERSONATION, SUPPORT & HEALTH
+// ============================================================================
+
+export type StaffRole =
+  | 'SUPER_ADMIN'
+  | 'ADMIN'
+  | 'SALES'
+  | 'PROJECT_MANAGER'
+  | 'DEVELOPER'
+  | 'SUPPORT'
+  | 'FINANCE';
+
+export type PermissionKey =
+  | 'command.overview'
+  | 'clients.view'
+  | 'clients.manage'
+  | 'clients.impersonate'
+  | 'projects.view'
+  | 'projects.manage'
+  | 'crm.view'
+  | 'crm.manage'
+  | 'demo.view'
+  | 'demo.manage'
+  | 'support.view'
+  | 'support.manage'
+  | 'finance.view'
+  | 'finance.manage'
+  | 'team.view'
+  | 'activity.view'
+  | 'notifications.view'
+  | 'system_health.view'
+  | 'users_roles.manage'
+  | 'audit_logs.view'
+  | 'settings.manage';
+
+export interface StaffUserRecord {
+  id: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  status: 'active' | 'inactive';
+  passwordHash: string;
+  passwordSalt: string;
+  phone?: string;
+  department?: string;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface StaffUserPublic {
+  id: string;
+  name: string;
+  email: string;
+  role: StaffRole;
+  status: 'active' | 'inactive';
+  phone?: string;
+  department?: string;
+  lastLoginAt?: string;
+  createdAt: string;
+  updatedAt: string;
+  isPrimaryOwner?: boolean;
+}
+
+export interface RolePermissionEntry {
+  role: StaffRole;
+  label: string;
+  description: string;
+  permissions: PermissionKey[];
+  isSystemImmutable?: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface ImpersonationActivityEntry {
+  id: string;
+  timestamp: string;
+  action: string;
+  path?: string;
+  details?: string;
+  blocked?: boolean;
+}
+
+export interface ImpersonationSessionRecord {
+  id: string;
+  tokenHash: string;
+  superAdminEmail: string;
+  superAdminName: string;
+  clientId: string;
+  clientName: string;
+  clientCompany?: string;
+  startedAt: string;
+  expiresAt: string;
+  endedAt?: string;
+  endedReason?: 'manual_exit' | 'expired' | 'revoked';
+  activities: ImpersonationActivityEntry[];
+}
+
+export type SupportTicketCategory =
+  | 'Sales Inquiry'
+  | 'Technical Support'
+  | 'General Inquiry'
+  | 'Project Revision'
+  | 'Billing & Payment';
+
+export type SupportTicketPriority = 'Low' | 'Normal' | 'High' | 'Urgent';
+
+export type SupportTicketStatus =
+  | 'Submitted'
+  | 'In Progress'
+  | 'Waiting for Customer'
+  | 'Resolved'
+  | 'Closed';
+
+export interface SupportTicketMessage {
+  id: string;
+  ticketId: string;
+  senderType: 'customer' | 'staff' | 'system';
+  senderName: string;
+  senderRole?: string;
+  message: string;
+  isInternal?: boolean;
+  createdAt: string;
+}
+
+export interface SupportTicketAttachmentMeta {
+  fileName: string;
+  mimeType: string;
+  sizeBytes: number;
+  previewDataUrl?: string;
+}
+
+export interface SupportTicketRecord {
+  id: string;
+  ticketNumber: string;
+  name: string;
+  email: string;
+  company?: string;
+  phone?: string;
+  clientId?: string;
+  projectId?: string;
+  leadId?: string;
+  category: SupportTicketCategory;
+  subject: string;
+  description: string;
+  priority: SupportTicketPriority;
+  status: SupportTicketStatus;
+  assignedTo?: string;
+  takenOverBy?: string;
+  firstResponseAt?: string;
+  resolvedAt?: string;
+  closedAt?: string;
+  attachmentMeta?: SupportTicketAttachmentMeta;
+  source: 'floating_support' | 'about_support' | 'client_portal' | 'admin_manual';
+  messages: SupportTicketMessage[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SystemIncidentRecord {
+  id: string;
+  severity: 'info' | 'warning' | 'error' | 'critical';
+  service: string;
+  message: string;
+  details?: string;
+  resolved: boolean;
+  createdAt: string;
+  resolvedAt?: string;
+}
+
+export interface CommandOverviewData {
+  generatedAt: string;
+  companyOverview: {
+    totalClients: number;
+    activeClients: number;
+    totalProjects: number;
+    activeProjects: number;
+    completedProjects: number;
+    overdueProjects: number;
+    staleProjects: number;
+    openSupportTickets: number;
+    urgentSupportTickets: number;
+    unreadNotifications: number;
+  };
+  salesAndCrm: {
+    totalLeads: number;
+    newLeadsToday: number;
+    pendingFollowUpLeads: number;
+    totalConsultations: number;
+    pendingProposals: number;
+    approvedProposals: number;
+    leadConversionRate: number;
+    totalDemoRequests: number;
+    pendingDemoApprovals: number;
+    activeDemoSessions: number;
+  };
+  clientService: {
+    totalTickets: number;
+    submittedTickets: number;
+    inProgressTickets: number;
+    waitingCustomerTickets: number;
+    resolvedTickets: number;
+    avgFirstResponseMinutes: number;
+    activeImpersonations: number;
+  };
+  finance: {
+    totalInvoicedAmount: number;
+    paidInvoiceRevenue: number;
+    pendingInvoiceAmount: number;
+    overdueInvoicesCount: number;
+    overdueInvoicesAmount: number;
+    totalCheckoutOrders: number;
+    paidCheckoutRevenue: number;
+    pendingCheckoutAmount: number;
+    combinedCollectedRevenue: number;
+  };
+  teamPerformance: {
+    totalStaffUsers: number;
+    activeStaffUsers: number;
+    members: Array<{
+      name: string;
+      email: string;
+      role: StaffRole | 'MARKETING';
+      assignedProjects: number;
+      completedTasks: number;
+      totalTasks: number;
+      assignedTickets: number;
+      resolvedTickets: number;
+      assignedLeads: number;
+    }>;
+  };
+}
+
+export interface SystemHealthReport {
+  checkedAt: string;
+  overallStatus: 'healthy' | 'degraded' | 'unavailable';
+  api: {
+    status: 'operational';
+    uptimeSeconds: number;
+    nodeVersion: string;
+    environment: 'serverless' | 'node_server';
+  };
+  database: {
+    provider: 'postgresql' | 'local_json_fallback';
+    configured: boolean;
+    connected: boolean;
+    latencyMs: number | null;
+    error?: string;
+  };
+  services: {
+    adminAuthConfigured: boolean;
+    sessionSigningReady: boolean;
+    emailSmtpConfigured: boolean;
+    mediaStorageProvider: 'supabase-storage' | 'local-filesystem';
+    paymentGatewayMode: 'production' | 'sandbox';
+    paymentGatewayConfigured: boolean;
+  };
+  incidents: SystemIncidentRecord[];
+  unresolvedIncidentsCount: number;
+}
+
 

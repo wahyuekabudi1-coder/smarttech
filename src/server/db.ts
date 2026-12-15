@@ -94,14 +94,14 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
-const DB_SCHEMA_VERSION = '2026-12-private-demo-v1';
+const DB_SCHEMA_VERSION = '2026-12-central-command-v1';
 
 export async function initializeDatabaseSchema(): Promise<boolean> {
   if (!pool) return false;
 
   const client = await pool.connect();
   try {
-    // Fast-path: if core tables and current schema version already exist, skip 45+ DDL locks on cold start
+    // Fast-path: if core tables and current schema version already exist, skip DDL locks on cold start
     try {
       const schemaCheck = await client.query(`
         SELECT
@@ -109,7 +109,10 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
           to_regclass('public.demo_access_codes') AS codes_tbl,
           to_regclass('public.demo_access_sessions') AS sessions_tbl,
           to_regclass('public.admin_sessions') AS admin_sessions_tbl,
-          to_regclass('public.marketing_commissions') AS mkt_comm_tbl
+          to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
+          to_regclass('public.admin_users') AS admin_users_tbl,
+          to_regclass('public.support_tickets') AS support_tickets_tbl,
+          to_regclass('public.impersonation_sessions') AS imp_sessions_tbl
       `);
       const row = schemaCheck.rows[0];
       if (
@@ -118,7 +121,10 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         row.codes_tbl &&
         row.sessions_tbl &&
         row.admin_sessions_tbl &&
-        row.mkt_comm_tbl
+        row.mkt_comm_tbl &&
+        row.admin_users_tbl &&
+        row.support_tickets_tbl &&
+        row.imp_sessions_tbl
       ) {
         return true;
       }
@@ -692,6 +698,131 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_payments_mkt_id ON marketing_commission_payments (marketing_id, created_at DESC);`);
 
+    // Central Command Center: Staff Users & Role Management
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS admin_users (
+        id VARCHAR(64) PRIMARY KEY,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) UNIQUE NOT NULL,
+        role VARCHAR(32) NOT NULL DEFAULT 'ADMIN',
+        status VARCHAR(32) NOT NULL DEFAULT 'active',
+        password_hash TEXT NOT NULL,
+        password_salt VARCHAR(64) NOT NULL,
+        phone VARCHAR(64),
+        department VARCHAR(128),
+        last_login_at TIMESTAMPTZ,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_users_role ON admin_users (role);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_users_status ON admin_users (status);`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS role_permissions (
+        role VARCHAR(32) PRIMARY KEY,
+        label VARCHAR(128) NOT NULL,
+        description TEXT,
+        permissions JSONB NOT NULL DEFAULT '[]'::jsonb,
+        is_system_immutable BOOLEAN NOT NULL DEFAULT false,
+        updated_by VARCHAR(255),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+
+    // Extend admin_sessions, clients, projects, and notifications safely
+    await client.query(`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS user_id VARCHAR(64);`);
+    await client.query(`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '[]'::jsonb;`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS last_portal_access_at TIMESTAMPTZ;`);
+    await client.query(`ALTER TABLE clients ADD COLUMN IF NOT EXISTS login_history JSONB DEFAULT '[]'::jsonb;`);
+    await client.query(`ALTER TABLE projects ADD COLUMN IF NOT EXISTS stage VARCHAR(32);`);
+    await client.query(`ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS priority VARCHAR(32) DEFAULT 'normal';`);
+    await client.query(`ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS link_url TEXT;`);
+    await client.query(`ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS entity_type VARCHAR(64);`);
+    await client.query(`ALTER TABLE admin_notifications ADD COLUMN IF NOT EXISTS entity_id VARCHAR(64);`);
+
+    // Impersonation Sessions (Super Admin View as Client Audit Trail)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS impersonation_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        token_hash VARCHAR(128) UNIQUE NOT NULL,
+        super_admin_email VARCHAR(255) NOT NULL,
+        super_admin_name VARCHAR(255) NOT NULL,
+        client_id VARCHAR(64) NOT NULL,
+        client_name VARCHAR(255) NOT NULL,
+        client_company VARCHAR(255),
+        started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        ended_at TIMESTAMPTZ,
+        ended_reason VARCHAR(64),
+        activities JSONB NOT NULL DEFAULT '[]'::jsonb
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_impersonation_client_id ON impersonation_sessions (client_id, started_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_impersonation_token_hash ON impersonation_sessions (token_hash);`);
+
+    // Global Support Tickets & Conversation Messages
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id VARCHAR(64) PRIMARY KEY,
+        ticket_number VARCHAR(64) UNIQUE NOT NULL,
+        name VARCHAR(255) NOT NULL,
+        email VARCHAR(255) NOT NULL,
+        company VARCHAR(255),
+        phone VARCHAR(64),
+        client_id VARCHAR(64),
+        project_id VARCHAR(64),
+        lead_id VARCHAR(64),
+        category VARCHAR(64) NOT NULL,
+        subject VARCHAR(255) NOT NULL,
+        description TEXT NOT NULL,
+        priority VARCHAR(32) NOT NULL DEFAULT 'Normal',
+        status VARCHAR(32) NOT NULL DEFAULT 'Submitted',
+        assigned_to VARCHAR(128),
+        taken_over_by VARCHAR(128),
+        first_response_at TIMESTAMPTZ,
+        resolved_at TIMESTAMPTZ,
+        closed_at TIMESTAMPTZ,
+        attachment_meta JSONB,
+        source VARCHAR(32) NOT NULL DEFAULT 'floating_support',
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_priority ON support_tickets (priority);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_email ON support_tickets (email);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_support_tickets_client_id ON support_tickets (client_id);`);
+
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS support_ticket_messages (
+        id VARCHAR(64) PRIMARY KEY,
+        ticket_id VARCHAR(64) NOT NULL REFERENCES support_tickets(id) ON DELETE CASCADE,
+        sender_type VARCHAR(32) NOT NULL,
+        sender_name VARCHAR(255) NOT NULL,
+        sender_role VARCHAR(64),
+        message TEXT NOT NULL,
+        is_internal BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_support_messages_ticket_id ON support_ticket_messages (ticket_id, created_at ASC);`);
+
+    // System Health Incidents
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS system_incidents (
+        id VARCHAR(64) PRIMARY KEY,
+        severity VARCHAR(32) NOT NULL DEFAULT 'warning',
+        service VARCHAR(128) NOT NULL,
+        message TEXT NOT NULL,
+        details TEXT,
+        resolved BOOLEAN NOT NULL DEFAULT false,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        resolved_at TIMESTAMPTZ
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_system_incidents_resolved ON system_incidents (resolved, created_at DESC);`);
+
     await client.query(
       `INSERT INTO app_state (key, value, updated_at)
        VALUES ('db_schema_version', $1::jsonb, NOW())
@@ -737,6 +868,8 @@ export async function ensureAdminSessionsTable(): Promise<boolean> {
             revoke_reason VARCHAR(128)
           );
         `);
+        await pool!.query(`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS user_id VARCHAR(64);`);
+        await pool!.query(`ALTER TABLE admin_sessions ADD COLUMN IF NOT EXISTS permissions JSONB DEFAULT '[]'::jsonb;`);
         await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions (token_hash);`);
         await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_email ON admin_sessions (admin_email);`);
         await pool!.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions (expires_at);`);
@@ -1353,6 +1486,144 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           pay.id, pay.marketingId, pay.marketingName, JSON.stringify(pay.commissionIds || []),
           pay.amount, pay.paymentDate, pay.paymentMethod, pay.referenceNumber || null,
           pay.notes || null, pay.paidBy, pay.createdAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 15. Staff Admin Users
+    if (Array.isArray(adminData.staffUsers)) {
+      for (const usr of adminData.staffUsers) {
+        await client.query(`
+          INSERT INTO admin_users (
+            id, name, email, role, status, password_hash, password_salt,
+            phone, department, last_login_at, created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)
+          ON CONFLICT (id) DO UPDATE SET
+            name = EXCLUDED.name,
+            email = EXCLUDED.email,
+            role = EXCLUDED.role,
+            status = EXCLUDED.status,
+            password_hash = EXCLUDED.password_hash,
+            password_salt = EXCLUDED.password_salt,
+            phone = EXCLUDED.phone,
+            department = EXCLUDED.department,
+            last_login_at = EXCLUDED.last_login_at,
+            updated_at = EXCLUDED.updated_at
+        `, [
+          usr.id, usr.name, usr.email, usr.role || 'ADMIN', usr.status || 'active',
+          usr.passwordHash, usr.passwordSalt, usr.phone || null, usr.department || null,
+          usr.lastLoginAt || null, usr.createdAt || new Date().toISOString(), usr.updatedAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 16. Role Permissions Matrix
+    if (Array.isArray(adminData.rolePermissions)) {
+      for (const rp of adminData.rolePermissions) {
+        await client.query(`
+          INSERT INTO role_permissions (
+            role, label, description, permissions, is_system_immutable, updated_by, updated_at
+          ) VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7)
+          ON CONFLICT (role) DO UPDATE SET
+            label = EXCLUDED.label,
+            description = EXCLUDED.description,
+            permissions = EXCLUDED.permissions,
+            updated_by = EXCLUDED.updated_by,
+            updated_at = EXCLUDED.updated_at
+        `, [
+          rp.role, rp.label || rp.role, rp.description || '', JSON.stringify(rp.permissions || []),
+          Boolean(rp.isSystemImmutable), rp.updatedBy || 'System', rp.updatedAt || new Date().toISOString(),
+        ]);
+      }
+    }
+
+    // 17. Impersonation Sessions
+    if (Array.isArray(adminData.impersonationSessions)) {
+      for (const imp of adminData.impersonationSessions.slice(0, 200)) {
+        await client.query(`
+          INSERT INTO impersonation_sessions (
+            id, token_hash, super_admin_email, super_admin_name,
+            client_id, client_name, client_company, started_at, expires_at,
+            ended_at, ended_reason, activities
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb)
+          ON CONFLICT (id) DO UPDATE SET
+            ended_at = EXCLUDED.ended_at,
+            ended_reason = EXCLUDED.ended_reason,
+            activities = EXCLUDED.activities
+        `, [
+          imp.id, imp.tokenHash, imp.superAdminEmail, imp.superAdminName,
+          imp.clientId, imp.clientName, imp.clientCompany || null,
+          imp.startedAt, imp.expiresAt, imp.endedAt || null, imp.endedReason || null,
+          JSON.stringify(imp.activities || []),
+        ]);
+      }
+    }
+
+    // 18. Support Tickets & Conversation Messages
+    if (Array.isArray(adminData.supportTickets)) {
+      for (const tkt of adminData.supportTickets.slice(0, 500)) {
+        await client.query(`
+          INSERT INTO support_tickets (
+            id, ticket_number, name, email, company, phone, client_id, project_id, lead_id,
+            category, subject, description, priority, status, assigned_to, taken_over_by,
+            first_response_at, resolved_at, closed_at, attachment_meta, source,
+            created_at, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6, $7, $8, $9,
+            $10, $11, $12, $13, $14, $15, $16,
+            $17, $18, $19, $20::jsonb, $21,
+            $22, $23
+          )
+          ON CONFLICT (id) DO UPDATE SET
+            client_id = EXCLUDED.client_id,
+            priority = EXCLUDED.priority,
+            status = EXCLUDED.status,
+            assigned_to = EXCLUDED.assigned_to,
+            taken_over_by = EXCLUDED.taken_over_by,
+            first_response_at = EXCLUDED.first_response_at,
+            resolved_at = EXCLUDED.resolved_at,
+            closed_at = EXCLUDED.closed_at,
+            updated_at = EXCLUDED.updated_at
+        `, [
+          tkt.id, tkt.ticketNumber, tkt.name, tkt.email, tkt.company || null, tkt.phone || null,
+          tkt.clientId || null, tkt.projectId || null, tkt.leadId || null,
+          tkt.category, tkt.subject, tkt.description, tkt.priority || 'Normal', tkt.status || 'Submitted',
+          tkt.assignedTo || null, tkt.takenOverBy || null,
+          tkt.firstResponseAt || null, tkt.resolvedAt || null, tkt.closedAt || null,
+          tkt.attachmentMeta ? JSON.stringify(tkt.attachmentMeta) : null,
+          tkt.source || 'floating_support',
+          tkt.createdAt || new Date().toISOString(), tkt.updatedAt || new Date().toISOString(),
+        ]);
+
+        if (Array.isArray(tkt.messages)) {
+          for (const msg of tkt.messages) {
+            await client.query(`
+              INSERT INTO support_ticket_messages (
+                id, ticket_id, sender_type, sender_name, sender_role, message, is_internal, created_at
+              ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+              ON CONFLICT (id) DO NOTHING
+            `, [
+              msg.id, tkt.id, msg.senderType, msg.senderName, msg.senderRole || null,
+              msg.message, Boolean(msg.isInternal), msg.createdAt || new Date().toISOString(),
+            ]);
+          }
+        }
+      }
+    }
+
+    // 19. System Health Incidents
+    if (Array.isArray(adminData.systemIncidents)) {
+      for (const inc of adminData.systemIncidents.slice(0, 200)) {
+        await client.query(`
+          INSERT INTO system_incidents (
+            id, severity, service, message, details, resolved, created_at, resolved_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+          ON CONFLICT (id) DO UPDATE SET
+            resolved = EXCLUDED.resolved,
+            resolved_at = EXCLUDED.resolved_at
+        `, [
+          inc.id, inc.severity || 'warning', inc.service, inc.message, inc.details || null,
+          Boolean(inc.resolved), inc.createdAt || new Date().toISOString(), inc.resolvedAt || null,
         ]);
       }
     }
