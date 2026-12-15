@@ -365,12 +365,21 @@ export function extractDemoAccessToken(req: Request): string | null {
 export function setDemoAccessCookie(req: Request, res: Response, token: string): void {
   const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
   const isHttps = proto.includes('https') || req.secure;
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  const isCrossSiteEmbed = fetchSite === 'cross-site';
 
   if (isHttps) {
-    res.append(
-      'Set-Cookie',
-      `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`
-    );
+    if (isCrossSiteEmbed) {
+      res.append(
+        'Set-Cookie',
+        `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; Secure; SameSite=None; Partitioned`
+      );
+    } else {
+      res.append(
+        'Set-Cookie',
+        `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; Secure; SameSite=Lax`
+      );
+    }
   } else {
     res.append(
       'Set-Cookie',

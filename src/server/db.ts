@@ -65,6 +65,8 @@ if (isPostgresConfigured) {
       max: isServerlessRuntime() ? 4 : 10,
       idleTimeoutMillis: 30000,
       connectionTimeoutMillis: 5000,
+      statement_timeout: 8000,
+      query_timeout: 9000,
     });
 
     pool.on('error', (err) => {
@@ -92,12 +94,40 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
+const DB_SCHEMA_VERSION = '2026-12-private-demo-v1';
+
 export async function initializeDatabaseSchema(): Promise<boolean> {
   if (!pool) return false;
 
   const client = await pool.connect();
   try {
+    // Fast-path: if core tables and current schema version already exist, skip 45+ DDL locks on cold start
+    try {
+      const schemaCheck = await client.query(`
+        SELECT
+          (SELECT value->>'version' FROM app_state WHERE key = 'db_schema_version' LIMIT 1) AS version,
+          to_regclass('public.demo_access_codes') AS codes_tbl,
+          to_regclass('public.demo_access_sessions') AS sessions_tbl,
+          to_regclass('public.admin_sessions') AS admin_sessions_tbl,
+          to_regclass('public.marketing_commissions') AS mkt_comm_tbl
+      `);
+      const row = schemaCheck.rows[0];
+      if (
+        row &&
+        row.version === DB_SCHEMA_VERSION &&
+        row.codes_tbl &&
+        row.sessions_tbl &&
+        row.admin_sessions_tbl &&
+        row.mkt_comm_tbl
+      ) {
+        return true;
+      }
+    } catch {
+      // app_state may not exist yet on brand-new database; fall through to full DDL
+    }
+
     await client.query('BEGIN');
+    await client.query(`SET LOCAL lock_timeout = '3000ms'`);
 
     // Key-value store for resilient JSON snapshot backups & atomic synchronizations
     await client.query(`
@@ -662,11 +692,20 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     `);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_marketing_payments_mkt_id ON marketing_commission_payments (marketing_id, created_at DESC);`);
 
+    await client.query(
+      `INSERT INTO app_state (key, value, updated_at)
+       VALUES ('db_schema_version', $1::jsonb, NOW())
+       ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW()`,
+      [JSON.stringify({ version: DB_SCHEMA_VERSION })]
+    );
+
     await client.query('COMMIT');
     console.log('[PostgreSQL] Database schema verified & ready.');
     return true;
   } catch (err) {
-    await client.query('ROLLBACK');
+    try {
+      await client.query('ROLLBACK');
+    } catch (_) {}
     console.error('[PostgreSQL] Failed to initialize schema:', err);
     throw err;
   } finally {

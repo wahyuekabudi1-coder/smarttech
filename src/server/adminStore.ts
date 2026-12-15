@@ -562,9 +562,30 @@ export class AdminStore {
     }
   }
 
+  private async withPgTimeout<T>(
+    promise: Promise<T>,
+    timeoutMs: number,
+    label: string
+  ): Promise<{ timedOut: boolean; value?: T }> {
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    try {
+      return await Promise.race([
+        promise.then((value) => ({ timedOut: false, value })),
+        new Promise<{ timedOut: boolean }>((resolve) => {
+          timer = setTimeout(() => {
+            console.warn(`[AdminStore] Timed out after ${timeoutMs}ms waiting for ${label}`);
+            resolve({ timedOut: true });
+          }, timeoutMs);
+        }),
+      ]);
+    } finally {
+      if (timer) clearTimeout(timer);
+    }
+  }
+
   public async waitForReady(): Promise<void> {
     if (this.pgInitPromise) {
-      await this.pgInitPromise;
+      await this.withPgTimeout(this.pgInitPromise, 7500, 'pgInitPromise');
     }
   }
 
@@ -573,16 +594,17 @@ export class AdminStore {
    * Critical for serverless runtimes (e.g. Vercel) so codes/redemptions are NEVER lost when an invocation freezes.
    */
   public async flushToStorage(): Promise<void> {
-    if (this.pgInitPromise) {
-      await this.pgInitPromise;
-    }
+    await this.waitForReady();
     if (!pool) return;
-    while (this.pgSaveInFlight || this.pgSaveDirty) {
+    const deadline = Date.now() + 10000;
+    while ((this.pgSaveInFlight || this.pgSaveDirty) && Date.now() < deadline) {
       if (!this.pgSaveInFlight && this.pgSaveDirty) {
         this.schedulePostgresFlush();
       }
       if (this.pgSaveInFlight) {
-        await this.pgSaveInFlight;
+        const remaining = Math.max(500, deadline - Date.now());
+        const res = await this.withPgTimeout(this.pgSaveInFlight, remaining, 'pgSaveInFlight');
+        if (res.timedOut) break;
       }
     }
   }
@@ -594,51 +616,52 @@ export class AdminStore {
    */
   public async syncFromPostgresIfStale(force = false): Promise<void> {
     if (!pool) return;
-    if (this.pgInitPromise) {
-      await this.pgInitPromise;
-    }
+    await this.waitForReady();
     // Wait for any pending local write to finish first so we never clobber an uncommitted local mutation
     if (this.pgSaveInFlight || this.pgSaveDirty) {
       await this.flushToStorage();
     }
     try {
-      const metaRes = await pool.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
-      if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
-        const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
-        if (force || rowTime > this.lastSyncTime) {
-          const res = await pool.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
-          if (res.rows.length > 0 && res.rows[0].value) {
-            const pgData = res.rows[0].value;
-            if (pgData && Array.isArray(pgData.consultations)) {
-              const preservedSessions = this.data.adminSessions;
-              this.data = pgData;
-              const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
-              if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
-                this.data.adminSessions = preservedSessions;
-              }
-              if (force) {
-                await this.reconcileDemoAccessTablesFromPostgres();
-              }
-              this.lastSyncTime = res.rows[0].updated_at
-                ? new Date(res.rows[0].updated_at).getTime()
-                : rowTime;
-              try {
-                fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
-              } catch (_) {}
-              if (migratedOnSync) {
+      const syncWork = (async () => {
+        const metaRes = await pool!.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
+        if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
+          const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
+          if (force || rowTime > this.lastSyncTime) {
+            const res = await pool!.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
+            if (res.rows.length > 0 && res.rows[0].value) {
+              const pgData = res.rows[0].value;
+              if (pgData && Array.isArray(pgData.consultations)) {
+                const preservedSessions = this.data.adminSessions;
+                this.data = pgData;
+                const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
+                if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
+                  this.data.adminSessions = preservedSessions;
+                }
+                if (force) {
+                  await this.reconcileDemoAccessTablesFromPostgres();
+                }
+                this.lastSyncTime = res.rows[0].updated_at
+                  ? new Date(res.rows[0].updated_at).getTime()
+                  : rowTime;
                 try {
-                  const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
-                  if (updatedTs) {
-                    this.lastSyncTime = updatedTs;
-                  }
+                  fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
                 } catch (_) {}
+                if (migratedOnSync) {
+                  try {
+                    const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
+                    if (updatedTs) {
+                      this.lastSyncTime = updatedTs;
+                    }
+                  } catch (_) {}
+                }
               }
             }
           }
+        } else if (force) {
+          await this.reconcileDemoAccessTablesFromPostgres();
         }
-      } else if (force) {
-        await this.reconcileDemoAccessTablesFromPostgres();
-      }
+      })();
+      await this.withPgTimeout(syncWork, 7500, 'syncFromPostgresIfStale');
     } catch (_) {
       // Graceful fallback to in-memory state during transient network issues
     }
@@ -4804,28 +4827,22 @@ export class AdminStore {
     for (const reg of regs) {
       if (!reg.approvalStatus) {
         reg.approvalStatus = reg.grantedAt ? 'Approved' : 'Pending Approval';
-        changed = true;
       }
       if (!Array.isArray(reg.extensions)) {
         reg.extensions = [];
-        changed = true;
       }
       if (!Array.isArray(reg.adminNotes)) {
         reg.adminNotes = [];
-        changed = true;
       }
       if (!Array.isArray(reg.approvalHistory)) {
         reg.approvalHistory = [];
-        changed = true;
       }
       if (typeof reg.totalAccessCount !== 'number') {
         reg.totalAccessCount = 0;
-        changed = true;
       }
       if (!reg.pipelineStatus) {
         reg.pipelineStatus =
           reg.approvalStatus === 'Approved' ? 'Demo Access Granted' : 'New Demo Request';
-        changed = true;
       }
 
       const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
@@ -5906,7 +5923,7 @@ export class AdminStore {
       }
     }
 
-    this.saveData();
+    this.saveData(undefined, { skipNormalizedSync: !isFirstVisit });
     return reg;
   }
 

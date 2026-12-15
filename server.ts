@@ -1,4 +1,4 @@
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -388,9 +388,20 @@ app.use(express.json({
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
 
 // Ensure AdminStore is synchronized with PostgreSQL if running in a distributed / serverless environment
-app.use('/api', async (_req, _res, next) => {
+app.use('/api', async (req: Request, _res: Response, next: NextFunction) => {
   try {
-    await adminStore.syncFromPostgresIfStale();
+    // Routes that explicitly execute force-sync (verify, content, register, redeem, check-status)
+    // or pure write-only click tracking avoid double-querying PostgreSQL here.
+    const skipGlobalSync =
+      req.path === '/demo-access/verify' ||
+      req.path.startsWith('/demo-access/content/') ||
+      req.path === '/demo-access/register' ||
+      req.path === '/demo-access/redeem' ||
+      req.path === '/demo-access/check-status' ||
+      req.path === '/demo-access/track';
+    if (!skipGlobalSync) {
+      await adminStore.syncFromPostgresIfStale();
+    }
   } catch (_) {}
   next();
 });
@@ -2084,94 +2095,108 @@ app.use('/api/demo-access', (_req: Request, res: Response, next) => {
 });
 
 app.get('/api/demo-access/resolve/:slug', async (req: Request, res: Response) => {
-  const slug = String(req.params.slug || '').trim();
-  const demo = adminStore.resolveDemoBySlug(slug);
-  if (!demo) {
-    return res.status(404).json({
+  try {
+    const slug = String(req.params.slug || '').trim();
+    const demo = adminStore.resolveDemoBySlug(slug);
+    if (!demo) {
+      return res.status(404).json({
+        success: false,
+        error: 'Demo tidak ditemukan.',
+      });
+    }
+
+    const { token: adminToken } = extractAdminSessionToken(req);
+    const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken).catch(() => null) : null;
+    const isAdmin = Boolean(adminCheck?.valid && adminCheck.session);
+
+    if (!demo.active && !isAdmin) {
+      return res.status(403).json({
+        success: false,
+        inactive: true,
+        error: 'Demo ini sedang tidak aktif. Silakan hubungi tim Smart Tech Digital Indonesia.',
+      });
+    }
+
+    return res.json({
+      success: true,
+      data: serializePublicDemoPreview(demo),
+    });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /resolve] Error:', err?.message || err);
+    return res.status(503).json({
       success: false,
-      error: 'Demo tidak ditemukan.',
+      errorCode: 'server_error',
+      error: 'Gagal memuat informasi demo. Silakan coba lagi.',
     });
   }
-
-  const { token: adminToken } = extractAdminSessionToken(req);
-  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
-  const isAdmin = Boolean(adminCheck?.valid && adminCheck.session);
-
-  if (!demo.active && !isAdmin) {
-    return res.status(403).json({
-      success: false,
-      inactive: true,
-      error: 'Demo ini sedang tidak aktif. Silakan hubungi tim Smart Tech Digital Indonesia.',
-    });
-  }
-
-  return res.json({
-    success: true,
-    data: serializePublicDemoPreview(demo),
-  });
 });
 
 app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
-  const slug = String(req.query.slug || '').trim();
-  if (!slug) {
-    return res.status(400).json({
-      success: false,
-      granted: false,
-      error: 'Parameter slug demo diperlukan.',
-    });
-  }
+  try {
+    const slug = String(req.query.slug || '').trim();
+    if (!slug) {
+      return res.status(400).json({
+        success: false,
+        granted: false,
+        error: 'Parameter slug demo diperlukan.',
+      });
+    }
 
-  await adminStore.syncFromPostgresIfStale(true);
-  const demo = adminStore.resolveDemoBySlug(slug);
-  if (!demo) {
-    return res.status(404).json({
-      success: false,
-      granted: false,
-      error: 'Demo tidak ditemukan.',
-    });
-  }
+    await adminStore.syncFromPostgresIfStale(true);
+    const demo = adminStore.resolveDemoBySlug(slug);
+    if (!demo) {
+      return res.status(404).json({
+        success: false,
+        granted: false,
+        error: 'Demo tidak ditemukan.',
+      });
+    }
 
-  // 1. Authenticated Smart Tech Admin preview bypass (verified cryptographically on server)
-  const { token: adminToken } = extractAdminSessionToken(req);
-  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
-  const adminSession = adminCheck?.valid ? adminCheck.session : null;
-  if (adminSession) {
-    return res.json({
-      success: true,
-      granted: true,
-      mode: 'admin_preview',
-      demo: serializePublicDemoPreview(demo),
-      adminUser: { name: adminSession.name, email: adminSession.email },
-    });
-  }
+    // 1. Authenticated Smart Tech Admin preview bypass (verified cryptographically on server)
+    const { token: adminToken } = extractAdminSessionToken(req);
+    const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken).catch(() => null) : null;
+    const adminSession = adminCheck?.valid ? adminCheck.session : null;
+    if (adminSession) {
+      return res.json({
+        success: true,
+        granted: true,
+        mode: 'admin_preview',
+        demo: serializePublicDemoPreview(demo),
+        adminUser: { name: adminSession.name, email: adminSession.email },
+      });
+    }
 
-  if (!demo.active) {
-    return res.status(403).json({
-      success: false,
-      granted: false,
-      inactive: true,
-      error: 'Demo ini sedang tidak aktif.',
-    });
-  }
+    if (!demo.active) {
+      return res.status(403).json({
+        success: false,
+        granted: false,
+        inactive: true,
+        error: 'Demo ini sedang tidak aktif.',
+      });
+    }
 
-  // 2. Server-verified signed Demo Access session cookie checked against redeemed 168-hour session.
-  // Security: NEVER accept approval status, access codes, or tokens from URL query parameters.
-  const rawDemoToken = extractDemoAccessToken(req);
-  const demoSession = verifyDemoAccessToken(rawDemoToken);
-  const grantRef = getGrantRefForSlug(demoSession, demo.slug);
+    // 2. Server-verified signed Demo Access session cookie checked against redeemed 168-hour session.
+    // Security: NEVER accept approval status, access codes, or tokens from URL query parameters.
+    const rawDemoToken = extractDemoAccessToken(req);
+    const demoSession = verifyDemoAccessToken(rawDemoToken);
+    const grantRef = getGrantRefForSlug(demoSession, demo.slug);
 
-  if (demoSession && grantRef) {
-    const check = adminStore.verifyDemoGrantAccess(
-      grantRef.requestId,
-      demo.slug,
-      Date.now(),
-      grantRef.sessionId || demoSession.sid
-    );
-    if (check.allowed && check.registration) {
-      const updatedGrant =
-        adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
-      await adminStore.flushToStorage();
-      const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
+    if (demoSession && grantRef) {
+      const check = adminStore.verifyDemoGrantAccess(
+        grantRef.requestId,
+        demo.slug,
+        Date.now(),
+        grantRef.sessionId || demoSession.sid
+      );
+      if (check.allowed && check.registration) {
+        const updatedGrant =
+          adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
+        try {
+          await adminStore.flushToStorage();
+        } catch (flushErr: any) {
+          console.warn('[DemoAccessAPI /verify] Non-fatal visit flush warning:', flushErr?.message || flushErr);
+        }
+        const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
       return res.json({
         success: true,
         granted: true,
@@ -2335,10 +2360,20 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
     accessState: 'Unregistered',
     demo: serializePublicDemoPreview(demo),
   });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /verify] Error:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      granted: false,
+      errorCode: 'server_error',
+      error: 'Terjadi gangguan pada server saat memverifikasi akses demo. Silakan coba lagi.',
+    });
+  }
 });
 
 // Server-Authorized Demo Content Endpoint (strictly rejects unregistered, pending, awaiting-redemption, rejected, expired, or revoked requests)
 app.get('/api/demo-access/content/:slug', async (req: Request, res: Response) => {
+  try {
   await adminStore.syncFromPostgresIfStale(true);
   const slug = String(req.params.slug || '').trim();
   const demo = adminStore.resolveDemoBySlug(slug);
@@ -2347,7 +2382,7 @@ app.get('/api/demo-access/content/:slug', async (req: Request, res: Response) =>
   }
 
   const { token: adminToken } = extractAdminSessionToken(req);
-  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken) : null;
+  const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken).catch(() => null) : null;
   const adminSession = adminCheck?.valid ? adminCheck.session : null;
   if (adminSession) {
     return res.json({
@@ -2430,49 +2465,63 @@ app.get('/api/demo-access/content/:slug', async (req: Request, res: Response) =>
       lastAccessedAt: check.registration.lastAccessedAt,
     },
   });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /content] Error:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      errorCode: 'server_error',
+      error: 'Terjadi gangguan pada server saat memuat konten demo. Silakan coba lagi.',
+    });
+  }
 });
 
 app.post('/api/demo-access/track', (req: Request, res: Response) => {
-  const maxEvents = process.env.NODE_ENV === 'test' ? 500 : 120;
-  const rate = checkPublicFormRateLimit(req, maxEvents, 10 * 60 * 1000);
-  if (!rate.allowed) {
-    return res.status(429).json({ success: false, error: 'Terlalu banyak aktivitas.' });
+  try {
+    const maxEvents = process.env.NODE_ENV === 'test' ? 500 : 120;
+    const rate = checkPublicFormRateLimit(req, maxEvents, 10 * 60 * 1000);
+    if (!rate.allowed) {
+      return res.status(429).json({ success: false, error: 'Terlalu banyak aktivitas.' });
+    }
+
+    const { slug, eventType, visitorKey } = req.body || {};
+    if (!slug || typeof slug !== 'string') {
+      return res.status(400).json({ success: false, error: 'Slug demo tidak valid.' });
+    }
+    if (!eventType || !ALLOWED_PUBLIC_TRACK_EVENTS.has(eventType)) {
+      return res.status(400).json({ success: false, error: 'Tipe event tidak valid.' });
+    }
+
+    const demo = adminStore.resolveDemoBySlug(slug);
+    if (!demo) {
+      return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
+    }
+
+    const cleanVisitorKey =
+      typeof visitorKey === 'string' && visitorKey.trim().length >= 4 && visitorKey.trim().length <= 80
+        ? visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '')
+        : `anon-${Date.now().toString(36)}`;
+
+    const demoSession = verifyDemoAccessToken(extractDemoAccessToken(req));
+    const recorded = adminStore.recordDemoAnalyticsEvent({
+      eventType,
+      demoId: demo.id,
+      demoSlug: demo.slug,
+      visitorKey: cleanVisitorKey,
+      leadId: demoSession?.leadId,
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: { id: recorded.id, eventType: recorded.eventType, demoId: demo.id },
+    });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /track] Error:', err?.message || err);
+    return res.status(500).json({ success: false, error: 'Gagal mencatat aktivitas demo.' });
   }
-
-  const { slug, eventType, visitorKey } = req.body || {};
-  if (!slug || typeof slug !== 'string') {
-    return res.status(400).json({ success: false, error: 'Slug demo tidak valid.' });
-  }
-  if (!eventType || !ALLOWED_PUBLIC_TRACK_EVENTS.has(eventType)) {
-    return res.status(400).json({ success: false, error: 'Tipe event tidak valid.' });
-  }
-
-  const demo = adminStore.resolveDemoBySlug(slug);
-  if (!demo) {
-    return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
-  }
-
-  const cleanVisitorKey =
-    typeof visitorKey === 'string' && visitorKey.trim().length >= 4 && visitorKey.trim().length <= 80
-      ? visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '')
-      : `anon-${Date.now().toString(36)}`;
-
-  const demoSession = verifyDemoAccessToken(extractDemoAccessToken(req));
-  const recorded = adminStore.recordDemoAnalyticsEvent({
-    eventType,
-    demoId: demo.id,
-    demoSlug: demo.slug,
-    visitorKey: cleanVisitorKey,
-    leadId: demoSession?.leadId,
-  });
-
-  return res.status(201).json({
-    success: true,
-    data: { id: recorded.id, eventType: recorded.eventType, demoId: demo.id },
-  });
 });
 
 app.post('/api/demo-access/register', async (req: Request, res: Response) => {
+  try {
   if (!verifySameOriginCsrf(req)) {
     return res.status(403).json({
       success: false,
@@ -2682,10 +2731,20 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
       },
     },
   });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /register] Error:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      granted: false,
+      errorCode: 'server_error',
+      error: 'Terjadi gangguan pada server saat mengirim pengajuan demo. Silakan coba lagi.',
+    });
+  }
 });
 
 // Private Demo Access Code Redemption Endpoint (Single-Use, Demo-Bound, CSPRNG Hash-Verified, Rate-Limited)
 app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
+  try {
   if (!verifySameOriginCsrf(req)) {
     return res.status(403).json({
       success: false,
@@ -2813,10 +2872,20 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       lastAccessedAt: reg.lastAccessedAt,
     },
   });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /redeem] Error:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      granted: false,
+      errorCode: 'server_error',
+      error: 'Terjadi gangguan pada server saat memvalidasi kode akses demo. Silakan coba lagi.',
+    });
+  }
 });
 
 // Returning prospect status check (NEVER bypasses code redemption; cross-device safe without tokens in URLs)
 app.post('/api/demo-access/check-status', async (req: Request, res: Response) => {
+  try {
   const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 25, 10 * 60 * 1000);
   if (!rate.allowed) {
     return res.status(429).json({
@@ -2868,7 +2937,11 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
 
   if (check.allowed && check.registration) {
     const updatedGrant = adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
-    await adminStore.flushToStorage();
+    try {
+      await adminStore.flushToStorage();
+    } catch (flushErr: any) {
+      console.warn('[DemoAccessAPI /check-status] Non-fatal visit flush warning:', flushErr?.message || flushErr);
+    }
     const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
     return res.json({
       success: true,
@@ -3002,6 +3075,15 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
     },
     demo: serializePublicDemoPreview(demo),
   });
+  } catch (err: any) {
+    console.error('[DemoAccessAPI /check-status] Error:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      granted: false,
+      errorCode: 'server_error',
+      error: 'Terjadi gangguan pada server saat memeriksa status pengajuan demo. Silakan coba lagi.',
+    });
+  }
 });
 
 app.post('/api/privacy/data-deletion', (req: Request, res: Response) => {
@@ -5376,8 +5458,26 @@ app.post('/api/portal/feedback', (req: Request, res: Response) => {
   res.json({ success: true, message: 'Masukan / revisi berhasil dikirim ke Technical Lead Smart Tech!', data: rev });
 });
 
-// Return JSON 404 for unmatched /api/* routes rather than falling through to SPA HTML
-app.all('/api/*', (_req: Request, res: Response) => {
+// Ensure errors on /api/* always return structured JSON (never HTML error pages)
+app.use('/api', (err: any, _req: Request, res: Response, _next: NextFunction) => {
+  console.error('[API Error]', err?.message || err);
+  if (res.headersSent) return;
+  const status =
+    typeof err?.statusCode === 'number'
+      ? err.statusCode
+      : typeof err?.status === 'number'
+      ? err.status
+      : 500;
+  res.status(status >= 400 ? status : 500).json({
+    success: false,
+    granted: false,
+    errorCode: 'server_error',
+    error: err?.message || 'Terjadi kesalahan pada server API.',
+  });
+});
+
+// Return JSON 404 for unmatched /api and /api/* routes rather than falling through to SPA HTML
+app.all(['/api', '/api/*'], (_req: Request, res: Response) => {
   res.status(404).json({ success: false, error: 'Endpoint API tidak ditemukan.' });
 });
 

@@ -207,7 +207,7 @@ function getRedeemErrorPresentation(
         detail: fallbackMessage || 'Silakan tunggu beberapa saat sebelum mencoba memasukkan kode kembali.',
         icon: 'hourglass_disabled',
       };
-    default:
+      default:
       return {
         title: 'Format Kode Akses Tidak Valid',
         detail:
@@ -215,6 +215,75 @@ function getRedeemErrorPresentation(
           'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX).',
         icon: 'error',
       };
+  }
+}
+
+const DEMO_API_TIMEOUT_MS = 12000;
+
+interface SafeJsonFetchResult<T = any> {
+  res: Response;
+  data: T | null;
+  isJson: boolean;
+}
+
+async function fetchJsonWithTimeout<T = any>(
+  url: string,
+  init: RequestInit & { timeoutMs?: number; externalSignal?: AbortSignal } = {}
+): Promise<SafeJsonFetchResult<T>> {
+  const { timeoutMs = DEMO_API_TIMEOUT_MS, externalSignal, ...fetchInit } = init;
+  const controller = new AbortController();
+  let timedOut = false;
+
+  const onExternalAbort = () => {
+    controller.abort();
+  };
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+    }
+  }
+
+  const timer = window.setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+
+  try {
+    const res = await fetch(url, {
+      ...fetchInit,
+      signal: controller.signal,
+    });
+    const rawText = await res.text().catch(() => '');
+    let parsed: T | null = null;
+    let isJson = false;
+    if (rawText) {
+      try {
+        parsed = JSON.parse(rawText) as T;
+        isJson = typeof parsed === 'object' && parsed !== null;
+      } catch {
+        isJson = false;
+      }
+    } else {
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      isJson = ct.includes('application/json');
+    }
+    return { res, data: parsed, isJson };
+  } catch (err: any) {
+    if (timedOut) {
+      const timeoutErr = new Error(
+        'Verifikasi akses melebihi batas waktu. Server mungkin sedang sibuk — silakan coba lagi.'
+      );
+      (timeoutErr as any).isTimeout = true;
+      throw timeoutErr;
+    }
+    throw err;
+  } finally {
+    window.clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 }
 
@@ -305,6 +374,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   const trackedRegViewRef = useRef<string | null>(null);
   const trackedAccessRef = useRef<string | null>(null);
   const visitorKeyRef = useRef<string>(getOrCreateTabVisitorKey());
+  const demoTokenRef = useRef<string | null>(demoToken);
+  demoTokenRef.current = demoToken;
+  const lastIssuedTokenRef = useRef<string | null>(null);
+  const prevExternalTokenRef = useRef<string | null>(demoToken);
+  const verifyAbortRef = useRef<AbortController | null>(null);
+  const verifySeqRef = useRef<number>(0);
 
   // Sync live remaining countdown whenever grantInfo updates
   useEffect(() => {
@@ -332,12 +407,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     ) => {
       try {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        const tok = activeToken ?? demoToken;
+        const tok = activeToken ?? demoTokenRef.current;
         if (tok) headers['X-Demo-Token'] = tok;
-        await fetch('/api/demo-access/track', {
+        await fetchJsonWithTimeout('/api/demo-access/track', {
           method: 'POST',
           credentials: 'include',
           headers,
+          timeoutMs: 6000,
           body: JSON.stringify({
             slug,
             eventType,
@@ -348,11 +424,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         // Non-blocking analytics
       }
     },
-    [demoToken]
+    []
   );
 
   const verifyAccess = useCallback(
     async (overrideToken?: string | null, silent = false) => {
+      if (verifyAbortRef.current) {
+        verifyAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      verifyAbortRef.current = controller;
+      const seq = ++verifySeqRef.current;
+
       if (!silent) {
         setStatus('verifying');
       } else {
@@ -364,19 +447,29 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
       try {
         const headers: Record<string, string> = {};
-        const effectiveToken = overrideToken ?? demoToken;
+        const effectiveToken = overrideToken !== undefined ? overrideToken : demoTokenRef.current;
         if (effectiveToken) headers['X-Demo-Token'] = effectiveToken;
 
-        const res = await fetch(
+        const { res, data: json, isJson } = await fetchJsonWithTimeout(
           `/api/demo-access/verify?slug=${encodeURIComponent(slugOrAlias)}`,
           {
             method: 'GET',
             credentials: 'include',
             headers,
+            externalSignal: controller.signal,
+            timeoutMs: DEMO_API_TIMEOUT_MS,
           }
         );
 
-        const json = await res.json();
+        if (seq !== verifySeqRef.current) return;
+
+        if (!isJson || !json) {
+          setStatus('error');
+          setStatusMessage(
+            'Respons server tidak valid saat memverifikasi akses demo. Silakan coba lagi.'
+          );
+          return;
+        }
 
         if (res.status === 404) {
           setStatus('not_found');
@@ -393,7 +486,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }
         if (!res.ok || !json.success || !json.demo) {
           setStatus('error');
-          setStatusMessage(json.error || 'Gagal memverifikasi akses demo.');
+          setStatusMessage(json.error || 'Gagal memverifikasi akses demo. Silakan coba lagi.');
           return;
         }
 
@@ -407,41 +500,64 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
         if (json.granted) {
           // Confirm server-side content authorization endpoint as well
-          const contentRes = await fetch(
+          const {
+            res: contentRes,
+            data: cJson,
+            isJson: contentIsJson,
+          } = await fetchJsonWithTimeout(
             `/api/demo-access/content/${encodeURIComponent(resolved.slug)}`,
             {
               method: 'GET',
               credentials: 'include',
               headers,
+              externalSignal: controller.signal,
+              timeoutMs: DEMO_API_TIMEOUT_MS,
             }
           );
+
+          if (seq !== verifySeqRef.current) return;
+
           if (!contentRes.ok) {
-            const cJson = await contentRes.json().catch(() => ({}));
-            if (cJson.accessState === 'Awaiting Redemption') {
+            if (!contentIsJson || contentRes.status >= 500) {
+              setStatus('error');
+              setStatusMessage(
+                cJson?.error || 'Gagal memuat konten demo dari server. Silakan coba lagi.'
+              );
+              return;
+            }
+            if (cJson?.accessState === 'Awaiting Redemption') {
               setStatus('awaiting_redemption');
               return;
             }
-            if (cJson.accessState === 'Pending Approval') {
+            if (cJson?.accessState === 'Pending Approval') {
               setStatus('pending_approval');
               return;
             }
-            if (cJson.accessState === 'Under Review') {
+            if (cJson?.accessState === 'Under Review') {
               setStatus('under_review');
               return;
             }
-            if (cJson.accessState === 'Rejected') {
+            if (cJson?.accessState === 'Rejected') {
               setStatus('rejected');
               return;
             }
-            if (cJson.accessState === 'Expired') {
+            if (cJson?.accessState === 'Expired') {
               setStatus('expired');
               return;
             }
-            if (cJson.accessState === 'Revoked') {
+            if (cJson?.accessState === 'Revoked') {
               setStatus('revoked');
               return;
             }
             setStatus('gated');
+            return;
+          }
+
+          if (!contentIsJson || !cJson?.success) {
+            setStatus('error');
+            setStatusMessage(
+              cJson?.error || 'Respons konten demo dari server tidak valid. Silakan coba lagi.'
+            );
             return;
           }
 
@@ -494,27 +610,50 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           setGrantInfo(null);
           setRequestInfo(null);
           setStatus('gated');
-          if (!businessCategory && resolved.category) {
-            setBusinessCategory(resolved.category);
+          if (resolved.category) {
+            setBusinessCategory((prev) => prev || resolved.category);
           }
           if (trackedRegViewRef.current !== resolved.slug) {
             trackedRegViewRef.current = resolved.slug;
             trackEvent(resolved.slug, 'registration_viewed', effectiveToken);
           }
         }
-      } catch {
+      } catch (err: any) {
+        if (seq !== verifySeqRef.current) return;
+        if (controller.signal.aborted && !err?.isTimeout) return;
         setStatus('error');
-        setStatusMessage('Terjadi gangguan koneksi saat memverifikasi akses demo.');
+        setStatusMessage(
+          err?.isTimeout
+            ? err.message
+            : 'Terjadi gangguan koneksi saat memverifikasi akses demo. Silakan coba lagi.'
+        );
       } finally {
-        setRecheckingStatus(false);
+        if (seq === verifySeqRef.current) {
+          setRecheckingStatus(false);
+        }
       }
     },
-    [slugOrAlias, demoToken, trackEvent, businessCategory]
+    [slugOrAlias, trackEvent]
   );
 
   useEffect(() => {
     verifyAccess();
+    return () => {
+      if (verifyAbortRef.current) {
+        verifyAbortRef.current.abort();
+      }
+    };
   }, [verifyAccess]);
+
+  // Trigger re-verification ONLY if demoToken changes externally (never for tokens issued inline by submit/redeem/lookup)
+  useEffect(() => {
+    if (demoToken === prevExternalTokenRef.current) return;
+    prevExternalTokenRef.current = demoToken;
+    if (demoToken && demoToken === lastIssuedTokenRef.current) {
+      return;
+    }
+    verifyAccess(demoToken);
+  }, [demoToken, verifyAccess]);
 
   // Periodic server-clock re-check while viewing an active demo
   useEffect(() => {
@@ -522,20 +661,19 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     const timer = window.setInterval(async () => {
       try {
         const headers: Record<string, string> = {};
-        if (demoToken) headers['X-Demo-Token'] = demoToken;
-        const res = await fetch(
+        if (demoTokenRef.current) headers['X-Demo-Token'] = demoTokenRef.current;
+        const { res, data: json, isJson } = await fetchJsonWithTimeout(
           `/api/demo-access/content/${encodeURIComponent(demoInfo.slug)}`,
-          { method: 'GET', credentials: 'include', headers }
+          { method: 'GET', credentials: 'include', headers, timeoutMs: 8000 }
         );
-        const json = await res.json().catch(() => ({}));
-        if (!res.ok) {
+        if (!res.ok && isJson && json) {
           if (json.accessState === 'Expired') setStatus('expired');
           else if (json.accessState === 'Revoked') setStatus('revoked');
           else if (json.accessState === 'Awaiting Redemption') setStatus('awaiting_redemption');
           else if (json.accessState === 'Rejected') setStatus('rejected');
           else if (json.accessState === 'Pending Approval') setStatus('pending_approval');
-          else setStatus('gated');
-        } else if (json.grant) {
+          else if (res.status === 401 || res.status === 403) setStatus('gated');
+        } else if (res.ok && isJson && json?.grant) {
           setGrantInfo(json.grant);
         }
       } catch {
@@ -543,7 +681,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       }
     }, 60 * 1000);
     return () => window.clearInterval(timer);
-  }, [status, accessMode, demoInfo, demoToken]);
+  }, [status, accessMode, demoInfo]);
 
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
@@ -609,10 +747,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         saveReferralAttribution(finalReferralCode, { referralSource: 'manual_input' });
       }
 
-      const res = await fetch('/api/demo-access/register', {
+      const { res, data: json, isJson } = await fetchJsonWithTimeout('/api/demo-access/register', {
         method: 'POST',
         credentials: 'include',
         headers,
+        timeoutMs: DEMO_API_TIMEOUT_MS,
         body: JSON.stringify({
           slug: demoInfo.slug,
           fullName: fullName.trim(),
@@ -632,10 +771,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok || !json.success || !json.data) {
+      if (!isJson || !json || !res.ok || !json.success || !json.data) {
         setSubmitError(
-          json.error || 'Pengajuan akses demo belum dapat diproses. Mohon periksa kembali data Anda.'
+          json?.error || 'Pengajuan akses demo belum dapat diproses. Mohon periksa kembali data Anda.'
         );
         return;
       }
@@ -643,6 +781,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       // Private Demo Access: NEVER unlock demo on registration!
       const issuedToken: string | undefined = json.data.token || json.data.requestToken;
       if (issuedToken) {
+        lastIssuedTokenRef.current = issuedToken;
+        demoTokenRef.current = issuedToken;
         onTokenIssued(issuedToken);
       }
       if (json.data.demo) {
@@ -665,8 +805,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }
       );
       setStatus('pending_approval');
-    } catch {
-      setSubmitError('Gangguan koneksi. Silakan periksa internet Anda dan coba kembali.');
+    } catch (err: any) {
+      setSubmitError(
+        err?.isTimeout
+          ? 'Permintaan melebihi batas waktu. Silakan coba mengirim ulang.'
+          : 'Gangguan koneksi. Silakan periksa internet Anda dan coba kembali.'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -694,21 +838,33 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         'Content-Type': 'application/json',
         'X-Requested-With': 'SmartTechDemoGate',
       };
-      if (demoToken) headers['X-Demo-Token'] = demoToken;
+      if (demoTokenRef.current) headers['X-Demo-Token'] = demoTokenRef.current;
 
-      const res = await fetch('/api/demo-access/redeem', {
+      const { res, data: rawJson, isJson } = await fetchJsonWithTimeout('/api/demo-access/redeem', {
         method: 'POST',
         credentials: 'include',
         headers,
+        timeoutMs: DEMO_API_TIMEOUT_MS,
         body: JSON.stringify({
           slug: demoInfo.slug,
           code: cleanedCode,
         }),
       });
 
-      const json = await res.json().catch(() => ({}));
+      const json = isJson && rawJson ? rawJson : {};
 
-      if (!res.ok || !json.success || !json.granted) {
+      if (!isJson || !res.ok || !json.success || !json.granted) {
+        if (!isJson || res.status >= 500) {
+          setRedeemError({
+            code: 'network',
+            title: 'Gangguan Server Verifikasi',
+            detail:
+              json.error ||
+              'Server sedang sibuk atau sementara tidak dapat memvalidasi kode akses. Silakan coba lagi.',
+            icon: 'cloud_off',
+          });
+          return;
+        }
         const errCode = String(json.errorCode || 'invalid');
         const errReason = typeof json.reason === 'string' ? json.reason : undefined;
         const presentation = getRedeemErrorPresentation(errCode, json.error || '', errReason);
@@ -717,6 +873,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       }
 
       if (json.token) {
+        lastIssuedTokenRef.current = json.token;
+        demoTokenRef.current = json.token;
         onTokenIssued(json.token);
       }
       if (json.demo) {
@@ -729,11 +887,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       setJustGrantedBanner(true);
       setStatus('granted');
       window.setTimeout(() => setJustGrantedBanner(false), 8000);
-    } catch {
+    } catch (err: any) {
       setRedeemError({
         code: 'network',
-        title: 'Gangguan Koneksi',
-        detail: 'Tidak dapat terhubung ke server verifikasi. Periksa koneksi Anda dan coba kembali.',
+        title: err?.isTimeout ? 'Batas Waktu Verifikasi Habis' : 'Gangguan Koneksi',
+        detail: err?.isTimeout
+          ? 'Permintaan aktivasi kode memakan waktu terlalu lama. Silakan coba lagi.'
+          : 'Tidak dapat terhubung ke server verifikasi. Periksa koneksi Anda dan coba kembali.',
         icon: 'wifi_off',
       });
     } finally {
@@ -753,9 +913,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
     setLookupLoading(true);
     try {
-      const res = await fetch('/api/demo-access/check-status', {
+      const { res, data: json, isJson } = await fetchJsonWithTimeout('/api/demo-access/check-status', {
         method: 'POST',
         credentials: 'include',
+        timeoutMs: DEMO_API_TIMEOUT_MS,
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'SmartTechDemoGate',
@@ -766,12 +927,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           email: lookupEmail.trim().toLowerCase(),
         }),
       });
-      const json = await res.json();
-      if (!res.ok || !json.success) {
-        setLookupError(json.error || 'Pengajuan tidak ditemukan.');
+      if (!isJson || !json || !res.ok || !json.success) {
+        setLookupError(json?.error || 'Pengajuan tidak ditemukan.');
         return;
       }
       if (json.token) {
+        lastIssuedTokenRef.current = json.token;
+        demoTokenRef.current = json.token;
         onTokenIssued(json.token);
       }
       if (json.granted) {
@@ -800,8 +962,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         setExpiredInfo(json.expiredInfo || null);
         setStatus('revoked');
       }
-    } catch {
-      setLookupError('Gagal menghubungi server untuk memeriksa status pengajuan.');
+    } catch (err: any) {
+      setLookupError(
+        err?.isTimeout
+          ? 'Permintaan pemeriksaan status melebihi batas waktu. Silakan coba lagi.'
+          : 'Gagal menghubungi server untuk memeriksa status pengajuan.'
+      );
     } finally {
       setLookupLoading(false);
     }
@@ -1396,7 +1562,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm p-8 sm:p-10 max-w-lg w-full text-center">
           <div className="w-14 h-14 rounded-2xl bg-[#F0F7FF] text-[#2F70F2] flex items-center justify-center mx-auto mb-5">
             <span className="material-symbols-outlined text-3xl">
-              {status === 'inactive' ? 'visibility_off' : 'link_off'}
+              {status === 'inactive'
+                ? 'visibility_off'
+                : status === 'not_found'
+                ? 'link_off'
+                : 'cloud_off'}
             </span>
           </div>
           <h1 className="text-xl font-bold text-[#171E24] mb-2">
@@ -1404,14 +1574,28 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               ? 'Demo Sedang Tidak Tersedia'
               : status === 'not_found'
               ? 'Link Demo Tidak Ditemukan'
-              : 'Gagal Memuat Demo'}
+              : 'Gagal Memverifikasi Akses Demo'}
           </h1>
           <p className="text-sm text-slate-600 mb-7 leading-relaxed">{statusMessage}</p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+            {status === 'error' && (
+              <button
+                type="button"
+                onClick={() => verifyAccess()}
+                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-semibold text-sm transition-colors cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base">refresh</span>
+                <span>Coba Lagi</span>
+              </button>
+            )}
             <button
               type="button"
               onClick={() => onNavigate('/demos')}
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-semibold text-sm transition-colors cursor-pointer"
+              className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer ${
+                status === 'error'
+                  ? 'border border-slate-300 hover:bg-slate-50 text-[#171E24]'
+                  : 'bg-[#2F70F2] hover:bg-[#1D55CC] text-white'
+              }`}
             >
               Lihat Semua Demo
             </button>
