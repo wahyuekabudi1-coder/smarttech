@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 import { formatIDR } from '../DemoPrimitives';
 import { generatePaymentSchedule } from '../../transactions/pricingEngine';
 import type { DemoTransaction } from '../../transactions/transactionTypes';
@@ -118,14 +119,15 @@ export const PaymentResult: React.FC<PaymentResultProps> = ({
               <button
                 type="button"
                 onClick={onBackToWebsite}
-                className="px-4 py-2.5 text-xs font-bold cursor-pointer transition-opacity hover:opacity-90"
+                className="inline-flex items-center gap-1.5 px-4 py-2.5 text-xs font-bold cursor-pointer transition-opacity hover:opacity-90"
                 style={{
                   borderRadius: brand.shape.buttonRadius,
                   backgroundColor: brand.palette.primary,
                   color: brand.palette.primaryInk,
                 }}
               >
-                Buka Dashboard Pembelajaran →
+                <span>Buka Dashboard Pembelajaran</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -291,7 +293,7 @@ export const PaymentResult: React.FC<PaymentResultProps> = ({
                 className="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-blue hover:bg-blue-hover text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
               >
                 <span>Konsultasikan Website Full-Stack</span>
-                <span className="material-symbols-outlined text-base">arrow_forward</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
               <button
                 type="button"

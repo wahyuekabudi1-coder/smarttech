@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeft } from 'lucide-react';
 import type { DemoWebsiteConfig } from '../../../../data/demoWebsites';
 import { getIndustryBrand } from '../../../../data/industryBrandConfig';
 import { getDemoArchitectureBlueprint } from '../../layouts/demoArchitectureBlueprints';
@@ -110,7 +111,7 @@ export const CheckoutLayout: React.FC<CheckoutLayoutProps> = ({
                 color: brand.palette.primaryInk,
               }}
             >
-              <span className="material-symbols-outlined text-sm">arrow_back</span>
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               <span>Kembali ke Demo</span>
             </button>
           </div>

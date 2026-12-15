@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { formatIDR } from '../DemoPrimitives';
 import type { DemoTransaction } from '../../transactions/transactionTypes';
 import { StatusBadge } from './PaymentSimulator';
@@ -72,7 +73,7 @@ export const TransactionHistory: React.FC<TransactionHistoryProps> = ({
               color: brand.palette.primaryInk,
             }}
           >
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span>Kembali ke {businessName}</span>
           </button>
         </div>

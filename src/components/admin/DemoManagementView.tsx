@@ -45,6 +45,10 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   const [slug, setSlug] = useState('');
   const [shortDescription, setShortDescription] = useState('');
   const [thumbnail, setThumbnail] = useState('');
+  const [thumbnailVariants, setThumbnailVariants] = useState<Record<string, string> | undefined>(undefined);
+  const [uploadingThumbnail, setUploadingThumbnail] = useState(false);
+  const [thumbnailUploadError, setThumbnailUploadError] = useState<string | null>(null);
+  const [thumbnailUploadSuccess, setThumbnailUploadSuccess] = useState<string | null>(null);
   const [active, setActive] = useState(true);
   const [saving, setSaving] = useState(false);
 
@@ -79,6 +83,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setSlug('');
     setShortDescription('');
     setThumbnail('');
+    setThumbnailVariants(undefined);
+    setThumbnailUploadError(null);
+    setThumbnailUploadSuccess(null);
     setActive(true);
   };
 
@@ -90,7 +97,72 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setSlug(demo.slug);
     setShortDescription(demo.shortDescription);
     setThumbnail(demo.thumbnail);
+    setThumbnailVariants(demo.thumbnailVariants);
+    setThumbnailUploadError(null);
+    setThumbnailUploadSuccess(null);
     setActive(demo.active);
+  };
+
+  const handleThumbnailFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setThumbnailUploadError(null);
+    setThumbnailUploadSuccess(null);
+    if (!file) return;
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      const msg = 'Format thumbnail tidak didukung. Gunakan file PNG, JPG, atau WebP.';
+      setThumbnailUploadError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      const msg = 'Ukuran file thumbnail melebihi batas maksimal 5 MB.';
+      setThumbnailUploadError(msg);
+      showToast(msg, 'error');
+      return;
+    }
+
+    setUploadingThumbnail(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', 'demo');
+      if (editingId || slug.trim()) {
+        formData.append('entityKey', editingId || slug.trim());
+      }
+
+      const res = await adminFetch('/api/admin/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.url) {
+        setThumbnail(json.url);
+        setThumbnailVariants(json.variants || undefined);
+        const savedKB = json.data?.sizeBytes
+          ? Math.max(1, Math.round(json.data.sizeBytes / 1024))
+          : null;
+        const providerLabel =
+          json.storageProvider === 'supabase-storage'
+            ? 'Supabase Storage'
+            : 'Mode Lokal Development';
+        const msg = `Upload Berhasil ke ${providerLabel} (WebP${savedKB ? `, ${savedKB} KB` : ''}).`;
+        setThumbnailUploadSuccess(msg);
+        showToast(msg, 'success');
+      } else {
+        const msg = json.error || 'Gagal mengunggah thumbnail demo.';
+        setThumbnailUploadError(msg);
+        showToast(msg, 'error');
+      }
+    } catch {
+      const msg = 'Koneksi ke server gagal saat mengunggah thumbnail demo.';
+      setThumbnailUploadError(msg);
+      showToast(msg, 'error');
+    } finally {
+      setUploadingThumbnail(false);
+    }
   };
 
   const handleSaveDemo = async (e: React.FormEvent) => {
@@ -114,6 +186,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           slug: slug.trim(),
           shortDescription: shortDescription.trim(),
           thumbnail: thumbnail.trim() || undefined,
+          thumbnailVariants: thumbnailVariants || undefined,
           active,
         }),
       });
@@ -325,18 +398,52 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
               />
             </div>
 
-            <div>
-              <label className="block text-xs font-bold text-slate-700 mb-1">
-                Preview Thumbnail URL
-              </label>
-              <input
-                type="text"
-                value={thumbnail}
-                onChange={(e) => setThumbnail(e.target.value)}
-                placeholder="/images/... or https://..."
-                className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
-              />
-              <label className="inline-flex items-center gap-2 mt-3 text-xs font-semibold text-slate-700 cursor-pointer">
+            <div className="space-y-2.5">
+              <div>
+                <label className="block text-xs font-bold text-slate-700 mb-1">
+                  Preview Thumbnail URL
+                </label>
+                <input
+                  type="text"
+                  value={thumbnail}
+                  onChange={(e) => {
+                    setThumbnail(e.target.value);
+                    setThumbnailVariants(undefined);
+                  }}
+                  placeholder="/images/... or https://..."
+                  className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold text-slate-700 mb-1">
+                  Atau Unggah Thumbnail ke Supabase Storage (PNG / JPG / WebP — Maks. 5 MB)
+                </label>
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={uploadingThumbnail}
+                  onChange={handleThumbnailFileUpload}
+                  className="block w-full text-xs text-slate-500 file:mr-3 file:py-1.5 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#171E24] file:text-white hover:file:bg-[#2F70F2] file:cursor-pointer cursor-pointer border border-slate-200 rounded-xl p-1 bg-white disabled:opacity-50"
+                />
+                {uploadingThumbnail && (
+                  <p className="text-[11px] text-[#2F70F2] font-medium mt-1">
+                    Mengonversi ke WebP responsif dan mengunggah thumbnail...
+                  </p>
+                )}
+                {thumbnailUploadError && (
+                  <p role="alert" className="text-[11px] text-rose-700 font-medium mt-1">
+                    Gagal upload: {thumbnailUploadError}
+                  </p>
+                )}
+                {thumbnailUploadSuccess && (
+                  <p className="text-[11px] text-emerald-700 font-medium mt-1">
+                    {thumbnailUploadSuccess}
+                  </p>
+                )}
+              </div>
+
+              <label className="inline-flex items-center gap-2 pt-1 text-xs font-semibold text-slate-700 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={active}
@@ -398,9 +505,11 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                   <div className="sm:w-36 sm:h-28 h-40 rounded-xl overflow-hidden bg-[#171E24] shrink-0 relative">
                     <DemoImage
                       src={demo.thumbnail}
+                      variants={demo.thumbnailVariants}
                       alt={demo.name}
                       accentColor={demo.accentColor || '#171E24'}
                       fallbackLabel={demo.name}
+                      sizes="(max-width: 640px) 92vw, 144px"
                       className="w-full h-full object-cover"
                     />
                     <span className="absolute top-2 left-2 px-2 py-0.5 rounded bg-[#171E24]/85 text-white text-[10px] font-bold">

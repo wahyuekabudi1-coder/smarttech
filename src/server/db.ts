@@ -451,13 +451,14 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         status VARCHAR(32) NOT NULL DEFAULT 'Active',
         issued_by VARCHAR(255) NOT NULL,
         issued_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-        expires_at TIMESTAMPTZ NOT NULL,
+        expires_at TIMESTAMPTZ,
         redeemed_at TIMESTAMPTZ,
         revoked_at TIMESTAMPTZ,
         note TEXT,
         updated_at TIMESTAMPTZ DEFAULT NOW()
       );
     `);
+    await client.query(`ALTER TABLE demo_access_codes ALTER COLUMN expires_at DROP NOT NULL;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_request_id ON demo_access_codes (request_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_demo_slug ON demo_access_codes (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_status ON demo_access_codes (status);`);
@@ -505,6 +506,33 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions (token_hash);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_email ON admin_sessions (admin_email);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions (expires_at);`);
+
+    // Permanent Media Assets table (stores Supabase Storage / legacy public URLs & metadata ONLY — never binary blobs)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS media_assets (
+        id VARCHAR(64) PRIMARY KEY,
+        category VARCHAR(32) NOT NULL,
+        entity_key VARCHAR(128),
+        original_filename VARCHAR(255) NOT NULL,
+        object_key TEXT NOT NULL,
+        variant_keys JSONB NOT NULL DEFAULT '[]'::jsonb,
+        url TEXT NOT NULL,
+        variants JSONB NOT NULL DEFAULT '{}'::jsonb,
+        mime_type VARCHAR(64) NOT NULL,
+        size_bytes INT NOT NULL,
+        original_size_bytes INT,
+        width INT,
+        height INT,
+        storage_provider VARCHAR(32) NOT NULL,
+        optimized_to_webp BOOLEAN NOT NULL DEFAULT true,
+        uploaded_by VARCHAR(255),
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_media_assets_category ON media_assets (category);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_media_assets_entity_key ON media_assets (entity_key);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_media_assets_created_at ON media_assets (created_at DESC);`);
 
     await client.query('COMMIT');
     console.log('[PostgreSQL] Database schema verified & ready.');
@@ -1042,7 +1070,10 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             $12, $13, $14, $15, NOW()
           )
           ON CONFLICT (id) DO UPDATE SET
+            demo_id = EXCLUDED.demo_id,
+            demo_slug = EXCLUDED.demo_slug,
             status = EXCLUDED.status,
+            expires_at = EXCLUDED.expires_at,
             redeemed_at = EXCLUDED.redeemed_at,
             revoked_at = EXCLUDED.revoked_at,
             note = EXCLUDED.note,
@@ -1059,7 +1090,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           code.status,
           code.issuedBy,
           code.issuedAt,
-          code.expiresAt,
+          code.expiresAt || null,
           code.redeemedAt || null,
           code.revokedAt || null,
           code.note || null,
@@ -1234,5 +1265,299 @@ export async function persistLeadTransaction(
     return false;
   } finally {
     client.release();
+  }
+}
+
+/**
+ * Atomically persists the full admin_store snapshot (and optionally normalized tables) inside one transaction.
+ * Returns PostgreSQL's authoritative updated_at epoch ms when committed.
+ */
+export async function persistAdminStoreSnapshot(
+  adminData: any,
+  options?: { skipNormalizedSync?: boolean }
+): Promise<number | null> {
+  if (!pool) return null;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const res = await client.query(
+      'INSERT INTO app_state (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW() RETURNING updated_at',
+      ['admin_store', JSON.stringify(adminData)]
+    );
+    if (!options?.skipNormalizedSync) {
+      await syncNormalizedTables(adminData, client);
+    }
+    await client.query('COMMIT');
+    return res.rows[0]?.updated_at ? new Date(res.rows[0].updated_at).getTime() : null;
+  } catch (err: any) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (_) {}
+    console.error('[PostgreSQL] persistAdminStoreSnapshot error:', err?.message);
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+/**
+ * Directly reads normalized demo_access_codes and demo_access_sessions from PostgreSQL
+ * so codes issued on another serverless instance are guaranteed to be visible during validation.
+ */
+export async function fetchDemoAccessTablesFromPostgres(): Promise<{
+  codes: Array<{
+    id: string;
+    requestId: string;
+    leadId: string;
+    demoId: string;
+    demoSlug: string;
+    email: string;
+    codeHash: string;
+    codeSalt: string;
+    status: string;
+    issuedBy: string;
+    issuedAt: string;
+    expiresAt?: string | null;
+    redeemedAt?: string;
+    revokedAt?: string;
+    note?: string;
+  }>;
+  sessions: Array<{
+    id: string;
+    requestId: string;
+    leadId: string;
+    codeId: string;
+    demoId: string;
+    demoSlug: string;
+    status: string;
+    startedAt: string;
+    expiresAt: string;
+    lastAccessedAt?: string;
+    revokedAt?: string;
+    accessCount: number;
+  }>;
+} | null> {
+  if (!pool) return null;
+  try {
+    const [codesRes, sessionsRes] = await Promise.all([
+      pool.query(
+        `SELECT id, request_id, lead_id, demo_id, demo_slug, email,
+                code_hash, code_salt, status, issued_by, issued_at,
+                expires_at, redeemed_at, revoked_at, note
+         FROM demo_access_codes
+         ORDER BY issued_at DESC`
+      ),
+      pool.query(
+        `SELECT id, request_id, lead_id, code_id, demo_id, demo_slug,
+                status, started_at, expires_at, last_accessed_at, revoked_at, access_count
+         FROM demo_access_sessions
+         ORDER BY started_at DESC`
+      ),
+    ]);
+
+    const toIso = (val: any): string | undefined => {
+      if (!val) return undefined;
+      const d = val instanceof Date ? val : new Date(val);
+      return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+    };
+
+    const codes = codesRes.rows.map((r: any) => ({
+      id: r.id,
+      requestId: r.request_id,
+      leadId: r.lead_id,
+      demoId: r.demo_id,
+      demoSlug: r.demo_slug,
+      email: r.email,
+      codeHash: r.code_hash,
+      codeSalt: r.code_salt,
+      status: r.status,
+      issuedBy: r.issued_by,
+      issuedAt: toIso(r.issued_at) || new Date().toISOString(),
+      expiresAt: toIso(r.expires_at) || undefined,
+      redeemedAt: toIso(r.redeemed_at),
+      revokedAt: toIso(r.revoked_at),
+      note: r.note || undefined,
+    }));
+
+    const sessions = sessionsRes.rows.map((r: any) => ({
+      id: r.id,
+      requestId: r.request_id,
+      leadId: r.lead_id,
+      codeId: r.code_id,
+      demoId: r.demo_id,
+      demoSlug: r.demo_slug,
+      status: r.status,
+      startedAt: toIso(r.started_at) || new Date().toISOString(),
+      expiresAt: toIso(r.expires_at) || new Date().toISOString(),
+      lastAccessedAt: toIso(r.last_accessed_at),
+      revokedAt: toIso(r.revoked_at),
+      accessCount: Number(r.access_count || 0),
+    }));
+
+    return { codes, sessions };
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoAccessTablesFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function upsertMediaAssetInPostgres(asset: {
+  id: string;
+  category: string;
+  entityKey?: string;
+  originalFilename: string;
+  objectKey: string;
+  variantKeys?: string[];
+  url: string;
+  variants: Record<string, string>;
+  mimeType: string;
+  sizeBytes: number;
+  originalSizeBytes?: number;
+  width: number | null;
+  height: number | null;
+  storageProvider: string;
+  optimizedToWebp: boolean;
+  uploadedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}): Promise<boolean> {
+  if (!pool) return false;
+  try {
+    await pool.query(
+      `INSERT INTO media_assets (
+        id, category, entity_key, original_filename, object_key, variant_keys,
+        url, variants, mime_type, size_bytes, original_size_bytes,
+        width, height, storage_provider, optimized_to_webp, uploaded_by,
+        created_at, updated_at
+      ) VALUES (
+        $1, $2, $3, $4, $5, $6::jsonb,
+        $7, $8::jsonb, $9, $10, $11,
+        $12, $13, $14, $15, $16,
+        $17, $18
+      )
+      ON CONFLICT (id) DO UPDATE SET
+        category = EXCLUDED.category,
+        entity_key = EXCLUDED.entity_key,
+        original_filename = EXCLUDED.original_filename,
+        object_key = EXCLUDED.object_key,
+        variant_keys = EXCLUDED.variant_keys,
+        url = EXCLUDED.url,
+        variants = EXCLUDED.variants,
+        mime_type = EXCLUDED.mime_type,
+        size_bytes = EXCLUDED.size_bytes,
+        original_size_bytes = EXCLUDED.original_size_bytes,
+        width = EXCLUDED.width,
+        height = EXCLUDED.height,
+        storage_provider = EXCLUDED.storage_provider,
+        optimized_to_webp = EXCLUDED.optimized_to_webp,
+        uploaded_by = EXCLUDED.uploaded_by,
+        updated_at = EXCLUDED.updated_at`,
+      [
+        asset.id,
+        asset.category,
+        asset.entityKey || null,
+        asset.originalFilename,
+        asset.objectKey,
+        JSON.stringify(asset.variantKeys || []),
+        asset.url,
+        JSON.stringify(asset.variants || {}),
+        asset.mimeType,
+        asset.sizeBytes,
+        asset.originalSizeBytes ?? null,
+        asset.width ?? null,
+        asset.height ?? null,
+        asset.storageProvider,
+        Boolean(asset.optimizedToWebp),
+        asset.uploadedBy || null,
+        asset.createdAt,
+        asset.updatedAt,
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] upsertMediaAssetInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function deleteMediaAssetInPostgres(assetId: string): Promise<boolean> {
+  if (!pool) return false;
+  try {
+    await pool.query('DELETE FROM media_assets WHERE id = $1', [assetId]);
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] deleteMediaAssetInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function fetchMediaAssetsFromPostgres(): Promise<
+  Array<{
+    id: string;
+    category: 'logo' | 'profile' | 'portfolio' | 'demo' | 'media';
+    entityKey?: string;
+    originalFilename: string;
+    objectKey: string;
+    variantKeys?: string[];
+    url: string;
+    variants: Record<string, string>;
+    mimeType: string;
+    sizeBytes: number;
+    originalSizeBytes?: number;
+    width: number | null;
+    height: number | null;
+    storageProvider: 'supabase-storage' | 'local-filesystem' | 'cloudflare-r2';
+    optimizedToWebp: boolean;
+    uploadedBy?: string;
+    createdAt: string;
+    updatedAt: string;
+  }> | null
+> {
+  if (!pool) return null;
+  try {
+    const res = await pool.query(
+      `SELECT id, category, entity_key, original_filename, object_key, variant_keys,
+              url, variants, mime_type, size_bytes, original_size_bytes,
+              width, height, storage_provider, optimized_to_webp, uploaded_by,
+              created_at, updated_at
+       FROM media_assets
+       ORDER BY created_at DESC
+       LIMIT 500`
+    );
+    const toIso = (val: any): string => {
+      if (!val) return new Date().toISOString();
+      const d = val instanceof Date ? val : new Date(val);
+      return Number.isNaN(d.getTime()) ? new Date().toISOString() : d.toISOString();
+    };
+    const normalizeProvider = (
+      raw: unknown
+    ): 'supabase-storage' | 'local-filesystem' | 'cloudflare-r2' => {
+      if (raw === 'supabase-storage') return 'supabase-storage';
+      if (raw === 'cloudflare-r2') return 'cloudflare-r2';
+      return 'local-filesystem';
+    };
+    return res.rows.map((r: any) => ({
+      id: r.id,
+      category: r.category,
+      entityKey: r.entity_key || undefined,
+      originalFilename: r.original_filename,
+      objectKey: r.object_key,
+      variantKeys: Array.isArray(r.variant_keys) ? r.variant_keys : [],
+      url: r.url,
+      variants: r.variants && typeof r.variants === 'object' ? r.variants : {},
+      mimeType: r.mime_type,
+      sizeBytes: Number(r.size_bytes || 0),
+      originalSizeBytes: r.original_size_bytes != null ? Number(r.original_size_bytes) : undefined,
+      width: r.width != null ? Number(r.width) : null,
+      height: r.height != null ? Number(r.height) : null,
+      storageProvider: normalizeProvider(r.storage_provider),
+      optimizedToWebp: Boolean(r.optimized_to_webp),
+      uploadedBy: r.uploaded_by || undefined,
+      createdAt: toIso(r.created_at),
+      updatedAt: toIso(r.updated_at),
+    }));
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchMediaAssetsFromPostgres warning:', err?.message);
+    return null;
   }
 }

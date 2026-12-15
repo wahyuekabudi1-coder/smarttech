@@ -434,6 +434,7 @@ export interface ManagedDemo {
   aliases?: string[]; // short shareable aliases, e.g., ['restaurant'] -> restoran
   targetRoute: string; // internal SPA render key or '/elane-boutique'
   thumbnail: string;
+  thumbnailVariants?: Record<string, string>;
   accentColor?: string;
   active: boolean;
   createdAt: string;
@@ -482,7 +483,7 @@ export interface DemoAccessCodeRecord {
   status: Exclude<DemoAccessCodeStatus, 'Not Issued'>;
   issuedAt: string; // UTC ISO
   issuedBy: string;
-  expiresAt: string; // UTC ISO (default issuedAt + 24h)
+  expiresAt?: string | null; // Optional UTC ISO; undefined/null = active until redeemed (no auto-expiry before activation)
   redeemedAt?: string; // UTC ISO
   revokedAt?: string; // UTC ISO
   note?: string;
@@ -699,4 +700,42 @@ export interface DashboardSummary {
   recentInvoices?: Invoice[];
   upcomingEvents?: CalendarEvent[];
   unreadNotifications?: AdminNotification[];
+}
+
+export type MediaAssetCategory = 'logo' | 'profile' | 'portfolio' | 'demo' | 'media';
+
+export interface MediaAssetRecord {
+  id: string;
+  category: MediaAssetCategory;
+  entityKey?: string;
+  originalFilename: string;
+  objectKey: string;
+  variantKeys?: string[];
+  url: string;
+  variants: Record<string, string>;
+  mimeType: string;
+  sizeBytes: number;
+  originalSizeBytes?: number;
+  width: number | null;
+  height: number | null;
+  storageProvider: 'supabase-storage' | 'local-filesystem' | 'cloudflare-r2';
+  optimizedToWebp: boolean;
+  uploadedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PortfolioMediaOverride {
+  url: string;
+  variants?: Record<string, string>;
+  objectKey?: string;
+  updatedAt: string;
+}
+
+export interface PublicMediaConfig {
+  logoUrl: string;
+  logoVersion: number;
+  logoVariants?: Record<string, string>;
+  profileImageUrl?: string;
+  portfolioImages: Record<string, PortfolioMediaOverride>;
 }

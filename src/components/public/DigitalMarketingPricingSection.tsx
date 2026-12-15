@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Language } from '../../i18n';
 import {
   DIGITAL_MARKETING_PACKAGES,
@@ -7,6 +8,7 @@ import {
   type DigitalMarketingTierId,
 } from '../../data/pricingPackages';
 import { DIGITAL_MARKETING_FAQ } from '../../data/servicesCatalog';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 
 export interface SelectedDigitalMarketingPayload {
   packageId: DigitalMarketingTierId | 'custom';
@@ -104,6 +106,18 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
       className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
     >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+        {asPage && (
+          <PageBreadcrumb
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'Pricing', href: '/pricing/website-development' },
+              { label: 'Digital Marketing Pricing' },
+            ]}
+            onNavigate={onNavigate}
+            className="mb-5"
+          />
+        )}
+
         {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
         {onNavigate && (
           <div className="flex justify-center mb-7">
@@ -176,7 +190,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 className="inline-flex items-center gap-1 text-[#2F70F2] hover:underline"
               >
                 <span>Lihat Detail Layanan Digital Marketing, SEO &amp; Google Ads</span>
-                <span className="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             </div>
           )}
@@ -328,9 +342,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                     }`}
                   >
                     <span>{pkg.ctaLabel}</span>
-                    <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </button>
                 </div>
               </article>
@@ -347,7 +359,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             aria-label="Paket sebelumnya"
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">chevron_left</span>
+            <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
 
           <div className="flex items-center gap-2" role="tablist" aria-label="Posisi paket Google Ads">
@@ -373,7 +385,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             aria-label="Paket berikutnya"
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">chevron_right</span>
+            <ChevronRight className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
@@ -468,9 +480,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
               >
                 <span>Discuss Your Marketing Strategy</span>
-                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -506,14 +516,12 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                     <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
                       {faq.question}
                     </span>
-                    <span
-                      className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
-                        isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                    <ChevronDown
+                      className={`w-5 h-5 transition-transform duration-200 shrink-0 ${
+                        isOpen ? 'rotate-180 text-[#2F70F2]' : 'rotate-0 text-slate-400'
                       }`}
                       aria-hidden="true"
-                    >
-                      expand_more
-                    </span>
+                    />
                   </button>
                   <div
                     className={

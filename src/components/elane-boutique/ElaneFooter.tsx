@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { ELANE_BRAND } from '../../data/elaneBoutique';
 
 interface ElaneFooterProps {
@@ -197,9 +198,10 @@ export const ElaneFooter: React.FC<ElaneFooterProps> = ({
           <button
             type="button"
             onClick={onExitToShowcase}
-            className="text-[11px] uppercase tracking-[0.16em] text-[#C7A46A] hover:text-white transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-1.5 text-[11px] uppercase tracking-[0.16em] text-[#C7A46A] hover:text-white transition-colors whitespace-nowrap cursor-pointer"
           >
-            Return to Smart Tech Portfolio →
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Return to Smart Tech Portfolio</span>
           </button>
         </div>
       </div>

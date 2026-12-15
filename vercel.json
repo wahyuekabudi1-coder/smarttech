@@ -16,6 +16,36 @@
         { "key": "Content-Type", "value": "text/plain; charset=utf-8" },
         { "key": "Cache-Control", "value": "public, max-age=3600" }
       ]
+    },
+    {
+      "source": "/assets/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/images/demo/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=31536000, immutable" }
+      ]
+    },
+    {
+      "source": "/images/opt/(.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=86400, stale-while-revalidate=604800" }
+      ]
+    },
+    {
+      "source": "/images/(smart-tech-logo.*|favicon.*)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
+    },
+    {
+      "source": "/(favicon.*|smart-tech-logo.*|screen\\.png)",
+      "headers": [
+        { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" }
+      ]
     }
   ],
   "rewrites": [
@@ -32,7 +62,7 @@
       "destination": "/$1"
     },
     {
-      "source": "/((?!api|images|assets|sitemap\\.xml|robots\\.txt|favicon|smart-tech-logo|screen\\.png).*)",
+      "source": "/((?!api|images|assets|uploads|sitemap\\.xml|robots\\.txt|favicon|smart-tech-logo|screen\\.png).*)",
       "destination": "/index.html"
     }
   ]

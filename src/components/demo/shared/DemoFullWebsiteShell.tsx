@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import type { DemoWebsiteConfig } from '../../../data/demoWebsites';
 import type { DemoFullWebsiteProfile } from '../../../data/demoFullWebsiteTypes';
 import {
@@ -1441,14 +1442,13 @@ export const DemoFullWebsiteSections: React.FC<{
                     <span className="text-sm sm:text-base font-semibold leading-snug">
                       {faq.question}
                     </span>
-                    <span
-                      className={`material-symbols-outlined text-lg shrink-0 transition-transform duration-200 ${
-                        isOpen ? 'rotate-180' : ''
+                    <ChevronDown
+                      className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                        isOpen ? 'rotate-180' : 'rotate-0'
                       }`}
                       style={{ color: accentLabelColor }}
-                    >
-                      expand_more
-                    </span>
+                      aria-hidden="true"
+                    />
                   </button>
                   {isOpen && (
                     <div

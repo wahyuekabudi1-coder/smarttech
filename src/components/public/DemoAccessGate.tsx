@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown } from 'lucide-react';
 import type { DemoAccessCodeStatus, DemoAccessStatus, DemoApprovalStatus } from '../../types';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 export interface PublicDemoPreview {
   id: string;
@@ -11,6 +13,7 @@ export interface PublicDemoPreview {
   aliases?: string[];
   targetRoute: string;
   thumbnail: string;
+  thumbnailVariants?: Record<string, string>;
   accentColor?: string;
   active: boolean;
 }
@@ -149,15 +152,25 @@ function getOrCreateTabVisitorKey(): string {
 
 function getRedeemErrorPresentation(
   errorCode: string,
-  fallbackMessage: string
+  fallbackMessage: string,
+  reason?: string
 ): { title: string; detail: string; icon: string } {
-  switch (errorCode) {
-    case 'wrong_demo':
+  const key = reason === 'not_found' ? 'not_found' : errorCode;
+  switch (key) {
+    case 'not_found':
       return {
-        title: 'Kode Tidak Sesuai Demo Ini',
+        title: 'Kode Akses Tidak Ditemukan',
         detail:
           fallbackMessage ||
-          'Kode akses ini diterbitkan untuk demo yang berbeda. Pastikan Anda membuka link demo yang dikirimkan tim Smart Tech.',
+          'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.',
+        icon: 'search_off',
+      };
+    case 'wrong_demo':
+      return {
+        title: 'Kode Tidak Cocok dengan Demo Ini',
+        detail:
+          fallbackMessage ||
+          'Kode akses ini diterbitkan untuk demo yang berbeda. Pastikan Anda membuka link demo yang sesuai dengan kode dari tim Smart Tech.',
         icon: 'link_off',
       };
     case 'already_used':
@@ -170,10 +183,10 @@ function getRedeemErrorPresentation(
       };
     case 'expired':
       return {
-        title: 'Masa Berlaku Kode Kedaluwarsa',
+        title: 'Kode Akses Kedaluwarsa',
         detail:
           fallbackMessage ||
-          'Batas waktu penukaran kode akses telah berakhir. Hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
+          'Masa berlaku kode akses telah berakhir. Hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
         icon: 'timer_off',
       };
     case 'revoked':
@@ -192,7 +205,7 @@ function getRedeemErrorPresentation(
       };
     default:
       return {
-        title: 'Kode Akses Tidak Valid',
+        title: 'Format Kode Akses Tidak Valid',
         detail:
           fallbackMessage ||
           'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX).',
@@ -664,8 +677,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
       if (!res.ok || !json.success || !json.granted) {
         const errCode = String(json.errorCode || 'invalid');
-        const presentation = getRedeemErrorPresentation(errCode, json.error || '');
-        setRedeemError({ code: errCode, ...presentation });
+        const errReason = typeof json.reason === 'string' ? json.reason : undefined;
+        const presentation = getRedeemErrorPresentation(errCode, json.error || '', errReason);
+        setRedeemError({ code: errReason || errCode, ...presentation });
         return;
       }
 
@@ -776,15 +790,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         >
           <div className="h-9 w-9 rounded-lg bg-[#172554] p-1.5 flex items-center justify-center shrink-0">
             <img
-              src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+              src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
               alt="Smart Tech Digital Indonesia"
+              width="36"
+              height="36"
+              decoding="async"
               className="w-full h-full object-contain block"
-              onError={(e) => {
-                const img = e.currentTarget as HTMLImageElement;
-                if (img.dataset.fallbackApplied) return;
-                img.dataset.fallbackApplied = '1';
-                img.src = `/smart-tech-logo.png?v=${logoVersion}`;
-              }}
+              onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
             />
           </div>
           <div className="min-w-0">
@@ -801,7 +813,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           onClick={() => onNavigate('/demos')}
           className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] shrink-0 cursor-pointer"
         >
-          <span className="material-symbols-outlined text-base">arrow_back</span>
+          <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
           <span>Semua Demo</span>
         </button>
       </div>
@@ -1229,7 +1241,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
                 >
                   <span>Hubungi Tim Smart Tech</span>
-                  <span className="material-symbols-outlined text-base">arrow_forward</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1326,7 +1338,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-md shadow-[#2F70F2]/20 transition-colors cursor-pointer"
                 >
                   <span>Konsultasi &amp; Minta Penawaran</span>
-                  <span className="material-symbols-outlined text-base">arrow_forward</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <button
                   type="button"
@@ -1396,15 +1408,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           >
             <div className="h-9 w-9 rounded-lg bg-[#172554] p-1.5 flex items-center justify-center shrink-0">
               <img
-                src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
                 alt="Smart Tech Digital Indonesia"
+                width="36"
+                height="36"
+                decoding="async"
                 className="w-full h-full object-contain block"
-                onError={(e) => {
-                  const img = e.currentTarget as HTMLImageElement;
-                  if (img.dataset.fallbackApplied) return;
-                  img.dataset.fallbackApplied = '1';
-                  img.src = `/smart-tech-logo.png?v=${logoVersion}`;
-                }}
+                onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
               />
             </div>
             <div className="min-w-0">
@@ -1430,7 +1440,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               onClick={() => onNavigate('/demos')}
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] transition-colors cursor-pointer"
             >
-              <span className="material-symbols-outlined text-base">arrow_back</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Semua Demo</span>
             </button>
           </div>
@@ -1461,9 +1471,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <div className="relative aspect-[16/10] bg-[#171E24] overflow-hidden">
                   <DemoImage
                     src={demoInfo.thumbnail}
+                    variants={demoInfo.thumbnailVariants}
                     alt={demoInfo.name}
                     accentColor={demoInfo.accentColor || '#171E24'}
                     fallbackLabel={demoInfo.name}
+                    priority
+                    sizes="(max-width: 1024px) 94vw, 480px"
                     className="w-full h-full object-cover"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#171E24]/90 via-[#171E24]/30 to-transparent" />
@@ -1909,6 +1922,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   setShowStatusCheck((prev) => !prev);
                   setLookupError('');
                 }}
+                aria-expanded={showStatusCheck}
                 className="w-full flex items-center justify-between gap-3 text-left cursor-pointer min-h-[44px]"
               >
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -1924,9 +1938,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                     </div>
                   </div>
                 </div>
-                <span className="material-symbols-outlined text-slate-400 shrink-0">
-                  {showStatusCheck ? 'expand_less' : 'expand_more'}
-                </span>
+                <ChevronDown
+                  className={`w-5 h-5 shrink-0 transition-transform duration-200 ${
+                    showStatusCheck ? 'rotate-180 text-[#2F70F2]' : 'rotate-0 text-slate-400'
+                  }`}
+                  aria-hidden="true"
+                />
               </button>
 
               {showStatusCheck && (

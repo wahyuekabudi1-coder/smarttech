@@ -27,18 +27,35 @@ export interface DemoAccessSessionPayload {
   exp: number;
 }
 
-const DEMO_SIGNING_SECRET =
-  process.env.DEMO_SESSION_SECRET && process.env.DEMO_SESSION_SECRET.trim().length >= 16
-    ? process.env.DEMO_SESSION_SECRET.trim()
-    : process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16
-    ? `${process.env.SESSION_SECRET.trim()}:demo-gate`
-    : crypto.randomBytes(32).toString('hex');
+function resolveDemoSigningSecret(): string {
+  if (process.env.DEMO_SESSION_SECRET && process.env.DEMO_SESSION_SECRET.trim().length >= 16) {
+    return process.env.DEMO_SESSION_SECRET.trim();
+  }
+  if (process.env.SESSION_SECRET && process.env.SESSION_SECRET.trim().length >= 16) {
+    return `${process.env.SESSION_SECRET.trim()}:demo-gate`;
+  }
+  // Deterministic cross-instance fallback derived from deployment env secrets so serverless instances
+  // verify the same signed cookies consistently even when DEMO_SESSION_SECRET is not explicitly set.
+  const seedMaterial =
+    process.env.DATABASE_URL?.trim() ||
+    process.env.POSTGRES_URL?.trim() ||
+    process.env.ADMIN_PASSWORD_HASH?.trim() ||
+    process.env.ADMIN_EMAIL?.trim() ||
+    'smart-tech-digital-indonesia-private-demo-gate-v1';
+  return crypto
+    .createHmac('sha256', 'smarttech:demo-session-signing-key:v1')
+    .update(seedMaterial, 'utf8')
+    .digest('hex');
+}
+
+const DEMO_SIGNING_SECRET = resolveDemoSigningSecret();
 
 export const DEMO_SESSION_COOKIE_NAME = 'st_demo_access';
 export const DEMO_ACCESS_DURATION_HOURS = 168; // 7 × 24 hours
 export const DEMO_SESSION_TTL_MS = DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
-export const DEMO_CODE_EXPIRATION_HOURS_DEFAULT = 24; // Default 24 hours to redeem code
-export const DEMO_CODE_EXPIRATION_MS_DEFAULT = DEMO_CODE_EXPIRATION_HOURS_DEFAULT * 60 * 60 * 1000;
+// Unactivated codes do NOT expire merely from waiting to be redeemed unless Admin explicitly sets a deadline (> 0).
+export const DEMO_CODE_EXPIRATION_HOURS_DEFAULT = 0;
+export const DEMO_CODE_EXPIRATION_MS_DEFAULT = 0;
 export const DEMO_EXPIRING_SOON_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
 // Cookie max-age covers up to 30 days so admin extensions beyond 7 days remain seamlessly recognized
 // while authoritative expiration is ALWAYS checked against the persistent grant's expiresAt on the server.
@@ -57,16 +74,33 @@ function safeEqual(a: string, b: string): boolean {
 }
 
 /**
- * Normalizes a user-typed access code by stripping whitespace, converting to uppercase,
- * removing separators, and formatting into canonical `ST-XXXX-XXXX-XXXX` when 12 payload chars exist.
+ * Normalizes a user-typed or pasted access code by removing zero-width characters,
+ * trimming whitespace, converting to uppercase, handling Unicode dashes/copy-paste noise,
+ * and formatting into canonical `ST-XXXX-XXXX-XXXX`.
  */
 export function normalizeAccessCodeInput(raw: string): string {
-  const cleaned = String(raw || '')
-    .toUpperCase()
-    .replace(/[^A-Z0-9]/g, '');
+  const withoutInvisible = String(raw || '')
+    .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
+    .trim()
+    .toUpperCase();
+  if (!withoutInvisible) return '';
+
+  // If user pasted a WhatsApp snippet containing the code, extract the canonical ST-XXXX-XXXX-XXXX pattern
+  const embeddedMatch = withoutInvisible.match(
+    /\bST[\s\-–—−_]*([A-Z0-9]{4})[\s\-–—−_]*([A-Z0-9]{4})[\s\-–—−_]*([A-Z0-9]{4})\b/
+  );
+  if (embeddedMatch) {
+    return `ST-${embeddedMatch[1]}-${embeddedMatch[2]}-${embeddedMatch[3]}`;
+  }
+
+  const cleaned = withoutInvisible.replace(/[^A-Z0-9]/g, '');
   if (!cleaned) return '';
   if (cleaned.startsWith('ST') && cleaned.length === 14) {
     return `ST-${cleaned.slice(2, 6)}-${cleaned.slice(6, 10)}-${cleaned.slice(10, 14)}`;
+  }
+  // Support customers who accidentally omitted the leading "ST-" prefix when copying the 12-char body
+  if (!cleaned.startsWith('ST') && cleaned.length === 12) {
+    return `ST-${cleaned.slice(0, 4)}-${cleaned.slice(4, 8)}-${cleaned.slice(8, 12)}`;
   }
   if (cleaned.startsWith('ST') && cleaned.length === 10) {
     return `ST-${cleaned.slice(2, 6)}-${cleaned.slice(6, 10)}`;

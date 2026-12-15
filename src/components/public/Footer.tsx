@@ -1,8 +1,10 @@
 import React, { useState } from 'react';
+import { ArrowRight, KeyRound, Mail, ShieldCheck } from 'lucide-react';
 import {
   PortalQuickAccessPanel,
   type QuickAccessPortalType,
 } from './PortalQuickAccessPanel';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -73,31 +75,34 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 pb-10 border-b border-white/10">
           {/* Column 1: Official Brand Name & Description */}
           <div className="lg:col-span-4 space-y-3.5">
-            <div className="flex items-center gap-2.5">
+            <a
+              href="/"
+              onClick={(e) => handleAnchorLink(e, '/')}
+              className="inline-flex items-center gap-2.5 group"
+              aria-label="Smart Tech Digital Indonesia Home"
+            >
               <div className="h-9 w-9 rounded-lg bg-[#172554] ring-1 ring-white/15 flex items-center justify-center p-1.5 shrink-0">
                 <img
-                  src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                  src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
                   alt="Logo Smart Tech Digital Indonesia"
                   width="36"
                   height="36"
                   loading="lazy"
                   decoding="async"
                   className="w-full h-full object-contain block"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-                  }}
+                  onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
                 />
               </div>
-              <span className="font-heading font-bold text-base sm:text-lg text-white tracking-tight">
+              <span className="font-heading font-bold text-base sm:text-lg text-white group-hover:text-blue-soft tracking-tight transition-colors">
                 Smart Tech Digital Indonesia
               </span>
-            </div>
+            </a>
             <p className="text-slate-300 text-xs sm:text-sm max-w-xs leading-relaxed">
               Perusahaan teknologi yang menghadirkan Website Development, Mobile Application Development (Android &amp; iOS), serta Digital Marketing profesional untuk pertumbuhan bisnis di Indonesia.
             </p>
           </div>
 
-          {/* Column 2: Navigasi (Mirrors Header Order) */}
+          {/* Column 2: Navigasi (Mirrors Header Order & Consistent Labels) */}
           <div className="lg:col-span-2 space-y-3">
             <h4 className="font-heading font-semibold text-xs uppercase tracking-wider text-slate-400">
               Navigasi
@@ -130,12 +135,12 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               </li>
               <li>
                 <a href="/about" onClick={(e) => handleAnchorLink(e, '/about')} className="hover:text-white transition-colors">
-                  About
+                  About Us
                 </a>
               </li>
               <li>
                 <a href="/konsultasi" onClick={(e) => handleAnchorLink(e, '/konsultasi')} className="hover:text-white transition-colors">
-                  Contact
+                  Consultation
                 </a>
               </li>
               <li>
@@ -210,7 +215,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     onClick={() => openQuickPortal('admin')}
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-sm">admin_panel_settings</span>
+                    <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>Admin Portal</span>
                   </button>
                   <button
@@ -219,7 +224,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     onClick={() => openQuickPortal('client')}
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
-                    <span className="material-symbols-outlined text-sm">lock_open</span>
+                    <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>Client Portal</span>
                   </button>
                 </div>
@@ -235,9 +240,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     Malang, Jawa Timur, Indonesia
                   </p>
                   <div className="flex items-center gap-2">
-                    <span className="material-symbols-outlined text-blue-soft text-base" aria-hidden="true">
-                      mail
-                    </span>
+                    <Mail className="w-4 h-4 text-blue-soft shrink-0" aria-hidden="true" />
                     <a
                       href="mailto:halo@smarttech.id"
                       className="hover:text-white transition-colors font-mono text-xs sm:text-sm"
@@ -249,12 +252,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     <a
                       href="/konsultasi"
                       onClick={(e) => handleAnchorLink(e, '/konsultasi')}
-                      className="inline-flex items-center gap-1 text-xs font-semibold text-blue-soft hover:text-white transition-colors"
+                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-soft hover:text-white transition-colors"
                     >
                       <span>Mulai Konsultasi Proyek</span>
-                      <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                        arrow_forward
-                      </span>
+                      <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
                 </div>

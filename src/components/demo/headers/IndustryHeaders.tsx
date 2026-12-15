@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ArrowRight, Menu, X } from 'lucide-react';
 import type { DemoWebsiteConfig } from '../../../data/demoWebsites';
 import type { DemoFullWebsiteProfile } from '../../../data/demoFullWebsiteTypes';
 import { getIndustryBrand } from '../../../data/industryBrandConfig';
@@ -86,12 +87,14 @@ export const IndustryHeader: React.FC<IndustryHeaderProps> = ({ config, profile 
       onClick={() => setMenuOpen((prev) => !prev)}
       aria-expanded={menuOpen}
       aria-label="Toggle navigasi website"
-      className="lg:hidden p-2 border cursor-pointer shrink-0"
+      className="lg:hidden min-w-[40px] min-h-[40px] inline-flex items-center justify-center p-2 border cursor-pointer shrink-0"
       style={{ borderColor: palette.navBorder, borderRadius: shape.buttonRadius, color: palette.navInk }}
     >
-      <span className="material-symbols-outlined text-lg leading-none">
-        {menuOpen ? 'close' : 'menu'}
-      </span>
+      {menuOpen ? (
+        <X className="w-5 h-5 shrink-0" aria-hidden="true" />
+      ) : (
+        <Menu className="w-5 h-5 shrink-0" aria-hidden="true" />
+      )}
     </button>
   );
 
@@ -268,9 +271,7 @@ export const IndustryHeader: React.FC<IndustryHeaderProps> = ({ config, profile 
               }}
             >
               <span>{blueprint.headerCtaLabel}</span>
-              <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                arrow_forward
-              </span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
             {mobileToggle}
           </div>

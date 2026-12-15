@@ -46,29 +46,41 @@ function walkFiles(dir: string): string[] {
 }
 
 async function runTests() {
-  // 1. Verify all 11 boutique images & 4 mobile images exist in public/ and match src/assets/images/
+  // 1. Verify all 11 boutique images & 4 mobile images exist in public/ with responsive WebP variants,
+  //    and verify unused duplicate src/assets/images/ directory has been safely removed.
+  assert.ok(
+    !fs.existsSync(path.join(ROOT_DIR, 'src/assets/images')),
+    'Unused duplicate src/assets/images directory must be removed'
+  );
+
   for (const file of EXPECTED_BOUTIQUE_FILES) {
-    const srcFile = path.join(ROOT_DIR, 'src/assets/images', file);
     const pubFile = path.join(ROOT_DIR, 'public/images/demo/boutique', file);
-    assert.ok(fs.existsSync(srcFile), `Original source file missing: ${srcFile}`);
     assert.ok(fs.existsSync(pubFile), `Public boutique file missing: ${pubFile}`);
-    assert.equal(
-      fs.statSync(pubFile).size,
-      fs.statSync(srcFile).size,
-      `Size mismatch for boutique image ${file}`
-    );
+    assert.ok(fs.statSync(pubFile).size > 10000, `Public boutique file appears empty: ${file}`);
+    const base = file.replace(/\.jpg$/i, '');
+    for (const width of [480, 800, 1200]) {
+      const webpFile = path.join(ROOT_DIR, 'public/images/demo/boutique/opt', `${base}-${width}w.webp`);
+      assert.ok(fs.existsSync(webpFile), `Optimized boutique WebP missing: ${webpFile}`);
+      assert.ok(
+        fs.statSync(webpFile).size < fs.statSync(pubFile).size,
+        `Optimized WebP ${base}-${width}w.webp should be smaller than original JPG`
+      );
+    }
   }
 
   for (const file of EXPECTED_MOBILE_FILES) {
-    const srcFile = path.join(ROOT_DIR, 'src/assets/images', file);
     const pubFile = path.join(ROOT_DIR, 'public/images/demo/mobile', file);
-    assert.ok(fs.existsSync(srcFile), `Original source file missing: ${srcFile}`);
     assert.ok(fs.existsSync(pubFile), `Public mobile file missing: ${pubFile}`);
-    assert.equal(
-      fs.statSync(pubFile).size,
-      fs.statSync(srcFile).size,
-      `Size mismatch for mobile image ${file}`
-    );
+    assert.ok(fs.statSync(pubFile).size > 10000, `Public mobile file appears empty: ${file}`);
+    const base = file.replace(/\.jpg$/i, '');
+    for (const width of [480, 800, 1200]) {
+      const webpFile = path.join(ROOT_DIR, 'public/images/demo/mobile/opt', `${base}-${width}w.webp`);
+      assert.ok(fs.existsSync(webpFile), `Optimized mobile WebP missing: ${webpFile}`);
+      assert.ok(
+        fs.statSync(webpFile).size < fs.statSync(pubFile).size,
+        `Optimized WebP ${base}-${width}w.webp should be smaller than original JPG`
+      );
+    }
   }
 
   // 2. Verify zero /src/assets/images/ references remain in src/ (excluding backend migration normalizer itself) or data/admin_store.json

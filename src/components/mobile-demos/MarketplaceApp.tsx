@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import {
   INITIAL_MARKETPLACE_PRODUCTS,
   INITIAL_MARKETPLACE_STORES,
@@ -396,7 +397,7 @@ export const MarketplaceApp: React.FC<MarketplaceAppProps> = ({
               onClick={() => setActiveProductId(null)}
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-base">arrow_back</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Katalog</span>
             </button>
 
@@ -667,7 +668,7 @@ export const MarketplaceApp: React.FC<MarketplaceAppProps> = ({
                   className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
                   aria-label="Kembali ke keranjang"
                 >
-                  <span className="material-symbols-outlined text-lg">arrow_back</span>
+                  <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <div>
                   <h2 className="font-heading font-bold text-base text-slate-900">
@@ -1267,9 +1268,10 @@ export const MarketplaceApp: React.FC<MarketplaceAppProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/demos')}
-              className="min-h-[40px] inline-flex items-center text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer shrink-0"
+              className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer shrink-0"
             >
-              ← Showcase
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Showcase</span>
             </button>
             <span className="text-slate-300 shrink-0" aria-hidden="true">
               /

@@ -1,4 +1,7 @@
 import React, { useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface PrivacyPolicyViewProps {
   onNavigate: (path: string) => void;
@@ -66,12 +69,13 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
           >
             <div className="h-9 w-9 rounded-lg bg-[#172554] p-1.5 flex items-center justify-center shrink-0">
               <img
-                src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
                 alt="Smart Tech Digital Indonesia"
+                width="36"
+                height="36"
+                decoding="async"
                 className="w-full h-full object-contain block"
-                onError={(e) => {
-                  (e.currentTarget as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-                }}
+                onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
               />
             </div>
             <div className="min-w-0">
@@ -89,13 +93,20 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
             onClick={() => onNavigate('/')}
             className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] transition-colors shrink-0 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Back</span>
           </button>
         </div>
       </header>
 
-      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-10 sm:py-14 space-y-8">
+      <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
+        <PageBreadcrumb
+          items={[
+            { label: 'Home', href: '/' },
+            { label: 'Privacy Policy' },
+          ]}
+          onNavigate={onNavigate}
+        />
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-10">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#2F70F2] mb-3">
             <span className="w-2 h-2 rounded-full bg-[#00D2D3]" />

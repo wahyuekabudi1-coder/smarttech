@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { ArrowLeft } from 'lucide-react';
 
 interface PortalAccessInfoPayload {
   enabled: boolean;
@@ -483,7 +484,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       onClick={handleBackToLogin}
                       className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                     >
-                      <span className="material-symbols-outlined text-base">arrow_back</span>
+                      <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                       <span>Back to Login</span>
                     </button>
                   </div>

@@ -1,5 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ArrowUpRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Language } from '../../i18n';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 import {
   PRICING_PACKAGES,
   PRICING_COMPARISON_ROWS,
@@ -164,6 +166,18 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
       className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
     >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+        {asPage && (
+          <PageBreadcrumb
+            className="mb-6"
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'Pricing', href: '/pricing/website-development' },
+              { label: 'Website Development Pricing' },
+            ]}
+            onNavigate={onNavigate}
+          />
+        )}
+
         {/* Category Switcher Bar (Clean separation of all 3 business lines) */}
         {onNavigate && (
           <div className="flex justify-center mb-7">
@@ -232,7 +246,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 className="inline-flex items-center gap-1 text-[#2F70F2] hover:underline"
               >
                 <span>{isId ? 'Lihat Detail Layanan Website Development' : 'Explore Website Development Services'}</span>
-                <span className="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </a>
               <a
                 href="/demos"
@@ -386,9 +400,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     }`}
                   >
                     <span>{pkg.ctaLabel}</span>
-                    <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
 
                   <button
@@ -418,7 +430,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             aria-label="Paket sebelumnya"
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">chevron_left</span>
+            <ChevronLeft className="w-5 h-5 shrink-0" aria-hidden="true" />
           </button>
 
           <div className="flex items-center gap-2" role="tablist" aria-label="Posisi kartu paket">
@@ -444,7 +456,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             aria-label="Paket berikutnya"
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-lg">chevron_right</span>
+            <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
           </button>
         </div>
 
@@ -467,12 +479,16 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             <button
               type="button"
               onClick={() => setShowComparison((prev) => !prev)}
+              aria-expanded={showComparison}
               className="self-start sm:self-auto px-4 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#171E24] hover:border-[#2F70F2] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
             >
               <span>{showComparison ? 'Sembunyikan Tabel' : 'Tampilkan Tabel Perbandingan'}</span>
-              <span className="material-symbols-outlined text-base" aria-hidden="true">
-                {showComparison ? 'expand_less' : 'expand_more'}
-              </span>
+              <ChevronDown
+                className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
+                  showComparison ? 'rotate-180' : 'rotate-0'
+                }`}
+                aria-hidden="true"
+              />
             </button>
           </div>
 
@@ -628,9 +644,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 className="px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span>Konsultasikan Proyek Anda</span>
-                <span className="material-symbols-outlined text-base" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -659,9 +673,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 className="w-full sm:w-auto self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center sm:text-left"
               >
                 <span>Butuh Jasa Google Ads? Lihat Digital Marketing Pricing</span>
-                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             )}
           </div>
@@ -683,14 +695,12 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
                       {faq.question}
                     </span>
-                    <span
-                      className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
-                        isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                    <ChevronDown
+                      className={`w-5 h-5 transition-transform duration-200 shrink-0 ${
+                        isOpen ? 'rotate-180 text-[#2F70F2]' : 'rotate-0 text-slate-400'
                       }`}
                       aria-hidden="true"
-                    >
-                      expand_more
-                    </span>
+                    />
                   </button>
                   <div
                     className={
@@ -892,9 +902,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                             {demo.businessName}
                           </div>
                         </div>
-                        <span className="material-symbols-outlined text-base text-slate-400 group-hover:text-[#2F70F2] transition-colors shrink-0">
-                          arrow_outward
-                        </span>
+                        <ArrowUpRight className="w-4 h-4 text-slate-400 group-hover:text-[#2F70F2] transition-colors shrink-0" aria-hidden="true" />
                       </button>
                     ))}
                   </div>
@@ -925,7 +933,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <span>{activePackage.ctaLabel}</span>
-                  <span className="material-symbols-outlined text-[15px] shrink-0">arrow_forward</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
               </div>
             </div>

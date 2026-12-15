@@ -1,15 +1,19 @@
 import React from 'react';
 import { type Language, translations } from '../../i18n';
+import { resolveResponsiveImage } from '../../lib/imageOptimization';
+import type { PortfolioMediaOverride } from '../../types';
 
 interface PortfolioSectionProps {
   currentLang: Language;
   onOpenProject: (key: string) => void;
+  portfolioImages?: Record<string, PortfolioMediaOverride>;
   asPage?: boolean;
 }
 
 export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
   currentLang,
   onOpenProject,
+  portfolioImages,
   asPage = false,
 }) => {
   const t = translations[currentLang];
@@ -76,27 +80,55 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
 
         {/* 4 Projects Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {projects.map((p) => (
-            <div
-              key={p.key}
-              className="bg-ice rounded-2xl border border-neutral-border overflow-hidden group hover:border-blue transition-all shadow-xs hover:shadow-md flex flex-col"
-            >
-              <div className="h-64 sm:h-72 overflow-hidden relative bg-neutral-subtle">
-                <img
-                  src={p.image}
-                  alt={`${p.title} — ${p.tag} oleh Smart Tech Digital Indonesia`}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
-                  onError={(e) => {
-                    (e.target as HTMLImageElement).src =
-                      'https://lh3.googleusercontent.com/aida-public/AB6AXuA3wyt7kB-1v5b3v1mfAKHLdomzey2Fn1xoIL9SzxrffvCStZaaA2yH41k8JsyV43jvpAwDfgqUgi1hJmhqM5InAdGnlEYz7Kj1Yu0uT-WhYhBrnxFBCjkiym0a-bR7VQjhYxIf0ObBi2P5L2ifF0DWBzXIzfV0QlAqeswW21uaP7eF67yvnwfkcmuoUWZY5VNgmmeY4BATSuegv4CmkRggV9BCc4yLU0Ft0HOmvYWMVZZmSwJ6no1q_A';
-                  }}
-                />
-                <div className="absolute top-4 left-4 font-mono text-[11px] bg-white text-navy font-semibold px-3 py-1 rounded-md border border-neutral-border shadow-xs">
-                  {p.tag}
+          {projects.map((p) => {
+            const override = portfolioImages?.[p.key];
+            const effectiveSrc = override?.url || p.image;
+            const resolved = resolveResponsiveImage(
+              effectiveSrc,
+              '(max-width: 768px) 94vw, 48vw',
+              override?.variants
+            );
+            return (
+              <div
+                key={p.key}
+                className="bg-ice rounded-2xl border border-neutral-border overflow-hidden group hover:border-blue transition-all shadow-xs hover:shadow-md flex flex-col"
+              >
+                <div className="h-64 sm:h-72 overflow-hidden relative bg-neutral-subtle">
+                  <picture className="contents">
+                    {resolved?.webpSrcSet && (
+                      <source
+                        type="image/webp"
+                        srcSet={resolved.webpSrcSet}
+                        sizes={resolved.sizes}
+                      />
+                    )}
+                    <img
+                      src={resolved?.fallbackSrc || effectiveSrc}
+                      alt={`${p.title} — ${p.tag} oleh Smart Tech Digital Indonesia`}
+                      loading="lazy"
+                      decoding="async"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      onError={(e) => {
+                        const img = e.currentTarget as HTMLImageElement;
+                        const step = Number(img.dataset.fallbackStep || '0');
+                        if (step === 0 && effectiveSrc !== p.image) {
+                          img.dataset.fallbackStep = '1';
+                          img.src = p.image;
+                          return;
+                        }
+                        if (step < 2) {
+                          img.dataset.fallbackStep = '2';
+                          img.dataset.fallbackApplied = '1';
+                          img.src =
+                            'https://lh3.googleusercontent.com/aida-public/AB6AXuA3wyt7kB-1v5b3v1mfAKHLdomzey2Fn1xoIL9SzxrffvCStZaaA2yH41k8JsyV43jvpAwDfgqUgi1hJmhqM5InAdGnlEYz7Kj1Yu0uT-WhYhBrnxFBCjkiym0a-bR7VQjhYxIf0ObBi2P5L2ifF0DWBzXIzfV0QlAqeswW21uaP7eF67yvnwfkcmuoUWZY5VNgmmeY4BATSuegv4CmkRggV9BCc4yLU0Ft0HOmvYWMVZZmSwJ6no1q_A';
+                        }
+                      }}
+                    />
+                  </picture>
+                  <div className="absolute top-4 left-4 font-mono text-[11px] bg-white text-navy font-semibold px-3 py-1 rounded-md border border-neutral-border shadow-xs">
+                    {p.tag}
+                  </div>
                 </div>
-              </div>
               <div className="p-6 flex flex-col justify-between flex-1 gap-4 bg-white">
                 <div>
                   <h3 className="font-heading font-bold text-xl text-navy">{p.title}</h3>
@@ -115,7 +147,8 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                 </div>
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </section>

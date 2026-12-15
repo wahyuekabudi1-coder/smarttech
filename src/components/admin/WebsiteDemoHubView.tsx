@@ -3,17 +3,21 @@ import { DemoManagementView } from './DemoManagementView';
 import { DemoLeadsView } from './DemoLeadsView';
 import { SettingsView } from './SettingsView';
 
+import type { PortfolioMediaOverride } from '../../types';
+
 export type WebsiteDemoTab = 'catalog' | 'access-168h' | 'public-content';
 
 interface WebsiteDemoHubViewProps {
   initialTab?: WebsiteDemoTab;
   onNavigate: (path: string) => void;
+  onPortfolioUpdated?: (portfolioImages: Record<string, PortfolioMediaOverride>) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 export const WebsiteDemoHubView: React.FC<WebsiteDemoHubViewProps> = ({
   initialTab = 'catalog',
   onNavigate,
+  onPortfolioUpdated,
   onToast,
 }) => {
   const [activeTab, setActiveTab] = useState<WebsiteDemoTab>(initialTab);
@@ -102,6 +106,7 @@ export const WebsiteDemoHubView: React.FC<WebsiteDemoHubViewProps> = ({
       {activeTab === 'public-content' && (
         <SettingsView
           sectionMode="public-content"
+          onPortfolioUpdated={onPortfolioUpdated}
           onNavigate={onNavigate}
           onToast={onToast}
         />

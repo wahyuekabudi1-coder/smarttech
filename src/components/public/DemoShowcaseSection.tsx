@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import { type Language } from '../../i18n';
 import {
   DEMO_CATEGORIES,
@@ -13,6 +14,7 @@ import {
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
 import { ELANE_IMAGES } from '../../data/elaneBoutique';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 
 interface DemoShowcaseSectionProps {
   currentLang: Language;
@@ -128,6 +130,17 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
       className="py-16 lg:py-20 bg-ice overflow-x-clip"
     >
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+        {asPage && (
+          <PageBreadcrumb
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'Demo Website & Aplikasi' },
+            ]}
+            onNavigate={onNavigate}
+            className="mb-5"
+          />
+        )}
+
         {/* Top Showcase Header */}
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-5 mb-8">
           <div className="max-w-2xl">
@@ -360,6 +373,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         alt="Fashion Rental & Boutique Website — ÉLANE BOUTIQUE"
                         accentColor="#6D263D"
                         fallbackLabel="ÉLANE BOUTIQUE"
+                        sizes="(max-width: 1024px) 94vw, 42vw"
                         className="w-full h-full object-cover object-[50%_20%] group-hover:scale-[1.03] transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#241A18]/75 via-[#241A18]/20 to-transparent" />
@@ -403,9 +417,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-5 rounded-lg bg-[#6D263D] hover:bg-[#531C2E] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
                             <span>View Demo</span>
-                            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                              arrow_forward
-                            </span>
+                            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                           </button>
 
                           <button
@@ -492,6 +504,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         alt={`${demo.businessName} — ${demo.categoryTitle}`}
                         accentColor={demo.accentColor}
                         fallbackLabel={demo.businessName}
+                        sizes="(max-width: 640px) 84vw, (max-width: 1024px) 48vw, 400px"
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-navy/80 via-navy/20 to-transparent" />
@@ -531,9 +544,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             className="inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-4 rounded-lg bg-navy hover:bg-blue text-white text-xs font-semibold transition-colors cursor-pointer"
                           >
                             <span>View Demo</span>
-                            <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                              arrow_forward
-                            </span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
 
                           <button
@@ -548,9 +559,10 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                          className="min-h-[36px] text-[11px] font-medium text-blue hover:text-blue-hover transition-colors cursor-pointer block text-left"
+                          className="min-h-[36px] text-[11px] font-medium text-blue hover:text-blue-hover transition-colors cursor-pointer inline-flex items-center gap-1 text-left"
                         >
-                          Ajukan Akses Demo (7 Hari) →
+                          <span>Ajukan Akses Demo (7 Hari)</span>
+                          <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -600,6 +612,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         alt={app.name}
                         accentColor={app.accentColor}
                         fallbackLabel={app.name}
+                        sizes="(max-width: 1024px) 94vw, 600px"
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-transparent" />
@@ -640,17 +653,16 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-navy hover:bg-blue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
                             <span>View Demo</span>
-                            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                              arrow_forward
-                            </span>
+                            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                           </button>
 
                           <button
                             type="button"
                             onClick={() => onNavigate(`/demo/${app.slug}`)}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start px-3 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
+                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start gap-1 px-3 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
                           >
-                            Ajukan Akses Demo →
+                            <span>Ajukan Akses Demo</span>
+                            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
                         </div>
 
@@ -713,9 +725,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             className="w-full sm:w-auto min-h-[44px] text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center justify-center sm:justify-end gap-1.5 cursor-pointer text-center sm:text-right"
           >
             <span>Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus</span>
-            <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-              arrow_forward
-            </span>
+            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
       </div>

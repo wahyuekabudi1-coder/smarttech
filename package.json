@@ -11,12 +11,17 @@
     "test": "node test/artopay.test.ts && node test/audit.test.ts && node test/demo.test.ts && tsx test/preview_smoke.test.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-s3": "^3.1190.0",
+    "@supabase/supabase-js": "^2.120.0",
+    "@types/multer": "^2.3.0",
     "@types/pg": "^8.23.1",
     "express": "^4.21.2",
     "lucide-react": "^1.56.0",
+    "multer": "^2.5.0",
     "pg": "^8.23.1",
     "react": "^19.3.0",
     "react-dom": "^19.3.0",
+    "sharp": "^0.35.6",
     "tsx": "^4.23.15"
   },
   "devDependencies": {

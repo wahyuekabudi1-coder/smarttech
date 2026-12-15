@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 import type { DemoWebsiteConfig } from '../../../../data/demoWebsites';
 import type { SimulationSummary } from '../DemoPrimitives';
 import {
@@ -398,7 +399,7 @@ export const DemoCheckoutFlow: React.FC<DemoCheckoutFlowProps> = ({
               className="w-full py-4 px-6 rounded-2xl bg-blue hover:bg-blue-hover text-white font-extrabold text-sm shadow-md transition-colors cursor-pointer flex items-center justify-center gap-2"
             >
               <span>{profile.payNowButtonLabel}</span>
-              <span className="material-symbols-outlined text-lg">arrow_forward</span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </form>

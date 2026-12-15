@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
-import type { ActivityLog } from '../../types';
+import { ArrowDown, ArrowRight, ArrowUp } from 'lucide-react';
+import type { ActivityLog, MediaAssetRecord, PortfolioMediaOverride } from '../../types';
 import type {
   PricingPackageConfig,
   MobileAppPackageConfig,
@@ -9,20 +10,23 @@ import type {
 import { formatPackagePrice } from '../../data/pricingPackages';
 import type { ServiceCatalogItem, ServiceLineCategory } from '../../data/servicesCatalog';
 import { adminFetch } from '../../lib/adminAuthClient';
-
 import type { AdminUserInfo } from '../../lib/adminAuthClient';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
+import { MediaManagerPanel, type AdminMediaStorageStatus } from './MediaManagerPanel';
 
 interface SettingsViewProps {
   sectionMode?: 'settings' | 'public-content';
   adminUser?: AdminUserInfo | null;
   logoVersion?: number;
-  onLogoUpdated?: (newVersion: number) => void;
+  onLogoUpdated?: (newVersion: number, nextUrl?: string) => void;
+  onPortfolioUpdated?: (portfolioImages: Record<string, PortfolioMediaOverride>) => void;
   onNavigate?: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
 type SettingsTab =
   | 'company'
+  | 'media-storage'
   | 'users-roles'
   | 'portal-security'
   | 'integrations'
@@ -37,6 +41,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   adminUser,
   logoVersion = 1,
   onLogoUpdated,
+  onPortfolioUpdated,
   onNavigate,
   onToast,
 }) => {
@@ -57,46 +62,242 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const [savingDmPricing, setSavingDmPricing] = useState(false);
   const [savingServices, setSavingServices] = useState(false);
 
-  // Official Logo Upload state (moved from Overview into Company Profile Settings)
-  const [selectedLogoBase64, setSelectedLogoBase64] = useState<string | null>(null);
+  // Official Logo Upload state (Cloudflare R2 + WebP optimization)
+  const [selectedLogoFile, setSelectedLogoFile] = useState<File | null>(null);
+  const [selectedLogoPreview, setSelectedLogoPreview] = useState<string | null>(null);
   const [logoFileDetails, setLogoFileDetails] = useState<string | null>(null);
   const [isUploadingLogo, setIsUploadingLogo] = useState(false);
+  const [logoUploadError, setLogoUploadError] = useState<string | null>(null);
+  const [logoUploadSuccess, setLogoUploadSuccess] = useState<string | null>(null);
+  const [activeLogoUrl, setActiveLogoUrl] = useState<string | null>(null);
+
+  // Company / Admin Profile Image upload state
+  const [activeProfileImageUrl, setActiveProfileImageUrl] = useState<string | null>(null);
+  const [isUploadingProfileImage, setIsUploadingProfileImage] = useState(false);
+  const [profileUploadError, setProfileUploadError] = useState<string | null>(null);
+  const [profileUploadSuccess, setProfileUploadSuccess] = useState<string | null>(null);
+
+  // Cloudflare R2 Storage & Media Library state
+  const [mediaStorageStatus, setMediaStorageStatus] = useState<AdminMediaStorageStatus | null>(null);
+  const [mediaAssets, setMediaAssets] = useState<MediaAssetRecord[]>([]);
+  const [portfolioImages, setPortfolioImages] = useState<Record<string, PortfolioMediaOverride>>({});
 
   useEffect(() => {
     setActiveTab(sectionMode === 'public-content' ? 'pricing' : 'company');
   }, [sectionMode]);
 
+  const refreshMediaLibrary = async () => {
+    try {
+      const [statusRes, mediaRes] = await Promise.all([
+        adminFetch('/api/admin/media/status').catch(() => null),
+        adminFetch('/api/admin/media').catch(() => null),
+      ]);
+      if (statusRes && statusRes.ok) {
+        const stJson = await statusRes.json();
+        if (stJson?.success && stJson?.data) {
+          setMediaStorageStatus(stJson.data as AdminMediaStorageStatus);
+        }
+      }
+      if (mediaRes && mediaRes.ok) {
+        const mJson = await mediaRes.json();
+        if (mJson?.success && mJson?.data) {
+          setMediaAssets(Array.isArray(mJson.data.assets) ? mJson.data.assets : []);
+          const nextPortfolio = mJson.data.portfolioImages || {};
+          setPortfolioImages(nextPortfolio);
+          onPortfolioUpdated?.(nextPortfolio);
+          if (mJson.data.logoUrl) setActiveLogoUrl(mJson.data.logoUrl);
+          if (mJson.data.profileImageUrl) setActiveProfileImageUrl(mJson.data.profileImageUrl);
+          if (mJson.data.storageStatus) {
+            setMediaStorageStatus(mJson.data.storageStatus as AdminMediaStorageStatus);
+          }
+        }
+      }
+    } catch {
+      // ignore non-blocking media status refresh errors
+    }
+  };
+
   const handleLogoFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    setLogoUploadError(null);
+    setLogoUploadSuccess(null);
     if (!file) return;
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      const msg = 'Format logo tidak didukung. Gunakan file PNG, JPG, atau WebP.';
+      setLogoUploadError(msg);
+      onToast('Format Tidak Didukung', msg, 'error');
+      e.target.value = '';
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      const msg = 'Ukuran file logo melebihi batas maksimal 2 MB.';
+      setLogoUploadError(msg);
+      onToast('Ukuran File Terlalu Besar', msg, 'error');
+      e.target.value = '';
+      return;
+    }
+    setSelectedLogoFile(file);
     const reader = new FileReader();
     reader.onload = (event) => {
-      setSelectedLogoBase64(event.target?.result as string);
+      setSelectedLogoPreview(event.target?.result as string);
       setLogoFileDetails(`${file.name} (${Math.round(file.size / 1024)} KB)`);
     };
     reader.readAsDataURL(file);
   };
 
   const handleSaveLogo = async () => {
-    if (!selectedLogoBase64) return;
+    if (!selectedLogoFile && !selectedLogoPreview) return;
+    setLogoUploadError(null);
+    setLogoUploadSuccess(null);
+    if (mediaStorageStatus && !mediaStorageStatus.writable) {
+      const msg =
+        mediaStorageStatus.message ||
+        'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif dan aman.';
+      setLogoUploadError(msg);
+      onToast('Supabase Storage Belum Dikonfigurasi', msg, 'info');
+      return;
+    }
     setIsUploadingLogo(true);
     try {
-      const res = await adminFetch('/api/upload-logo', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ imageData: selectedLogoBase64 }),
-      });
-      const resData = await res.json();
-      if (resData.success) {
-        onToast('Logo Diperbarui', 'Logo resmi Smart Tech berhasil diperbarui di seluruh halaman.');
-        onLogoUpdated?.(Date.now());
+      let res: Response;
+      if (selectedLogoFile) {
+        const formData = new FormData();
+        formData.append('file', selectedLogoFile);
+        formData.append('category', 'logo');
+        formData.append('entityKey', 'brand-logo');
+        res = await adminFetch('/api/upload-logo', {
+          method: 'POST',
+          body: formData,
+        });
       } else {
-        onToast('Gagal Upload Logo', resData.error || 'Terjadi kesalahan sistem.', 'error');
+        res = await adminFetch('/api/upload-logo', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ imageData: selectedLogoPreview }),
+        });
+      }
+      const resData = await res.json();
+      if (res.ok && resData.success) {
+        const nextVersion = Number(resData.version) || Date.now();
+        const nextUrl = typeof resData.url === 'string' ? resData.url : undefined;
+        setSelectedLogoFile(null);
+        setSelectedLogoPreview(null);
+        setLogoFileDetails(null);
+        if (nextUrl) setActiveLogoUrl(nextUrl);
+        const origKB = resData.data?.originalSizeBytes
+          ? Math.max(1, Math.round(resData.data.originalSizeBytes / 1024))
+          : null;
+        const savedKB = resData.data?.sizeBytes
+          ? Math.max(1, Math.round(resData.data.sizeBytes / 1024))
+          : null;
+        const providerLabel =
+          resData.storageProvider === 'supabase-storage'
+            ? 'Supabase Storage'
+            : 'Mode Lokal Development';
+        setLogoUploadSuccess(
+          `Logo berhasil diunggah ke ${providerLabel} dalam format WebP${
+            origKB && savedKB ? ` (${origKB} KB → ${savedKB} KB)` : ''
+          }.`
+        );
+        onLogoUpdated?.(nextVersion, nextUrl);
+        await refreshMediaLibrary();
+      } else if (
+        res.status === 503 ||
+        res.status === 501 ||
+        resData.code === 'SUPABASE_STORAGE_NOT_CONFIGURED' ||
+        resData.code === 'SERVERLESS_STORAGE_REQUIRED'
+      ) {
+        const errMsg =
+          resData.error ||
+          'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif.';
+        setLogoUploadError(errMsg);
+        if (Array.isArray(resData.missingEnvVars)) {
+          setMediaStorageStatus({
+            writable: false,
+            supabaseConfigured: false,
+            storageMode: 'serverless-unconfigured',
+            missingEnvVars: resData.missingEnvVars,
+            bucketName: 'smarttech-media',
+            publicBaseUrl: null,
+            serverless: true,
+            message: errMsg,
+          });
+        }
+        onToast('Supabase Storage Belum Dikonfigurasi', errMsg, 'info');
+      } else {
+        const errMsg = resData.error || 'Terjadi kesalahan saat mengunggah logo.';
+        setLogoUploadError(errMsg);
+        onToast('Upload Gagal', errMsg, 'error');
       }
     } catch {
-      onToast('Error', 'Koneksi gagal saat mengunggah logo.', 'error');
+      const errMsg = 'Koneksi ke server gagal saat mengunggah logo.';
+      setLogoUploadError(errMsg);
+      onToast('Error', errMsg, 'error');
     } finally {
       setIsUploadingLogo(false);
+    }
+  };
+
+  const handleProfileImageChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    setProfileUploadError(null);
+    setProfileUploadSuccess(null);
+    if (!file) return;
+
+    const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
+    if (!allowedTypes.includes(file.type)) {
+      const msg = 'Format gambar profil tidak didukung. Gunakan PNG, JPG, atau WebP.';
+      setProfileUploadError(msg);
+      onToast('Format Tidak Didukung', msg, 'error');
+      return;
+    }
+    if (file.size > 2 * 1024 * 1024) {
+      const msg = 'Ukuran gambar profil melebihi batas maksimal 2 MB.';
+      setProfileUploadError(msg);
+      onToast('Ukuran File Terlalu Besar', msg, 'error');
+      return;
+    }
+
+    setIsUploadingProfileImage(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      formData.append('category', 'profile');
+      formData.append('entityKey', 'company-profile');
+
+      const res = await adminFetch('/api/admin/media/upload', {
+        method: 'POST',
+        body: formData,
+      });
+      const json = await res.json();
+      if (res.ok && json.success && json.url) {
+        setActiveProfileImageUrl(json.url);
+        const savedKB = json.data?.sizeBytes
+          ? Math.max(1, Math.round(json.data.sizeBytes / 1024))
+          : null;
+        const providerLabel =
+          json.storageProvider === 'supabase-storage'
+            ? 'Supabase Storage'
+            : 'Mode Lokal Development';
+        const msg = `Foto profil disimpan ke ${providerLabel} dalam format WebP${
+          savedKB ? ` (${savedKB} KB)` : ''
+        }.`;
+        setProfileUploadSuccess(msg);
+        onToast('Foto Profil Diperbarui', msg, 'success');
+        await refreshMediaLibrary();
+      } else {
+        const msg = json.error || 'Gagal mengunggah gambar profil.';
+        setProfileUploadError(msg);
+        onToast('Gagal Upload Foto Profil', msg, 'error');
+      }
+    } catch {
+      const msg = 'Koneksi ke server gagal saat mengunggah foto profil.';
+      setProfileUploadError(msg);
+      onToast('Error', msg, 'error');
+    } finally {
+      setIsUploadingProfileImage(false);
     }
   };
 
@@ -113,13 +314,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const fetchAll = async () => {
     setLoading(true);
     try {
-      const [sRes, pRes, mobRes, dmRes, srvRes, lRes] = await Promise.all([
+      const [sRes, pRes, mobRes, dmRes, srvRes, lRes, mediaRes] = await Promise.all([
         adminFetch('/api/admin/settings'),
         adminFetch('/api/admin/pricing'),
         adminFetch('/api/admin/pricing/mobile-application'),
         adminFetch('/api/admin/pricing/digital-marketing'),
         adminFetch('/api/admin/services'),
         adminFetch('/api/admin/activity-logs'),
+        adminFetch('/api/admin/media').catch(() => null),
       ]);
       const [sData, pData, mobData, dmData, srvData, lData] = await Promise.all([
         sRes.json(),
@@ -129,12 +331,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         srvRes.json(),
         lRes.json(),
       ]);
-      if (sData.success) setSettings(sData.data);
+      if (sData.success) {
+        setSettings(sData.data);
+        if (sData.data?.logoUrl) setActiveLogoUrl(sData.data.logoUrl);
+        if (sData.data?.profileImageUrl) setActiveProfileImageUrl(sData.data.profileImageUrl);
+      }
       if (pData.success && Array.isArray(pData.data)) setPricingPackages(pData.data);
       if (mobData.success && Array.isArray(mobData.data)) setMobilePackages(mobData.data);
       if (dmData.success && Array.isArray(dmData.data)) setDmPackages(dmData.data);
       if (srvData.success && Array.isArray(srvData.data)) setServicesCatalog(srvData.data);
       if (lData.success) setLogs(lData.data || []);
+      if (mediaRes && mediaRes.ok) {
+        const mJson = await mediaRes.json();
+        if (mJson?.success && mJson?.data) {
+          setMediaAssets(Array.isArray(mJson.data.assets) ? mJson.data.assets : []);
+          const nextPortfolio = mJson.data.portfolioImages || {};
+          setPortfolioImages(nextPortfolio);
+          onPortfolioUpdated?.(nextPortfolio);
+          if (mJson.data.logoUrl) setActiveLogoUrl(mJson.data.logoUrl);
+          if (mJson.data.profileImageUrl) setActiveProfileImageUrl(mJson.data.profileImageUrl);
+          if (mJson.data.storageStatus) {
+            setMediaStorageStatus(mJson.data.storageStatus as AdminMediaStorageStatus);
+          }
+        }
+      }
     } catch (err) {
       console.error(err);
     } finally {
@@ -489,9 +709,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           { id: 'mobile-pricing', label: `Mobile App Pricing (${mobilePackages.length})` },
           { id: 'dm-pricing', label: `Digital Marketing Pricing (${dmPackages.length})` },
           { id: 'services', label: `Layanan Publik (${servicesCatalog.length})` },
+          { id: 'media-storage', label: `Media & Portfolio (${mediaAssets.length})` },
         ]
       : [
           { id: 'company', label: 'Company Profile' },
+          { id: 'media-storage', label: `Media & Supabase Storage (${mediaAssets.length})` },
           { id: 'users-roles', label: 'Users & Roles' },
           { id: 'portal-security', label: 'Client Portal & Security' },
           { id: 'integrations', label: 'Integrations & System' },
@@ -626,7 +848,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         title="Naikkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_upward</span>
+                        <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
@@ -635,7 +857,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         title="Turunkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_downward</span>
+                        <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                     </div>
 
@@ -853,17 +1075,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveMobilePackageOrder(idx, -1)}
                         disabled={idx === 0}
+                        title="Naikkan urutan"
+                        aria-label="Naikkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_upward</span>
+                        <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveMobilePackageOrder(idx, 1)}
                         disabled={idx === mobilePackages.length - 1}
+                        title="Turunkan urutan"
+                        aria-label="Turunkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_downward</span>
+                        <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                     </div>
 
@@ -1096,17 +1322,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveDmPackageOrder(idx, -1)}
                         disabled={idx === 0}
+                        title="Naikkan urutan"
+                        aria-label="Naikkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_upward</span>
+                        <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => moveDmPackageOrder(idx, 1)}
                         disabled={idx === dmPackages.length - 1}
+                        title="Turunkan urutan"
+                        aria-label="Turunkan urutan"
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
-                        <span className="material-symbols-outlined text-base block">arrow_downward</span>
+                        <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
                       </button>
                     </div>
 
@@ -1479,60 +1709,225 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             </div>
           </form>
 
-          {/* Official Brand Logo Upload (Relocated from Dashboard Overview) */}
+          {/* Official Brand Logo Upload (Supabase Storage + Auto WebP) */}
           <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
-            <div className="pb-3 border-b border-slate-100">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">
-                Logo Resmi Smart Tech
-              </h3>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Perbarui aset logo Smart Tech di header publik, footer, Admin Control Center, dan Client Portal secara otomatis.
-              </p>
+            <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h3 className="font-heading font-bold text-base text-[#171E24]">
+                  Logo Resmi Smart Tech
+                </h3>
+                <p className="text-xs text-slate-500 mt-0.5">
+                  Konversi otomatis ke WebP responsif dan tersimpan permanen di Supabase Storage (URL disimpan di PostgreSQL).
+                </p>
+              </div>
+              {mediaStorageStatus && (
+                <span
+                  className={`inline-flex items-center px-2.5 py-1 rounded-md text-[11px] font-semibold border shrink-0 ${
+                    mediaStorageStatus.supabaseConfigured
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : mediaStorageStatus.writable
+                        ? 'bg-blue-50 text-blue-800 border-blue-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'
+                  }`}
+                >
+                  {mediaStorageStatus.supabaseConfigured
+                    ? `Supabase Storage Aktif${mediaStorageStatus.bucketName ? ` (${mediaStorageStatus.bucketName})` : ''}`
+                    : mediaStorageStatus.writable
+                      ? 'Mode Lokal Development'
+                      : 'Supabase Storage Belum Dikonfigurasi'}
+                </span>
+              )}
             </div>
+
+            {mediaStorageStatus && !mediaStorageStatus.writable && (
+              <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 leading-relaxed space-y-1">
+                <strong className="font-semibold block">
+                  Supabase Storage Belum Dikonfigurasi
+                </strong>
+                <p>
+                  {mediaStorageStatus.message ||
+                    'Environment serverless Vercel bersifat read-only. Logo resmi aktif tetap menggunakan aset statis /images/smart-tech-logo.png hingga environment variables Supabase Storage diisi.'}
+                </p>
+                {mediaStorageStatus.missingEnvVars.length > 0 && (
+                  <p className="font-mono text-[11px]">
+                    Variabel belum diisi: {mediaStorageStatus.missingEnvVars.join(', ')}
+                  </p>
+                )}
+              </div>
+            )}
+
+            {logoUploadError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
+              >
+                <strong className="font-semibold">Upload Gagal:</strong> {logoUploadError}
+              </div>
+            )}
+
+            {logoUploadSuccess && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+                <strong className="font-semibold">Upload Berhasil:</strong> {logoUploadSuccess}
+              </div>
+            )}
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-5 items-center">
               <div className="md:col-span-4 flex flex-col items-center p-4 bg-[#F0F7FF] rounded-xl border border-slate-200">
                 <div className="w-20 h-20 rounded-xl bg-[#171E24] p-2.5 flex items-center justify-center">
                   <img
-                    src={selectedLogoBase64 || `/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                    src={
+                      selectedLogoPreview ||
+                      activeLogoUrl ||
+                      getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')
+                    }
                     alt="Pratinjau Logo Smart Tech"
+                    width="80"
+                    height="80"
+                    decoding="async"
                     className="w-full h-full object-contain"
-                    onError={(e) => {
-                      (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-                    }}
+                    onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
                   />
                 </div>
-                {logoFileDetails && (
-                  <span className="text-[11px] font-mono text-[#2F70F2] mt-2 text-center">
+                {logoFileDetails ? (
+                  <span className="text-[11px] font-mono text-[#2F70F2] mt-2 text-center break-all">
                     {logoFileDetails}
                   </span>
-                )}
+                ) : activeLogoUrl ? (
+                  <span className="text-[10px] font-mono text-slate-500 mt-2 text-center break-all line-clamp-2">
+                    {activeLogoUrl}
+                  </span>
+                ) : null}
               </div>
 
               <div className="md:col-span-8 space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#171E24] mb-1.5">
-                    Pilih File Logo Baru (PNG / SVG / JPG)
+                    Pilih File Logo Baru (PNG / JPG / WebP — Maks. 2 MB)
                   </label>
                   <input
                     type="file"
-                    accept="image/*"
+                    accept="image/png,image/jpeg,image/webp"
+                    disabled={
+                      isUploadingLogo || (mediaStorageStatus ? !mediaStorageStatus.writable : false)
+                    }
                     onChange={handleLogoFileChange}
-                    className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#2F70F2] file:text-white hover:file:bg-[#255ED4] file:cursor-pointer cursor-pointer border border-slate-200 rounded-lg p-1 bg-white"
+                    className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#2F70F2] file:text-white hover:file:bg-[#255ED4] file:cursor-pointer cursor-pointer border border-slate-200 rounded-lg p-1 bg-white disabled:opacity-50 disabled:cursor-not-allowed"
                   />
                 </div>
-                <button
-                  type="button"
-                  onClick={handleSaveLogo}
-                  disabled={!selectedLogoBase64 || isUploadingLogo}
-                  className="min-h-[40px] bg-[#171E24] hover:bg-[#2F70F2] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
-                >
-                  {isUploadingLogo ? 'Mengunggah...' : 'Terapkan Logo Baru'}
-                </button>
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleSaveLogo}
+                    disabled={
+                      (!selectedLogoFile && !selectedLogoPreview) ||
+                      isUploadingLogo ||
+                      (mediaStorageStatus ? !mediaStorageStatus.writable : false)
+                    }
+                    className="min-h-[40px] bg-[#171E24] hover:bg-[#2F70F2] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
+                  >
+                    {isUploadingLogo ? 'Mengonversi WebP & Mengunggah...' : 'Terapkan Logo Baru'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setActiveTab('media-storage')}
+                    className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
+                  >
+                    Kelola Portfolio &amp; Media Storage
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          {/* Company / Admin Profile Image Upload */}
+          <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
+            <div className="pb-3 border-b border-slate-100">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                Gambar Profil Perusahaan / Admin
+              </h3>
+              <p className="text-xs text-slate-500 mt-0.5">
+                Unggah gambar profil resmi (otomatis dikonversi ke WebP, maks. 2 MB) dengan URL permanen di PostgreSQL.
+              </p>
+            </div>
+
+            {profileUploadError && (
+              <div
+                role="alert"
+                className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
+              >
+                <strong className="font-semibold">Gagal Upload Profil:</strong> {profileUploadError}
+              </div>
+            )}
+
+            {profileUploadSuccess && (
+              <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
+                <strong className="font-semibold">Upload Berhasil:</strong> {profileUploadSuccess}
+              </div>
+            )}
+
+            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
+              <div className="w-16 h-16 rounded-full overflow-hidden border border-slate-200 bg-[#F0F7FF] flex items-center justify-center shrink-0">
+                {activeProfileImageUrl ? (
+                  <img
+                    src={activeProfileImageUrl}
+                    alt="Foto Profil Perusahaan"
+                    width="64"
+                    height="64"
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full h-full object-cover"
+                    onError={(e) => {
+                      e.currentTarget.style.display = 'none';
+                    }}
+                  />
+                ) : (
+                  <span className="font-heading font-bold text-lg text-[#2F70F2]">ST</span>
+                )}
+              </div>
+
+              <div className="flex-1 min-w-0 space-y-2">
+                <input
+                  type="file"
+                  accept="image/png,image/jpeg,image/webp"
+                  disabled={
+                    isUploadingProfileImage ||
+                    (mediaStorageStatus ? !mediaStorageStatus.writable : false)
+                  }
+                  onChange={handleProfileImageChange}
+                  className="block w-full text-xs text-slate-500 file:mr-3 file:py-2 file:px-3.5 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[#171E24] file:text-white hover:file:bg-[#2F70F2] file:cursor-pointer cursor-pointer border border-slate-200 rounded-lg p-1 bg-white disabled:opacity-50 disabled:cursor-not-allowed"
+                />
+                {isUploadingProfileImage ? (
+                  <p className="text-[11px] text-[#2F70F2] font-medium">
+                    Mengonversi ke WebP dan mengunggah gambar profil...
+                  </p>
+                ) : activeProfileImageUrl ? (
+                  <p className="text-[11px] font-mono text-slate-500 truncate">
+                    URL aktif: {activeProfileImageUrl}
+                  </p>
+                ) : (
+                  <p className="text-[11px] text-slate-500">
+                    Belum ada foto profil kustom yang diunggah.
+                  </p>
+                )}
               </div>
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB: MEDIA & CLOUDFLARE R2 STORAGE */}
+      {activeTab === 'media-storage' && (
+        <MediaManagerPanel
+          storageStatus={mediaStorageStatus}
+          mediaAssets={mediaAssets}
+          portfolioImages={portfolioImages}
+          onMediaUploaded={refreshMediaLibrary}
+          onPortfolioUpdated={(nextPortfolio) => {
+            setPortfolioImages(nextPortfolio);
+            onPortfolioUpdated?.(nextPortfolio);
+          }}
+          onToast={onToast}
+        />
       )}
 
       {/* TAB: USERS & ROLES */}
@@ -1620,9 +2015,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigate('/portal')}
-                className="text-[#2F70F2] font-semibold hover:underline cursor-pointer pt-1"
+                className="inline-flex items-center gap-1 text-[#2F70F2] font-semibold hover:underline cursor-pointer pt-1"
               >
-                Buka Client Portal &rarr;
+                <span>Buka Client Portal</span>
+                <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </button>
             )}
           </div>

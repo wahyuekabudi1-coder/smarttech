@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import type { Language } from './i18n';
 import type { AdminNotification, LeadSourceCategory } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
@@ -88,13 +89,48 @@ import { PortalLogin } from './components/portal/PortalLogin';
 import { PortalDashboard } from './components/portal/PortalDashboard';
 
 import { Toast, type ToastData } from './components/common/Toast';
+import { PageBreadcrumb } from './components/common/PageBreadcrumb';
+import {
+  getInitialLogoVersion,
+  persistLogoVersion,
+  setActiveBrandLogoUrl,
+} from './lib/imageOptimization';
+import type { PortfolioMediaOverride } from './types';
 
 export const App: React.FC = () => {
   const [currentPath, setCurrentPath] = useState(
     `${window.location.pathname || '/'}${window.location.search || ''}`
   );
   const [currentLang, setCurrentLang] = useState<Language>('id');
-  const [logoVersion, setLogoVersion] = useState<number>(Date.now());
+  const [logoVersion, setLogoVersion] = useState<number>(() => getInitialLogoVersion());
+  const [portfolioImages, setPortfolioImages] = useState<Record<string, PortfolioMediaOverride>>({});
+
+  // Hydrate permanent Supabase Storage / PostgreSQL media URLs non-blockingly with /public fallback
+  useEffect(() => {
+    let cancelled = false;
+    fetch('/api/public/media-config')
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json?.success || !json.data) return;
+        const { logoUrl, logoVersion: serverLogoVersion, portfolioImages: serverPortfolio } = json.data;
+        if (typeof logoUrl === 'string' && logoUrl.trim()) {
+          setActiveBrandLogoUrl(logoUrl);
+        }
+        if (typeof serverLogoVersion === 'number' && serverLogoVersion > 0) {
+          persistLogoVersion(serverLogoVersion);
+          setLogoVersion(serverLogoVersion);
+        }
+        if (serverPortfolio && typeof serverPortfolio === 'object') {
+          setPortfolioImages(serverPortfolio);
+        }
+      })
+      .catch(() => {
+        // Fallback silently to /public static assets
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   // Public Modals
   const [activeServiceKey, setActiveServiceKey] = useState<string | null>(null);
@@ -1178,7 +1214,13 @@ export const App: React.FC = () => {
     } else if (cleanPath === '/admin/website-demo' || cleanPath === '/admin/demos') {
       adminView = 'website-demo';
       breadcrumbs.push({ label: 'Website & Demo', path: '/admin/website-demo' });
-      subContent = <WebsiteDemoHubView onNavigate={navigate} onToast={addToast} />;
+      subContent = (
+        <WebsiteDemoHubView
+          onNavigate={navigate}
+          onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
+          onToast={addToast}
+        />
+      );
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
       breadcrumbs.push({ label: 'Settings', path: '/admin/settings' });
@@ -1187,10 +1229,15 @@ export const App: React.FC = () => {
           sectionMode="settings"
           adminUser={adminUser}
           logoVersion={logoVersion}
-          onLogoUpdated={(v) => {
+          onLogoUpdated={(v, nextUrl) => {
+            if (nextUrl) {
+              setActiveBrandLogoUrl(nextUrl);
+            }
+            persistLogoVersion(v);
             setLogoVersion(v);
             addToast('Logo Diperbarui', 'Logo resmi Smart Tech baru berhasil diterapkan.');
           }}
+          onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
           onNavigate={navigate}
           onToast={addToast}
         />
@@ -1240,11 +1287,22 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
-        <main className="pt-24 pb-16">
+        <main className="pt-20 pb-16">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-4">
+            <PageBreadcrumb
+              items={[
+                { label: 'Home', href: '/' },
+                { label: 'Portfolio' },
+              ]}
+              onNavigate={navigate}
+            />
+          </div>
           <PortfolioSection
             currentLang={currentLang}
             onOpenProject={(key) => setActiveProjectKey(key)}
+            portfolioImages={portfolioImages}
             asPage={true}
           />
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-12">
@@ -1286,7 +1344,7 @@ export const App: React.FC = () => {
                   className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
                 >
                   <span>Diskusikan Kebutuhan Anda</span>
-                  <span className="material-symbols-outlined text-base">arrow_forward</span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
               </div>
             </div>
@@ -1324,6 +1382,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main className="pt-16">
           <AboutSection
@@ -1365,6 +1424,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main>
           <ServicesCategoryPage
@@ -1388,6 +1448,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main>
           <ServicesCategoryPage
@@ -1411,6 +1472,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main>
           <ServicesCategoryPage
@@ -1439,6 +1501,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main className="pt-16">
           <PricingSection
@@ -1462,6 +1525,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main className="pt-16">
           <MobileAppPricingSection
@@ -1485,6 +1549,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main className="pt-16">
           <DigitalMarketingPricingSection
@@ -1509,8 +1574,18 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
-        <main className="pt-24 pb-16">
+        <main className="pt-20 pb-16">
+          <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-4">
+            <PageBreadcrumb
+              items={[
+                { label: 'Home', href: '/' },
+                { label: 'Consultation' },
+              ]}
+              onNavigate={navigate}
+            />
+          </div>
           <InquirySection
             currentLang={currentLang}
             prefillCategory={prefillCategory}
@@ -1590,6 +1665,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
         <main className="pt-16">
           <DemoShowcaseSection
@@ -1618,6 +1694,7 @@ export const App: React.FC = () => {
           onSetLang={setCurrentLang}
           onNavigate={navigate}
           logoVersion={logoVersion}
+          currentPath={cleanPath}
         />
 
         <main>
@@ -1680,6 +1757,7 @@ export const App: React.FC = () => {
         onSetLang={setCurrentLang}
         onNavigate={navigate}
         logoVersion={logoVersion}
+        currentPath={cleanPath}
       />
       <main className="flex-1 flex items-center justify-center px-4 sm:px-6 pt-28 pb-20">
         <div className="max-w-xl w-full bg-white rounded-2xl border border-neutral-border p-8 sm:p-10 text-center shadow-sm space-y-5">
@@ -1701,6 +1779,7 @@ export const App: React.FC = () => {
               }}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue hover:bg-blue-hover text-white text-sm font-semibold transition-colors"
             >
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Beranda</span>
             </a>
             <a
@@ -1712,6 +1791,7 @@ export const App: React.FC = () => {
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-ice hover:bg-slate-100 border border-neutral-border text-navy text-sm font-semibold transition-colors"
             >
               <span>Lihat Layanan</span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
             <a
               href="/konsultasi"

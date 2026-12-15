@@ -190,9 +190,10 @@ export const ElaneHeader: React.FC<ElaneHeaderProps> = ({
               >
                 <span>Shop</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 transition-transform duration-200 ${
-                    shopOpen ? 'rotate-180' : ''
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
+                    shopOpen ? 'rotate-180' : 'rotate-0'
                   }`}
+                  aria-hidden="true"
                 />
               </button>
 

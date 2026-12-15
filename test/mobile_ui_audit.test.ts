@@ -81,8 +81,8 @@ for (const rel of ['src/components/public/DemoAccessGate.tsx', 'src/components/p
     `${rel} must not request nonexistent /api/logo endpoint`
   );
   assert.ok(
-    src.includes('/public/images/smart-tech-logo.png'),
-    `${rel} must load official /public/images/smart-tech-logo.png`
+    src.includes('/images/smart-tech-logo.png'),
+    `${rel} must load official /images/smart-tech-logo.png`
   );
   assert.ok(
     src.includes('bg-[#172554]'),

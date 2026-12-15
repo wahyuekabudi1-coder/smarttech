@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import {
   MOBILE_APP_IMAGES,
   TUMPANG_FOOD_MERCHANTS,
@@ -588,7 +589,7 @@ export const TumpangGoApp: React.FC<TumpangGoAppProps> = ({
                     className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
                     aria-label="Kembali ke menu restoran"
                   >
-                    <span className="material-symbols-outlined text-lg">arrow_back</span>
+                    <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </button>
                   <div>
                     <h2 className="font-heading font-bold text-base text-slate-900">
@@ -719,7 +720,7 @@ export const TumpangGoApp: React.FC<TumpangGoAppProps> = ({
                     className="min-h-[44px] min-w-[44px] rounded-xl bg-white border border-slate-200 flex items-center justify-center cursor-pointer"
                     aria-label="Kembali ke daftar restoran"
                   >
-                    <span className="material-symbols-outlined text-lg">arrow_back</span>
+                    <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </button>
                   <div className="min-w-0">
                     <h2 className="font-heading font-bold text-base text-slate-900 truncate">
@@ -1124,7 +1125,7 @@ export const TumpangGoApp: React.FC<TumpangGoAppProps> = ({
                   onClick={() => setSelectedNiagaProduct(null)}
                   className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-base">arrow_back</span>
+                  <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                   <span>Kembali ke Katalog UMKM</span>
                 </button>
 
@@ -1496,9 +1497,10 @@ export const TumpangGoApp: React.FC<TumpangGoAppProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/demos')}
-              className="px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-slate-300 text-xs font-semibold text-slate-700 cursor-pointer whitespace-nowrap"
             >
-              ← Kembali ke Showcase
+              <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+              <span>Kembali ke Showcase</span>
             </button>
             <button
               type="button"

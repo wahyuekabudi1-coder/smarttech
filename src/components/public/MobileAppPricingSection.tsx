@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { ArrowRight, ChevronDown, ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Language } from '../../i18n';
 import {
   MOBILE_APP_PACKAGES,
@@ -12,6 +13,7 @@ import {
   type MobilePlatformOption,
 } from '../../data/pricingPackages';
 import { MOBILE_APPLICATION_FAQ } from '../../data/servicesCatalog';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 
 export interface SelectedMobileAppPayload {
   packageId: MobileAppTierId | 'custom';
@@ -172,6 +174,19 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
       ==================================================================== */}
       <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-12 pb-16 border-b border-white/10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+          {asPage && (
+            <PageBreadcrumb
+              items={[
+                { label: 'Home', href: '/' },
+                { label: 'Pricing', href: '/pricing/website-development' },
+                { label: 'Mobile Application Development Pricing' },
+              ]}
+              onNavigate={onNavigate}
+              variant="dark"
+              className="mb-5"
+            />
+          )}
+
           {/* 3-Line Pricing Switcher */}
           {onNavigate && (
             <div className="flex justify-center lg:justify-start mb-8">
@@ -246,7 +261,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                     className="inline-flex items-center gap-1.5 text-[#00D2D3] hover:underline"
                   >
                     <span>Lihat Detail Layanan Mobile Application Development</span>
-                    <span className="material-symbols-outlined text-sm" aria-hidden="true">arrow_forward</span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                   <a
                     href="/demos"
@@ -514,9 +529,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                       }`}
                     >
                       <span>{pkg.ctaLabel}</span>
-                      <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
-                        arrow_forward
-                      </span>
+                      <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                     </button>
                   </div>
                 </article>
@@ -533,7 +546,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               aria-label="Paket sebelumnya"
               className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-lg">chevron_left</span>
+              <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <div className="flex items-center gap-2" role="tablist" aria-label="Posisi paket mobile app">
               {visiblePackages.map((pkg, idx) => (
@@ -557,7 +570,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               aria-label="Paket berikutnya"
               className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-lg">chevron_right</span>
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -804,9 +817,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                 className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
               >
                 <span>Discuss Your Application Project</span>
-                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -844,14 +855,12 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                     <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
                       {faq.question}
                     </span>
-                    <span
-                      className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
-                        isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                    <ChevronDown
+                      className={`w-5 h-5 transition-transform duration-200 shrink-0 ${
+                        isOpen ? 'rotate-180 text-[#2F70F2]' : 'rotate-0 text-slate-400'
                       }`}
                       aria-hidden="true"
-                    >
-                      expand_more
-                    </span>
+                    />
                   </button>
                   <div
                     className={

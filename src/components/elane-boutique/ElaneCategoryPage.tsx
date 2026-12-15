@@ -128,6 +128,8 @@ export const ElaneCategoryPage: React.FC<ElaneCategoryPageProps> = ({
                   src={category.heroImage}
                   alt={category.heroImageAlt}
                   fallbackLabel={category.name}
+                  priority
+                  sizes="(max-width: 1024px) 92vw, 448px"
                   className={`w-full h-full object-cover ${category.heroImagePosition}`}
                 />
               </div>

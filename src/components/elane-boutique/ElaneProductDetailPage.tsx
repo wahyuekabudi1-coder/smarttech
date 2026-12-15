@@ -116,6 +116,8 @@ export const ElaneProductDetailPage: React.FC<ElaneProductDetailPageProps> = ({
                 alt={`${product.name} — ${activeView.label}`}
                 fallbackLabel={product.name}
                 fallbackCode={product.code}
+                priority
+                sizes="(max-width: 1024px) 94vw, 48vw"
                 className={`w-full h-full object-cover ${activeView.objectPosition} ${
                   activeView.scaleClass || ''
                 } transition-transform duration-700 ease-out`}
@@ -141,6 +143,7 @@ export const ElaneProductDetailPage: React.FC<ElaneProductDetailPageProps> = ({
                     src={view.image}
                     alt={`${product.name} ${view.label}`}
                     compactFallback
+                    sizes="180px"
                     className={`w-full h-full object-cover ${view.objectPosition} ${
                       view.scaleClass || ''
                     }`}

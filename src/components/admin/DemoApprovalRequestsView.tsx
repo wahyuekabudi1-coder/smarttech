@@ -194,10 +194,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   // Action Modals
   const [confirmApproveTarget, setConfirmApproveTarget] = useState<EnrichedApprovalRequest | null>(null);
   const [approveNote, setApproveNote] = useState('');
-  const [approveCodeExpHours, setApproveCodeExpHours] = useState(24);
+  const [approveCodeExpHours, setApproveCodeExpHours] = useState(0);
 
   const [regenTarget, setRegenTarget] = useState<EnrichedApprovalRequest | null>(null);
-  const [regenCodeExpHours, setRegenCodeExpHours] = useState(24);
+  const [regenCodeExpHours, setRegenCodeExpHours] = useState(0);
   const [regenNote, setRegenNote] = useState('');
 
   // One-Time Code Reveal & WhatsApp Handoff Modal
@@ -902,7 +902,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           onClick={() => {
                             setConfirmApproveTarget(item);
                             setApproveNote('');
-                            setApproveCodeExpHours(24);
+                            setApproveCodeExpHours(0);
                           }}
                           className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
@@ -928,7 +928,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         type="button"
                         onClick={() => {
                           setRegenTarget(item);
-                          setRegenCodeExpHours(24);
+                          setRegenCodeExpHours(0);
                           setRegenNote('');
                         }}
                         className="min-h-[44px] px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#2F70F2] border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
@@ -1026,9 +1026,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   {issuedCodeModal.accessCode}
                 </div>
                 <div className="text-[11px] text-slate-600">
-                  Batas penukaran kode:{' '}
-                  <strong className="text-navy">{formatWib(issuedCodeModal.codeExpiresAt)}</strong> ·
-                  Durasi <strong>7 × 24 jam</strong> dimulai saat kode diaktifkan.
+                  Status kode:{' '}
+                  <strong className="text-navy">
+                    {issuedCodeModal.codeExpiresAt
+                      ? `Batas tukar ${formatWib(issuedCodeModal.codeExpiresAt)}`
+                      : 'Aktif sampai digunakan'}
+                  </strong>{' '}
+                  · Durasi <strong>7 × 24 jam (168 jam)</strong> dimulai saat kode diaktifkan.
                 </div>
                 <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2">
                   <button
@@ -1154,10 +1158,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onChange={(e) => setApproveCodeExpHours(Number(e.target.value))}
                 className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy outline-none focus:border-blue"
               >
-                <option value={12}>12 jam sejak diterbitkan</option>
-                <option value={24}>24 jam sejak diterbitkan (Default)</option>
+                <option value={0}>Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)</option>
+                <option value={24}>24 jam sejak diterbitkan (Opsional)</option>
                 <option value={48}>48 jam (2 hari)</option>
                 <option value={72}>72 jam (3 hari)</option>
+                <option value={168}>168 jam (7 hari)</option>
               </select>
             </div>
 
@@ -1242,10 +1247,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onChange={(e) => setRegenCodeExpHours(Number(e.target.value))}
                 className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy outline-none focus:border-blue"
               >
-                <option value={12}>12 jam</option>
-                <option value={24}>24 jam (Default)</option>
+                <option value={0}>Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)</option>
+                <option value={24}>24 jam sejak diterbitkan (Opsional)</option>
                 <option value={48}>48 jam (2 hari)</option>
                 <option value={72}>72 jam (3 hari)</option>
+                <option value={168}>168 jam (7 hari)</option>
               </select>
             </div>
 
@@ -1423,7 +1429,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     onClick={() => {
                       setConfirmApproveTarget(selectedRequest);
                       setApproveNote('');
-                      setApproveCodeExpHours(24);
+                      setApproveCodeExpHours(0);
                     }}
                     className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
@@ -1460,7 +1466,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   type="button"
                   onClick={() => {
                     setRegenTarget(selectedRequest);
-                    setRegenCodeExpHours(24);
+                    setRegenCodeExpHours(0);
                     setRegenNote('');
                   }}
                   className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
@@ -1687,7 +1693,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   </div>
                   <div>
                     <span className="text-slate-500">Code Expiration:</span>{' '}
-                    <strong className="text-navy">{formatWib(selectedRequest.codeExpiresAt)}</strong>
+                    <strong className="text-navy">
+                      {selectedRequest.codeExpiresAt
+                        ? formatWib(selectedRequest.codeExpiresAt)
+                        : selectedRequest.codeIssuedAt
+                        ? 'Aktif sampai digunakan'
+                        : '-'}
+                    </strong>
                   </div>
                   <div>
                     <span className="text-slate-500">Code Redeemed At:</span>{' '}
@@ -1813,7 +1825,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            Terbit: {formatWib(c.issuedAt)} ({c.issuedBy}) · Exp: {formatWib(c.expiresAt)}
+                            Terbit: {formatWib(c.issuedAt)} ({c.issuedBy}) ·{' '}
+                            {c.expiresAt ? `Exp: ${formatWib(c.expiresAt)}` : 'Aktif sampai digunakan'}
                           </div>
                         </div>
                         <div className="text-[11px] text-slate-500 text-right">

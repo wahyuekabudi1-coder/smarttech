@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import {
   DemoFooter,
   DemoImage,
@@ -349,7 +350,7 @@ export const FashionDemo: React.FC<IndustryDemoProps> = ({
             onClick={() => setSection('shop')}
             className="text-xs uppercase tracking-widest text-stone-600 hover:text-stone-950 inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <span className="material-symbols-outlined text-base">arrow_back</span>
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Kembali ke Katalog</span>
           </button>
 

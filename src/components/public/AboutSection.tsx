@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type Language } from '../../i18n';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 
 interface AboutSectionProps {
   currentLang?: Language;
@@ -231,7 +233,16 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
           className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-[#2F70F2]/25 blur-3xl"
         />
 
-        <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-20 lg:py-28">
+        <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 lg:pt-14 lg:pb-28">
+          <PageBreadcrumb
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'About Us' },
+            ]}
+            onNavigate={handleNavigate}
+            variant="dark"
+            className="mb-8"
+          />
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
             {/* Left: Corporate Narrative & CTAs */}
             <div className="lg:col-span-6 space-y-6">
@@ -264,9 +275,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
                 >
                   <span>Explore Our Services</span>
-                  <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 <a
                   href="/konsultasi"
@@ -693,9 +702,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     className="w-full min-h-[44px] inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-left"
                   >
                     <span>{pillar.ctaLabel}</span>
-                    <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                 </div>
               </article>
@@ -824,9 +831,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 }
                 className="w-10 h-10 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg" aria-hidden="true">
-                  arrow_back
-                </span>
+                <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
               <button
                 type="button"
@@ -838,9 +843,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 }
                 className="w-10 h-10 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] flex items-center justify-center transition-colors cursor-pointer"
               >
-                <span className="material-symbols-outlined text-lg" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>
@@ -994,9 +997,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     className="w-full sm:flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>Discuss Your Project</span>
-                    <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                   <a
                     href="/konsultasi"

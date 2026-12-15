@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { resolveResponsiveImage } from '../../lib/imageOptimization';
 
 interface ElaneImageProps {
   src: string;
@@ -7,6 +8,8 @@ interface ElaneImageProps {
   fallbackLabel?: string;
   fallbackCode?: string;
   compactFallback?: boolean;
+  priority?: boolean;
+  sizes?: string;
 }
 
 export const ElaneImage: React.FC<ElaneImageProps> = ({
@@ -16,6 +19,8 @@ export const ElaneImage: React.FC<ElaneImageProps> = ({
   fallbackLabel,
   fallbackCode,
   compactFallback = false,
+  priority = false,
+  sizes,
 }) => {
   const [hasError, setHasError] = useState(false);
 
@@ -60,10 +65,18 @@ export const ElaneImage: React.FC<ElaneImageProps> = ({
     );
   }
 
-  return (
+  const resolved = resolveResponsiveImage(src, sizes);
+  const imgElement = (
     <img
-      src={src}
+      src={resolved?.fallbackSrc || src}
+      srcSet={resolved?.imgSrcSet}
+      sizes={resolved ? resolved.sizes : sizes}
+      width={resolved?.width}
+      height={resolved?.height}
       alt={alt}
+      loading={priority ? 'eager' : 'lazy'}
+      decoding={priority ? 'sync' : 'async'}
+      fetchPriority={priority ? 'high' : undefined}
       referrerPolicy="no-referrer"
       onError={() => {
         console.warn(`[ÉLANE BOUTIQUE] Gagal memuat gambar: ${src}`);
@@ -72,4 +85,15 @@ export const ElaneImage: React.FC<ElaneImageProps> = ({
       className={className}
     />
   );
+
+  if (resolved?.webpSrcSet) {
+    return (
+      <picture className="contents">
+        <source type="image/webp" srcSet={resolved.webpSrcSet} sizes={resolved.sizes} />
+        {imgElement}
+      </picture>
+    );
+  }
+
+  return imgElement;
 };

@@ -39,6 +39,8 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             src={config.heroImage}
             alt={config.businessName}
             accentColor={palette.primary}
+            priority
+            sizes="100vw"
             className="absolute inset-0 w-full h-full object-cover"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/80 via-black/35 to-black/10" />
@@ -146,6 +148,8 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
                 src={config.heroImage}
                 alt={config.businessName}
                 accentColor={palette.primary}
+                priority
+                sizes="(max-width: 1024px) 100vw, 50vw"
                 className="w-full h-full object-cover"
               />
               <div className="absolute bottom-4 left-4 right-4 bg-[#202124]/90 backdrop-blur px-4 py-3 flex items-center justify-between text-xs border border-white/15">
@@ -204,6 +208,8 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
                 src={config.heroImage}
                 alt={config.businessName}
                 accentColor={palette.primary}
+                priority
+                sizes="100vw"
                 className="w-full h-full object-cover"
               />
               <div className="absolute inset-0 bg-gradient-to-t from-[#101828] via-transparent to-transparent" />
@@ -292,7 +298,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 order-2 lg:order-1">
               <div className="aspect-[4/5] max-h-[480px] w-full overflow-hidden border" style={{ borderColor: palette.border, borderRadius: shape.cardRadius }}>
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.accent} className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.accent} className="w-full h-full object-cover" />
               </div>
             </div>
             <div className="lg:col-span-7 order-1 lg:order-2 space-y-6">
@@ -345,7 +351,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'furniture-interior-fullbleed':
       return (
         <section id="demo-hero" className="relative min-h-[520px] flex items-end" style={{ backgroundColor: '#42382F' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-black/65 via-black/20 to-transparent" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-12 pt-24 flex justify-end">
             <div
@@ -388,7 +394,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'workshop-industrial-cinematic':
       return (
         <section id="demo-hero" className="relative overflow-hidden" style={{ backgroundColor: '#252A30', color: '#FFFFFF' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover opacity-35" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover opacity-35" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#252A30] via-[#252A30]/90 to-[#252A30]/45" />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-16 lg:py-20 space-y-10">
             <div className="max-w-2xl space-y-5">
@@ -463,7 +469,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
               </div>
             </div>
             <div className="relative aspect-[16/7] min-h-[260px] w-full overflow-hidden border" style={{ borderColor: 'rgba(39,182,200,0.35)', borderRadius: shape.cardRadius }}>
-              <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="w-full h-full object-cover" />
+              <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="w-full h-full object-cover" />
               <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#101C2C] to-transparent h-24" />
             </div>
           </div>
@@ -476,7 +482,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'rental-fleet-search':
       return (
         <section id="demo-hero" className="relative" style={{ backgroundColor: '#14213D', color: '#FFFFFF' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover opacity-35" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover opacity-35" />
           <div className="absolute inset-0 bg-gradient-to-b from-[#14213D]/85 via-[#14213D]/80 to-[#14213D]" />
           <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 py-14 lg:py-18 space-y-8">
             <div className="max-w-2xl space-y-3">
@@ -545,7 +551,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="lg:col-span-6">
               <div className="aspect-[16/10] overflow-hidden border border-[#C6A76B]/40" style={{ borderRadius: shape.cardRadius }}>
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#C6A76B" className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#C6A76B" className="w-full h-full object-cover" />
               </div>
               <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-white/10 text-xs">
                 {config.stats.map((s) => (
@@ -566,7 +572,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'hotel-coastal-panorama':
       return (
         <section id="demo-hero" className="relative min-h-[540px] flex items-center justify-center text-center" style={{ backgroundColor: '#2C3227' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/40 to-black/70" />
           <div className="relative z-10 max-w-3xl mx-auto px-4 sm:px-6 py-20 text-white space-y-5">
             <p className="text-xs uppercase tracking-[0.3em] text-[#E8D8B8]">
@@ -634,7 +640,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="lg:col-span-7 grid grid-cols-12 gap-4 items-stretch">
               <div className="col-span-8 aspect-[4/3] overflow-hidden border" style={{ borderColor: palette.border, borderRadius: shape.cardRadius }}>
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor={palette.primary} className="w-full h-full object-cover" />
               </div>
               <div className="col-span-4 flex flex-col gap-4">
                 <div className="flex-1 overflow-hidden border" style={{ borderColor: palette.border, borderRadius: shape.cardRadius }}>
@@ -656,7 +662,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'restaurant-culinary-fullwidth':
       return (
         <section id="demo-hero" className="relative min-h-[520px] flex items-end" style={{ backgroundColor: '#38251D' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#C83E32" className="absolute inset-0 w-full h-full object-cover" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#C83E32" className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#241611] via-[#241611]/55 to-black/20" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-14 pt-24 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end text-[#FFF2DC]">
             <div className="lg:col-span-8 space-y-4">
@@ -742,7 +748,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
               </div>
             </div>
             <div className="lg:col-span-5 min-h-[340px] overflow-hidden border" style={{ borderColor: palette.border, borderRadius: shape.cardRadius }}>
-              <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#38251D" className="w-full h-full object-cover" />
+              <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#38251D" className="w-full h-full object-cover" />
             </div>
           </div>
         </section>
@@ -754,7 +760,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'travel-destination-cinematic':
       return (
         <section id="demo-hero" className="relative min-h-[540px] flex items-end" style={{ backgroundColor: '#10243A' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#10243A" className="absolute inset-0 w-full h-full object-cover" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#10243A" className="absolute inset-0 w-full h-full object-cover" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#10243A] via-[#10243A]/45 to-black/15" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-14 pt-24 space-y-8 text-[#F8F5EF]">
             <div className="max-w-2xl space-y-4">
@@ -807,7 +813,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'adventure-mountain-landscape':
       return (
         <section id="demo-hero" className="relative min-h-[520px] flex items-center" style={{ backgroundColor: '#1B3A2B', color: '#F8F6EF' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#244D3A" className="absolute inset-0 w-full h-full object-cover opacity-50" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#244D3A" className="absolute inset-0 w-full h-full object-cover opacity-50" />
           <div className="absolute inset-0 bg-gradient-to-r from-[#193528]/95 via-[#193528]/65 to-transparent" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 py-16 space-y-6">
             <div className="max-w-2xl space-y-4">
@@ -877,7 +883,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="lg:col-span-6 bg-white border border-slate-200 overflow-hidden shadow-sm" style={{ borderRadius: shape.cardRadius }}>
               <div className="aspect-[16/10] relative">
-                <DemoImage src={config.heroImage} alt={config.items[0].name} accentColor="#172B4D" className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.items[0].name} accentColor="#172B4D" className="w-full h-full object-cover" />
               </div>
               <div className="p-5 flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -900,7 +906,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     case 'developer-masterplan-arch':
       return (
         <section id="demo-hero" className="relative min-h-[540px] flex items-end" style={{ backgroundColor: '#252525' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#A77C50" className="absolute inset-0 w-full h-full object-cover opacity-75" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#A77C50" className="absolute inset-0 w-full h-full object-cover opacity-75" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#191919] via-[#191919]/35 to-transparent" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-14 pt-24 grid grid-cols-1 lg:grid-cols-12 gap-8 items-end text-[#F7F5F0]">
             <div className="lg:col-span-8 space-y-4">
@@ -977,7 +983,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4 items-stretch">
               <div className="sm:col-span-2 aspect-[16/9] overflow-hidden border border-white/80" style={{ borderRadius: shape.cardRadius }}>
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#247BA0" className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#247BA0" className="w-full h-full object-cover" />
               </div>
               {config.stats.slice(0, 2).map((s) => (
                 <div key={s.label} className="bg-white p-4 border border-[#CBE4F0]" style={{ borderRadius: shape.cardRadius }}>
@@ -998,7 +1004,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
         <section id="demo-hero" style={{ backgroundColor: '#FFFFFF', color: '#235B60' }}>
           <div className="max-w-7xl mx-auto px-4 sm:px-6 py-12 lg:py-16 grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
             <div className="lg:col-span-5 order-2 lg:order-1 aspect-[4/3] overflow-hidden border border-[#DDF4F0]" style={{ borderRadius: shape.cardRadius }}>
-              <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#43BFC1" className="w-full h-full object-cover" />
+              <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#43BFC1" className="w-full h-full object-cover" />
             </div>
             <div className="lg:col-span-7 order-1 lg:order-2 space-y-5">
               <div className="text-xs font-bold uppercase tracking-[0.2em]" style={{ color: '#43BFC1' }}>
@@ -1068,7 +1074,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
               </div>
               <div className="lg:col-span-5 bg-white border border-[#DDD7FA] p-4 space-y-4" style={{ borderRadius: shape.cardRadius }}>
                 <div className="aspect-[16/10] overflow-hidden" style={{ borderRadius: '0.5rem' }}>
-                  <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#3157C8" className="w-full h-full object-cover" />
+                  <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#3157C8" className="w-full h-full object-cover" />
                 </div>
                 <div className="grid grid-cols-2 gap-2 text-xs">
                   {config.items.slice(0, 4).map((c) => (
@@ -1120,7 +1126,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="lg:col-span-5 space-y-4">
               <div className="aspect-[4/3] overflow-hidden border border-white/20" style={{ borderRadius: shape.cardRadius }}>
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#1E4E8C" className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#1E4E8C" className="w-full h-full object-cover" />
               </div>
               <div className="grid grid-cols-3 gap-2 text-center bg-white/10 p-3 text-xs" style={{ borderRadius: shape.cardRadius }}>
                 {config.stats.map((s) => (
@@ -1174,7 +1180,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
             </div>
             <div className="max-w-5xl mx-auto p-3 border bg-white" style={{ borderColor: '#E6D2AE', borderRadius: shape.cardRadius }}>
               <div className="aspect-[16/8] min-h-[260px] overflow-hidden">
-                <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#A77B83" className="w-full h-full object-cover" />
+                <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#A77B83" className="w-full h-full object-cover" />
               </div>
             </div>
           </div>
@@ -1188,7 +1194,7 @@ export const IndustryHero: React.FC<IndustryHeroProps> = ({ config, profile }) =
     default:
       return (
         <section id="demo-hero" className="relative min-h-[540px] flex items-end" style={{ backgroundColor: '#17243A' }}>
-          <DemoImage src={config.heroImage} alt={config.businessName} accentColor="#17243A" className="absolute inset-0 w-full h-full object-cover opacity-60" />
+          <DemoImage priority sizes="100vw" src={config.heroImage} alt={config.businessName} accentColor="#17243A" className="absolute inset-0 w-full h-full object-cover opacity-60" />
           <div className="absolute inset-0 bg-gradient-to-t from-[#17243A] via-[#17243A]/55 to-transparent" />
           <div className="relative z-10 max-w-7xl mx-auto w-full px-4 sm:px-6 pb-14 pt-24 space-y-8 text-white">
             <div className="max-w-3xl space-y-4">

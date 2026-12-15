@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { formatIDR } from '../DemoPrimitives';
 import type { DemoTransaction } from '../../transactions/transactionTypes';
 import { getIndustryBrand } from '../../../../data/industryBrandConfig';
@@ -102,7 +103,7 @@ export const InvoiceView: React.FC<InvoiceViewProps> = ({
           className="inline-flex items-center gap-1.5 px-3.5 py-2 border border-slate-300 bg-white hover:bg-slate-50 text-xs font-bold text-slate-800 cursor-pointer"
           style={{ borderRadius: brand.shape.buttonRadius }}
         >
-          <span className="material-symbols-outlined text-sm">arrow_back</span>
+          <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           <span>Kembali</span>
         </button>
 

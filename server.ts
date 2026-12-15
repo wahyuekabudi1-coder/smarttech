@@ -2,10 +2,19 @@ import express, { type Request, type Response } from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import multer from 'multer';
 import { PaymentGateway } from './src/lib/paymentGateway.ts';
 import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
 import { adminStore } from './src/server/adminStore.ts';
-import { isPostgresConfigured, pool } from './src/server/db.ts';
+import { isPostgresConfigured, isServerlessRuntime, pool } from './src/server/db.ts';
+import {
+  getSupabaseStorageStatus,
+  parseDataUrlImage,
+  uploadOptimizedImage,
+  deleteStorageObjectKeys,
+  SupabaseStorageError,
+  MAX_IMAGE_SIZE_BY_CATEGORY,
+} from './src/server/supabaseStorage.ts';
 import {
   getAdminAuthStatus,
   verifyAdminLogin,
@@ -274,6 +283,7 @@ function serializePublicDemoPreview(demo: ReturnType<typeof adminStore.resolveDe
     aliases: demo.aliases || [],
     targetRoute: demo.targetRoute,
     thumbnail: demo.thumbnail,
+    thumbnailVariants: demo.thumbnailVariants,
     accentColor: demo.accentColor,
     active: demo.active,
   };
@@ -329,15 +339,65 @@ app.get('/sitemap.xml', (_req: Request, res: Response) => {
   return res.status(404).type('text/plain').send('sitemap.xml not found');
 });
 
-// Serve static assets from /public, /images, and root-level image/favicon files without intercepting src/ or index.html
-app.use('/public', express.static(path.join(__dirname, 'public')));
-app.use('/images', express.static(path.join(__dirname, 'public', 'images')));
+// Serve static assets from /public, /images, and root-level image/favicon files with appropriate Cache-Control
+app.use(
+  '/images/demo',
+  express.static(path.join(__dirname, 'public', 'images', 'demo'), {
+    maxAge: '1y',
+    immutable: true,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  })
+);
+app.use(
+  '/uploads',
+  express.static(path.join(__dirname, 'public', 'uploads'), {
+    maxAge: '1y',
+    immutable: true,
+    setHeaders: (res) => {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+    },
+  })
+);
+app.use(
+  '/images',
+  express.static(path.join(__dirname, 'public', 'images'), {
+    maxAge: '1h',
+    setHeaders: (res, filePath) => {
+      if (filePath.includes(`${path.sep}demo${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      }
+    },
+  })
+);
+app.use(
+  '/public',
+  express.static(path.join(__dirname, 'public'), {
+    maxAge: '1h',
+    setHeaders: (res, filePath) => {
+      if (filePath.includes(`${path.sep}demo${path.sep}`)) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      } else {
+        res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+      }
+    },
+  })
+);
 app.use('/images', (_req: Request, res: Response) => {
   res.status(404).json({ success: false, error: 'Asset gambar tidak ditemukan.' });
 });
 app.get(['/favicon*', '/smart-tech-logo*', '/screen.png'], (req, res, next) => {
-  const filePath = path.join(__dirname, req.path);
-  if (fs.existsSync(filePath) && fs.statSync(filePath).isFile()) {
+  const safeBaseName = path.basename(req.path);
+  const candidates = [
+    path.join(__dirname, 'public', safeBaseName),
+    path.join(__dirname, safeBaseName),
+  ];
+  const filePath = candidates.find((p) => fs.existsSync(p) && fs.statSync(p).isFile());
+  if (filePath) {
+    res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
     return res.sendFile(filePath);
   }
   next();
@@ -605,48 +665,303 @@ app.post('/api/payment/simulate', (req: Request, res: Response) => {
 });
 
 // ============================================================================
-// 6. LOGO UPLOAD & ASSET MANAGEMENT API (Protected Admin Only)
+// 6. SUPABASE STORAGE MEDIA & LOGO UPLOAD API (Protected Admin Only + Public Config)
 // ============================================================================
-app.post('/api/upload-logo', requireAdminAuth, (req: Request, res: Response) => {
+const mediaUploadMiddleware = multer({
+  storage: multer.memoryStorage(),
+  limits: {
+    fileSize: 5 * 1024 * 1024, // 5 MB hard cap (logo/profile further capped at 2 MB inside validator)
+    files: 1,
+  },
+});
+
+function runSingleFileUpload(req: Request, res: Response): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const contentType = String(req.headers['content-type'] || '').toLowerCase();
+    if (!contentType.includes('multipart/form-data')) {
+      resolve();
+      return;
+    }
+    mediaUploadMiddleware.single('file')(req, res, (err: any) => {
+      if (err) {
+        if (err.code === 'LIMIT_FILE_SIZE') {
+          reject(new SupabaseStorageError('Ukuran file melebihi batas maksimal 5 MB.', 413, 'FILE_TOO_LARGE'));
+          return;
+        }
+        reject(new SupabaseStorageError(err.message || 'Gagal membaca file upload.', 400, 'UPLOAD_PARSE_ERROR'));
+        return;
+      }
+      resolve();
+    });
+  });
+}
+
+// Public lightweight endpoint returning permanent persisted Supabase Storage/local URLs with /public fallbacks
+app.get('/api/public/media-config', async (_req: Request, res: Response) => {
   try {
-    const { imageData } = req.body;
-    if (!imageData || typeof imageData !== 'string') {
-      return res.status(400).json({ success: false, error: 'Data gambar tidak valid atau kosong' });
-    }
-
-    const matches = imageData.match(/^data:image\/([A-Za-z-+\/]+);base64,(.+)$/);
-    let buffer: Buffer;
-    if (matches && matches[2]) {
-      buffer = Buffer.from(matches[2], 'base64');
-    } else {
-      buffer = Buffer.from(imageData, 'base64');
-    }
-
-    const publicDir = path.join(__dirname, 'public', 'images');
-    if (!fs.existsSync(publicDir)) {
-      fs.mkdirSync(publicDir, { recursive: true });
-    }
-
-    const target1 = path.join(publicDir, 'smart-tech-logo.png');
-    const target2 = path.join(__dirname, 'smart-tech-logo.png');
-    const target3 = path.join(publicDir, 'smart-tech-logo@2x.png');
-
-    fs.writeFileSync(target1, buffer);
-    fs.writeFileSync(target2, buffer);
-    fs.writeFileSync(target3, buffer);
-
-    console.log('[LogoUpload] Logo berhasil disimpan ke', target1, `(${buffer.length} bytes)`);
-
+    await adminStore.syncFromPostgresIfStale();
+    await adminStore.reconcileMediaAssetsFromPostgres();
+    const config = adminStore.getPublicMediaConfig();
+    res.setHeader('Cache-Control', 'public, max-age=60, stale-while-revalidate=300');
     res.json({
       success: true,
-      message: 'Logo resmi Smart Tech berhasil diunggah dan disimpan!',
-      filePath: 'public/images/smart-tech-logo.png',
-      bytes: buffer.length,
-      url: `/public/images/smart-tech-logo.png?v=${Date.now()}`
+      data: config,
     });
   } catch (err: any) {
-    console.error('[LogoUpload] Error:', err.message);
-    res.status(500).json({ success: false, error: err.message || 'Gagal menyimpan file logo' });
+    res.json({
+      success: true,
+      data: {
+        logoUrl: '/images/smart-tech-logo.png',
+        logoVersion: 1,
+        portfolioImages: {},
+      },
+    });
+  }
+});
+
+async function handleMediaStatusRequest(_req: Request, res: Response) {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileMediaAssetsFromPostgres();
+  const storageStatus = getSupabaseStorageStatus();
+  const publicConfig = adminStore.getPublicMediaConfig();
+  const allMedia = adminStore.getMediaAssets();
+
+  res.json({
+    success: true,
+    data: {
+      writable: storageStatus.writable,
+      supabaseConfigured: storageStatus.supabaseConfigured,
+      storageMode: storageStatus.storageMode,
+      missingEnvVars: storageStatus.missingEnvVars,
+      bucketName: storageStatus.bucketName,
+      publicBaseUrl: storageStatus.publicBaseUrl,
+      serverless: storageStatus.serverless,
+      defaultLogoUrl: '/images/smart-tech-logo.png',
+      activeLogoUrl: publicConfig.logoUrl,
+      activeLogoVersion: publicConfig.logoVersion,
+      activeProfileImageUrl: publicConfig.profileImageUrl || null,
+      portfolioImages: publicConfig.portfolioImages,
+      totalMediaAssets: allMedia.length,
+      supportedFormats: ['image/png', 'image/jpeg', 'image/webp'],
+      maxSizeBytes: MAX_IMAGE_SIZE_BY_CATEGORY,
+      message: storageStatus.message,
+    },
+  });
+}
+
+app.get('/api/upload-logo/status', requireAdminAuth, handleMediaStatusRequest);
+app.get('/api/admin/media/status', requireAdminAuth, handleMediaStatusRequest);
+
+app.get('/api/admin/media', requireAdminAuth, async (req: Request, res: Response) => {
+  try {
+    await adminStore.syncFromPostgresIfStale();
+    await adminStore.reconcileMediaAssetsFromPostgres();
+    const category = typeof req.query.category === 'string' ? req.query.category : undefined;
+    const assets = adminStore.getMediaAssets(category);
+    const publicConfig = adminStore.getPublicMediaConfig();
+    const storageStatus = getSupabaseStorageStatus();
+    res.json({
+      success: true,
+      total: assets.length,
+      data: {
+        assets,
+        portfolioImages: publicConfig.portfolioImages,
+        logoUrl: publicConfig.logoUrl,
+        logoVersion: publicConfig.logoVersion,
+        profileImageUrl: publicConfig.profileImageUrl || null,
+        storageStatus,
+      },
+    });
+  } catch (err: any) {
+    res.status(500).json({ success: false, error: err?.message || 'Gagal memuat daftar media.' });
+  }
+});
+
+async function executeAdminMediaUpload(
+  req: Request,
+  res: Response,
+  forcedCategory?: 'logo'
+) {
+  try {
+    await runSingleFileUpload(req, res);
+
+    const category = forcedCategory || String(req.body?.category || 'media').trim().toLowerCase();
+    const entityKey =
+      forcedCategory === 'logo'
+        ? 'brand-logo'
+        : typeof req.body?.entityKey === 'string'
+        ? req.body.entityKey
+        : undefined;
+
+    let buffer: Buffer;
+    let declaredMime: string | undefined;
+    let originalFilename: string;
+
+    const uploadedFile = (req as any).file as Express.Multer.File | undefined;
+    if (uploadedFile && uploadedFile.buffer) {
+      buffer = uploadedFile.buffer;
+      declaredMime = uploadedFile.mimetype;
+      originalFilename = uploadedFile.originalname || `${category}.png`;
+    } else if (typeof req.body?.imageData === 'string' && req.body.imageData.trim()) {
+      const parsed = parseDataUrlImage(req.body.imageData);
+      buffer = parsed.buffer;
+      declaredMime = parsed.declaredMime;
+      originalFilename =
+        typeof req.body?.fileName === 'string' && req.body.fileName.trim()
+          ? req.body.fileName.trim()
+          : `${category}.png`;
+    } else {
+      return res.status(400).json({
+        success: false,
+        code: 'MISSING_FILE',
+        error: 'File gambar belum dipilih atau kosong.',
+      });
+    }
+
+    const uploaded = await uploadOptimizedImage({
+      buffer,
+      declaredMime,
+      originalFilename,
+      category,
+      entityKey,
+    });
+
+    const actor =
+      ((req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin') as string;
+    const mediaRecord = {
+      id: uploaded.id,
+      category: uploaded.category,
+      entityKey: uploaded.entityKey,
+      originalFilename: uploaded.originalFilename,
+      objectKey: uploaded.objectKey,
+      variantKeys: uploaded.variantKeys,
+      url: uploaded.url,
+      variants: uploaded.variants,
+      mimeType: uploaded.mimeType,
+      sizeBytes: uploaded.sizeBytes,
+      originalSizeBytes: uploaded.originalSizeBytes,
+      width: uploaded.width,
+      height: uploaded.height,
+      storageProvider: uploaded.storageProvider,
+      optimizedToWebp: uploaded.optimizedToWebp,
+      uploadedBy: actor,
+      createdAt: uploaded.uploadedAt,
+      updatedAt: uploaded.uploadedAt,
+    };
+
+    let previousUrl: string | undefined;
+    try {
+      const recorded = await adminStore.recordUploadedMedia(mediaRecord, actor);
+      previousUrl = recorded.previousUrl;
+    } catch (persistErr: any) {
+      // Rollback newly uploaded storage files if PostgreSQL/store metadata save fails
+      await deleteStorageObjectKeys(uploaded.variantKeys, uploaded.storageProvider).catch(() => {});
+      console.error(
+        '[MediaUpload] Metadata persistence failed; rolled back uploaded storage keys:',
+        persistErr?.message || persistErr
+      );
+      return res.status(500).json({
+        success: false,
+        code: 'MEDIA_METADATA_PERSIST_FAILED',
+        error:
+          'Upload dibatalkan otomatis karena gagal menyimpan metadata gambar ke PostgreSQL. Aset lama tetap aman.',
+      });
+    }
+
+    const version = Date.now();
+
+    console.log(
+      `[MediaUpload] ${uploaded.category} berhasil diunggah ke ${uploaded.storageProvider}: ${uploaded.url} (${uploaded.originalSizeBytes}B -> ${uploaded.sizeBytes}B ${uploaded.mimeType})`
+    );
+
+    return res.json({
+      success: true,
+      message:
+        uploaded.storageProvider === 'supabase-storage'
+          ? 'Gambar berhasil dioptimalkan ke WebP dan disimpan permanen ke Supabase Storage!'
+          : 'Gambar berhasil dioptimalkan ke WebP dan disimpan ke Mode Lokal Development.',
+      url: uploaded.url,
+      variants: uploaded.variants,
+      storageProvider: uploaded.storageProvider,
+      optimizedToWebp: uploaded.optimizedToWebp,
+      bytes: uploaded.sizeBytes,
+      originalBytes: uploaded.originalSizeBytes,
+      width: uploaded.width,
+      height: uploaded.height,
+      version,
+      previousUrl: previousUrl || null,
+      asset: mediaRecord,
+      data: mediaRecord,
+    });
+  } catch (err: any) {
+    if (err instanceof SupabaseStorageError) {
+      return res.status(err.statusCode).json({
+        success: false,
+        code: err.code,
+        error: err.message,
+        missingEnvVars: err.missingEnvVars,
+        defaultLogoUrl: '/images/smart-tech-logo.png',
+      });
+    }
+    console.error('[MediaUpload] Unexpected error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      code: 'MEDIA_UPLOAD_FAILED',
+      error: err?.message || 'Gagal mengunggah dan memproses gambar.',
+    });
+  }
+}
+
+app.post('/api/admin/media/upload', requireAdminAuth, async (req: Request, res: Response) => {
+  await executeAdminMediaUpload(req, res);
+});
+
+app.post('/api/upload-logo', requireAdminAuth, async (req: Request, res: Response) => {
+  await executeAdminMediaUpload(req, res, 'logo');
+});
+
+app.delete('/api/admin/media/:id', requireAdminAuth, async (req: Request, res: Response) => {
+  try {
+    await adminStore.syncFromPostgresIfStale();
+    await adminStore.reconcileMediaAssetsFromPostgres();
+    const assetId = String(req.params.id || '').trim();
+    if (!assetId) {
+      return res.status(400).json({ success: false, error: 'ID aset media tidak valid.' });
+    }
+
+    const actor =
+      ((req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin') as string;
+    const removed = await adminStore.deleteMediaAsset(assetId, actor);
+    if (!removed) {
+      return res.status(404).json({ success: false, error: 'Aset media tidak ditemukan.' });
+    }
+
+    const keysToDelete =
+      Array.isArray(removed.variantKeys) && removed.variantKeys.length > 0
+        ? removed.variantKeys
+        : removed.objectKey
+        ? [removed.objectKey]
+        : [];
+
+    const cleanup = await deleteStorageObjectKeys(keysToDelete, removed.storageProvider);
+    const publicConfig = adminStore.getPublicMediaConfig();
+
+    return res.json({
+      success: true,
+      deletedId: removed.id,
+      deletedObjectCount: cleanup.deletedCount,
+      skippedLegacyRemoteDelete: cleanup.skippedLegacy,
+      publicConfig,
+      message: cleanup.skippedLegacy
+        ? 'Referensi aset media dihapus dari daftar Admin (objek legacy tidak dihapus otomatis).'
+        : 'Aset media berhasil dihapus dari penyimpanan dan database.',
+    });
+  } catch (err: any) {
+    console.error('[MediaDelete] Unexpected error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Gagal menghapus aset media.',
+    });
   }
 });
 
@@ -1425,6 +1740,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
     });
   }
 
+  await adminStore.syncFromPostgresIfStale(true);
   const demo = adminStore.resolveDemoBySlug(slug);
   if (!demo) {
     return res.status(404).json({
@@ -1473,6 +1789,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
     if (check.allowed && check.registration) {
       const updatedGrant =
         adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
+      await adminStore.flushToStorage();
       const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
       return res.json({
         success: true,
@@ -1641,6 +1958,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
 
 // Server-Authorized Demo Content Endpoint (strictly rejects unregistered, pending, awaiting-redemption, rejected, expired, or revoked requests)
 app.get('/api/demo-access/content/:slug', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const slug = String(req.params.slug || '').trim();
   const demo = adminStore.resolveDemoBySlug(slug);
   if (!demo) {
@@ -1879,6 +2197,8 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
       ? body.visitorKey.trim().replace(/[^a-zA-Z0-9_-]/g, '')
       : `vis-${Date.now().toString(36)}`;
 
+  await adminStore.syncFromPostgresIfStale(true);
+
   // Private Demo Access: registration ALWAYS starts as Pending Approval, codeStatus = Not Issued, accessStatus = Not Granted
   const { lead, registration, isRepeatContact } = adminStore.registerDemoAccess({
     fullName,
@@ -1892,6 +2212,8 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
     demoUrl,
     visitorKey: cleanVisitorKey,
   });
+
+  await adminStore.flushToStorage();
 
   // Issue a non-privileged request-tracking cookie bound ONLY to registration.id.
   // /verify and /content/:slug ALWAYS require a redeemed session, so demo content remains strictly locked!
@@ -1926,6 +2248,7 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
           updatedAt: new Date().toISOString(),
           provider: emailRes.provider,
         });
+        await adminStore.flushToStorage();
       }
     } catch {
       // Keep recorded_in_system status honestly
@@ -1967,7 +2290,7 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
 });
 
 // Private Demo Access Code Redemption Endpoint (Single-Use, Demo-Bound, CSPRNG Hash-Verified, Rate-Limited)
-app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
+app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
   if (!verifySameOriginCsrf(req)) {
     return res.status(403).json({
       success: false,
@@ -1996,18 +2319,24 @@ app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
       success: false,
       granted: false,
       errorCode: 'invalid',
+      reason: 'invalid_format',
       error: 'Parameter demo tidak valid.',
     });
   }
 
-  if (!codeRaw || codeRaw.length > 64) {
+  if (!codeRaw || codeRaw.length > 160) {
     return res.status(400).json({
       success: false,
       granted: false,
       errorCode: 'invalid',
+      reason: 'invalid_format',
       error: 'Masukkan kode akses demo yang diberikan oleh tim Smart Tech.',
     });
   }
+
+  // CRITICAL: Always force-sync latest codes/requests from PostgreSQL before validating so
+  // codes just issued by Admin on another serverless instance are immediately recognized.
+  await adminStore.syncFromPostgresIfStale(true);
 
   const demo = adminStore.resolveDemoBySlug(slugRaw);
   if (!demo) {
@@ -2015,6 +2344,7 @@ app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
       success: false,
       granted: false,
       errorCode: 'invalid',
+      reason: 'not_found',
       error: 'Demo tidak ditemukan.',
     });
   }
@@ -2030,17 +2360,23 @@ app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
   const redemption = adminStore.redeemDemoAccessCode({
     code: codeRaw,
     canonicalSlug: demo.slug,
+    demoId: demo.id,
   });
 
   if (!redemption.success || !redemption.registration || !redemption.session) {
+    await adminStore.flushToStorage();
     // Security: NEVER leak prospect email, name, or account details on error
     return res.status(redemption.statusCode || 401).json({
       success: false,
       granted: false,
       errorCode: redemption.errorCode || 'invalid',
-      error: redemption.error || 'Kode akses tidak valid.',
+      reason: redemption.reason || redemption.errorCode || 'invalid',
+      error: redemption.error || 'Kode akses tidak ditemukan.',
     });
   }
+
+  // Persist Redeemed status & 168h session durably to PostgreSQL BEFORE responding
+  await adminStore.flushToStorage();
 
   const reg = redemption.registration;
   const session = redemption.session;
@@ -2085,7 +2421,7 @@ app.post('/api/demo-access/redeem', (req: Request, res: Response) => {
 });
 
 // Returning prospect status check (NEVER bypasses code redemption; cross-device safe without tokens in URLs)
-app.post('/api/demo-access/check-status', (req: Request, res: Response) => {
+app.post('/api/demo-access/check-status', async (req: Request, res: Response) => {
   const rate = checkPublicFormRateLimit(req, process.env.NODE_ENV === 'test' ? 120 : 25, 10 * 60 * 1000);
   if (!rate.allowed) {
     return res.status(429).json({
@@ -2104,6 +2440,8 @@ app.post('/api/demo-access/check-status', (req: Request, res: Response) => {
       error: 'ID Pengajuan dan Email bisnis wajib diisi dengan format yang valid.',
     });
   }
+
+  await adminStore.syncFromPostgresIfStale(true);
 
   const demo = adminStore.resolveDemoBySlug(slugRaw);
   if (!demo) {
@@ -2135,6 +2473,7 @@ app.post('/api/demo-access/check-status', (req: Request, res: Response) => {
 
   if (check.allowed && check.registration) {
     const updatedGrant = adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
+    await adminStore.flushToStorage();
     const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
     return res.json({
       success: true,
@@ -2506,10 +2845,11 @@ app.post('/api/admin/demo-approvals/:requestId/review', (req: Request, res: Resp
 });
 
 app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
   const codeExpirationHours =
-    req.body?.codeExpirationHours !== undefined
+    req.body?.codeExpirationHours !== undefined && req.body?.codeExpirationHours !== null && req.body?.codeExpirationHours !== ''
       ? Number(req.body.codeExpirationHours)
       : DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
   const demoDurationHours =
@@ -2529,6 +2869,9 @@ app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, re
   if (!result.success || !result.registration || !result.plaintextCode) {
     return res.status(400).json({ success: false, error: result.error });
   }
+
+  // CRITICAL: Commit newly generated access code hash to PostgreSQL BEFORE revealing code to Admin!
+  await adminStore.flushToStorage();
 
   const reg = result.registration;
   const approvedMsg =
@@ -2551,6 +2894,7 @@ app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, re
           updatedAt: new Date().toISOString(),
           provider: emailRes.provider,
         });
+        await adminStore.flushToStorage();
       }
     } catch {
       // Keep recorded_in_system honestly
@@ -2573,11 +2917,12 @@ app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, re
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/regenerate-code', (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/regenerate-code', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
   const codeExpirationHours =
-    req.body?.codeExpirationHours !== undefined
+    req.body?.codeExpirationHours !== undefined && req.body?.codeExpirationHours !== null && req.body?.codeExpirationHours !== ''
       ? Number(req.body.codeExpirationHours)
       : DEMO_CODE_EXPIRATION_HOURS_DEFAULT;
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
@@ -2593,6 +2938,9 @@ app.post('/api/admin/demo-approvals/:requestId/regenerate-code', (req: Request, 
     return res.status(400).json({ success: false, error: result.error });
   }
 
+  // CRITICAL: Commit newly generated code & superseded old code status to PostgreSQL BEFORE responding!
+  await adminStore.flushToStorage();
+
   return res.json({
     success: true,
     message: 'Kode akses baru berhasil diterbitkan. Kode lama yang belum digunakan telah dibatalkan otomatis.',
@@ -2607,6 +2955,7 @@ app.post('/api/admin/demo-approvals/:requestId/regenerate-code', (req: Request, 
 });
 
 app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
@@ -2615,6 +2964,8 @@ app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res
   if (!result.success || !result.registration) {
     return res.status(400).json({ success: false, error: result.error });
   }
+
+  await adminStore.flushToStorage();
 
   const reg = result.registration;
   const rejectedMsg =
@@ -2636,6 +2987,7 @@ app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res
           updatedAt: new Date().toISOString(),
           provider: emailRes.provider,
         });
+        await adminStore.flushToStorage();
       }
     } catch {
       // Keep recorded_in_system honestly
@@ -2845,7 +3197,8 @@ app.post('/api/admin/demo-leads/:leadId/notes', (req: Request, res: Response) =>
   return res.status(201).json({ success: true, message: 'Catatan follow-up ditambahkan.', data: note });
 });
 
-app.post('/api/admin/demo-leads/:requestId/extend', (req: Request, res: Response) => {
+app.post('/api/admin/demo-leads/:requestId/extend', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const addedHours = Number(req.body?.addedHours ?? 168);
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
@@ -2855,6 +3208,7 @@ app.post('/api/admin/demo-leads/:requestId/extend', (req: Request, res: Response
   if (!result.success) {
     return res.status(400).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.json({
     success: true,
     message: `Akses demo berhasil diperpanjang (+${addedHours} jam).`,
@@ -2862,7 +3216,8 @@ app.post('/api/admin/demo-leads/:requestId/extend', (req: Request, res: Response
   });
 });
 
-app.post('/api/admin/demo-leads/:requestId/revoke', (req: Request, res: Response) => {
+app.post('/api/admin/demo-leads/:requestId/revoke', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
@@ -2871,6 +3226,7 @@ app.post('/api/admin/demo-leads/:requestId/revoke', (req: Request, res: Response
   if (!result.success) {
     return res.status(404).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.json({
     success: true,
     message: 'Akses demo telah dicabut.',
@@ -4167,7 +4523,25 @@ async function initApp() {
   if (process.env.NODE_ENV !== 'test' && !isServerless) {
     const isProd = process.env.NODE_ENV === 'production';
     if (isProd && fs.existsSync(path.join(__dirname, 'dist'))) {
-      app.use(express.static(path.join(__dirname, 'dist')));
+      app.use(
+        express.static(path.join(__dirname, 'dist'), {
+          setHeaders: (res, filePath) => {
+            if (filePath.endsWith(`${path.sep}index.html`)) {
+              res.setHeader('Cache-Control', 'no-cache');
+            } else if (
+              filePath.includes(`${path.sep}assets${path.sep}`) ||
+              filePath.includes(`${path.sep}images${path.sep}demo${path.sep}`)
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+            } else if (
+              filePath.includes(`${path.sep}images${path.sep}`) ||
+              /\.(png|jpe?g|webp|avif|svg|ico)$/i.test(filePath)
+            ) {
+              res.setHeader('Cache-Control', 'public, max-age=3600, stale-while-revalidate=86400');
+            }
+          },
+        })
+      );
       app.use(['/images', '/assets'], (_req: Request, res: Response) => {
         res.status(404).json({ success: false, error: 'Asset statis tidak ditemukan.' });
       });

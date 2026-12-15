@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 import { type Language } from '../../i18n';
 
 interface ServicesSectionProps {
@@ -124,9 +125,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
                   href="/pricing/website-development"
@@ -168,9 +167,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
                   href="/pricing/mobile-application-development"
@@ -212,9 +209,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span>Services</span>
-                  <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
                   href="/pricing/digital-marketing"
@@ -268,9 +263,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
                   >
                     <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
-                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </a>
                 ) : (
                   <button
@@ -279,9 +272,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                     className="min-h-[40px] inline-flex items-center gap-1.5 text-xs font-semibold text-navy group-hover:text-blue transition-colors cursor-pointer"
                   >
                     <span>{isId ? 'Lihat Detail Layanan' : 'View Service Details'}</span>
-                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                 )}
               </div>

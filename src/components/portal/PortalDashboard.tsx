@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import type { Project, Invoice, ProjectFile } from '../../types';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface PortalDashboardProps {
   client: {
@@ -108,12 +109,13 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1.5 shrink-0">
             <img
-              src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+              src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
               alt="Smart Tech Logo"
+              width="40"
+              height="40"
+              decoding="async"
               className="w-full h-full object-contain"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-              }}
+              onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
             />
           </div>
           <div>
@@ -193,10 +195,11 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
             </div>
 
             {/* Navigation Tabs */}
-            <div className="flex border-b border-neutral-border gap-2 text-sm font-semibold">
+            <div className="flex border-b border-neutral-border gap-2 text-sm font-semibold overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               <button
+                type="button"
                 onClick={() => setActiveTab('milestones')}
-                className={`pb-3 px-4 transition-all cursor-pointer ${
+                className={`pb-3 px-4 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'milestones'
                     ? 'border-b-2 border-blue text-blue'
                     : 'text-neutral-muted hover:text-navy'
@@ -205,8 +208,9 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 Milestones &amp; Jadwal
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('documents')}
-                className={`pb-3 px-4 transition-all cursor-pointer ${
+                className={`pb-3 px-4 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'documents'
                     ? 'border-b-2 border-blue text-blue'
                     : 'text-neutral-muted hover:text-navy'
@@ -215,8 +219,9 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 Dokumen &amp; Berkas Spesifikasi ({documents.length})
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('invoices')}
-                className={`pb-3 px-4 transition-all cursor-pointer ${
+                className={`pb-3 px-4 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'invoices'
                     ? 'border-b-2 border-blue text-blue'
                     : 'text-neutral-muted hover:text-navy'
@@ -225,8 +230,9 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 Tagihan &amp; Pembayaran ({invoices.length})
               </button>
               <button
+                type="button"
                 onClick={() => setActiveTab('feedback')}
-                className={`pb-3 px-4 transition-all cursor-pointer ${
+                className={`pb-3 px-4 transition-all cursor-pointer whitespace-nowrap shrink-0 ${
                   activeTab === 'feedback'
                     ? 'border-b-2 border-blue text-blue'
                     : 'text-neutral-muted hover:text-navy'

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 interface TestimonialItem {
   id: string;
@@ -155,14 +156,14 @@ export const TestimonialsSection: React.FC = () => {
               className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
               aria-label="Testimoni Sebelumnya"
             >
-              <span className="material-symbols-outlined text-xl">chevron_left</span>
+              <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <button
               onClick={handleNext}
               className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
               aria-label="Testimoni Berikutnya"
             >
-              <span className="material-symbols-outlined text-xl">chevron_right</span>
+              <ChevronRight className="w-5 h-5" aria-hidden="true" />
             </button>
           </div>
         </div>

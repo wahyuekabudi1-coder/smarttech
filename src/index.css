@@ -271,6 +271,27 @@
   }
 }
 
+/* ============================================================================
+   Material Symbols Outlined — Tailwind CSS v4 Cascade Normalization
+   Google Fonts serves an unlayered `.material-symbols-outlined { font-size: 24px }`
+   which otherwise overrides Tailwind v4 `@layer utilities` (`text-sm`, `text-[16px]`, etc.)
+   and can conflict with body font-feature-settings. `revert-layer` lets Tailwind
+   sizing utilities win cleanly while ensuring centered vertical alignment & ligatures.
+   ============================================================================ */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined', sans-serif;
+  font-size: revert-layer;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  font-feature-settings: 'liga' 1;
+  -webkit-font-feature-settings: 'liga';
+  user-select: none;
+  flex-shrink: 0;
+}
+
 /* Safe-area utility for notched mobile devices */
 .safe-top {
   padding-top: env(safe-area-inset-top, 0px);

@@ -1,4 +1,5 @@
 import React from 'react';
+import { ArrowRight } from 'lucide-react';
 
 interface PortfolioDetailModalProps {
   projectKey: string | null;
@@ -142,7 +143,7 @@ export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
               className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-medium text-xs px-5 py-2.5 rounded-lg shadow-sm transition-all cursor-pointer"
             >
               <span>Diskusikan Kebutuhan Anda</span>
-              <span className="material-symbols-outlined text-sm">arrow_forward</span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>

@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
+import { ArrowLeft } from 'lucide-react';
 import { setAdminUser, type AdminUserInfo } from '../../lib/adminAuthClient';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface AdminLoginProps {
   onAuthenticated: (user: AdminUserInfo) => void;
@@ -104,12 +106,13 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
           <div className="flex flex-col items-center text-center space-y-3">
             <div className="w-14 h-14 rounded-2xl bg-[#171E24] p-2.5 flex items-center justify-center shadow-sm ring-1 ring-[#171E24]/10">
               <img
-                src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+                src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
                 alt="Smart Tech Digital Indonesia"
+                width="56"
+                height="56"
+                decoding="async"
                 className="w-full h-full object-contain"
-                onError={(e) => {
-                  (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-                }}
+                onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
               />
             </div>
 
@@ -240,7 +243,7 @@ export const AdminLogin: React.FC<AdminLoginProps> = ({
               onClick={() => onNavigate('/')}
               className="min-h-[44px] px-1 text-slate-600 hover:text-[#171E24] font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-base">arrow_back</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Website</span>
             </button>
           </div>

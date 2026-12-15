@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { ArrowRight } from 'lucide-react';
 
 export type QuickAccessPortalType = 'admin' | 'client';
 
@@ -287,9 +288,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                 <span>
                   Buka Halaman Login {selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'}
                 </span>
-                <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           )}
@@ -393,9 +392,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                   <span>
                     Buka Halaman Login {selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'}
                   </span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
               </div>
             </div>

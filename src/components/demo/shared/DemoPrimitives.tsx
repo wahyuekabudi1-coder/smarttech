@@ -1,10 +1,12 @@
 import React, { useEffect, useState } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown, X } from 'lucide-react';
 import {
   DEMO_CATEGORIES,
   DEMO_LIST,
   type DemoCategoryId,
   type DemoWebsiteConfig,
 } from '../../../data/demoWebsites';
+import { resolveResponsiveImage } from '../../../lib/imageOptimization';
 
 export interface IndustryDemoProps {
   config: DemoWebsiteConfig;
@@ -47,7 +49,19 @@ export const DemoImage: React.FC<{
   className?: string;
   accentColor?: string;
   fallbackLabel?: string;
-}> = ({ src, alt, className = 'w-full h-full object-cover', accentColor = '#172554', fallbackLabel }) => {
+  priority?: boolean;
+  sizes?: string;
+  variants?: Record<string, string>;
+}> = ({
+  src,
+  alt,
+  className = 'w-full h-full object-cover',
+  accentColor = '#172554',
+  fallbackLabel,
+  priority = false,
+  sizes,
+  variants,
+}) => {
   const [failed, setFailed] = useState(false);
 
   useEffect(() => {
@@ -82,12 +96,18 @@ export const DemoImage: React.FC<{
     );
   }
 
-  return (
+  const resolved = resolveResponsiveImage(src, sizes, variants);
+  const imgElement = (
     <img
-      src={src}
+      src={resolved?.fallbackSrc || src}
+      srcSet={resolved?.imgSrcSet}
+      sizes={resolved ? resolved.sizes : sizes}
+      width={resolved?.width}
+      height={resolved?.height}
       alt={alt}
-      loading="lazy"
-      decoding="async"
+      loading={priority ? 'eager' : 'lazy'}
+      decoding={priority ? 'sync' : 'async'}
+      fetchPriority={priority ? 'high' : undefined}
       referrerPolicy="no-referrer"
       onError={() => {
         console.warn(`[DemoImage] Gagal memuat gambar: ${src}`);
@@ -96,6 +116,17 @@ export const DemoImage: React.FC<{
       className={className}
     />
   );
+
+  if (resolved?.webpSrcSet) {
+    return (
+      <picture className="contents">
+        <source type="image/webp" srcSet={resolved.webpSrcSet} sizes={resolved.sizes} />
+        {imgElement}
+      </picture>
+    );
+  }
+
+  return imgElement;
 };
 
 /**
@@ -134,7 +165,7 @@ export const SmartTechDemoBar: React.FC<{
             onClick={() => onNavigate('/')}
             className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 hover:text-white font-medium transition-colors cursor-pointer whitespace-nowrap shrink-0"
           >
-            <span className="material-symbols-outlined text-sm">arrow_back</span>
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             <span className="hidden sm:inline">Kembali ke Smart Tech</span>
             <span className="sm:hidden">Kembali</span>
           </button>
@@ -145,6 +176,7 @@ export const SmartTechDemoBar: React.FC<{
           <button
             type="button"
             onClick={() => setSwitcherOpen((o) => !o)}
+            aria-expanded={switcherOpen}
             className="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-100 transition-colors cursor-pointer min-w-0"
           >
             <span className="font-mono text-[10px] text-blue-400 shrink-0">
@@ -153,9 +185,12 @@ export const SmartTechDemoBar: React.FC<{
             <span className="font-semibold truncate max-w-[140px] sm:max-w-[210px]">
               {config.businessName} · {config.categoryTitle}
             </span>
-            <span className="material-symbols-outlined text-sm text-slate-400 shrink-0">
-              {switcherOpen ? 'expand_less' : 'expand_more'}
-            </span>
+            <ChevronDown
+              className={`w-4 h-4 text-slate-400 shrink-0 transition-transform duration-200 ${
+                switcherOpen ? 'rotate-180 text-white' : 'rotate-0'
+              }`}
+              aria-hidden="true"
+            />
           </button>
         </div>
 
@@ -188,7 +223,7 @@ export const SmartTechDemoBar: React.FC<{
           >
             <span className="hidden sm:inline">Konsultasikan Website Serupa</span>
             <span className="sm:hidden">Konsultasi</span>
-            <span className="material-symbols-outlined text-sm">arrow_forward</span>
+            <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
           </button>
         </div>
       </div>
@@ -207,7 +242,7 @@ export const SmartTechDemoBar: React.FC<{
                 className="text-slate-400 hover:text-white text-xs inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>Tutup</span>
-                <span className="material-symbols-outlined text-sm">close</span>
+                <X className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </button>
             </div>
 

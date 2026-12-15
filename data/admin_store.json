@@ -14611,6 +14611,38 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxnxjsr8-yfh9",
+      "timestamp": "2026-12-14T23:55:00.308Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-067 (Dimas Pratama) -> dimas@sentosadistribusi.co.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxnxjsqy-rubd",
+      "timestamp": "2026-12-14T23:55:00.298Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-067 - Dimas Pratama (PT Sentosa Distribusi) • Layanan: Mobile Application Development • Sumber: Pricing"
+    },
+    {
+      "id": "LOG-mxnxjsqk-3ch1",
+      "timestamp": "2026-12-14T23:55:00.284Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-066 (Hendra Wijaya) -> hendra@primalogistik.co.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxnxjsq9-z855",
+      "timestamp": "2026-12-14T23:55:00.273Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-066 - Hendra Wijaya (PT Prima Logistik Nusantara) • Layanan: Custom Website / Web Application • Sumber: Pricing"
+    },
+    {
       "id": "LOG-mxm008l0-f8p5",
       "timestamp": "2026-12-13T15:28:14.196Z",
       "user": "Smart Tech System",
@@ -16177,38 +16209,6 @@
       "module": "Client",
       "action": "Tambah Klien Baru",
       "details": "CLI-038: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxjur6dp-3rjs",
-      "timestamp": "2026-12-12T03:25:41.005Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-068: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxjua5vo-5t0e",
-      "timestamp": "2026-12-12T03:12:27.204Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-067"
-    },
-    {
-      "id": "LOG-mxjua5vd-cn13",
-      "timestamp": "2026-12-12T03:12:27.193Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-067: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxjua5v9-n5rg",
-      "timestamp": "2026-12-12T03:12:27.189Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-046 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
     }
   ],
   "settings": {
@@ -16248,6 +16248,154 @@
     ]
   },
   "leads": [
+    {
+      "id": "LEAD-2026-067",
+      "name": "Dimas Pratama",
+      "company": "PT Sentosa Distribusi",
+      "industry": "Retail / E-commerce",
+      "serviceInterest": "Mobile Application Development",
+      "requestType": "Minta Penawaran Harga",
+      "description": "Aplikasi order distributor & loyalty pelanggan.\nKategori Layanan: Mobile Application Development — Mobile Application Development\nPaket Dipilih: [Mobile Application Development] Paket Enterprise Professional (iOS) — Rp65.000.000\nPlatform Aplikasi: iOS",
+      "email": "dimas@sentosadistribusi.co.id",
+      "whatsapp": "081277665544",
+      "phone": "",
+      "address": "",
+      "budget": "Rp50–100 juta",
+      "timeline": "Dalam 1–3 bulan",
+      "followUpPreference": "WhatsApp",
+      "source": "Pricing",
+      "interestSource": "[Mobile Application Development] Paket Enterprise Professional (iOS) — Rp65.000.000",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797292500298",
+          "date": "2026-12-14T23:55:00.298Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: [Mobile Application Development] Paket Enterprise Professional (iOS) — Rp65.000.000"
+        },
+        {
+          "id": "NOTE-1797292500299",
+          "date": "2026-12-14T23:55:00.298Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Kategori: Mobile Application Development | Subkategori: Mobile Application Development | Paket: [Mobile Application Development] Paket Enterprise Professional (iOS) — Rp65.000.000 | Platform: iOS"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-14T23:55:00.303Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-067) -> dimas@sentosadistribusi.co.id"
+        },
+        {
+          "date": "2026-12-14T23:55:00.298Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Pricing\" • Layanan: Mobile Application Development • Ketertarikan: [Mobile Application Development] Paket Enterprise Professional (iOS) — Rp65.000.000"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxnxjsr3-lab7",
+          "date": "2026-12-14T23:55:00.303Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "dimas@sentosadistribusi.co.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-067)",
+          "message": "Halo Dimas Pratama,\n\nTerima kasih telah menghubungi Smart Tech terkait Minta Penawaran Harga untuk layanan Mobile Application Development.\n\nNomor Referensi Permintaan: LEAD-2026-067\nPerusahaan / Bisnis: PT Sentosa Distribusi\nLayanan Diminati: Mobile Application Development\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-14T23:55:00.298Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-14T23:55:00.298Z",
+      "updatedAt": "2026-12-14T23:55:00.303Z"
+    },
+    {
+      "id": "LEAD-2026-066",
+      "name": "Hendra Wijaya",
+      "company": "PT Prima Logistik Nusantara",
+      "industry": "Other",
+      "serviceInterest": "Custom Website / Web Application",
+      "requestType": "Minta Penawaran Harga",
+      "description": "12 cabang operasional dengan 80 user aktif.\nKategori Layanan: Website Development — Website Development\nPaket Dipilih: [Website Development] Paket Enterprise — Mulai Rp25.000.000\nFitur Tambahan: Domain & Hosting, Kontrak Maintenance Berkala\nKebutuhan Sistem Enterprise: ERP Operasional & Portal Multi-Cabang\nJenis Integrasi Enterprise: API Akuntansi & Payment Gateway",
+      "email": "hendra@primalogistik.co.id",
+      "whatsapp": "081299887766",
+      "phone": "",
+      "address": "",
+      "budget": "Rp20–50 juta",
+      "timeline": "Dalam 1–3 bulan",
+      "followUpPreference": "Email",
+      "source": "Pricing",
+      "interestSource": "[Website Development] Paket Enterprise — Mulai Rp25.000.000",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797292500273",
+          "date": "2026-12-14T23:55:00.273Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: [Website Development] Paket Enterprise — Mulai Rp25.000.000"
+        },
+        {
+          "id": "NOTE-1797292500274",
+          "date": "2026-12-14T23:55:00.273Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Kategori: Website Development | Subkategori: Website Development | Paket: [Website Development] Paket Enterprise — Mulai Rp25.000.000 | Fitur Tambahan: Domain & Hosting, Kontrak Maintenance Berkala | Kebutuhan Sistem: ERP Operasional & Portal Multi-Cabang | Integrasi: API Akuntansi & Payment Gateway"
+        }
+      ],
+      "activities": [
+        {
+          "date": "2026-12-14T23:55:00.279Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-066) -> hendra@primalogistik.co.id"
+        },
+        {
+          "date": "2026-12-14T23:55:00.273Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Pricing\" • Layanan: Custom Website / Web Application • Ketertarikan: [Website Development] Paket Enterprise — Mulai Rp25.000.000"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxnxjsqf-349r",
+          "date": "2026-12-14T23:55:00.279Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "hendra@primalogistik.co.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-066)",
+          "message": "Halo Hendra Wijaya,\n\nTerima kasih telah menghubungi Smart Tech terkait Minta Penawaran Harga untuk layanan Custom Website / Web Application.\n\nNomor Referensi Permintaan: LEAD-2026-066\nPerusahaan / Bisnis: PT Prima Logistik Nusantara\nLayanan Diminati: Custom Website / Web Application\nPreferensi Tindak Lanjut: Email\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-14T23:55:00.273Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-14T23:55:00.273Z",
+      "updatedAt": "2026-12-14T23:55:00.279Z"
+    },
     {
       "id": "LEAD-2026-065",
       "name": "Smoke Test Client",
@@ -20495,6 +20643,30 @@
   ],
   "notifications": [
     {
+      "id": "NTF-mxnxjsqy-f65x",
+      "type": "new_lead",
+      "title": "New Lead: Dimas Pratama (PT Sentosa Distribusi)",
+      "message": "Minta Penawaran Harga untuk Mobile Application Development via Pricing.",
+      "leadId": "LEAD-2026-067",
+      "leadName": "Dimas Pratama",
+      "serviceInterest": "Mobile Application Development",
+      "leadSource": "Pricing",
+      "read": false,
+      "createdAt": "2026-12-14T23:55:00.298Z"
+    },
+    {
+      "id": "NTF-mxnxjsq9-9j2v",
+      "type": "new_lead",
+      "title": "New Lead: Hendra Wijaya (PT Prima Logistik Nusantara)",
+      "message": "Minta Penawaran Harga untuk Custom Website / Web Application via Pricing.",
+      "leadId": "LEAD-2026-066",
+      "leadName": "Hendra Wijaya",
+      "serviceInterest": "Custom Website / Web Application",
+      "leadSource": "Pricing",
+      "read": false,
+      "createdAt": "2026-12-14T23:55:00.273Z"
+    },
+    {
       "id": "NTF-mxm008kf-bgl6",
       "type": "new_lead",
       "title": "New Lead: Smoke Test Client",
@@ -22732,19 +22904,69 @@
   "adminCredentialVersion": 1,
   "adminSessions": [
     {
-      "id": "adm_sess_55a2251693804eeb89ff9a2ab1aa4c0d",
+      "id": "adm_sess_827da2ecafc501f8c275dd8eca383fad",
       "adminEmail": "admin@smarttech.id",
-      "adminName": "Administrator Smart Tech",
+      "adminName": "Test Admin",
       "role": "admin",
-      "tokenHash": "3abb1539a6faa57257b63a08b749172998ec405e76d9ba5a6388b0125bbe0fcb",
+      "tokenHash": "b80630480839f07f549013275a333fbcf53db8556618fe62f717a8157f938b6c",
       "credentialVersion": 1,
-      "ipAddress": "127.0.0.1",
-      "userAgent": "curl/7.88.1",
-      "createdAt": "2026-12-13T06:24:46.261Z",
-      "expiresAt": "2026-12-13T18:24:46.261Z",
-      "lastActivityAt": "2026-12-13T06:24:46.261Z",
-      "revokedAt": "2026-12-13T06:24:46.494Z",
-      "revokeReason": "logout"
+      "createdAt": "2026-12-15T05:17:34.758Z",
+      "expiresAt": "2026-12-15T17:17:34.758Z",
+      "lastActivityAt": "2026-12-15T05:17:34.758Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_de2b18578f722339f9884904409a803e",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Test Admin",
+      "role": "admin",
+      "tokenHash": "35dba157c5f326683fef00b8562e428b44742c6566052ec2449043392c089b36",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-15T04:49:15.014Z",
+      "expiresAt": "2026-12-15T16:49:15.014Z",
+      "lastActivityAt": "2026-12-15T04:49:15.014Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_c69f8aa4bc05d166ff0294fba600dbf1",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Test Admin",
+      "role": "admin",
+      "tokenHash": "083eb36f27280bac66200fb2b947d59bebf20eac393a8463b5d630d62d1d6876",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-15T04:48:51.475Z",
+      "expiresAt": "2026-12-15T16:48:51.475Z",
+      "lastActivityAt": "2026-12-15T04:48:51.475Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_6eae8a8d9b24f8a1d58f7430ccca7066",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Test Admin",
+      "role": "admin",
+      "tokenHash": "f6a3fe7765e4277475949e29f30a24e2b56f2767acaac3b42692900f505877f0",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-15T04:28:50.610Z",
+      "expiresAt": "2026-12-15T16:28:50.610Z",
+      "lastActivityAt": "2026-12-15T04:28:50.610Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_aea199a68b2b9c794c3cc2f621874bfc",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Test Admin",
+      "role": "admin",
+      "tokenHash": "7a93525a5805967873490a88fa570baae8faeaa3f9e5592e83253eb2a8519090",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-15T04:28:23.053Z",
+      "expiresAt": "2026-12-15T16:28:23.053Z",
+      "lastActivityAt": "2026-12-15T04:28:23.053Z",
+      "revokedAt": null,
+      "revokeReason": null
     }
   ]
 }

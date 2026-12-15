@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type Language, translations } from '../../i18n';
 import { getLeadAttribution } from '../../lib/leadTracking';
 import {
@@ -1505,7 +1506,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-7 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
                       >
                         <span>Lanjutkan</span>
-                        <span className="material-symbols-outlined text-base shrink-0">arrow_forward</span>
+                        <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </button>
                     </div>
                   </div>
@@ -1748,7 +1749,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         disabled={isSubmitting}
                         className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
                       >
-                        <span className="material-symbols-outlined text-base shrink-0">arrow_back</span>
+                        <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>Kembali</span>
                       </button>
 

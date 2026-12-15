@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
+import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { PortalAccessInfoModal } from '../common/PortalAccessInfoModal';
+import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface PortalLoginProps {
   onLoginSuccess: (client: any, activeProject: any, accessCode: string) => void;
@@ -73,12 +75,13 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         <div className="text-center space-y-3 mb-6">
           <div className="w-14 h-14 rounded-2xl bg-navy flex items-center justify-center p-2.5 mx-auto shadow-sm">
             <img
-              src={`/public/images/smart-tech-logo.png?v=${logoVersion}`}
+              src={getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')}
               alt="Smart Tech Logo"
+              width="56"
+              height="56"
+              decoding="async"
               className="w-full h-full object-contain"
-              onError={(e) => {
-                (e.target as HTMLImageElement).src = `/smart-tech-logo.png?v=${logoVersion}`;
-              }}
+              onError={(e) => applyBrandLogoFallback(e.currentTarget, logoVersion)}
             />
           </div>
           <div>
@@ -225,7 +228,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
               onClick={() => onNavigate('/')}
               className="min-h-[40px] text-slate-500 hover:text-navy font-medium inline-flex items-center gap-1 cursor-pointer"
             >
-              <span className="material-symbols-outlined text-sm">arrow_back</span>
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
               <span>Kembali ke Website</span>
             </button>
 
@@ -244,9 +247,10 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/admin/dashboard')}
-              className="text-[11px] font-medium text-blue hover:underline cursor-pointer"
+              className="inline-flex items-center gap-1 text-[11px] font-medium text-blue hover:underline cursor-pointer"
             >
-              Login Administrator &rarr;
+              <span>Login Administrator</span>
+              <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
           </div>
         </div>

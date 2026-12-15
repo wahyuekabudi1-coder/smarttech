@@ -9,6 +9,7 @@ import {
 } from '../../data/elaneBoutique';
 import { ElaneProductCard } from './ElaneProductCard';
 import { ElaneImage } from './ElaneImage';
+import { resolveResponsiveImage } from '../../lib/imageOptimization';
 
 interface ElaneHomePageProps {
   onNavigate: (path: string) => void;
@@ -28,21 +29,37 @@ export const ElaneHomePage: React.FC<ElaneHomePageProps> = ({
   // Curated 6-piece editorial showcase spanning all three categories
   const featuredProducts = ELANE_PRODUCTS.filter((p) => p.featured).slice(0, 6);
 
+  const heroResponsive = resolveResponsiveImage(ELANE_IMAGES.heroEditorial, '100vw');
+
   return (
     <div className="bg-[#F8F5EF] text-[#382B29]">
       {/* 1. EDITORIAL HERO SECTION */}
       <section className="relative min-h-[78vh] lg:min-h-[84vh] flex items-end lg:items-center overflow-hidden bg-[#382B29]">
         {!heroImgFailed && (
-          <img
-            src={ELANE_IMAGES.heroEditorial}
-            alt="ÉLANE BOUTIQUE luxury editorial collection"
-            referrerPolicy="no-referrer"
-            onError={() => {
-              console.warn(`[ÉLANE BOUTIQUE] Gagal memuat gambar hero: ${ELANE_IMAGES.heroEditorial}`);
-              setHeroImgFailed(true);
-            }}
-            className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
-          />
+          <picture className="contents">
+            {heroResponsive?.webpSrcSet && (
+              <source
+                type="image/webp"
+                srcSet={heroResponsive.webpSrcSet}
+                sizes={heroResponsive.sizes}
+              />
+            )}
+            <img
+              src={heroResponsive?.fallbackSrc || ELANE_IMAGES.heroEditorial}
+              width={heroResponsive?.width}
+              height={heroResponsive?.height}
+              alt="ÉLANE BOUTIQUE luxury editorial collection"
+              loading="eager"
+              decoding="sync"
+              fetchPriority="high"
+              referrerPolicy="no-referrer"
+              onError={() => {
+                console.warn(`[ÉLANE BOUTIQUE] Gagal memuat gambar hero: ${ELANE_IMAGES.heroEditorial}`);
+                setHeroImgFailed(true);
+              }}
+              className="absolute inset-0 w-full h-full object-cover object-[50%_22%]"
+            />
+          </picture>
         )}
         {/* Refined Editorial Gradient Veil for Legibility */}
         <div className="absolute inset-0 bg-gradient-to-r from-[#241A18]/85 via-[#241A18]/55 to-[#241A18]/20" />
@@ -125,6 +142,7 @@ export const ElaneHomePage: React.FC<ElaneHomePageProps> = ({
                     src={cat.cardImage}
                     alt={cat.cardImageAlt}
                     fallbackLabel={cat.name}
+                    sizes="(max-width: 1024px) 92vw, 31vw"
                     className={`w-full h-full object-cover ${cat.cardImagePosition} transition-transform duration-700 ease-out group-hover:scale-[1.04]`}
                   />
                   <div className="absolute inset-x-0 bottom-0 h-32 bg-gradient-to-t from-[#241A18]/75 to-transparent" />

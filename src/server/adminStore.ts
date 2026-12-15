@@ -2,7 +2,19 @@ import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pool, isPostgresConfigured, initializeDatabaseSchema, seedPostgresFromJson, syncNormalizedTables, persistLeadTransaction } from './db.ts';
+import {
+  pool,
+  isPostgresConfigured,
+  initializeDatabaseSchema,
+  seedPostgresFromJson,
+  syncNormalizedTables,
+  persistLeadTransaction,
+  persistAdminStoreSnapshot,
+  fetchDemoAccessTablesFromPostgres,
+  upsertMediaAssetInPostgres,
+  deleteMediaAssetInPostgres,
+  fetchMediaAssetsFromPostgres,
+} from './db.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
@@ -28,6 +40,10 @@ import type {
   DemoAnalyticsEventType,
   DataDeletionRequest,
   DemoLeadsAnalyticsSummary,
+  MediaAssetCategory,
+  MediaAssetRecord,
+  PortfolioMediaOverride,
+  PublicMediaConfig,
 } from '../types.ts';
 import { DEMO_LIST } from '../data/demoWebsites.ts';
 import {
@@ -342,6 +358,11 @@ export interface SystemSettings {
   artopaySandbox: boolean;
   defaultDpPercentage: number;
   enablePortalDemoAccess?: boolean;
+  logoUrl?: string;
+  logoVersion?: number;
+  logoVariants?: Record<string, string>;
+  profileImageUrl?: string;
+  profileImageVariants?: Record<string, string>;
   teamMembers: Array<{ name: string; role: string; email: string }>;
 }
 
@@ -375,6 +396,8 @@ export interface AdminStoreData {
   demoAccessSessions?: DemoAccessSessionRecord[];
   demoAnalyticsEvents?: DemoAnalyticsEvent[];
   dataDeletionRequests?: DataDeletionRequest[];
+  mediaAssets?: MediaAssetRecord[];
+  portfolioImages?: Record<string, PortfolioMediaOverride>;
 }
 
 // ============================================================================
@@ -383,7 +406,9 @@ export interface AdminStoreData {
 
 export class AdminStore {
   private data: AdminStoreData;
-  private isPostgresSyncing = false;
+  private pgSaveInFlight: Promise<void> | null = null;
+  private pgSaveDirty = false;
+  private pgSaveNeedsNormalized = false;
   private pgInitPromise: Promise<void> | null = null;
   private lastSyncTime = 0;
 
@@ -391,6 +416,45 @@ export class AdminStore {
     this.data = this.loadOrInit();
     if (isPostgresConfigured) {
       this.pgInitPromise = this.initPostgresStore();
+    }
+  }
+
+  private async reconcileDemoAccessTablesFromPostgres(): Promise<void> {
+    if (!pool) return;
+    const pgTables = await fetchDemoAccessTablesFromPostgres();
+    if (!pgTables) return;
+    this.ensureDemoCollections();
+
+    if (pgTables.codes.length > 0) {
+      const mergedCodes = new Map<string, DemoAccessCodeRecord>();
+      for (const localCode of this.data.demoAccessCodes || []) {
+        mergedCodes.set(localCode.id, localCode);
+      }
+      for (const pgCode of pgTables.codes) {
+        mergedCodes.set(pgCode.id, {
+          ...pgCode,
+          status: pgCode.status as DemoAccessCodeRecord['status'],
+        });
+      }
+      this.data.demoAccessCodes = Array.from(mergedCodes.values()).sort(
+        (a, b) => Date.parse(b.issuedAt || '') - Date.parse(a.issuedAt || '')
+      );
+    }
+
+    if (pgTables.sessions.length > 0) {
+      const mergedSessions = new Map<string, DemoAccessSessionRecord>();
+      for (const localSess of this.data.demoAccessSessions || []) {
+        mergedSessions.set(localSess.id, localSess);
+      }
+      for (const pgSess of pgTables.sessions) {
+        mergedSessions.set(pgSess.id, {
+          ...pgSess,
+          status: pgSess.status as DemoAccessSessionRecord['status'],
+        });
+      }
+      this.data.demoAccessSessions = Array.from(mergedSessions.values()).sort(
+        (a, b) => Date.parse(b.startedAt || '') - Date.parse(a.startedAt || '')
+      );
     }
   }
 
@@ -404,6 +468,7 @@ export class AdminStore {
         if (pgData && Array.isArray(pgData.consultations)) {
           this.data = pgData;
           const migratedPgAssets = this.migrateLegacyDemoAssets(this.data);
+          await this.reconcileDemoAccessTablesFromPostgres();
           if (res.rows[0].updated_at) {
             this.lastSyncTime = new Date(res.rows[0].updated_at).getTime();
           }
@@ -413,12 +478,9 @@ export class AdminStore {
           } catch (_) {}
           if (migratedPgAssets) {
             try {
-              const updRes = await pool.query(
-                'UPDATE app_state SET value = $2, updated_at = NOW() WHERE key = $1 RETURNING updated_at',
-                ['admin_store', JSON.stringify(this.data)]
-              );
-              if (updRes.rows[0]?.updated_at) {
-                this.lastSyncTime = new Date(updRes.rows[0].updated_at).getTime();
+              const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
+              if (updatedTs) {
+                this.lastSyncTime = updatedTs;
               }
             } catch (migErr: any) {
               console.warn('[AdminStore] Failed persisting migrated demo assets to PostgreSQL:', migErr?.message);
@@ -428,9 +490,12 @@ export class AdminStore {
           return;
         }
       }
-      // If PostgreSQL was empty, seed with existing local data
+      // If PostgreSQL was empty, seed with existing local data and read DB's authoritative timestamp
       await seedPostgresFromJson(this.data, [], []);
-      this.lastSyncTime = Date.now();
+      const metaRes = await pool.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
+      if (metaRes.rows[0]?.updated_at) {
+        this.lastSyncTime = new Date(metaRes.rows[0].updated_at).getTime();
+      }
     } catch (err) {
       console.error('[AdminStore] Failed to initialize PostgreSQL store sync:', err);
     }
@@ -443,18 +508,43 @@ export class AdminStore {
   }
 
   /**
-   * Validates if PostgreSQL state has been updated by another instance and refreshes if stale.
+   * Drains all queued writes to PostgreSQL and waits until the latest snapshot + normalized tables are committed.
+   * Critical for serverless runtimes (e.g. Vercel) so codes/redemptions are NEVER lost when an invocation freezes.
    */
-  public async syncFromPostgresIfStale(): Promise<void> {
+  public async flushToStorage(): Promise<void> {
+    if (this.pgInitPromise) {
+      await this.pgInitPromise;
+    }
+    if (!pool) return;
+    while (this.pgSaveInFlight || this.pgSaveDirty) {
+      if (!this.pgSaveInFlight && this.pgSaveDirty) {
+        this.schedulePostgresFlush();
+      }
+      if (this.pgSaveInFlight) {
+        await this.pgSaveInFlight;
+      }
+    }
+  }
+
+  /**
+   * Validates if PostgreSQL state has been updated by another instance and refreshes if stale.
+   * When force=true (used by Private Demo Access validation/issuance routes), always reads fresh DB state
+   * and reconciles normalized demo_access_codes / demo_access_sessions tables.
+   */
+  public async syncFromPostgresIfStale(force = false): Promise<void> {
     if (!pool) return;
     if (this.pgInitPromise) {
       await this.pgInitPromise;
+    }
+    // Wait for any pending local write to finish first so we never clobber an uncommitted local mutation
+    if (this.pgSaveInFlight || this.pgSaveDirty) {
+      await this.flushToStorage();
     }
     try {
       const metaRes = await pool.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
       if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
         const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
-        if (rowTime > this.lastSyncTime) {
+        if (force || rowTime > this.lastSyncTime) {
           const res = await pool.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
           if (res.rows.length > 0 && res.rows[0].value) {
             const pgData = res.rows[0].value;
@@ -465,6 +555,9 @@ export class AdminStore {
               if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
                 this.data.adminSessions = preservedSessions;
               }
+              if (force) {
+                await this.reconcileDemoAccessTablesFromPostgres();
+              }
               this.lastSyncTime = res.rows[0].updated_at
                 ? new Date(res.rows[0].updated_at).getTime()
                 : rowTime;
@@ -473,18 +566,17 @@ export class AdminStore {
               } catch (_) {}
               if (migratedOnSync) {
                 try {
-                  const updRes = await pool.query(
-                    'UPDATE app_state SET value = $2, updated_at = NOW() WHERE key = $1 RETURNING updated_at',
-                    ['admin_store', JSON.stringify(this.data)]
-                  );
-                  if (updRes.rows[0]?.updated_at) {
-                    this.lastSyncTime = new Date(updRes.rows[0].updated_at).getTime();
+                  const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
+                  if (updatedTs) {
+                    this.lastSyncTime = updatedTs;
                   }
                 } catch (_) {}
               }
             }
           }
         }
+      } else if (force) {
+        await this.reconcileDemoAccessTablesFromPostgres();
       }
     } catch (_) {
       // Graceful fallback to in-memory state during transient network issues
@@ -559,6 +651,33 @@ export class AdminStore {
     return initial;
   }
 
+  private schedulePostgresFlush() {
+    if (!pool || this.pgSaveInFlight) return;
+    this.pgSaveInFlight = (async () => {
+      try {
+        while (this.pgSaveDirty) {
+          this.pgSaveDirty = false;
+          const needsNormalized = this.pgSaveNeedsNormalized;
+          this.pgSaveNeedsNormalized = false;
+          const snapshot = this.data;
+          const updatedTs = await persistAdminStoreSnapshot(snapshot, {
+            skipNormalizedSync: !needsNormalized,
+          });
+          if (updatedTs) {
+            this.lastSyncTime = updatedTs;
+          }
+        }
+      } catch (err: any) {
+        console.error('[AdminStore] PostgreSQL persist error:', err?.message || err);
+      } finally {
+        this.pgSaveInFlight = null;
+        if (this.pgSaveDirty) {
+          this.schedulePostgresFlush();
+        }
+      }
+    })();
+  }
+
   private saveData(dataToSave?: AdminStoreData, options?: { skipNormalizedSync?: boolean }) {
     const target = dataToSave || this.data;
     try {
@@ -568,24 +687,13 @@ export class AdminStore {
       // PostgreSQL is the primary persistent storage in production
     }
 
-    // Persist to PostgreSQL if configured
-    if (pool && !this.isPostgresSyncing) {
-      this.isPostgresSyncing = true;
-      pool.query(
-        'INSERT INTO app_state (key, value, updated_at) VALUES ($1, $2, NOW()) ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, updated_at = NOW() RETURNING updated_at',
-        ['admin_store', JSON.stringify(target)]
-      ).then(async (res) => {
-        if (res.rows[0]?.updated_at) {
-          this.lastSyncTime = new Date(res.rows[0].updated_at).getTime();
-        }
-        if (!options?.skipNormalizedSync) {
-          await syncNormalizedTables(target);
-        }
-      }).catch((err: any) => {
-        console.error('[AdminStore] PostgreSQL persist error:', err.message);
-      }).finally(() => {
-        this.isPostgresSyncing = false;
-      });
+    // Queue PostgreSQL persistence without ever dropping concurrent/back-to-back writes
+    if (pool) {
+      this.pgSaveDirty = true;
+      if (!options?.skipNormalizedSync) {
+        this.pgSaveNeedsNormalized = true;
+      }
+      this.schedulePostgresFlush();
     }
   }
 
@@ -1011,7 +1119,11 @@ export class AdminStore {
     return (this.data.leads || []).find(l => l.submissionId && l.submissionId === submissionId);
   }
 
-  public createLead(payload: Partial<Lead>, actor = 'Website'): Lead {
+  public createLead(
+    payload: Partial<Lead>,
+    actor = 'Website',
+    options?: { deferPersist?: boolean }
+  ): Lead {
     if (!this.data.leads) this.data.leads = [];
     const existingNums = this.data.leads
       .map(l => {
@@ -1109,16 +1221,18 @@ export class AdminStore {
       this.data.activityLogs = this.data.activityLogs.slice(0, 200);
     }
 
-    // Persist locally and transactionally to PostgreSQL
-    try {
-      fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
-    } catch (_) {}
+    // Persist locally and transactionally to PostgreSQL (unless caller defers persistence to batch related records)
+    if (!options?.deferPersist) {
+      try {
+        fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
+      } catch (_) {}
 
-    if (pool) {
-      persistLeadTransaction(lead, notif, actLog, this.data).catch((err) => {
-        console.error('[AdminStore] persistLeadTransaction async error:', err?.message);
-        this.saveData();
-      });
+      if (pool) {
+        persistLeadTransaction(lead, notif, actLog, this.data).catch((err) => {
+          console.error('[AdminStore] persistLeadTransaction async error:', err?.message);
+          this.saveData();
+        });
+      }
     }
 
     return lead;
@@ -1791,7 +1905,7 @@ export class AdminStore {
           name: `FSD_${proposal.title.replace(/\s+/g, '_')}_v1.0.pdf`,
           category: 'FSD / Spec',
           size: '1.8 MB',
-          url: '/public/images/smart-tech-logo.png',
+          url: '/images/smart-tech-logo.png',
           uploadedAt: new Date().toISOString().slice(0, 10),
           allowedForClient: true
         }
@@ -2163,7 +2277,7 @@ export class AdminStore {
       relatedClient: payload.relatedClient || 'Smart Tech',
       fileSize: payload.fileSize || '1.2 MB',
       accessLevel: payload.accessLevel || 'Dibagikan ke Klien',
-      url: payload.url || '/public/images/smart-tech-logo.png',
+      url: payload.url || '/images/smart-tech-logo.png',
       updatedAt: new Date().toISOString().slice(0, 10)
     };
     this.data.documents.unshift(doc);
@@ -2238,6 +2352,250 @@ export class AdminStore {
 
   public getActivityLogs(limit = 100) {
     return this.data.activityLogs.slice(0, limit);
+  }
+
+  // ==========================================================================
+  // PERMANENT CLOUDFLARE R2 / MEDIA ASSET REGISTRY (URLs & Metadata in PostgreSQL)
+  // ==========================================================================
+  private ensureMediaCollections(): void {
+    if (!Array.isArray(this.data.mediaAssets)) {
+      this.data.mediaAssets = [];
+    }
+    if (!this.data.portfolioImages || typeof this.data.portfolioImages !== 'object') {
+      this.data.portfolioImages = {};
+    }
+  }
+
+  public async reconcileMediaAssetsFromPostgres(): Promise<void> {
+    if (!pool) return;
+    const pgAssets = await fetchMediaAssetsFromPostgres();
+    if (!pgAssets || pgAssets.length === 0) return;
+    this.ensureMediaCollections();
+
+    const byId = new Map<string, MediaAssetRecord>();
+    for (const item of this.data.mediaAssets || []) {
+      byId.set(item.id, item);
+    }
+    for (const pgItem of pgAssets) {
+      byId.set(pgItem.id, pgItem);
+    }
+    this.data.mediaAssets = Array.from(byId.values())
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+      .slice(0, 500);
+
+    // Ensure active logo/profile/portfolio pointers stay synced even after cold start / redeploy
+    const latestLogo = this.data.mediaAssets.find((m) => m.category === 'logo');
+    if (latestLogo && !this.data.settings.logoUrl) {
+      this.data.settings.logoUrl = latestLogo.url;
+      this.data.settings.logoVariants = latestLogo.variants;
+      this.data.settings.logoVersion = new Date(latestLogo.updatedAt).getTime() || 1;
+    }
+    const latestProfile = this.data.mediaAssets.find((m) => m.category === 'profile');
+    if (latestProfile && !this.data.settings.profileImageUrl) {
+      this.data.settings.profileImageUrl = latestProfile.url;
+      this.data.settings.profileImageVariants = latestProfile.variants;
+    }
+    for (const asset of this.data.mediaAssets) {
+      if (asset.category === 'portfolio' && asset.entityKey && !this.data.portfolioImages![asset.entityKey]) {
+        this.data.portfolioImages![asset.entityKey] = {
+          url: asset.url,
+          variants: asset.variants,
+          objectKey: asset.objectKey,
+          updatedAt: asset.updatedAt,
+        };
+      }
+    }
+  }
+
+  public getMediaAssets(category?: MediaAssetCategory | string): MediaAssetRecord[] {
+    this.ensureMediaCollections();
+    const list = this.data.mediaAssets || [];
+    if (!category || category === 'all') return list;
+    return list.filter((m) => m.category === category);
+  }
+
+  public getPublicMediaConfig(): PublicMediaConfig {
+    this.ensureMediaCollections();
+    const logoUrl =
+      typeof this.data.settings.logoUrl === 'string' && this.data.settings.logoUrl.trim()
+        ? this.data.settings.logoUrl.trim()
+        : '/images/smart-tech-logo.png';
+    const logoVersion =
+      typeof this.data.settings.logoVersion === 'number' &&
+      Number.isFinite(this.data.settings.logoVersion) &&
+      this.data.settings.logoVersion > 0
+        ? this.data.settings.logoVersion
+        : 1;
+    return {
+      logoUrl,
+      logoVersion,
+      logoVariants: this.data.settings.logoVariants,
+      profileImageUrl: this.data.settings.profileImageUrl,
+      portfolioImages: { ...(this.data.portfolioImages || {}) },
+    };
+  }
+
+  public async recordUploadedMedia(
+    asset: MediaAssetRecord,
+    actor = 'Admin'
+  ): Promise<{ asset: MediaAssetRecord; previousUrl?: string }> {
+    this.ensureMediaCollections();
+    let previousUrl: string | undefined;
+
+    // Capture in-memory rollback snapshot before mutating state
+    const prevMediaAssets = [...(this.data.mediaAssets || [])];
+    const prevSettings = { ...this.data.settings };
+    const prevPortfolioImages = { ...(this.data.portfolioImages || {}) };
+    let prevDemoSnapshot: {
+      index: number;
+      thumbnail: string;
+      thumbnailVariants?: Record<string, string>;
+      updatedAt: string;
+    } | null = null;
+
+    // 1. Insert metadata record into media library (newest first, max 500)
+    this.data.mediaAssets = [
+      asset,
+      ...prevMediaAssets.filter((item) => item.id !== asset.id),
+    ].slice(0, 500);
+
+    // 2. Bind permanent URL to its domain entity ONLY now that upload succeeded
+    if (asset.category === 'logo') {
+      previousUrl = this.data.settings.logoUrl;
+      this.data.settings.logoUrl = asset.url;
+      this.data.settings.logoVariants = asset.variants;
+      this.data.settings.logoVersion = Date.now();
+    } else if (asset.category === 'profile') {
+      previousUrl = this.data.settings.profileImageUrl;
+      this.data.settings.profileImageUrl = asset.url;
+      this.data.settings.profileImageVariants = asset.variants;
+    } else if (asset.category === 'portfolio' && asset.entityKey) {
+      previousUrl = this.data.portfolioImages![asset.entityKey]?.url;
+      this.data.portfolioImages![asset.entityKey] = {
+        url: asset.url,
+        variants: asset.variants,
+        objectKey: asset.objectKey,
+        updatedAt: asset.updatedAt,
+      };
+    } else if (asset.category === 'demo' && asset.entityKey) {
+      this.ensureDemoCollections();
+      const targetIndex = (this.data.demoRegistry || []).findIndex(
+        (d) =>
+          d.id.toUpperCase() === asset.entityKey!.toUpperCase() ||
+          d.slug.toLowerCase() === asset.entityKey!.toLowerCase()
+      );
+      if (targetIndex >= 0) {
+        const targetDemo = this.data.demoRegistry![targetIndex];
+        prevDemoSnapshot = {
+          index: targetIndex,
+          thumbnail: targetDemo.thumbnail,
+          thumbnailVariants: targetDemo.thumbnailVariants,
+          updatedAt: targetDemo.updatedAt,
+        };
+        previousUrl = targetDemo.thumbnail;
+        targetDemo.thumbnail = asset.url;
+        targetDemo.thumbnailVariants = asset.variants;
+        targetDemo.updatedAt = asset.updatedAt;
+      }
+    }
+
+    // 3. Persist normalized media_assets table & app_state snapshot in PostgreSQL
+    try {
+      if (isPostgresConfigured) {
+        const pgOk = await upsertMediaAssetInPostgres(asset);
+        if (!pgOk) {
+          throw new Error('Gagal menyimpan metadata gambar ke tabel media_assets PostgreSQL.');
+        }
+      }
+
+      this.logActivity(
+        actor,
+        asset.category === 'demo' ? 'Demo' : 'Settings',
+        `Upload Media (${asset.category})`,
+        `${asset.originalFilename} -> ${asset.url} (${asset.storageProvider}, ${Math.round(asset.sizeBytes / 1024)} KB)`
+      );
+
+      this.saveData();
+      await this.flushToStorage();
+    } catch (err) {
+      // Restore in-memory state cleanly so caller can roll back newly uploaded storage object
+      this.data.mediaAssets = prevMediaAssets;
+      this.data.settings = prevSettings;
+      this.data.portfolioImages = prevPortfolioImages;
+      if (prevDemoSnapshot && this.data.demoRegistry?.[prevDemoSnapshot.index]) {
+        const targetDemo = this.data.demoRegistry[prevDemoSnapshot.index];
+        targetDemo.thumbnail = prevDemoSnapshot.thumbnail;
+        targetDemo.thumbnailVariants = prevDemoSnapshot.thumbnailVariants;
+        targetDemo.updatedAt = prevDemoSnapshot.updatedAt;
+      }
+      throw err;
+    }
+
+    return { asset, previousUrl };
+  }
+
+  public async deleteMediaAsset(
+    assetId: string,
+    actor = 'Admin'
+  ): Promise<MediaAssetRecord | null> {
+    this.ensureMediaCollections();
+    const list = this.data.mediaAssets || [];
+    const target = list.find((item) => item.id === assetId);
+    if (!target) return null;
+
+    this.data.mediaAssets = list.filter((item) => item.id !== assetId);
+
+    // If deleting the active logo, fall back to static /public logo (or next latest logo asset)
+    if (target.category === 'logo' && this.data.settings.logoUrl === target.url) {
+      const nextLogo = this.data.mediaAssets.find((item) => item.category === 'logo');
+      if (nextLogo) {
+        this.data.settings.logoUrl = nextLogo.url;
+        this.data.settings.logoVariants = nextLogo.variants;
+      } else {
+        this.data.settings.logoUrl = '/images/smart-tech-logo.png';
+        this.data.settings.logoVariants = undefined;
+      }
+      this.data.settings.logoVersion = Date.now();
+    }
+
+    if (target.category === 'profile' && this.data.settings.profileImageUrl === target.url) {
+      const nextProfile = this.data.mediaAssets.find((item) => item.category === 'profile');
+      this.data.settings.profileImageUrl = nextProfile?.url;
+      this.data.settings.profileImageVariants = nextProfile?.variants;
+    }
+
+    if (
+      target.category === 'portfolio' &&
+      target.entityKey &&
+      this.data.portfolioImages?.[target.entityKey]?.url === target.url
+    ) {
+      const nextPortfolio = this.data.mediaAssets.find(
+        (item) => item.category === 'portfolio' && item.entityKey === target.entityKey
+      );
+      if (nextPortfolio) {
+        this.data.portfolioImages[target.entityKey] = {
+          url: nextPortfolio.url,
+          variants: nextPortfolio.variants,
+          objectKey: nextPortfolio.objectKey,
+          updatedAt: nextPortfolio.updatedAt,
+        };
+      } else {
+        delete this.data.portfolioImages[target.entityKey];
+      }
+    }
+
+    this.logActivity(
+      actor,
+      target.category === 'demo' ? 'Demo' : 'Settings',
+      `Hapus Media (${target.category})`,
+      `${target.originalFilename} (${target.id})`
+    );
+
+    this.saveData();
+    await deleteMediaAssetInPostgres(assetId);
+    await this.flushToStorage();
+
+    return target;
   }
 
   // ==========================================================================
@@ -2842,9 +3200,9 @@ export class AdminStore {
             }
           ],
           files: [
-            { id: 'F-01', name: 'FSD_OmniCommerce_v1.2.pdf', category: 'FSD / Spec', size: '2.4 MB', url: '/public/images/smart-tech-logo.png', uploadedAt: '2026-10-06', allowedForClient: true },
-            { id: 'F-02', name: 'Database_Schema_PostgreSQL.sql', category: 'Source / Deployment', size: '145 KB', url: '/public/images/smart-tech-logo.png', uploadedAt: '2026-10-12', allowedForClient: true },
-            { id: 'F-03', name: 'API_Documentation_Swagger.json', category: 'FSD / Spec', size: '68 KB', url: '/public/images/smart-tech-logo.png', uploadedAt: '2026-10-15', allowedForClient: true }
+            { id: 'F-01', name: 'FSD_OmniCommerce_v1.2.pdf', category: 'FSD / Spec', size: '2.4 MB', url: '/images/smart-tech-logo.png', uploadedAt: '2026-10-06', allowedForClient: true },
+            { id: 'F-02', name: 'Database_Schema_PostgreSQL.sql', category: 'Source / Deployment', size: '145 KB', url: '/images/smart-tech-logo.png', uploadedAt: '2026-10-12', allowedForClient: true },
+            { id: 'F-03', name: 'API_Documentation_Swagger.json', category: 'FSD / Spec', size: '68 KB', url: '/images/smart-tech-logo.png', uploadedAt: '2026-10-15', allowedForClient: true }
           ],
           activityLog: [
             { date: '2026-10-04T09:00:00Z', user: 'Aditya Pratama', action: 'Proyek Resmi Dimulai', note: 'Kickoff meeting dan alokasi tim engineer.' },
@@ -2974,7 +3332,7 @@ export class AdminStore {
           relatedClient: 'PT Nusantara Retailindo',
           fileSize: '3.1 MB',
           accessLevel: 'Dibagikan ke Klien',
-          url: '/public/images/smart-tech-logo.png',
+          url: '/images/smart-tech-logo.png',
           updatedAt: '2026-10-06'
         },
         {
@@ -2985,7 +3343,7 @@ export class AdminStore {
           relatedClient: 'PT Nusantara Retailindo',
           fileSize: '2.4 MB',
           accessLevel: 'Dibagikan ke Klien',
-          url: '/public/images/smart-tech-logo.png',
+          url: '/images/smart-tech-logo.png',
           updatedAt: '2026-10-08'
         },
         {
@@ -2996,7 +3354,7 @@ export class AdminStore {
           relatedClient: 'Karya Creative Agency',
           fileSize: '1.9 MB',
           accessLevel: 'Dibagikan ke Klien',
-          url: '/public/images/smart-tech-logo.png',
+          url: '/images/smart-tech-logo.png',
           updatedAt: '2026-10-11'
         },
         {
@@ -3007,7 +3365,7 @@ export class AdminStore {
           relatedClient: 'Smart Tech Studio',
           fileSize: '840 KB',
           accessLevel: 'Internal Admin',
-          url: '/public/images/smart-tech-logo.png',
+          url: '/images/smart-tech-logo.png',
           updatedAt: '2026-10-13'
         }
       ],
@@ -3475,6 +3833,9 @@ export class AdminStore {
     if (typeof payload.thumbnail === 'string' && payload.thumbnail.trim()) {
       demo.thumbnail = this.normalizeDemoAssetUrl(payload.thumbnail);
     }
+    if (payload.thumbnailVariants && typeof payload.thumbnailVariants === 'object') {
+      demo.thumbnailVariants = payload.thumbnailVariants;
+    }
     if (typeof payload.active === 'boolean') {
       demo.active = payload.active;
     }
@@ -3681,11 +4042,14 @@ export class AdminStore {
     const nowIso = new Date(nowMs).toISOString();
     let changed = false;
 
-    // 1. Auto-expire unredeemed codes past their redemption window (default 24h)
+    // 1. Only auto-expire unredeemed codes if an explicit expiration deadline was configured
     for (const codeRec of codes) {
-      if (codeRec.status === 'Active' && codeRec.expiresAt && nowMs >= Date.parse(codeRec.expiresAt)) {
-        codeRec.status = 'Expired';
-        changed = true;
+      if (codeRec.status === 'Active' && codeRec.expiresAt) {
+        const expMs = Date.parse(codeRec.expiresAt);
+        if (Number.isFinite(expMs) && nowMs >= expMs) {
+          codeRec.status = 'Expired';
+          changed = true;
+        }
       }
     }
 
@@ -3976,7 +4340,7 @@ export class AdminStore {
     reg: DemoRegistrationRecord,
     actor: string,
     nowMs: number,
-    codeExpirationHours: number,
+    codeExpirationHours?: number | null,
     note?: string
   ): {
     plaintextCode: string;
@@ -3998,8 +4362,17 @@ export class AdminStore {
       }
     }
 
-    const clampedExpHours = Math.min(168, Math.max(1, Math.round(codeExpirationHours || DEMO_CODE_EXPIRATION_HOURS_DEFAULT)));
-    const codeExpiresAtIso = new Date(nowMs + clampedExpHours * 60 * 60 * 1000).toISOString();
+    // Unactivated codes MUST NOT expire automatically unless an explicit positive deadline is requested.
+    const hasExplicitExpiry =
+      typeof codeExpirationHours === 'number' &&
+      Number.isFinite(codeExpirationHours) &&
+      codeExpirationHours > 0;
+    const clampedExpHours = hasExplicitExpiry
+      ? Math.min(720, Math.max(1, Math.round(codeExpirationHours)))
+      : 0;
+    const codeExpiresAtIso = hasExplicitExpiry
+      ? new Date(nowMs + clampedExpHours * 60 * 60 * 1000).toISOString()
+      : undefined;
 
     const { plaintextCode, codeSalt, codeHash } = generateSecureDemoAccessCode();
     const codeRecord: DemoAccessCodeRecord = {
@@ -4107,13 +4480,16 @@ export class AdminStore {
     };
 
     const cleanNote = (note || '').trim();
+    const codeExpLabel = issued.codeRecord.expiresAt
+      ? `Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.`
+      : 'Aktif hingga digunakan (tidak kedaluwarsa sebelum diaktifkan).';
     if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
     reg.approvalHistory.unshift({
       id: `AUD-${nowMs.toString(36).toUpperCase()}-C`,
       timestamp: nowIso,
       actor,
       action: 'Code Generated',
-      note: `Kode akses unik (${issued.codeRecord.id}) diterbitkan. Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.`,
+      note: `Kode akses unik (${issued.codeRecord.id}) diterbitkan. ${codeExpLabel}`,
     });
     reg.approvalHistory.unshift({
       id: `AUD-${nowMs.toString(36).toUpperCase()}-A`,
@@ -4150,7 +4526,7 @@ export class AdminStore {
         date: nowIso,
         user: actor,
         action: 'Pengajuan Demo Disetujui & Kode Akses Diterbitkan',
-        note: `Pengajuan ${reg.id} (${reg.demoName}) disetujui. Kode akses unik (${issued.codeRecord.id}) berlaku untuk ditukarkan hingga ${formatJakartaDateTime(issued.codeRecord.expiresAt)}. Kirim kode melalui WhatsApp kepada calon klien.`,
+        note: `Pengajuan ${reg.id} (${reg.demoName}) disetujui. Kode akses unik (${issued.codeRecord.id}) diterbitkan. ${codeExpLabel} Kirim kode melalui WhatsApp kepada calon klien.`,
       });
     }
 
@@ -4164,7 +4540,7 @@ export class AdminStore {
       demoId: reg.demoId,
       demoName: reg.demoName,
       whatsapp: reg.whatsapp,
-      expiresAt: issued.codeRecord.expiresAt,
+      expiresAt: issued.codeRecord.expiresAt || undefined,
       serviceInterest: reg.selectedService,
       leadSource: 'Website Demo Registration',
     });
@@ -4173,7 +4549,7 @@ export class AdminStore {
       actor,
       'Demo',
       'Setujui Pengajuan & Terbitkan Kode',
-      `${reg.id} (${reg.fullName} — ${reg.demoName}) disetujui. Kode ${issued.codeRecord.id} diterbitkan (batas tukar ${formatJakartaDateTime(issued.codeRecord.expiresAt)}).`
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) disetujui. Kode ${issued.codeRecord.id} diterbitkan. ${codeExpLabel}`
     );
     this.saveData();
 
@@ -4239,6 +4615,9 @@ export class AdminStore {
     }
 
     const issued = this.issueCodeForRequest(reg, actor, nowMs, codeExpHours, options?.note);
+    const regenExpLabel = issued.codeRecord.expiresAt
+      ? `Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.`
+      : 'Aktif hingga digunakan (tidak kedaluwarsa sebelum diaktifkan).';
 
     if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
     reg.approvalHistory.unshift({
@@ -4246,7 +4625,7 @@ export class AdminStore {
       timestamp: nowIso,
       actor,
       action: 'Code Regenerated',
-      note: `Kode baru (${issued.codeRecord.id}) diterbitkan${issued.replacedCount > 0 ? ` (${issued.replacedCount} kode lama dibatalkan)` : ''}. Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.${options?.note ? ` Catatan: ${options.note}` : ''}`,
+      note: `Kode baru (${issued.codeRecord.id}) diterbitkan${issued.replacedCount > 0 ? ` (${issued.replacedCount} kode lama dibatalkan)` : ''}. ${regenExpLabel}${options?.note ? ` Catatan: ${options.note}` : ''}`,
     });
 
     const lead = this.getLeadById(reg.leadId);
@@ -4283,10 +4662,12 @@ export class AdminStore {
   public redeemDemoAccessCode(params: {
     code: string;
     canonicalSlug: string;
+    demoId?: string;
     nowMs?: number;
   }): {
     success: boolean;
     errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
     statusCode?: number;
     error?: string;
     registration?: DemoRegistrationRecord;
@@ -4301,8 +4682,9 @@ export class AdminStore {
       return {
         success: false,
         errorCode: 'invalid',
+        reason: 'invalid_format',
         statusCode: 401,
-        error: 'Kode akses tidak valid. Periksa kembali kode yang dikirim oleh tim Smart Tech.',
+        error: 'Format kode akses tidak valid. Masukkan kode akses demo yang dikirim oleh tim Smart Tech (contoh: ST-XXXX-XXXX-XXXX).',
       };
     }
 
@@ -4319,18 +4701,40 @@ export class AdminStore {
       return {
         success: false,
         errorCode: 'invalid',
+        reason: 'not_found',
         statusCode: 401,
-        error: 'Kode akses tidak valid. Periksa kembali kode yang dikirim oleh tim Smart Tech.',
+        error: 'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.',
       };
     }
 
+    // Resolve target demo & code's bound demo across both Demo ID and canonical slug/aliases
+    const targetDemo =
+      this.resolveDemoBySlug(params.canonicalSlug) ||
+      (params.demoId
+        ? (this.data.demoRegistry || []).find((d) => d.id.toUpperCase() === params.demoId!.toUpperCase())
+        : undefined);
+    const codeBoundDemo =
+      this.resolveDemoBySlug(matchedCode.demoSlug) ||
+      (this.data.demoRegistry || []).find((d) => d.id.toUpperCase() === (matchedCode!.demoId || '').toUpperCase());
+
+    const isDemoMatch =
+      matchedCode.demoSlug === params.canonicalSlug ||
+      Boolean(targetDemo && matchedCode.demoSlug === targetDemo.slug) ||
+      Boolean(targetDemo && matchedCode.demoId && matchedCode.demoId.toUpperCase() === targetDemo.id.toUpperCase()) ||
+      Boolean(
+        codeBoundDemo &&
+          targetDemo &&
+          (codeBoundDemo.id === targetDemo.id || codeBoundDemo.slug === targetDemo.slug)
+      );
+
     // Check demo binding BEFORE revealing usage/expiry or consuming the code
-    if (matchedCode.demoSlug !== params.canonicalSlug) {
+    if (!isDemoMatch) {
       return {
         success: false,
         errorCode: 'wrong_demo',
+        reason: 'wrong_demo',
         statusCode: 403,
-        error: 'Kode akses ini tidak berlaku untuk demo ini. Pastikan Anda membuka link demo yang sesuai.',
+        error: 'Kode akses tidak cocok dengan demo ini. Pastikan Anda membuka link demo yang sesuai dengan kode yang dikirim tim Smart Tech.',
       };
     }
 
@@ -4338,8 +4742,9 @@ export class AdminStore {
       return {
         success: false,
         errorCode: 'already_used',
+        reason: 'already_used',
         statusCode: 409,
-        error: 'Kode akses ini sudah pernah digunakan dan hanya berlaku untuk satu kali aktivasi.',
+        error: 'Kode akses sudah digunakan sebelumnya. Setiap kode hanya berlaku untuk satu kali aktivasi.',
       };
     }
 
@@ -4347,8 +4752,9 @@ export class AdminStore {
       return {
         success: false,
         errorCode: 'revoked',
+        reason: 'revoked',
         statusCode: 403,
-        error: 'Kode akses ini sudah tidak aktif atau telah diganti dengan kode baru. Silakan hubungi tim Sales Smart Tech.',
+        error: 'Kode akses ini sudah tidak aktif atau telah diganti dengan kode baru. Silakan gunakan kode terbaru atau hubungi tim Sales Smart Tech.',
       };
     }
 
@@ -4357,12 +4763,14 @@ export class AdminStore {
       return {
         success: false,
         errorCode: 'revoked',
+        reason: 'revoked',
         statusCode: 403,
         error: 'Akses untuk pengajuan ini tidak aktif atau telah dicabut. Silakan hubungi tim Sales Smart Tech.',
       };
     }
 
-    const codeExpMs = Date.parse(matchedCode.expiresAt);
+    // Unactivated codes NEVER expire unless an explicit expiresAt timestamp was set and has passed
+    const codeExpMs = matchedCode.expiresAt ? Date.parse(matchedCode.expiresAt) : NaN;
     if (matchedCode.status === 'Expired' || (Number.isFinite(codeExpMs) && nowMs >= codeExpMs)) {
       if (matchedCode.status !== 'Expired') {
         matchedCode.status = 'Expired';
@@ -4373,15 +4781,18 @@ export class AdminStore {
           timestamp: nowIso,
           actor: 'System',
           action: 'Code Expired',
-          note: `Kode akses (${matchedCode.id}) melewati batas waktu penukaran (${formatJakartaDateTime(matchedCode.expiresAt)}).`,
+          note: matchedCode.expiresAt
+            ? `Kode akses (${matchedCode.id}) melewati batas waktu penukaran (${formatJakartaDateTime(matchedCode.expiresAt)}).`
+            : `Kode akses (${matchedCode.id}) ditandai kedaluwarsa.`,
         });
         this.saveData();
       }
       return {
         success: false,
         errorCode: 'expired',
+        reason: 'expired',
         statusCode: 410,
-        error: 'Masa berlaku penukaran kode akses telah kedaluwarsa. Silakan hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
+        error: 'Kode akses telah kedaluwarsa. Silakan hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
       };
     }
 
@@ -5228,7 +5639,8 @@ export class AdminStore {
           accessStatus: 'Not Granted',
           demoAccessHistory: [historyEntry],
         },
-        'Demo Access Gate'
+        'Demo Access Gate',
+        { deferPersist: true }
       );
 
       this.createNotification({

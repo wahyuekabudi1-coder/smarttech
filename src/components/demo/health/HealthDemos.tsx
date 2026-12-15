@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ChevronDown } from 'lucide-react';
 import {
   DemoFooter,
   DemoImage,
@@ -641,12 +642,16 @@ export const DentalClinicDemo: React.FC<IndustryDemoProps> = ({
                   <button
                     type="button"
                     onClick={() => setOpenFaq(openFaq === idx ? -1 : idx)}
-                    className="w-full px-4 py-3 text-left flex items-center justify-between text-xs font-bold text-slate-900 bg-slate-50/70 cursor-pointer"
+                    aria-expanded={openFaq === idx}
+                    className="w-full px-4 py-3 text-left flex items-center justify-between gap-3 text-xs font-bold text-slate-900 bg-slate-50/70 cursor-pointer"
                   >
                     <span>{f.q}</span>
-                    <span className="material-symbols-outlined text-base text-sky-600">
-                      {openFaq === idx ? 'expand_less' : 'expand_more'}
-                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 text-sky-600 shrink-0 transition-transform duration-200 ${
+                        openFaq === idx ? 'rotate-180' : 'rotate-0'
+                      }`}
+                      aria-hidden="true"
+                    />
                   </button>
                   {openFaq === idx && (
                     <div className="px-4 py-3 text-xs text-slate-600 bg-white border-t border-slate-100">

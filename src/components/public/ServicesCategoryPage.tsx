@@ -1,5 +1,7 @@
 import React, { useEffect, useState } from 'react';
+import { ArrowRight, ChevronDown } from 'lucide-react';
 import { type Language } from '../../i18n';
+import { PageBreadcrumb } from '../common/PageBreadcrumb';
 import {
   WEBSITE_DEVELOPMENT_HEADER,
   WEBSITE_DEVELOPMENT_SERVICES,
@@ -107,8 +109,19 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
   return (
     <div className="bg-[#F0F7FF] text-[#171E24] min-h-screen">
       {/* Hero Banner with Distinct Visual Character per Service Line */}
-      <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-28 pb-16 border-b border-white/10">
+      <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-24 pb-16 border-b border-white/10">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+          <PageBreadcrumb
+            variant="dark"
+            className="mb-5"
+            items={[
+              { label: 'Home', href: '/' },
+              { label: 'Services', href: '/services/website-development' },
+              { label: serviceLineName },
+            ]}
+            onNavigate={onNavigate}
+          />
+
           {/* 3-Line Services Switcher Tabs (Crawlable Anchor Links) */}
           <div className="grid grid-cols-1 sm:inline-flex items-center gap-1 p-1 rounded-xl bg-white/10 border border-white/15 mb-7 w-full sm:w-auto">
             <a
@@ -200,9 +213,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#2F70F2] font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer shadow-sm text-center"
                 >
                   <span>{headerConfig.primaryCta}</span>
-                  <span className="material-symbols-outlined text-[18px] shrink-0" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <a
                   href={targetPricingRoute}
@@ -411,9 +422,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     ? 'Lihat Paket & Harga Platform'
                     : 'Lihat Paket Google Ads'}
               </span>
-              <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                arrow_forward
-              </span>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
           </div>
 
@@ -501,9 +510,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     className="w-full min-h-[44px] py-2.5 px-3.5 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#171E24] hover:text-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
                   >
                     <span>{service.ctaLabel}</span>
-                    <span className="material-symbols-outlined text-[15px] shrink-0" aria-hidden="true">
-                      arrow_forward
-                    </span>
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                 </div>
               </article>
@@ -572,9 +579,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   className="text-[#2F70F2] hover:underline inline-flex items-center gap-1"
                 >
                   <span>Coba Demo Interaktif</span>
-                  <span className="material-symbols-outlined text-sm" aria-hidden="true">
-                    arrow_forward
-                  </span>
+                  <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <span aria-hidden="true" className="text-slate-300">·</span>
                 <a
@@ -660,9 +665,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       ? 'Mobile Application Pricing'
                       : 'Digital Marketing Pricing'}
                 </span>
-                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
               <button
                 type="button"
@@ -717,14 +720,12 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       <span className="font-heading font-semibold text-sm sm:text-[15px] text-[#171E24]">
                         {faq.question}
                       </span>
-                      <span
-                        className={`material-symbols-outlined text-slate-400 transition-transform shrink-0 ${
-                          isOpen ? 'rotate-180 text-[#2F70F2]' : ''
+                      <ChevronDown
+                        className={`w-5 h-5 transition-transform duration-200 shrink-0 ${
+                          isOpen ? 'rotate-180 text-[#2F70F2]' : 'rotate-0 text-slate-400'
                         }`}
                         aria-hidden="true"
-                      >
-                        expand_more
-                      </span>
+                      />
                     </button>
                     <div
                       className={

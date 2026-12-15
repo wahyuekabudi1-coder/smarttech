@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import { type Language } from '../../i18n';
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
 
@@ -117,9 +118,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                 className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl shadow-xs transition-colors cursor-pointer text-center"
               >
                 <span>{isId ? 'Mulai Konsultasi' : 'Start Consultation'}</span>
-                <span className="material-symbols-outlined text-lg shrink-0" aria-hidden="true">
-                  arrow_forward
-                </span>
+                <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
 
               <button
@@ -190,9 +189,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                     className="min-h-[36px] text-xs font-semibold text-blue hover:text-blue-hover inline-flex items-center gap-1 cursor-pointer shrink-0"
                   >
                     <span>{previewData.demoLabel}</span>
-                    <span className="material-symbols-outlined text-sm shrink-0" aria-hidden="true">
-                      arrow_outward
-                    </span>
+                    <ArrowUpRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                   </button>
                 </div>
 
