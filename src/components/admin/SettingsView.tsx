@@ -1952,9 +1952,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   {adminUser?.email || 'admin@smarttech.id'} · Role: {adminUser?.role || 'Super Admin'}
                 </p>
               </div>
-              <span className="text-xs font-semibold text-emerald-700">
-                Terautentikasi (HttpOnly Session)
-              </span>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="text-xs font-semibold text-emerald-700">
+                  Terautentikasi (HttpOnly Session)
+                </span>
+                {onNavigate && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/admin/users-roles')}
+                    className="px-3 py-1.5 rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
+                  >
+                    Kelola User &amp; Matriks RBAC
+                  </button>
+                )}
+              </div>
             </div>
           </div>
 
@@ -2136,9 +2147,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       {/* TAB: ACTIVITY LOGS */}
       {activeTab === 'logs' && (
         <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
-          <h3 className="font-heading font-bold text-base text-[#171E24]">
-            Audit Aktivitas Sistem ({logs.length})
-          </h3>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="font-heading font-bold text-base text-[#171E24]">
+              Audit Aktivitas Sistem ({logs.length})
+            </h3>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/audit-logs')}
+                className="px-3 py-1.5 rounded-lg bg-[#172554] text-white text-xs font-semibold cursor-pointer"
+              >
+                Buka Audit Logs &amp; Impersonation Lengkap
+              </button>
+            )}
+          </div>
 
           <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
             {logs.length === 0 ? (

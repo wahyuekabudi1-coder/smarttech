@@ -2,10 +2,44 @@
 // Authentication relies exclusively on the server-issued HttpOnly cookie (`st_admin_session`);
 // zero session tokens are ever stored in browser JS memory or storage.
 
+import type { PermissionKey, StaffRole } from '../types';
+
 export interface AdminUserInfo {
+  userId?: string;
   email: string;
   name: string;
-  role: 'admin';
+  role: StaffRole | 'admin';
+  permissions?: PermissionKey[];
+}
+
+export function normalizeAdminRole(raw?: string | null): StaffRole {
+  const clean = (raw || '').trim().toUpperCase();
+  if (!clean || clean === 'ADMIN') return 'ADMIN';
+  if (clean === 'SUPER_ADMIN') return 'SUPER_ADMIN';
+  if (clean === 'SALES') return 'SALES';
+  if (clean === 'PROJECT_MANAGER') return 'PROJECT_MANAGER';
+  if (clean === 'DEVELOPER') return 'DEVELOPER';
+  if (clean === 'SUPPORT') return 'SUPPORT';
+  if (clean === 'FINANCE') return 'FINANCE';
+  return 'ADMIN';
+}
+
+export function isSuperAdminUser(user?: AdminUserInfo | null): boolean {
+  if (!user) return false;
+  return normalizeAdminRole(user.role) === 'SUPER_ADMIN';
+}
+
+export function hasAdminPermission(
+  user: AdminUserInfo | null | undefined,
+  permission: PermissionKey
+): boolean {
+  if (!user) return false;
+  if (isSuperAdminUser(user)) return true;
+  if (Array.isArray(user.permissions)) {
+    return user.permissions.includes(permission);
+  }
+  // Legacy fallback if permissions omitted for legacy 'admin' token
+  return user.role === 'admin' && permission !== 'users_roles.manage';
 }
 
 export interface AdminUnauthorizedEvent {

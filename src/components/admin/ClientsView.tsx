@@ -1,12 +1,37 @@
-import React, { useState, useEffect } from 'react';
-import type { Client } from '../../types';
-import { adminFetch } from '../../lib/adminAuthClient';
+import React, { useState, useEffect, useMemo } from 'react';
+import { Eye, Search, ShieldCheck } from 'lucide-react';
+import type { Client, Invoice, Project, Proposal, SupportTicketRecord } from '../../types';
+import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
+
+interface GlobalClientSummary extends Client {
+  activeProjectsCount: number;
+  totalProjectsCount: number;
+  totalPaid: number;
+  overdueInvoicesCount: number;
+  openTicketsCount: number;
+}
+
+interface ClientCommandDossier {
+  client: Client;
+  projects: Array<Project & { stage?: string; calculatedProgress?: number; isOverdue?: boolean }>;
+  timeline: Array<{ projectId: string; projectName: string; id: string; title: string; status: string; dueDate?: string; description?: string }>;
+  documents: Array<{ id: string; title: string; type: string; relatedProject: string; size?: string; url?: string; updatedAt?: string; source: string }>;
+  invoices: Invoice[];
+  orders: any[];
+  proposals: Proposal[];
+  communications: { meetings: any[]; leads: any[]; consultations: any[] };
+  supportTickets: SupportTicketRecord[];
+  loginHistory: any[];
+  impersonationHistory: any[];
+  portalActivities: Array<{ id: string; timestamp: string; user: string; action: string; details: string; projectName: string }>;
+}
 
 interface ClientsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
   id?: string;
   onNavigate: (path: string) => void;
-  onToast: (title: string, msg: string) => void;
+  onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
+  onImpersonationStarted?: () => void;
 }
 
 export const ClientsView: React.FC<ClientsViewProps> = ({
@@ -14,11 +39,21 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   id,
   onNavigate,
   onToast,
+  onImpersonationStarted,
 }) => {
-  const [list, setList] = useState<Client[]>([]);
-  const [selected, setSelected] = useState<Client | null>(null);
+  const [list, setList] = useState<GlobalClientSummary[]>([]);
+  const [dossier, setDossier] = useState<ClientCommandDossier | null>(null);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'Klien Aktif' | 'Calon Klien'>('all');
+  const [paymentFilter, setPaymentFilter] = useState<'all' | 'overdue' | 'clear'>('all');
+  const [sortBy, setSortBy] = useState<'recent' | 'name' | 'value' | 'projects'>('recent');
+  const [impersonatingId, setImpersonatingId] = useState<string | null>(null);
+
+  // Detail sub-navigation (10-part dossier)
+  const [dossierSection, setDossierSection] = useState<
+    'overview' | 'projects' | 'documents' | 'finance' | 'comms' | 'support' | 'logs'
+  >('overview');
 
   // Meeting log form
   const [meetingTitle, setMeetingTitle] = useState('');
@@ -38,14 +73,22 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     notes: '',
   });
 
+  const currentUser = getAdminUser();
+  const isSuperAdmin = isSuperAdminUser(currentUser);
+
   const fetchList = async () => {
     setLoading(true);
     try {
-      const q = search ? `?search=${encodeURIComponent(search)}` : '';
-      const res = await adminFetch(`/api/admin/clients${q}`);
+      const res = await adminFetch('/api/command/clients');
       const data = await res.json();
-      if (data.success) {
-        setList(data.data || []);
+      if (data.success && Array.isArray(data.data)) {
+        setList(data.data);
+      } else {
+        const fallbackRes = await adminFetch('/api/admin/clients');
+        const fallbackJson = await fallbackRes.json();
+        if (fallbackJson.success) {
+          setList(fallbackJson.data || []);
+        }
       }
     } catch (err) {
       console.error(err);
@@ -57,12 +100,34 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   const fetchDetail = async (clientId: string) => {
     setLoading(true);
     try {
+      if (mode === 'detail') {
+        const res = await adminFetch(`/api/command/clients/${clientId}`);
+        const data = await res.json();
+        if (data.success && data.data) {
+          setDossier(data.data);
+          return;
+        }
+      }
       const res = await adminFetch(`/api/admin/clients/${clientId}`);
       const data = await res.json();
-      if (data.success) {
-        setSelected(data.data);
+      if (data.success && data.data) {
         if (mode === 'edit') {
           setFormData(data.data);
+        } else {
+          setDossier({
+            client: data.data,
+            projects: [],
+            timeline: [],
+            documents: [],
+            invoices: [],
+            orders: [],
+            proposals: [],
+            communications: { meetings: data.data.meetings || [], leads: [], consultations: [] },
+            supportTickets: [],
+            loginHistory: data.data.loginHistory || [],
+            impersonationHistory: [],
+            portalActivities: [],
+          });
         }
       }
     } catch (err) {
@@ -82,6 +147,31 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     }
   }, [mode, id]);
 
+  const handleViewAsClient = async (clientId: string, clientLabel: string) => {
+    if (!isSuperAdmin) {
+      onToast('Akses Terbatas', 'Fitur View as Client hanya tersedia untuk SUPER_ADMIN.', 'error');
+      return;
+    }
+    setImpersonatingId(clientId);
+    try {
+      const res = await adminFetch(`/api/command/clients/${clientId}/impersonate`, {
+        method: 'POST',
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        onToast('View as Client Aktif', `Membuka portal milik ${clientLabel} (Read-Only Audit).`, 'info');
+        onImpersonationStarted?.();
+        onNavigate('/portal');
+      } else {
+        onToast('Gagal', json?.error || 'Tidak dapat memulai mode View as Client.', 'error');
+      }
+    } catch {
+      onToast('Error', 'Gagal menghubungi server.', 'error');
+    } finally {
+      setImpersonatingId(null);
+    }
+  };
+
   const handleSaveForm = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
@@ -96,44 +186,46 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil', mode === 'edit' ? 'Data klien diperbarui' : 'Klien baru didaftarkan');
+        onToast('Berhasil', mode === 'edit' ? 'Data klien diperbarui' : 'Klien baru didaftarkan', 'success');
         onNavigate('/admin/clients');
+      } else {
+        onToast('Gagal', data.error || 'Tidak dapat menyimpan klien.', 'error');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast('Error', err.message, 'error');
     }
   };
 
   const handleAddMeeting = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selected || !meetingTitle.trim()) return;
+    if (!dossier?.client || !meetingTitle.trim()) return;
 
     const meetings = [
-      ...(selected.meetings || []),
+      ...(dossier.client.meetings || []),
       {
         id: `MTG-${Date.now()}`,
         date: new Date().toISOString(),
         title: meetingTitle,
         notes: meetingNotes,
-        pic: 'Lead Engineer',
+        pic: currentUser?.name || 'Lead Engineer',
       },
     ];
 
     try {
-      const res = await adminFetch(`/api/admin/clients/${selected.id}`, {
+      const res = await adminFetch(`/api/admin/clients/${dossier.client.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ meetings }),
       });
       const data = await res.json();
       if (data.success) {
-        setSelected(data.data);
         setMeetingTitle('');
         setMeetingNotes('');
-        onToast('Meeting Dicatat', 'Notulensi rapat teknis tersimpan.');
+        await fetchDetail(dossier.client.id);
+        onToast('Meeting Dicatat', 'Notulensi rapat teknis tersimpan.', 'success');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast('Error', err.message, 'error');
     }
   };
 
@@ -145,17 +237,43 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Klien telah dihapus');
+        onToast('Terhapus', 'Klien telah dihapus', 'success');
         if (mode === 'detail') {
           onNavigate('/admin/clients');
         } else {
           fetchList();
         }
+      } else {
+        onToast('Gagal', data.error || 'Tidak dapat menghapus klien.', 'error');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast('Error', err.message, 'error');
     }
   };
+
+  const filteredList = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    const out = list.filter((c) => {
+      if (statusFilter !== 'all' && c.type !== statusFilter) return false;
+      if (paymentFilter === 'overdue' && (c.overdueInvoicesCount || 0) === 0) return false;
+      if (paymentFilter === 'clear' && (c.overdueInvoicesCount || 0) > 0) return false;
+      if (q) {
+        const match =
+          c.name.toLowerCase().includes(q) ||
+          c.company.toLowerCase().includes(q) ||
+          c.email.toLowerCase().includes(q) ||
+          (c.portalAccessCode || '').toLowerCase().includes(q);
+        if (!match) return false;
+      }
+      return true;
+    });
+    return out.sort((a, b) => {
+      if (sortBy === 'name') return a.company.localeCompare(b.company);
+      if (sortBy === 'value') return (b.totalPaid || 0) - (a.totalPaid || 0);
+      if (sortBy === 'projects') return (b.totalProjectsCount || 0) - (a.totalProjectsCount || 0);
+      return Date.parse(b.updatedAt || b.createdAt) - Date.parse(a.updatedAt || a.createdAt);
+    });
+  }, [list, search, statusFilter, paymentFilter, sortBy]);
 
   if (loading) {
     return (
@@ -165,7 +283,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     );
   }
 
-  // FORM VIEW
+  // FORM VIEW (new / edit)
   if (mode === 'new' || mode === 'edit') {
     return (
       <div className="max-w-4xl mx-auto space-y-6">
@@ -174,6 +292,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             {mode === 'new' ? 'Daftarkan Klien Baru' : `Edit Klien ${formData.name}`}
           </h2>
           <button
+            type="button"
             onClick={() => onNavigate('/admin/clients')}
             className="text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
           >
@@ -239,15 +358,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Tipe Klien</label>
+              <label className="block text-xs font-semibold text-navy mb-1">Status Klien</label>
               <select
                 value={formData.type || 'Klien Aktif'}
                 onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
-                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
+                className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none bg-white"
               >
                 <option value="Calon Klien">Calon Klien</option>
                 <option value="Klien Aktif">Klien Aktif</option>
-                <option value="Klien Selesai">Klien Selesai</option>
               </select>
             </div>
             <div>
@@ -256,7 +374,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                 type="text"
                 value={formData.portalAccessCode || ''}
                 onChange={(e) => setFormData({ ...formData, portalAccessCode: e.target.value.toUpperCase() })}
-                placeholder="Otomatis jika kosong"
+                placeholder="Auto-generated jika kosong"
                 className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
@@ -264,7 +382,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Alamat Kantor / Domisili</label>
+              <label className="block text-xs font-semibold text-navy mb-1">Alamat Perusahaan</label>
               <input
                 type="text"
                 value={formData.address || ''}
@@ -273,45 +391,38 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">
-                Kode Referral Marketing (Opsional)
-              </label>
+              <label className="block text-xs font-semibold text-navy mb-1">Kode Referral Marketing</label>
               <input
                 type="text"
                 value={formData.referralCode || ''}
-                onChange={(e) =>
-                  setFormData({
-                    ...formData,
-                    referralCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
-                  })
-                }
-                placeholder="Misal: BUDI10"
+                onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.toUpperCase() })}
+                placeholder="Opsional"
                 className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-navy mb-1">Catatan Tambahan</label>
+            <label className="block text-xs font-semibold text-navy mb-1">Catatan Klien</label>
             <textarea
               rows={3}
               value={formData.notes || ''}
               onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
-            ></textarea>
+            />
           </div>
 
-          <div className="flex justify-end gap-3 pt-3 border-t border-slate-100">
+          <div className="flex justify-end gap-3 pt-4 border-t border-slate-100">
             <button
               type="button"
               onClick={() => onNavigate('/admin/clients')}
-              className="px-4 py-2 rounded-lg text-xs font-mono text-slate-500 hover:text-navy cursor-pointer"
+              className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
               Batal
             </button>
             <button
               type="submit"
-              className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-6 py-2.5 rounded-lg shadow-xs cursor-pointer"
+              className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
             >
               Simpan Data Klien
             </button>
@@ -321,269 +432,561 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
     );
   }
 
-  // DETAIL VIEW
-  if (mode === 'detail' && selected) {
+  // DETAIL 10-SECTION CLIENT DOSSIER
+  if (mode === 'detail' && dossier?.client) {
+    const selected = dossier.client;
     return (
-      <div className="max-w-5xl mx-auto space-y-6">
+      <div className="max-w-7xl mx-auto space-y-6">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <div className="flex items-center gap-2 mb-1">
-              <span className="font-mono text-xs text-blue bg-blue-soft px-2.5 py-0.5 rounded font-semibold border border-blue-border">
-                {selected.id}
-              </span>
-              <span className="px-2 py-0.5 rounded-full text-[10px] font-mono bg-emerald-50 text-emerald-700 border border-emerald-200">
-                {selected.type}
-              </span>
-              {selected.referralCode && (
-                <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Ref: {selected.referralCode}
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate('/admin/clients')}
+              className="p-2 bg-white rounded-lg border border-slate-200 text-slate-600 hover:text-navy cursor-pointer"
+            >
+              &larr;
+            </button>
+            <div>
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-mono text-xs text-blue font-bold">{selected.id}</span>
+                <span
+                  className={`px-2 py-0.5 rounded text-xs font-mono font-semibold ${
+                    selected.type === 'Klien Aktif'
+                      ? 'bg-emerald-100 text-emerald-800'
+                      : 'bg-blue-soft text-blue'
+                  }`}
+                >
+                  {selected.type}
                 </span>
-              )}
+                <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">
+                  Kode Portal: {selected.portalAccessCode}
+                </span>
+              </div>
+              <h2 className="font-heading font-extrabold text-2xl text-navy mt-1">
+                {selected.company} <span className="font-normal text-slate-500 text-lg">({selected.name})</span>
+              </h2>
             </div>
-            <h2 className="font-heading font-extrabold text-2xl text-navy">
-              {selected.company}
-            </h2>
-            <span className="text-xs text-slate-500">PIC: {selected.name}</span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            {isSuperAdmin && (
+              <button
+                type="button"
+                disabled={impersonatingId === selected.id}
+                onClick={() => handleViewAsClient(selected.id, selected.company || selected.name)}
+                className="min-h-[40px] px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-xs inline-flex items-center gap-1.5 shadow-xs cursor-pointer disabled:opacity-60"
+              >
+                <Eye className="w-4 h-4" />
+                <span>
+                  {impersonatingId === selected.id ? 'Membuka Portal...' : 'VIEW CLIENT PORTAL'}
+                </span>
+              </button>
+            )}
             <button
+              type="button"
               onClick={() => onNavigate(`/admin/clients/${selected.id}/edit`)}
-              className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-navy hover:bg-slate-50 cursor-pointer"
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy cursor-pointer"
             >
-              Edit Data
+              Edit Klien
             </button>
             <button
+              type="button"
               onClick={() => handleDelete(selected.id)}
-              className="px-3 py-2 rounded-lg bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 cursor-pointer"
+              className="min-h-[40px] px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold cursor-pointer"
             >
               Hapus
             </button>
+          </div>
+        </div>
+
+        {/* 10-Part Dossier Navigation */}
+        <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto">
+          {(
+            [
+              ['overview', '1–2. Profil & Perusahaan'],
+              ['projects', `3–4. Proyek & Timeline (${dossier.projects.length})`],
+              ['documents', `5. Dokumen (${dossier.documents.length})`],
+              ['finance', `6. Invoice & Bayar (${dossier.invoices.length})`],
+              ['comms', `7. Komunikasi & Meeting`],
+              ['support', `8. Tiket Support (${dossier.supportTickets.length})`],
+              ['logs', `9–10. Login & Aktivitas`],
+            ] as const
+          ).map(([key, label]) => (
             <button
-              onClick={() => onNavigate('/admin/clients')}
-              className="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
+              key={key}
+              type="button"
+              onClick={() => setDossierSection(key)}
+              className={`min-h-[38px] px-3.5 py-1.5 rounded-lg text-xs font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                dossierSection === key
+                  ? 'bg-[#2F70F2] text-white'
+                  : 'text-slate-600 hover:bg-[#F0F7FF]'
+              }`}
             >
-              &larr; Kembali
+              {label}
             </button>
-          </div>
+          ))}
         </div>
 
-        {/* Portal Access Token Card */}
-        <div className="bg-gradient-to-r from-navy to-blue-900 rounded-2xl p-6 text-white shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-          <div>
-            <span className="text-xs font-mono text-blue-soft uppercase tracking-wider block">
-              Kredensial Akses Client Portal
-            </span>
-            <div className="flex items-center gap-3 mt-1">
-              <span className="font-mono font-extrabold text-2xl text-white tracking-widest bg-white/10 px-3 py-1 rounded-lg border border-white/20">
-                {selected.portalAccessCode}
-              </span>
-              <span className="text-xs text-blue-soft">
-                Berikan kode ini kepada klien untuk melihat progres &amp; unduh berkas di{' '}
-                <code className="text-white">/portal</code>.
-              </span>
+        {/* Section 1-2: Profil & Informasi Perusahaan */}
+        {dossierSection === 'overview' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
+              <h3 className="font-heading font-bold text-base text-[#171E24] border-b border-slate-100 pb-2">
+                1. Profil Klien
+              </h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div><span className="text-slate-400 block">Nama PIC</span><span className="font-semibold text-[#171E24]">{selected.name}</span></div>
+                <div><span className="text-slate-400 block">Email</span><span className="font-semibold text-[#171E24]">{selected.email}</span></div>
+                <div><span className="text-slate-400 block">WhatsApp / Telepon</span><span className="font-semibold text-[#171E24]">{selected.phone}</span></div>
+                <div><span className="text-slate-400 block">Kode Akses Portal</span><span className="font-mono font-bold text-[#2F70F2]">{selected.portalAccessCode}</span></div>
+                <div><span className="text-slate-400 block">Tanggal Registrasi</span><span>{new Date(selected.createdAt).toLocaleDateString('id-ID')}</span></div>
+                <div><span className="text-slate-400 block">Status Akun</span><span className="font-semibold">{selected.type}</span></div>
+              </div>
+              {selected.notes && (
+                <div className="pt-2 border-t border-slate-100">
+                  <span className="text-slate-400 block mb-1">Catatan Internal</span>
+                  <p className="text-slate-700">{selected.notes}</p>
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
+              <h3 className="font-heading font-bold text-base text-[#171E24] border-b border-slate-100 pb-2">
+                2. Informasi Perusahaan
+              </h3>
+              <div className="grid grid-cols-2 gap-3">
+                <div><span className="text-slate-400 block">Perusahaan</span><span className="font-semibold text-[#171E24]">{selected.company}</span></div>
+                <div><span className="text-slate-400 block">Industri</span><span>{selected.industry || '-'}</span></div>
+                <div className="col-span-2"><span className="text-slate-400 block">Alamat</span><span>{selected.address || '-'}</span></div>
+                <div><span className="text-slate-400 block">Total Proyek</span><span className="font-bold">{dossier.projects.length}</span></div>
+                <div><span className="text-slate-400 block">Referral Marketing</span><span className="font-mono">{selected.referralCode || '-'}</span></div>
+              </div>
             </div>
           </div>
-          <button
-            onClick={() => {
-              navigator.clipboard?.writeText(selected.portalAccessCode);
-              onToast('Kode Disalin', `Kode ${selected.portalAccessCode} disalin ke clipboard.`);
-            }}
-            className="px-4 py-2 rounded-lg bg-white text-navy font-semibold text-xs shadow-xs hover:bg-slate-100 cursor-pointer shrink-0"
-          >
-            Salin Kode Akses
-          </button>
-        </div>
+        )}
 
-        {/* Client Detail Grid */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <h3 className="font-heading font-bold text-base text-navy">Informasi Kontak &amp; Bisnis</h3>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
-            <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Email Bisnis</span>
-              <a href={`mailto:${selected.email}`} className="text-blue font-bold truncate block">
-                {selected.email}
-              </a>
+        {/* Section 3-4: Proyek & Timeline Progres */}
+        {dossierSection === 'projects' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">3. Seluruh Proyek Klien</h3>
+              {dossier.projects.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada proyek untuk klien ini.</p>
+              ) : (
+                <div className="space-y-3">
+                  {dossier.projects.map((p) => (
+                    <div key={p.id} className="p-3.5 rounded-xl border border-slate-200 bg-[#F0F7FF]/50 space-y-2 text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-sm text-[#171E24]">{p.name}</span>
+                        <span className="font-mono font-bold text-[#2F70F2]">{p.calculatedProgress ?? p.progressPercentage}%</span>
+                      </div>
+                      <p className="text-slate-600">
+                        Stage: {p.stage || p.status} · Kategori: {p.category || '-'} · Deadline: {p.deadline || '-'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => onNavigate(`/admin/projects/${p.id}`)}
+                        className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                      >
+                        Buka Detail Proyek &rarr;
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
-            <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">WhatsApp</span>
-              <span className="text-navy font-bold block">{selected.phone}</span>
-            </div>
-            <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Industri</span>
-              <span className="text-navy font-bold block">{selected.industry}</span>
-            </div>
-            <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Alamat</span>
-              <span className="text-navy font-bold block truncate">{selected.address}</span>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">4. Timeline Progres Proyek</h3>
+              {dossier.timeline.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada milestone terjadwal.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
+                  {dossier.timeline.map((m) => (
+                    <div key={m.id} className="py-2.5 flex items-start justify-between gap-3">
+                      <div>
+                        <p className="font-semibold text-[#171E24]">{m.title}</p>
+                        <p className="text-slate-500">{m.projectName} · {m.status}</p>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-500 shrink-0">{m.dueDate || '-'}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
-        </div>
+        )}
 
-        {/* Meeting Logs */}
-        <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-5">
-          <h3 className="font-heading font-bold text-base text-navy">
-            Notulensi &amp; Riwayat Pertemuan ({selected.meetings?.length || 0})
-          </h3>
+        {/* Section 5: Dokumen */}
+        {dossierSection === 'documents' && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <h3 className="font-heading font-bold text-base text-[#171E24]">5. Dokumen &amp; Berkas Klien</h3>
+            {dossier.documents.length === 0 ? (
+              <p className="text-xs text-slate-500">Belum ada dokumen tercatat.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {dossier.documents.map((doc) => (
+                  <div key={doc.id} className="py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-[#171E24]">{doc.title}</p>
+                      <p className="text-slate-500">{doc.type} · {doc.relatedProject} · {doc.size || '-'}</p>
+                    </div>
+                    {doc.url && (
+                      <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-[#2F70F2] font-semibold hover:underline">
+                        Buka
+                      </a>
+                    )}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
-          <form onSubmit={handleAddMeeting} className="p-4 bg-ice rounded-xl border border-slate-200 space-y-3">
-            <span className="text-xs font-semibold text-navy block">Catat Notulensi Rapat Baru</span>
-            <input
-              type="text"
-              required
-              placeholder="Topik meeting, contoh: Kickoff Meeting &amp; Review Arsitektur Database"
-              value={meetingTitle}
-              onChange={(e) => setMeetingTitle(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white outline-none focus:border-blue"
-            />
-            <textarea
-              rows={2}
-              placeholder="Poin-poin kesepakatan, deliverables berikutnya, deadline sprint..."
-              value={meetingNotes}
-              onChange={(e) => setMeetingNotes(e.target.value)}
-              className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg bg-white outline-none focus:border-blue"
-            ></textarea>
-            <div className="flex justify-end">
-              <button
-                type="submit"
-                className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer shadow-xs"
-              >
+        {/* Section 6: Invoice & Pembayaran */}
+        {dossierSection === 'finance' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">6. Invoice Klien ({dossier.invoices.length})</h3>
+              {dossier.invoices.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada invoice.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs">
+                  {dossier.invoices.map((inv) => (
+                    <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-[#171E24]">{inv.invoiceNumber} — {inv.title}</p>
+                        <p className="text-slate-500">{inv.status} · Tempo: {inv.dueDate || '-'}</p>
+                      </div>
+                      <span className="font-mono font-bold">Rp {(inv.amount || 0).toLocaleString('id-ID')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">Transaksi ArtoPay ({dossier.orders.length})</h3>
+              {dossier.orders.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada order gateway online.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs">
+                  {dossier.orders.map((ord) => (
+                    <div key={ord.orderId} className="py-2.5 flex items-center justify-between gap-2">
+                      <div>
+                        <p className="font-mono font-bold text-[#171E24]">{ord.orderId}</p>
+                        <p className="text-slate-500">{ord.status} · {ord.paymentMethod || '-'}</p>
+                      </div>
+                      <span className="font-mono font-bold">Rp {(ord.grossAmount || ord.baseAmount || 0).toLocaleString('id-ID')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* Section 7: Riwayat Komunikasi & Meeting */}
+        {dossierSection === 'comms' && (
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">7. Riwayat Komunikasi &amp; Meeting</h3>
+              {(dossier.communications.meetings || []).length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada notulensi meeting dicatat.</p>
+              ) : (
+                <div className="space-y-2.5">
+                  {dossier.communications.meetings.map((m: any) => (
+                    <div key={m.id} className="p-3 rounded-lg bg-[#F0F7FF] border border-slate-200 text-xs">
+                      <div className="flex justify-between font-semibold text-[#171E24]">
+                        <span>{m.title}</span>
+                        <span className="font-mono text-[11px] text-slate-500">{new Date(m.date).toLocaleDateString('id-ID')}</span>
+                      </div>
+                      <p className="text-slate-600 mt-1">{m.notes}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {(dossier.communications.leads.length > 0 || dossier.communications.consultations.length > 0) && (
+                <div className="pt-3 border-t border-slate-100 text-xs space-y-1.5">
+                  <p className="font-semibold text-[#171E24]">Riwayat Lead &amp; Konsultasi Terkait:</p>
+                  {dossier.communications.leads.map((l: any) => (
+                    <p key={l.id} className="text-slate-600">• Lead {l.id}: {l.serviceInterest || l.source} ({l.status})</p>
+                  ))}
+                  {dossier.communications.consultations.map((c: any) => (
+                    <p key={c.id} className="text-slate-600">• Konsultasi {c.id}: {c.categoryName || c.message} ({c.status})</p>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <form onSubmit={handleAddMeeting} className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h4 className="font-heading font-bold text-sm text-[#171E24]">Catat Meeting / Komunikasi Baru</h4>
+              <input
+                type="text"
+                required
+                value={meetingTitle}
+                onChange={(e) => setMeetingTitle(e.target.value)}
+                placeholder="Topik meeting / panggilan"
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+              />
+              <textarea
+                rows={3}
+                value={meetingNotes}
+                onChange={(e) => setMeetingNotes(e.target.value)}
+                placeholder="Ringkasan hasil diskusi..."
+                className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
+              />
+              <button type="submit" className="w-full min-h-[40px] rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer">
                 Simpan Notulensi
               </button>
-            </div>
-          </form>
-
-          <div className="space-y-3">
-            {(selected.meetings || []).map((m, i) => (
-              <div key={m.id || i} className="p-3 rounded-xl border border-slate-100 bg-white space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-semibold text-navy">{m.title}</span>
-                  <span className="font-mono text-[11px] text-slate-400">
-                    {new Date(m.date).toLocaleDateString('id-ID')} • PIC: {m.pic}
-                  </span>
-                </div>
-                <p className="text-xs text-slate-600 leading-relaxed">{m.notes}</p>
-              </div>
-            ))}
+            </form>
           </div>
-        </div>
+        )}
+
+        {/* Section 8: Tiket Support */}
+        {dossierSection === 'support' && (
+          <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">8. Tiket Support Klien</h3>
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/support')}
+                className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+              >
+                Buka Support Center &rarr;
+              </button>
+            </div>
+            {dossier.supportTickets.length === 0 ? (
+              <p className="text-xs text-slate-500">Belum ada tiket support dari klien ini.</p>
+            ) : (
+              <div className="divide-y divide-slate-100 text-xs">
+                {dossier.supportTickets.map((t) => (
+                  <div key={t.id} className="py-3 flex items-center justify-between gap-3">
+                    <div>
+                      <p className="font-semibold text-[#171E24]">{t.ticketNumber} — {t.subject}</p>
+                      <p className="text-slate-500">{t.category} · Prioritas: {t.priority} · PIC: {t.assignedTo || 'Belum ditugaskan'}</p>
+                    </div>
+                    <span className="px-2 py-0.5 rounded bg-[#F0F7FF] text-[#2F70F2] font-semibold">{t.status}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Section 9-10: Login History, Impersonation Audit & Portal Activities */}
+        {dossierSection === 'logs' && (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">9. Aktivitas Login &amp; Audit View-as-Client</h3>
+              {dossier.loginHistory.length === 0 && dossier.impersonationHistory.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada riwayat login portal.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
+                  {dossier.loginHistory.map((h: any, idx: number) => (
+                    <div key={`login-${idx}`} className="py-2 flex justify-between">
+                      <span>Login Portal ({h.method}) · {h.actor}</span>
+                      <span className="font-mono text-slate-400">{new Date(h.timestamp).toLocaleString('id-ID')}</span>
+                    </div>
+                  ))}
+                  {dossier.impersonationHistory.map((imp: any) => (
+                    <div key={imp.id} className="py-2 flex justify-between text-amber-800">
+                      <span>View as Client oleh {imp.superAdminEmail} ({imp.endedReason || 'Aktif'})</span>
+                      <span className="font-mono">{new Date(imp.startedAt).toLocaleString('id-ID')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+              <h3 className="font-heading font-bold text-base text-[#171E24]">10. Riwayat Aktivitas Klien</h3>
+              {dossier.portalActivities.length === 0 ? (
+                <p className="text-xs text-slate-500">Belum ada aktivitas portal tercatat.</p>
+              ) : (
+                <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
+                  {dossier.portalActivities.map((act) => (
+                    <div key={act.id} className="py-2.5 flex justify-between gap-2">
+                      <div>
+                        <p className="font-semibold text-[#171E24]">{act.action} <span className="font-normal text-slate-400">· {act.projectName}</span></p>
+                        <p className="text-slate-600">{act.details}</p>
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">{new Date(act.timestamp).toLocaleDateString('id-ID')}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
       </div>
     );
   }
 
-  // LIST VIEW
+  // GLOBAL CLIENT MANAGEMENT LIST VIEW
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+    <div className="max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
-          <h2 className="font-heading font-extrabold text-2xl text-navy">
-            Daftar Calon Klien &amp; Klien Aktif
+          <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider font-bold text-[#2F70F2] mb-0.5">
+            <ShieldCheck className="w-3.5 h-3.5" />
+            <span>Global Client Management</span>
+          </div>
+          <h2 className="font-heading font-extrabold text-xl sm:text-2xl text-[#171E24]">
+            Direktori Klien &amp; Akses Portal ({filteredList.length})
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Database profil entitas bisnis mitra kerja Smart Tech.
+            Pantau seluruh klien, status pembayaran, proyek aktif, dan buka Client Portal dalam mode View as Client.
           </p>
         </div>
         <button
+          type="button"
           onClick={() => onNavigate('/admin/clients/new')}
-          className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer"
+          className="min-h-[42px] px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap self-start sm:self-auto"
         >
-          <span className="material-symbols-outlined text-base">add</span>
-          <span>Daftarkan Klien</span>
+          + Klien Baru
         </button>
       </div>
 
-      {/* Search */}
-      <div className="bg-white p-4 rounded-2xl border border-slate-200 shadow-xs flex items-center gap-3">
-        <div className="flex-1 relative">
+      {/* Search, Filter & Sort Controls */}
+      <div className="bg-white rounded-xl border border-slate-200 p-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="relative">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
           <input
             type="text"
-            placeholder="Cari nama PIC, perusahaan, atau industri..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            onKeyDown={(e) => e.key === 'Enter' && fetchList()}
-            className="w-full pl-9 pr-4 py-2 border border-slate-200 rounded-xl text-xs text-navy outline-none focus:border-blue"
+            placeholder="Cari nama, perusahaan, email, kode..."
+            className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#2F70F2]"
           />
-          <span className="material-symbols-outlined absolute left-2.5 top-2.5 text-slate-400 text-sm">
-            search
-          </span>
         </div>
-        <button
-          onClick={fetchList}
-          className="px-4 py-2 rounded-xl bg-ice hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-navy cursor-pointer"
+        <select
+          value={statusFilter}
+          onChange={(e) => setStatusFilter(e.target.value as any)}
+          aria-label="Filter Status Klien"
+          className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
         >
-          Cari
-        </button>
+          <option value="all">Semua Status Klien</option>
+          <option value="Klien Aktif">Klien Aktif</option>
+          <option value="Calon Klien">Calon Klien</option>
+        </select>
+        <select
+          value={paymentFilter}
+          onChange={(e) => setPaymentFilter(e.target.value as any)}
+          aria-label="Filter Status Pembayaran"
+          className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+        >
+          <option value="all">Semua Status Pembayaran</option>
+          <option value="overdue">Ada Tagihan Jatuh Tempo</option>
+          <option value="clear">Pembayaran Lancar</option>
+        </select>
+        <select
+          value={sortBy}
+          onChange={(e) => setSortBy(e.target.value as any)}
+          aria-label="Urutkan Klien"
+          className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
+        >
+          <option value="recent">Urutkan: Aktivitas Terbaru</option>
+          <option value="name">Urutkan: Nama Perusahaan (A-Z)</option>
+          <option value="projects">Urutkan: Jumlah Proyek</option>
+          <option value="value">Urutkan: Pembayaran Diterima</option>
+        </select>
       </div>
 
-      {/* Table */}
-      <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="bg-ice border-b border-slate-200 text-slate-500 font-mono uppercase text-[10px]">
-              <tr>
-                <th className="p-3.5">ID</th>
-                <th className="p-3.5">Perusahaan &amp; PIC</th>
-                <th className="p-3.5">Kontak</th>
-                <th className="p-3.5">Industri</th>
-                <th className="p-3.5">Tipe Klien</th>
-                <th className="p-3.5">Akses Portal</th>
-                <th className="p-3.5 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {list.length === 0 ? (
-                <tr>
-                  <td colSpan={7} className="p-8 text-center text-slate-400">
-                    Belum ada data klien terdaftar.
-                  </td>
+      {/* Client Table */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        {filteredList.length === 0 ? (
+          <div className="p-10 text-center text-xs text-slate-500">
+            Tidak ada data klien yang sesuai dengan filter.
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
+                  <th className="py-3 px-4 font-semibold">Klien &amp; Perusahaan</th>
+                  <th className="py-3 px-4 font-semibold">Status</th>
+                  <th className="py-3 px-4 font-semibold tabular-nums">Proyek (Aktif/Total)</th>
+                  <th className="py-3 px-4 font-semibold">Pembayaran</th>
+                  <th className="py-3 px-4 font-semibold">Aktivitas Terakhir</th>
+                  <th className="py-3 px-4 font-semibold text-right">Aksi</th>
                 </tr>
-              ) : (
-                list.map((c) => (
-                  <tr key={c.id} className="hover:bg-ice/50 transition-colors">
-                    <td className="p-3.5 font-mono text-blue font-bold whitespace-nowrap">
-                      {c.id}
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {filteredList.map((c) => (
+                  <tr key={c.id} className="hover:bg-slate-50/70">
+                    <td className="py-3 px-4">
+                      <p className="font-bold text-sm text-[#171E24]">{c.company}</p>
+                      <p className="text-slate-500">{c.name} · {c.email}</p>
+                      <p className="font-mono text-[10px] text-slate-400">
+                        {c.id} · Portal: {c.portalAccessCode} · Reg: {new Date(c.createdAt).toLocaleDateString('id-ID')}
+                      </p>
                     </td>
-                    <td className="p-3.5">
-                      <span className="font-semibold text-navy block text-sm">{c.company}</span>
-                      <span className="text-[11px] text-slate-500 block">
-                        PIC: {c.name}
-                        {c.referralCode ? ` · Ref: ${c.referralCode}` : ''}
-                      </span>
-                    </td>
-                    <td className="p-3.5 font-mono text-[11px]">
-                      <span className="text-slate-600 block">{c.email}</span>
-                      <span className="text-emerald-600 block">{c.phone}</span>
-                    </td>
-                    <td className="p-3.5 text-slate-700">{c.industry}</td>
-                    <td className="p-3.5">
-                      <span className="px-2 py-0.5 rounded-full font-mono text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                    <td className="py-3 px-4">
+                      <span
+                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                          c.type === 'Klien Aktif'
+                            ? 'bg-emerald-100 text-emerald-800'
+                            : 'bg-blue-50 text-[#2F70F2]'
+                        }`}
+                      >
                         {c.type}
                       </span>
                     </td>
-                    <td className="p-3.5 font-mono font-bold text-navy">
-                      {c.portalAccessCode}
+                    <td className="py-3 px-4 tabular-nums">
+                      <span className="font-bold text-[#171E24]">{c.activeProjectsCount ?? 0}</span>
+                      <span className="text-slate-400"> / {c.totalProjectsCount ?? c.projectsCount ?? 0}</span>
+                      {(c.openTicketsCount || 0) > 0 && (
+                        <span className="block text-[10px] text-amber-700 font-semibold">
+                          {c.openTicketsCount} tiket terbuka
+                        </span>
+                      )}
                     </td>
-                    <td className="p-3.5 text-right whitespace-nowrap">
-                      <button
-                        onClick={() => onNavigate(`/admin/clients/${c.id}`)}
-                        className="px-2.5 py-1.5 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-semibold text-navy transition-colors cursor-pointer mr-1"
-                      >
-                        Detail
-                      </button>
-                      <button
-                        onClick={() => handleDelete(c.id)}
-                        className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus"
-                      >
-                        <span className="material-symbols-outlined text-base">delete</span>
-                      </button>
+                    <td className="py-3 px-4 tabular-nums">
+                      <span className="font-mono font-bold text-emerald-700 block">
+                        Rp {(c.totalPaid || 0).toLocaleString('id-ID')}
+                      </span>
+                      {(c.overdueInvoicesCount || 0) > 0 ? (
+                        <span className="text-[10px] font-semibold text-red-600">
+                          {c.overdueInvoicesCount} jatuh tempo
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-slate-400">Lancar</span>
+                      )}
+                    </td>
+                    <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                      {c.lastPortalAccessAt
+                        ? `Portal: ${new Date(c.lastPortalAccessAt).toLocaleDateString('id-ID')}`
+                        : `Update: ${new Date(c.updatedAt || c.createdAt).toLocaleDateString('id-ID')}`}
+                    </td>
+                    <td className="py-3 px-4 text-right">
+                      <div className="inline-flex items-center justify-end gap-1.5">
+                        {isSuperAdmin && (
+                          <button
+                            type="button"
+                            disabled={impersonatingId === c.id}
+                            onClick={() => handleViewAsClient(c.id, c.company || c.name)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>View as Client</span>
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`/admin/clients/${c.id}`)}
+                          className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] font-semibold text-[11px] cursor-pointer"
+                        >
+                          Dossier
+                        </button>
+                      </div>
                     </td>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
       </div>
     </div>
   );

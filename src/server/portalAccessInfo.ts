@@ -58,7 +58,8 @@ function generateReadableStrongPassword(prefix: string): string {
 
 export function getEnvironmentMode(): 'development' | 'staging' | 'production' | 'test' {
   const raw = (process.env.APP_ENV || process.env.NODE_ENV || 'development').trim().toLowerCase();
-  if (raw === 'production') return 'production';
+  const vercelEnv = (process.env.VERCEL_ENV || '').trim().toLowerCase();
+  if (raw === 'production' || vercelEnv === 'production') return 'production';
   if (raw === 'staging') return 'staging';
   if (raw === 'test') return 'test';
   return 'development';

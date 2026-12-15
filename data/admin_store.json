@@ -1,6 +1,226 @@
 {
   "consultations": [
     {
+      "id": "CNS-2026-123",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "leadId": "LEAD-2026-105",
+      "createdAt": "2026-12-15T14:22:44.085Z",
+      "updatedAt": "2026-12-15T14:22:44.085Z",
+      "history": [
+        {
+          "date": "2026-12-15T14:22:44.085Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-122",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-15T14:22:43.688Z",
+      "updatedAt": "2026-12-15T14:22:43.785Z",
+      "history": [
+        {
+          "date": "2026-12-15T14:22:43.688Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-066",
+      "projectId": "PRJ-2026-64"
+    },
+    {
+      "id": "CNS-2026-121",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "leadId": "LEAD-2026-103",
+      "createdAt": "2026-12-15T14:16:59.944Z",
+      "updatedAt": "2026-12-15T14:16:59.944Z",
+      "history": [
+        {
+          "date": "2026-12-15T14:16:59.944Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-120",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-15T14:16:59.512Z",
+      "updatedAt": "2026-12-15T14:16:59.606Z",
+      "history": [
+        {
+          "date": "2026-12-15T14:16:59.512Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-065",
+      "projectId": "PRJ-2026-63"
+    },
+    {
+      "id": "CNS-2026-119",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "leadId": "LEAD-2026-101",
+      "createdAt": "2026-12-15T13:57:57.927Z",
+      "updatedAt": "2026-12-15T13:57:57.927Z",
+      "history": [
+        {
+          "date": "2026-12-15T13:57:57.927Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-118",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-15T13:57:57.537Z",
+      "updatedAt": "2026-12-15T13:57:57.628Z",
+      "history": [
+        {
+          "date": "2026-12-15T13:57:57.537Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-064",
+      "projectId": "PRJ-2026-62"
+    },
+    {
+      "id": "CNS-2026-117",
+      "name": "Ir. Rahmat Hidayat",
+      "email": "rahmat@inovasimaju.id",
+      "phone": "+6281311223344",
+      "company": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis & Rekayasa Sistem",
+      "budget": "15-30",
+      "budgetRange": "Rp 15.000.000 – Rp 30.000.000",
+      "message": "Lead dikonversi dari CRM Leads (Website). Alamat/Domisili: Jl. Pemuda No. 88, Surabaya, Jawa Timur. No WA: +6281311223344",
+      "priority": "Tinggi",
+      "status": "Baru Masuk",
+      "consultationNotes": "",
+      "assignedTo": "Sarah Wijaya",
+      "leadId": "LEAD-2026-099",
+      "createdAt": "2026-12-15T13:42:36.654Z",
+      "updatedAt": "2026-12-15T13:42:36.654Z",
+      "history": [
+        {
+          "date": "2026-12-15T13:42:36.654Z",
+          "user": "Sarah Wijaya",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ]
+    },
+    {
+      "id": "CNS-2026-116",
+      "name": "Dr. Hendra Gunawan",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "company": "PT Medika Inovasi Digital",
+      "category": "webapp",
+      "categoryName": "Aplikasi Bisnis / Internal Tool",
+      "budget": "15-30",
+      "budgetRange": "Rp 40.000.000 – Rp 60.000.000",
+      "message": "Sistem rekam medis terpadu & antrean poli terintegrasi BPJS.",
+      "priority": "Tinggi",
+      "status": "Proyek Dimulai",
+      "consultationNotes": "",
+      "assignedTo": "Aditya Pratama (Technical Lead)",
+      "createdAt": "2026-12-15T13:42:36.240Z",
+      "updatedAt": "2026-12-15T13:42:36.339Z",
+      "history": [
+        {
+          "date": "2026-12-15T13:42:36.240Z",
+          "user": "Website Visitor",
+          "status": "Baru Masuk",
+          "note": "Permintaan konsultasi berhasil didaftarkan ke sistem."
+        }
+      ],
+      "proposalId": "PROP-2026-063",
+      "projectId": "PRJ-2026-61"
+    },
+    {
       "id": "CNS-2026-115",
       "name": "Ir. Rahmat Hidayat",
       "email": "rahmat@inovasimaju.id",
@@ -3195,6 +3415,74 @@
   ],
   "clients": [
     {
+      "id": "CLI-065",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -7577",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-15T14:22:43.711Z",
+      "updatedAt": "2026-12-15T14:22:43.785Z"
+    },
+    {
+      "id": "CLI-064",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -5025",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-15T14:16:59.534Z",
+      "updatedAt": "2026-12-15T14:16:59.606Z"
+    },
+    {
+      "id": "CLI-063",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -1370",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-15T13:57:57.558Z",
+      "updatedAt": "2026-12-15T13:57:57.628Z"
+    },
+    {
+      "id": "CLI-062",
+      "name": "Dr. Hendra Gunawan",
+      "company": "PT Medika Inovasi Digital",
+      "email": "hendra@meditech.id",
+      "phone": "+62 811-9988-7766",
+      "industry": "Kesehatan & Farmasi",
+      "type": "Klien Aktif",
+      "address": "Jakarta, Indonesia",
+      "portalAccessCode": "PT -6675",
+      "totalValue": 50000000,
+      "projectsCount": 1,
+      "notes": "",
+      "meetings": [],
+      "createdAt": "2026-12-15T13:42:36.261Z",
+      "updatedAt": "2026-12-15T13:42:36.339Z"
+    },
+    {
       "id": "CLI-061",
       "name": "Dr. Hendra Gunawan",
       "company": "PT Medika Inovasi Digital",
@@ -4256,6 +4544,218 @@
     }
   ],
   "proposals": [
+    {
+      "id": "PROP-2026-066",
+      "consultationId": "CNS-2026-122",
+      "clientId": "CLI-065",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-15",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-15T14:22:43.736Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-15T14:22:43.736Z",
+      "updatedAt": "2026-12-15T14:22:43.784Z",
+      "approvedAt": "2026-12-15T14:22:43.784Z"
+    },
+    {
+      "id": "PROP-2026-065",
+      "consultationId": "CNS-2026-120",
+      "clientId": "CLI-064",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-15",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-15T14:16:59.557Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-15T14:16:59.557Z",
+      "updatedAt": "2026-12-15T14:16:59.606Z",
+      "approvedAt": "2026-12-15T14:16:59.606Z"
+    },
+    {
+      "id": "PROP-2026-064",
+      "consultationId": "CNS-2026-118",
+      "clientId": "CLI-063",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-15",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-15T13:57:57.580Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-15T13:57:57.580Z",
+      "updatedAt": "2026-12-15T13:57:57.628Z",
+      "approvedAt": "2026-12-15T13:57:57.628Z"
+    },
+    {
+      "id": "PROP-2026-063",
+      "consultationId": "CNS-2026-116",
+      "clientId": "CLI-062",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientCompany": "PT Medika Inovasi Digital",
+      "title": "Hospital Information & Telemedicine Platform",
+      "summary": "Dokumen penawaran resmi rancangan software dan infrastruktur sistem.",
+      "scopeOfWork": [
+        "FSD Rekam Medis",
+        "UI/UX Portal Dokter & Pasien",
+        "Core Telemedicine Engine",
+        "Integrasi BPJS & QA"
+      ],
+      "deliverables": [
+        "Dokumen FSD v1.0",
+        "Source Code Git",
+        "Cloud Deployment"
+      ],
+      "techStack": [
+        "Next.js 15",
+        "TypeScript",
+        "PostgreSQL",
+        "Tailwind CSS",
+        "Docker"
+      ],
+      "totalPrice": 50000000,
+      "paymentTerms": {
+        "dpPercentage": 50,
+        "dpAmount": 25000000,
+        "terminPercentage": 0,
+        "terminAmount": 0,
+        "settlementPercentage": 50,
+        "settlementAmount": 25000000,
+        "description": "DP 50% saat kickoff, Pelunasan 50% saat serah terima proyek."
+      },
+      "timeline": "8 Minggu",
+      "estimatedStartDate": "2026-12-15",
+      "status": "Dikonversi ke Proyek",
+      "revisionsCount": 0,
+      "revisionsHistory": [
+        {
+          "version": 1,
+          "date": "2026-12-15T13:42:36.284Z",
+          "changeNote": "Inisialisasi dokumen penawaran resmi v1.0",
+          "price": 50000000,
+          "user": "Admin"
+        }
+      ],
+      "createdAt": "2026-12-15T13:42:36.284Z",
+      "updatedAt": "2026-12-15T13:42:36.338Z",
+      "approvedAt": "2026-12-15T13:42:36.338Z"
+    },
     {
       "id": "PROP-2026-062",
       "consultationId": "CNS-2026-114",
@@ -7554,6 +8054,558 @@
     }
   ],
   "projects": [
+    {
+      "id": "PRJ-2026-64",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-065",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-066",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-15",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-64-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-22",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-64-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2027-01-02",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-64-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-19",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-64-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-29",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-64-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-15"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-64-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-18"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-64-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-29"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-15",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-15T14:22:43.872Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-15T14:22:43.785Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-066 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-15T14:22:43.785Z",
+      "updatedAt": "2026-12-15T14:22:43.872Z"
+    },
+    {
+      "id": "PRJ-2026-63",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-064",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-065",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-15",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-63-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-22",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-63-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2027-01-02",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-63-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-19",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-63-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-29",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-63-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-15"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-63-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-18"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-63-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-29"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-15",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-15T14:16:59.702Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-15T14:16:59.606Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-065 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-15T14:16:59.606Z",
+      "updatedAt": "2026-12-15T14:16:59.702Z"
+    },
+    {
+      "id": "PRJ-2026-62",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-063",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-064",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-15",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-62-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-22",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-62-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2027-01-02",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-62-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-19",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-62-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-29",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-62-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-15"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-62-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-18"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-62-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-29"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-15",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-15T13:57:57.715Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-15T13:57:57.628Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-064 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-15T13:57:57.628Z",
+      "updatedAt": "2026-12-15T13:57:57.715Z"
+    },
+    {
+      "id": "PRJ-2026-61",
+      "name": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-062",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "proposalId": "PROP-2026-063",
+      "pic": "Aditya Pratama (Technical Lead)",
+      "teamMembers": [
+        {
+          "name": "Aditya Pratama",
+          "role": "Lead Architect"
+        },
+        {
+          "name": "Sarah Lestari",
+          "role": "Lead UI/UX"
+        },
+        {
+          "name": "Dimas Wicaksono",
+          "role": "Fullstack Engineer"
+        }
+      ],
+      "startDate": "2026-12-15",
+      "deadline": "28 November 2026",
+      "progressPercentage": 100,
+      "status": "Selesai",
+      "milestones": [
+        {
+          "id": "PRJ-2026-61-M1",
+          "title": "Discovery & Requirement Analysis (FSD)",
+          "phase": 1,
+          "status": "Selesai",
+          "dueDate": "2026-12-22",
+          "desc": "Penyusunan arsitektur data & scope deliverables disetujui bersama klien.",
+          "deliverables": [
+            "Dokumen FSD v1.0",
+            "Diagram ERD Database",
+            "Wireframe Flow"
+          ],
+          "approvedByClient": true
+        },
+        {
+          "id": "PRJ-2026-61-M2",
+          "title": "UI/UX Design System & Prototype Interaktif",
+          "phase": 2,
+          "status": "Menunggu",
+          "dueDate": "2027-01-02",
+          "desc": "Penyusunan desain UI/UX interaktif Figma untuk desktop dan mobile.",
+          "deliverables": [
+            "Design System",
+            "Figma Prototype Siap Uji"
+          ]
+        },
+        {
+          "id": "PRJ-2026-61-M3",
+          "title": "Core Development & Integrasi Gateway Payment",
+          "phase": 3,
+          "status": "Menunggu",
+          "dueDate": "2027-01-19",
+          "desc": "Pengerjaan kode modul inti, autentikasi, database, dan webhook payment gateway.",
+          "deliverables": [
+            "Backend API Endpoint",
+            "Frontend Interactive",
+            "Integrasi Gateway"
+          ]
+        },
+        {
+          "id": "PRJ-2026-61-M4",
+          "title": "Quality Assurance, Load Test & Serah Terima Final",
+          "phase": 4,
+          "status": "Menunggu",
+          "dueDate": "2027-01-29",
+          "desc": "Audit performa Core Web Vitals, pengujian keamanan, dan serah terima 100% hak milik kode.",
+          "deliverables": [
+            "Laporan Uji QA",
+            "Akses Repo Git Penuh",
+            "Deployment Cloud Berjalan"
+          ]
+        }
+      ],
+      "tasks": [
+        {
+          "id": "TSK-1",
+          "milestoneId": "PRJ-2026-61-M1",
+          "title": "Kickoff Meeting Teknis",
+          "assignee": "Aditya Pratama",
+          "status": "Done",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-15"
+        },
+        {
+          "id": "TSK-2",
+          "milestoneId": "PRJ-2026-61-M1",
+          "title": "Finalisasi FSD & Scope Deliverables",
+          "assignee": "Aditya Pratama",
+          "status": "In Progress",
+          "priority": "Tinggi",
+          "dueDate": "2026-12-18"
+        },
+        {
+          "id": "TSK-3",
+          "milestoneId": "PRJ-2026-61-M2",
+          "title": "Penyusunan Desain UI/UX Figma",
+          "assignee": "Sarah Lestari",
+          "status": "To Do",
+          "priority": "Sedang",
+          "dueDate": "2026-12-29"
+        }
+      ],
+      "revisions": [],
+      "files": [
+        {
+          "id": "FIL-01",
+          "name": "FSD_Hospital_Information_&_Telemedicine_Platform_v1.0.pdf",
+          "category": "FSD / Spec",
+          "size": "1.8 MB",
+          "url": "/images/smart-tech-logo.png",
+          "uploadedAt": "2026-12-15",
+          "allowedForClient": true
+        }
+      ],
+      "activityLog": [
+        {
+          "date": "2026-12-15T13:42:36.442Z",
+          "user": "Admin",
+          "action": "Perubahan Status Proyek",
+          "note": "Status proyek diubah dari \"Pengerjaan\" menjadi \"Selesai\"."
+        },
+        {
+          "date": "2026-12-15T13:42:36.339Z",
+          "user": "Admin",
+          "action": "Proyek Resmi Dimulai",
+          "note": "Dikonversi dari proposal PROP-2026-063 yang telah disetujui."
+        }
+      ],
+      "createdAt": "2026-12-15T13:42:36.339Z",
+      "updatedAt": "2026-12-15T13:42:36.442Z"
+    },
     {
       "id": "PRJ-2026-60",
       "name": "Hospital Information & Telemedicine Platform",
@@ -15888,6 +16940,158 @@
   ],
   "invoices": [
     {
+      "id": "INV-2026-128",
+      "invoiceNumber": "INV-2026-128",
+      "projectId": "PRJ-2026-64",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-065",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "paidAmount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "paidAt": "2026-12-15T14:22:43.851Z",
+      "notes": "",
+      "createdAt": "2026-12-15T14:22:43.830Z",
+      "updatedAt": "2026-12-15T14:22:43.851Z"
+    },
+    {
+      "id": "INV-2026-127",
+      "invoiceNumber": "INV-2026-127",
+      "projectId": "PRJ-2026-64",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-065",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-22",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-15T14:22:43.785Z",
+      "updatedAt": "2026-12-15T14:22:43.785Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-066."
+    },
+    {
+      "id": "INV-2026-126",
+      "invoiceNumber": "INV-2026-126",
+      "projectId": "PRJ-2026-63",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-064",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "paidAmount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "paidAt": "2026-12-15T14:16:59.679Z",
+      "notes": "",
+      "createdAt": "2026-12-15T14:16:59.656Z",
+      "updatedAt": "2026-12-15T14:16:59.679Z"
+    },
+    {
+      "id": "INV-2026-125",
+      "invoiceNumber": "INV-2026-125",
+      "projectId": "PRJ-2026-63",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-064",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-22",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-15T14:16:59.606Z",
+      "updatedAt": "2026-12-15T14:16:59.606Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-065."
+    },
+    {
+      "id": "INV-2026-124",
+      "invoiceNumber": "INV-2026-124",
+      "projectId": "PRJ-2026-62",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-063",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "paidAmount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "paidAt": "2026-12-15T13:57:57.694Z",
+      "notes": "",
+      "createdAt": "2026-12-15T13:57:57.674Z",
+      "updatedAt": "2026-12-15T13:57:57.694Z"
+    },
+    {
+      "id": "INV-2026-123",
+      "invoiceNumber": "INV-2026-123",
+      "projectId": "PRJ-2026-62",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-063",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-22",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-15T13:57:57.628Z",
+      "updatedAt": "2026-12-15T13:57:57.628Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-064."
+    },
+    {
+      "id": "INV-2026-122",
+      "invoiceNumber": "INV-2026-122",
+      "projectId": "PRJ-2026-61",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-062",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "Pelunasan Akhir (50%) & BAST Serah Terima",
+      "type": "Pelunasan Akhir",
+      "amount": 25000000,
+      "paidAmount": 25000000,
+      "dueDate": "2026-11-28",
+      "status": "Lunas",
+      "paymentMethod": "Transfer Bank Manual",
+      "paidAt": "2026-12-15T13:42:36.421Z",
+      "notes": "",
+      "createdAt": "2026-12-15T13:42:36.396Z",
+      "updatedAt": "2026-12-15T13:42:36.421Z"
+    },
+    {
+      "id": "INV-2026-121",
+      "invoiceNumber": "INV-2026-121",
+      "projectId": "PRJ-2026-61",
+      "projectName": "Hospital Information & Telemedicine Platform",
+      "clientId": "CLI-062",
+      "clientName": "Dr. Hendra Gunawan",
+      "clientEmail": "hendra@meditech.id",
+      "title": "DP 50% - Kickoff Proyek Hospital Information & Telemedicine Platform",
+      "type": "DP (Uang Muka)",
+      "amount": 25000000,
+      "dueDate": "2026-12-22",
+      "status": "Menunggu Pembayaran",
+      "paymentMethod": "Transfer Bank Manual / Termin Kontrak",
+      "createdAt": "2026-12-15T13:42:36.339Z",
+      "updatedAt": "2026-12-15T13:42:36.339Z",
+      "notes": "Invoice pembayaran tahap 1 uang muka (DP) sesuai kontrak proposal PROP-2026-063."
+    },
+    {
       "id": "INV-2026-120",
       "invoiceNumber": "INV-2026-120",
       "projectId": "PRJ-2026-60",
@@ -18217,6 +19421,550 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxosjr7j-2ujr",
+      "timestamp": "2026-12-15T14:22:46.399Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-106 (Smoke Test Client) -> smoke@test.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxosjr6w-hshb",
+      "timestamp": "2026-12-15T14:22:46.376Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-106 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxosjpg4-xxab",
+      "timestamp": "2026-12-15T14:22:44.116Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-123"
+    },
+    {
+      "id": "LOG-mxosjpf9-4xsm",
+      "timestamp": "2026-12-15T14:22:44.085Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-123: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxosjpey-28it",
+      "timestamp": "2026-12-15T14:22:44.074Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-105 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxosjpdz-sz7x",
+      "timestamp": "2026-12-15T14:22:44.039Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-105 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxosjpdo-g5dz",
+      "timestamp": "2026-12-15T14:22:44.028Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-105 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxosjpdd-jp80",
+      "timestamp": "2026-12-15T14:22:44.018Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-105 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxosjpd1-bolv",
+      "timestamp": "2026-12-15T14:22:44.004Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-105 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxosjp9c-7nrb",
+      "timestamp": "2026-12-15T14:22:43.872Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-64: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxosjp8r-xw59",
+      "timestamp": "2026-12-15T14:22:43.851Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-128: Status Lunas"
+    },
+    {
+      "id": "LOG-mxosjp86-ppsc",
+      "timestamp": "2026-12-15T14:22:43.830Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-128: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxosjp7i-zrgu",
+      "timestamp": "2026-12-15T14:22:43.806Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-64: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxosjp6x-7yaw",
+      "timestamp": "2026-12-15T14:22:43.785Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-066 -> Proyek PRJ-2026-64 & Invoice INV-2026-127"
+    },
+    {
+      "id": "LOG-mxosjp63-2lgw",
+      "timestamp": "2026-12-15T14:22:43.755Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-066: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxosjp4v-nww0",
+      "timestamp": "2026-12-15T14:22:43.711Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-065: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxosjp48-0v2x",
+      "timestamp": "2026-12-15T14:22:43.688Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-122: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
+      "id": "LOG-mxoscdod-v0fa",
+      "timestamp": "2026-12-15T14:17:02.269Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-104 (Smoke Test Client) -> smoke@test.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxoscdnr-whnj",
+      "timestamp": "2026-12-15T14:17:02.247Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-104 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxoscbwr-5xyb",
+      "timestamp": "2026-12-15T14:16:59.979Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-121"
+    },
+    {
+      "id": "LOG-mxoscbvs-maws",
+      "timestamp": "2026-12-15T14:16:59.944Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-121: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxoscbvh-6iu1",
+      "timestamp": "2026-12-15T14:16:59.933Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-103 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxoscbuk-dv6x",
+      "timestamp": "2026-12-15T14:16:59.900Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-103 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxoscbu7-9z6a",
+      "timestamp": "2026-12-15T14:16:59.887Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-103 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxoscbtu-bchw",
+      "timestamp": "2026-12-15T14:16:59.874Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-103 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxoscbtc-a99s",
+      "timestamp": "2026-12-15T14:16:59.855Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-103 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxoscbp2-xwzc",
+      "timestamp": "2026-12-15T14:16:59.702Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-63: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxoscbof-g3wm",
+      "timestamp": "2026-12-15T14:16:59.679Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-126: Status Lunas"
+    },
+    {
+      "id": "LOG-mxoscbns-8mon",
+      "timestamp": "2026-12-15T14:16:59.656Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-126: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxoscbmz-8akq",
+      "timestamp": "2026-12-15T14:16:59.627Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-63: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxoscbme-8s3o",
+      "timestamp": "2026-12-15T14:16:59.606Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-065 -> Proyek PRJ-2026-63 & Invoice INV-2026-125"
+    },
+    {
+      "id": "LOG-mxoscbll-83zh",
+      "timestamp": "2026-12-15T14:16:59.577Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-065: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxoscbke-niak",
+      "timestamp": "2026-12-15T14:16:59.534Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-064: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxoscbjs-yeo8",
+      "timestamp": "2026-12-15T14:16:59.512Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-120: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
+      "id": "LOG-mxornwgu-lrd3",
+      "timestamp": "2026-12-15T13:58:00.222Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-102 (Smoke Test Client) -> smoke@test.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxornwg7-t8ho",
+      "timestamp": "2026-12-15T13:58:00.198Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-102 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxornupy-8yul",
+      "timestamp": "2026-12-15T13:57:57.958Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-119"
+    },
+    {
+      "id": "LOG-mxornup3-8u7w",
+      "timestamp": "2026-12-15T13:57:57.927Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-119: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxornuos-aa7z",
+      "timestamp": "2026-12-15T13:57:57.916Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-101 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxornunv-vsak",
+      "timestamp": "2026-12-15T13:57:57.883Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-101 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxornunl-0797",
+      "timestamp": "2026-12-15T13:57:57.873Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-101 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxornuna-zfg7",
+      "timestamp": "2026-12-15T13:57:57.862Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-101 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxornumz-e62w",
+      "timestamp": "2026-12-15T13:57:57.850Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-101 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxornuj7-7lfo",
+      "timestamp": "2026-12-15T13:57:57.715Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-62: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxornuim-ldf5",
+      "timestamp": "2026-12-15T13:57:57.694Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-124: Status Lunas"
+    },
+    {
+      "id": "LOG-mxornui2-7kzs",
+      "timestamp": "2026-12-15T13:57:57.674Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-124: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxornuhe-dje4",
+      "timestamp": "2026-12-15T13:57:57.650Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-62: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxornugs-d2h2",
+      "timestamp": "2026-12-15T13:57:57.628Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-064 -> Proyek PRJ-2026-62 & Invoice INV-2026-123"
+    },
+    {
+      "id": "LOG-mxornug0-fs8n",
+      "timestamp": "2026-12-15T13:57:57.600Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-064: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxornueu-tt2r",
+      "timestamp": "2026-12-15T13:57:57.558Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-063: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxornue9-rn78",
+      "timestamp": "2026-12-15T13:57:57.537Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-118: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
+      "id": "LOG-mxor45qa-1r5d",
+      "timestamp": "2026-12-15T13:42:39.106Z",
+      "user": "Smart Tech System",
+      "module": "Lead",
+      "action": "Follow-up ConfirmationEmail",
+      "details": "LEAD-2026-100 (Smoke Test Client) -> smoke@test.id [queued_local]"
+    },
+    {
+      "id": "LOG-mxor45po-b717",
+      "timestamp": "2026-12-15T13:42:39.083Z",
+      "user": "Website Lead Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-100 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
+    },
+    {
+      "id": "LOG-mxor43uz-rwuj",
+      "timestamp": "2026-12-15T13:42:36.683Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Konversi Lead ke Konsultasi",
+      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-117"
+    },
+    {
+      "id": "LOG-mxor43u6-p341",
+      "timestamp": "2026-12-15T13:42:36.654Z",
+      "user": "Sarah Wijaya",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-117: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
+    },
+    {
+      "id": "LOG-mxor43tw-yadc",
+      "timestamp": "2026-12-15T13:42:36.644Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Catatan WhatsApp",
+      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
+    },
+    {
+      "id": "LOG-mxor43sz-6lxv",
+      "timestamp": "2026-12-15T13:42:36.611Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Jadwal Follow-up",
+      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): 2026-10-25"
+    },
+    {
+      "id": "LOG-mxor43sp-5b3s",
+      "timestamp": "2026-12-15T13:42:36.601Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Penugasan PIC Lead",
+      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
+    },
+    {
+      "id": "LOG-mxor43sf-jld8",
+      "timestamp": "2026-12-15T13:42:36.591Z",
+      "user": "Sarah Wijaya",
+      "module": "Lead",
+      "action": "Perubahan Status Lead",
+      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
+    },
+    {
+      "id": "LOG-mxor43s3-pfix",
+      "timestamp": "2026-12-15T13:42:36.579Z",
+      "user": "Website Form",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-099 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
+    },
+    {
+      "id": "LOG-mxor43oa-sj3l",
+      "timestamp": "2026-12-15T13:42:36.442Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-61: Hospital Information & Telemedicine Platform (Selesai)"
+    },
+    {
+      "id": "LOG-mxor43np-ommt",
+      "timestamp": "2026-12-15T13:42:36.421Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Update Tagihan",
+      "details": "INV-2026-122: Status Lunas"
+    },
+    {
+      "id": "LOG-mxor43n1-vf9h",
+      "timestamp": "2026-12-15T13:42:36.397Z",
+      "user": "Admin",
+      "module": "Invoice",
+      "action": "Buat Tagihan Baru",
+      "details": "INV-2026-122: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
+    },
+    {
+      "id": "LOG-mxor43ma-irsa",
+      "timestamp": "2026-12-15T13:42:36.370Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Update Proyek",
+      "details": "PRJ-2026-61: Hospital Information & Telemedicine Platform (Pengerjaan)"
+    },
+    {
+      "id": "LOG-mxor43lf-5ytl",
+      "timestamp": "2026-12-15T13:42:36.339Z",
+      "user": "Admin",
+      "module": "Project",
+      "action": "Proyek Dibuat dari Proposal",
+      "details": "Proposal PROP-2026-063 -> Proyek PRJ-2026-61 & Invoice INV-2026-121"
+    },
+    {
+      "id": "LOG-mxor43ko-agq1",
+      "timestamp": "2026-12-15T13:42:36.312Z",
+      "user": "Admin",
+      "module": "Proposal",
+      "action": "Buat Proposal Baru",
+      "details": "PROP-2026-063: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
+    },
+    {
+      "id": "LOG-mxor43j9-f03h",
+      "timestamp": "2026-12-15T13:42:36.261Z",
+      "user": "Admin",
+      "module": "Client",
+      "action": "Tambah Klien Baru",
+      "details": "CLI-062: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
+    },
+    {
+      "id": "LOG-mxor43ip-vede",
+      "timestamp": "2026-12-15T13:42:36.241Z",
+      "user": "Website Visitor",
+      "module": "Consultation",
+      "action": "Buat Konsultasi Baru",
+      "details": "CNS-2026-116: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
+    },
+    {
       "id": "LOG-mxolgbaa-z0ae",
       "timestamp": "2026-12-15T11:04:08.482Z",
       "user": "Smart Tech System",
@@ -19271,550 +21019,6 @@
       "module": "Project",
       "action": "Update Proyek",
       "details": "PRJ-2026-53: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxofbxwt-2u6h",
-      "timestamp": "2026-12-15T08:12:46.829Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-055 -> Proyek PRJ-2026-53 & Invoice INV-2026-105"
-    },
-    {
-      "id": "LOG-mxofbxvu-eqxn",
-      "timestamp": "2026-12-15T08:12:46.794Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-055: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxofbxur-icz8",
-      "timestamp": "2026-12-15T08:12:46.755Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-054: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxofbxu5-lruq",
-      "timestamp": "2026-12-15T08:12:46.733Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-100: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxofamor-8id5",
-      "timestamp": "2026-12-15T08:11:45.627Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-082 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxofamo3-o06w",
-      "timestamp": "2026-12-15T08:11:45.602Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-082 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxof9tf2-e6to",
-      "timestamp": "2026-12-15T08:11:07.694Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-099"
-    },
-    {
-      "id": "LOG-mxof9tec-6w12",
-      "timestamp": "2026-12-15T08:11:07.668Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-099: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxof9te2-nhcy",
-      "timestamp": "2026-12-15T08:11:07.658Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-081 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxof9td5-23y4",
-      "timestamp": "2026-12-15T08:11:07.625Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-081 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxof9tcv-2h5j",
-      "timestamp": "2026-12-15T08:11:07.615Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-081 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxof9tcm-6cm3",
-      "timestamp": "2026-12-15T08:11:07.606Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-081 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxof9tc9-eqqa",
-      "timestamp": "2026-12-15T08:11:07.592Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-081 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxof9t85-omy4",
-      "timestamp": "2026-12-15T08:11:07.445Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-52: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxof9t7h-7bap",
-      "timestamp": "2026-12-15T08:11:07.421Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-104: Status Lunas"
-    },
-    {
-      "id": "LOG-mxof9t6y-74ge",
-      "timestamp": "2026-12-15T08:11:07.402Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-104: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxof9t6b-2urg",
-      "timestamp": "2026-12-15T08:11:07.380Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-52: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxof9t5u-icgt",
-      "timestamp": "2026-12-15T08:11:07.362Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-054 -> Proyek PRJ-2026-52 & Invoice INV-2026-103"
-    },
-    {
-      "id": "LOG-mxof9t4x-l02e",
-      "timestamp": "2026-12-15T08:11:07.329Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-054: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxof9t3p-cql6",
-      "timestamp": "2026-12-15T08:11:07.285Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-053: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxof9t32-detz",
-      "timestamp": "2026-12-15T08:11:07.262Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-098: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxoe73gw-fn7a",
-      "timestamp": "2026-12-15T07:41:01.136Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-080 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxoe73g9-cll5",
-      "timestamp": "2026-12-15T07:41:01.112Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-080 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxoe6f9i-nskt",
-      "timestamp": "2026-12-15T07:40:29.766Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-097"
-    },
-    {
-      "id": "LOG-mxoe6f8v-p88w",
-      "timestamp": "2026-12-15T07:40:29.743Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-097: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxoe6f8n-scxk",
-      "timestamp": "2026-12-15T07:40:29.735Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-079 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxoe6f7u-5ffe",
-      "timestamp": "2026-12-15T07:40:29.706Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-079 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxoe6f7m-qw0c",
-      "timestamp": "2026-12-15T07:40:29.698Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-079 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxoe6f7f-nmy7",
-      "timestamp": "2026-12-15T07:40:29.691Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-079 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxoe6f74-vxlj",
-      "timestamp": "2026-12-15T07:40:29.679Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-079 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxoe6f38-tqw9",
-      "timestamp": "2026-12-15T07:40:29.540Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-51: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxoe6f2p-j8ah",
-      "timestamp": "2026-12-15T07:40:29.521Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-102: Status Lunas"
-    },
-    {
-      "id": "LOG-mxoe6f29-guor",
-      "timestamp": "2026-12-15T07:40:29.505Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-102: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxoe6f1q-lx7s",
-      "timestamp": "2026-12-15T07:40:29.486Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-51: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxoe6f18-v42v",
-      "timestamp": "2026-12-15T07:40:29.468Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-053 -> Proyek PRJ-2026-51 & Invoice INV-2026-101"
-    },
-    {
-      "id": "LOG-mxoe6f0g-0vxv",
-      "timestamp": "2026-12-15T07:40:29.440Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-053: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxoe6ezh-6uev",
-      "timestamp": "2026-12-15T07:40:29.405Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-052: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxoe6eyu-klnl",
-      "timestamp": "2026-12-15T07:40:29.382Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-096: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxoe1cvv-b1k7",
-      "timestamp": "2026-12-15T07:36:33.403Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-078 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxoe1cva-psu9",
-      "timestamp": "2026-12-15T07:36:33.381Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-078 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxodxm71-y1ks",
-      "timestamp": "2026-12-15T07:33:38.845Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-077 (Dimas Pratama) -> dimas@sentosadistribusi.co.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodxm6m-u12k",
-      "timestamp": "2026-12-15T07:33:38.830Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-077 - Dimas Pratama (PT Sentosa Distribusi) • Layanan: Mobile Application Development • Sumber: Pricing"
-    },
-    {
-      "id": "LOG-mxodxm62-jyl8",
-      "timestamp": "2026-12-15T07:33:38.810Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-076 (Hendra Wijaya) -> hendra@primalogistik.co.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodxm5m-wbwt",
-      "timestamp": "2026-12-15T07:33:38.793Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-076 - Hendra Wijaya (PT Prima Logistik Nusantara) • Layanan: Custom Website / Web Application • Sumber: Pricing"
-    },
-    {
-      "id": "LOG-mxodxjsu-uw4u",
-      "timestamp": "2026-12-15T07:33:35.742Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-075 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodxjsc-cxgm",
-      "timestamp": "2026-12-15T07:33:35.723Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-075 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxodxatj-xnm4",
-      "timestamp": "2026-12-15T07:33:24.103Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-074 (Siti Rahmawati) -> siti@sentosakuliner.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodxat2-rhcc",
-      "timestamp": "2026-12-15T07:33:24.086Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-074 - Siti Rahmawati (PT Sentosa Kuliner) • Layanan: Custom Website / Web Application • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxodwtdv-0ffb",
-      "timestamp": "2026-12-15T07:33:01.507Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-073 (Budi Konsultasi App) -> budi.app@solusilogistik.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodwtde-ivk0",
-      "timestamp": "2026-12-15T07:33:01.489Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-073 - Budi Konsultasi App (PT Solusi Logistik) • Layanan: Mobile Application Development • Sumber: Consultation"
-    },
-    {
-      "id": "LOG-mxodwtch-h5np",
-      "timestamp": "2026-12-15T07:33:01.457Z",
-      "user": "Demo Access Gate",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-072 - Dewi Private Demo (Resto Kuliner Jaya) • Layanan: Website Development • Sumber: Website Demo Registration"
-    },
-    {
-      "id": "LOG-mxodwtbt-76d5",
-      "timestamp": "2026-12-15T07:33:01.433Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-071 (Andi Demo Web) -> andi.demo@karyamandiri.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxodwtb7-46g7",
-      "timestamp": "2026-12-15T07:33:01.410Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-071 - Andi Demo Web (CV Karya Mandiri) • Layanan: E-commerce Website • Sumber: Website Demo Request"
-    },
-    {
-      "id": "LOG-mxodwta3-nf4f",
-      "timestamp": "2026-12-15T07:33:01.371Z",
-      "user": "admin@smarttech.id",
-      "module": "Auth",
-      "action": "Login Admin",
-      "details": "Masuk ke CRM Dashboard Smart Tech"
-    },
-    {
-      "id": "LOG-mxodwqjr-eb8v",
-      "timestamp": "2026-12-15T07:32:57.831Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-095"
-    },
-    {
-      "id": "LOG-mxodwqj1-ntoo",
-      "timestamp": "2026-12-15T07:32:57.805Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-095: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxodwqir-xns4",
-      "timestamp": "2026-12-15T07:32:57.795Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-070 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxodwqhy-rrw4",
-      "timestamp": "2026-12-15T07:32:57.766Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-070 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxodwqhq-cc7k",
-      "timestamp": "2026-12-15T07:32:57.758Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-070 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxodwqhh-9td4",
-      "timestamp": "2026-12-15T07:32:57.749Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-070 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxodwqh6-m84c",
-      "timestamp": "2026-12-15T07:32:57.737Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-070 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxodwqda-p68p",
-      "timestamp": "2026-12-15T07:32:57.598Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-50: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxodwqco-kbh6",
-      "timestamp": "2026-12-15T07:32:57.576Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-100: Status Lunas"
-    },
-    {
-      "id": "LOG-mxodwqc9-y94x",
-      "timestamp": "2026-12-15T07:32:57.561Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-100: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxodwqbu-ka1y",
-      "timestamp": "2026-12-15T07:32:57.546Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-50: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxodwqbf-b2g5",
-      "timestamp": "2026-12-15T07:32:57.531Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-052 -> Proyek PRJ-2026-50 & Invoice INV-2026-099"
-    },
-    {
-      "id": "LOG-mxodwqaw-muqc",
-      "timestamp": "2026-12-15T07:32:57.512Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-052: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxodwq9s-3bsj",
-      "timestamp": "2026-12-15T07:32:57.472Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-051: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
     }
   ],
   "settings": {
@@ -19854,6 +21058,722 @@
     ]
   },
   "leads": [
+    {
+      "id": "LEAD-2026-106",
+      "name": "Smoke Test Client",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "Konsultasi Proyek",
+      "description": "",
+      "email": "smoke@test.id",
+      "whatsapp": "+628531991272",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "sourcePage": "",
+      "formType": "other",
+      "interestSource": "Website Fashion E-Commerce",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797344566375",
+          "date": "2026-12-15T14:22:46.375Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Website Fashion E-Commerce"
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxosjr79-5fa007c5",
+          "leadId": "LEAD-2026-106",
+          "activityType": "follow_up",
+          "channel": "ConfirmationEmail",
+          "date": "2026-12-15T14:22:46.389Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-106) -> smoke@test.id"
+        },
+        {
+          "id": "LACT-mxosjr6w-0f51a067",
+          "leadId": "LEAD-2026-106",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T14:22:46.376Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Ketertarikan: Website Fashion E-Commerce"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxosjr79-kcun",
+          "date": "2026-12-15T14:22:46.389Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "smoke@test.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-106)",
+          "message": "Halo Smoke Test Client,\n\nTerima kasih telah menghubungi Smart Tech terkait Konsultasi Proyek untuk layanan Solusi Digital Smart Tech.\n\nNomor Referensi Permintaan: LEAD-2026-106\nPerusahaan / Bisnis: -\nLayanan Diminati: Solusi Digital Smart Tech\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T14:22:46.375Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-15T14:22:46.376Z",
+      "updatedAt": "2026-12-15T14:22:46.389Z"
+    },
+    {
+      "id": "LEAD-2026-105",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxosjpen-rijg",
+          "date": "2026-12-15T14:22:44.063Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxosjpfu-f46d9b5e",
+          "leadId": "LEAD-2026-105",
+          "activityType": "conversion",
+          "date": "2026-12-15T14:22:44.106Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-123"
+        },
+        {
+          "id": "LACT-mxosjpen-fc382047",
+          "leadId": "LEAD-2026-105",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-15T14:22:44.063Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-mxosjpdz-62cda38c",
+          "leadId": "LEAD-2026-105",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-15T14:22:44.017Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-mxosjpdo-7aa4a873",
+          "leadId": "LEAD-2026-105",
+          "activityType": "update",
+          "date": "2026-12-15T14:22:44.017Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-mxosjpdd-b4d16ba0",
+          "leadId": "LEAD-2026-105",
+          "activityType": "status_change",
+          "date": "2026-12-15T14:22:44.017Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-mxosjpd1-c58e3be1",
+          "leadId": "LEAD-2026-105",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T14:22:44.004Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T14:22:44.004Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-123",
+      "createdAt": "2026-12-15T14:22:44.004Z",
+      "updatedAt": "2026-12-15T14:22:44.106Z"
+    },
+    {
+      "id": "LEAD-2026-104",
+      "name": "Smoke Test Client",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "Konsultasi Proyek",
+      "description": "",
+      "email": "smoke@test.id",
+      "whatsapp": "+628462823081",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "sourcePage": "",
+      "formType": "other",
+      "interestSource": "Website Fashion E-Commerce",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797344222246",
+          "date": "2026-12-15T14:17:02.246Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Website Fashion E-Commerce"
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxoscdo2-18f433c8",
+          "leadId": "LEAD-2026-104",
+          "activityType": "follow_up",
+          "channel": "ConfirmationEmail",
+          "date": "2026-12-15T14:17:02.258Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-104) -> smoke@test.id"
+        },
+        {
+          "id": "LACT-mxoscdnr-5601c043",
+          "leadId": "LEAD-2026-104",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T14:17:02.247Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Ketertarikan: Website Fashion E-Commerce"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxoscdo2-3xlo",
+          "date": "2026-12-15T14:17:02.258Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "smoke@test.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-104)",
+          "message": "Halo Smoke Test Client,\n\nTerima kasih telah menghubungi Smart Tech terkait Konsultasi Proyek untuk layanan Solusi Digital Smart Tech.\n\nNomor Referensi Permintaan: LEAD-2026-104\nPerusahaan / Bisnis: -\nLayanan Diminati: Solusi Digital Smart Tech\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T14:17:02.246Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-15T14:17:02.247Z",
+      "updatedAt": "2026-12-15T14:17:02.258Z"
+    },
+    {
+      "id": "LEAD-2026-103",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxoscbv7-q8n9",
+          "date": "2026-12-15T14:16:59.923Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxoscbwh-e8f5d468",
+          "leadId": "LEAD-2026-103",
+          "activityType": "conversion",
+          "date": "2026-12-15T14:16:59.969Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-121"
+        },
+        {
+          "id": "LACT-mxoscbv7-de655a97",
+          "leadId": "LEAD-2026-103",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-15T14:16:59.923Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-mxoscbuk-ba8d2ab8",
+          "leadId": "LEAD-2026-103",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-15T14:16:59.874Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-mxoscbu7-55c5b965",
+          "leadId": "LEAD-2026-103",
+          "activityType": "update",
+          "date": "2026-12-15T14:16:59.874Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-mxoscbtu-d1ef8cf0",
+          "leadId": "LEAD-2026-103",
+          "activityType": "status_change",
+          "date": "2026-12-15T14:16:59.874Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-mxoscbtc-104cb556",
+          "leadId": "LEAD-2026-103",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T14:16:59.855Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T14:16:59.855Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-121",
+      "createdAt": "2026-12-15T14:16:59.855Z",
+      "updatedAt": "2026-12-15T14:16:59.969Z"
+    },
+    {
+      "id": "LEAD-2026-102",
+      "name": "Smoke Test Client",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "Konsultasi Proyek",
+      "description": "",
+      "email": "smoke@test.id",
+      "whatsapp": "+628745189266",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "sourcePage": "",
+      "formType": "other",
+      "interestSource": "Website Fashion E-Commerce",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797343080198",
+          "date": "2026-12-15T13:58:00.198Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Website Fashion E-Commerce"
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxornwgj-80abad32",
+          "leadId": "LEAD-2026-102",
+          "activityType": "follow_up",
+          "channel": "ConfirmationEmail",
+          "date": "2026-12-15T13:58:00.211Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-102) -> smoke@test.id"
+        },
+        {
+          "id": "LACT-mxornwg7-66777994",
+          "leadId": "LEAD-2026-102",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T13:58:00.198Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Ketertarikan: Website Fashion E-Commerce"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxornwgj-upw5",
+          "date": "2026-12-15T13:58:00.211Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "smoke@test.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-102)",
+          "message": "Halo Smoke Test Client,\n\nTerima kasih telah menghubungi Smart Tech terkait Konsultasi Proyek untuk layanan Solusi Digital Smart Tech.\n\nNomor Referensi Permintaan: LEAD-2026-102\nPerusahaan / Bisnis: -\nLayanan Diminati: Solusi Digital Smart Tech\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T13:58:00.198Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-15T13:58:00.198Z",
+      "updatedAt": "2026-12-15T13:58:00.211Z"
+    },
+    {
+      "id": "LEAD-2026-101",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxornuoi-965p",
+          "date": "2026-12-15T13:57:57.906Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxornupn-c63d0d54",
+          "leadId": "LEAD-2026-101",
+          "activityType": "conversion",
+          "date": "2026-12-15T13:57:57.947Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-119"
+        },
+        {
+          "id": "LACT-mxornuoi-063db262",
+          "leadId": "LEAD-2026-101",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-15T13:57:57.906Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-mxornunv-bdfdb5e0",
+          "leadId": "LEAD-2026-101",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-15T13:57:57.862Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-mxornunk-51d8c8f4",
+          "leadId": "LEAD-2026-101",
+          "activityType": "update",
+          "date": "2026-12-15T13:57:57.862Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-mxornuna-9fd357ff",
+          "leadId": "LEAD-2026-101",
+          "activityType": "status_change",
+          "date": "2026-12-15T13:57:57.862Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-mxornumy-9620ecb5",
+          "leadId": "LEAD-2026-101",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T13:57:57.850Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T13:57:57.850Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-119",
+      "createdAt": "2026-12-15T13:57:57.850Z",
+      "updatedAt": "2026-12-15T13:57:57.947Z"
+    },
+    {
+      "id": "LEAD-2026-100",
+      "name": "Smoke Test Client",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "Konsultasi Proyek",
+      "description": "",
+      "email": "smoke@test.id",
+      "whatsapp": "+628171446271",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "WhatsApp",
+      "source": "Demo Showcase",
+      "sourcePage": "",
+      "formType": "other",
+      "interestSource": "Website Fashion E-Commerce",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "New Lead",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-1797342159083",
+          "date": "2026-12-15T13:42:39.083Z",
+          "author": "Website Lead Form",
+          "type": "Catatan",
+          "content": "Referensi Minat: Website Fashion E-Commerce"
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxor45pz-f24a5ee4",
+          "leadId": "LEAD-2026-100",
+          "activityType": "follow_up",
+          "channel": "ConfirmationEmail",
+          "date": "2026-12-15T13:42:39.095Z",
+          "user": "Smart Tech System",
+          "action": "Follow-up ConfirmationEmail (queued_local)",
+          "note": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-100) -> smoke@test.id"
+        },
+        {
+          "id": "LACT-mxor45pn-acf62ca1",
+          "leadId": "LEAD-2026-100",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T13:42:39.083Z",
+          "user": "Website Lead Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Demo Showcase\" • Ketertarikan: Website Fashion E-Commerce"
+        }
+      ],
+      "followUpHistory": [
+        {
+          "id": "FUP-mxor45pz-i88t",
+          "date": "2026-12-15T13:42:39.095Z",
+          "channel": "ConfirmationEmail",
+          "author": "Smart Tech System",
+          "recipient": "smoke@test.id",
+          "subject": "[Smart Tech] Permintaan Anda Telah Kami Terima (LEAD-2026-100)",
+          "message": "Halo Smoke Test Client,\n\nTerima kasih telah menghubungi Smart Tech terkait Konsultasi Proyek untuk layanan Solusi Digital Smart Tech.\n\nNomor Referensi Permintaan: LEAD-2026-100\nPerusahaan / Bisnis: -\nLayanan Diminati: Solusi Digital Smart Tech\nPreferensi Tindak Lanjut: WhatsApp\n\nTim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.\n\nJika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.\n\nSalam hangat,\nSmart Tech Team\nSoftware Engineering & Product Design Studio",
+          "status": "queued_local",
+          "provider": "internal_queue"
+        }
+      ],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T13:42:39.083Z",
+      "marketingConsent": false,
+      "createdAt": "2026-12-15T13:42:39.083Z",
+      "updatedAt": "2026-12-15T13:42:39.095Z"
+    },
+    {
+      "id": "LEAD-2026-099",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-mxor43tk-tvvy",
+          "date": "2026-12-15T13:42:36.632Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-mxor43up-7614e101",
+          "leadId": "LEAD-2026-099",
+          "activityType": "conversion",
+          "date": "2026-12-15T13:42:36.673Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-117"
+        },
+        {
+          "id": "LACT-mxor43tk-400cbc52",
+          "leadId": "LEAD-2026-099",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-15T13:42:36.632Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-mxor43sz-c271a862",
+          "leadId": "LEAD-2026-099",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-15T13:42:36.591Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-mxor43sp-57d8ee88",
+          "leadId": "LEAD-2026-099",
+          "activityType": "update",
+          "date": "2026-12-15T13:42:36.591Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-mxor43sf-33c9e992",
+          "leadId": "LEAD-2026-099",
+          "activityType": "status_change",
+          "date": "2026-12-15T13:42:36.591Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-mxor43s3-c57a524e",
+          "leadId": "LEAD-2026-099",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-15T13:42:36.579Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-15T13:42:36.579Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-117",
+      "createdAt": "2026-12-15T13:42:36.579Z",
+      "updatedAt": "2026-12-15T13:42:36.673Z"
+    },
     {
       "id": "LEAD-2026-098",
       "name": "Smoke Test Client",
@@ -26942,6 +28862,150 @@
   ],
   "notifications": [
     {
+      "id": "NTF-mxosjr6w-6y6e",
+      "type": "new_lead",
+      "title": "New Lead: Smoke Test Client",
+      "message": "Konsultasi Proyek untuk Solusi Digital via Demo Showcase.",
+      "leadId": "LEAD-2026-106",
+      "leadName": "Smoke Test Client",
+      "serviceInterest": "Umum",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-15T14:22:46.376Z"
+    },
+    {
+      "id": "NTF-mxosjpd1-hufr",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-105",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-15T14:22:44.005Z"
+    },
+    {
+      "id": "NTF-mxosjp91-1rbu",
+      "type": "payment_received",
+      "title": "Pembayaran Lunas: INV-2026-128",
+      "message": "Pembayaran sebesar Rp 25.000.000 dari Dr. Hendra Gunawan (Pelunasan Akhir (50%) & BAST Serah Terima) telah diterima.",
+      "priority": "normal",
+      "entityType": "invoice",
+      "entityId": "INV-2026-128",
+      "linkUrl": "/admin/finance",
+      "read": false,
+      "createdAt": "2026-12-15T14:22:43.861Z"
+    },
+    {
+      "id": "NTF-mxoscdnr-wa07",
+      "type": "new_lead",
+      "title": "New Lead: Smoke Test Client",
+      "message": "Konsultasi Proyek untuk Solusi Digital via Demo Showcase.",
+      "leadId": "LEAD-2026-104",
+      "leadName": "Smoke Test Client",
+      "serviceInterest": "Umum",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-15T14:17:02.247Z"
+    },
+    {
+      "id": "NTF-mxoscbtc-yjdh",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-103",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-15T14:16:59.856Z"
+    },
+    {
+      "id": "NTF-mxoscboq-4qfy",
+      "type": "payment_received",
+      "title": "Pembayaran Lunas: INV-2026-126",
+      "message": "Pembayaran sebesar Rp 25.000.000 dari Dr. Hendra Gunawan (Pelunasan Akhir (50%) & BAST Serah Terima) telah diterima.",
+      "priority": "normal",
+      "entityType": "invoice",
+      "entityId": "INV-2026-126",
+      "linkUrl": "/admin/finance",
+      "read": false,
+      "createdAt": "2026-12-15T14:16:59.690Z"
+    },
+    {
+      "id": "NTF-mxornwg7-pwtq",
+      "type": "new_lead",
+      "title": "New Lead: Smoke Test Client",
+      "message": "Konsultasi Proyek untuk Solusi Digital via Demo Showcase.",
+      "leadId": "LEAD-2026-102",
+      "leadName": "Smoke Test Client",
+      "serviceInterest": "Umum",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-15T13:58:00.199Z"
+    },
+    {
+      "id": "NTF-mxornumz-8z8t",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-101",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-15T13:57:57.851Z"
+    },
+    {
+      "id": "NTF-mxornuiw-hn3w",
+      "type": "payment_received",
+      "title": "Pembayaran Lunas: INV-2026-124",
+      "message": "Pembayaran sebesar Rp 25.000.000 dari Dr. Hendra Gunawan (Pelunasan Akhir (50%) & BAST Serah Terima) telah diterima.",
+      "priority": "normal",
+      "entityType": "invoice",
+      "entityId": "INV-2026-124",
+      "linkUrl": "/admin/finance",
+      "read": false,
+      "createdAt": "2026-12-15T13:57:57.704Z"
+    },
+    {
+      "id": "NTF-mxor45po-xyhq",
+      "type": "new_lead",
+      "title": "New Lead: Smoke Test Client",
+      "message": "Konsultasi Proyek untuk Solusi Digital via Demo Showcase.",
+      "leadId": "LEAD-2026-100",
+      "leadName": "Smoke Test Client",
+      "serviceInterest": "Umum",
+      "leadSource": "Demo Showcase",
+      "read": false,
+      "createdAt": "2026-12-15T13:42:39.084Z"
+    },
+    {
+      "id": "NTF-mxor43s3-dpb8",
+      "type": "new_lead",
+      "title": "New Lead: Ir. Rahmat Hidayat",
+      "message": "Permintaan baru untuk Solusi Digital via Website.",
+      "leadId": "LEAD-2026-099",
+      "leadName": "Ir. Rahmat Hidayat",
+      "serviceInterest": "Umum",
+      "leadSource": "Website",
+      "read": false,
+      "createdAt": "2026-12-15T13:42:36.579Z"
+    },
+    {
+      "id": "NTF-mxor43o0-h8q6",
+      "type": "payment_received",
+      "title": "Pembayaran Lunas: INV-2026-122",
+      "message": "Pembayaran sebesar Rp 25.000.000 dari Dr. Hendra Gunawan (Pelunasan Akhir (50%) & BAST Serah Terima) telah diterima.",
+      "priority": "normal",
+      "entityType": "invoice",
+      "entityId": "INV-2026-122",
+      "linkUrl": "/admin/finance",
+      "read": false,
+      "createdAt": "2026-12-15T13:42:36.432Z"
+    },
+    {
       "id": "NTF-mxolgb9t-g6xd",
       "type": "new_lead",
       "title": "New Lead: Smoke Test Client",
@@ -29868,5 +31932,154 @@
     "allowManualReferralCode": true,
     "updatedAt": "2026-12-15T08:06:43.513Z",
     "updatedBy": "System"
-  }
+  },
+  "staffUsers": [],
+  "rolePermissions": [
+    {
+      "role": "SUPER_ADMIN",
+      "label": "Owner / Super Admin",
+      "description": "Akses kendali penuh terhadap seluruh modul perusahaan, View as Client, manajemen user & role, serta audit sistem.",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "clients.impersonate",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "support.view",
+        "support.manage",
+        "finance.view",
+        "finance.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view",
+        "system_health.view",
+        "users_roles.manage",
+        "audit_logs.view",
+        "settings.manage"
+      ],
+      "isSystemImmutable": true,
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "ADMIN",
+      "label": "Operations Admin",
+      "description": "Mengelola operasional harian, CRM, proyek, klien, support, dan keuangan tanpa hak impersonasi klien atau ubah role.",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "support.view",
+        "support.manage",
+        "finance.view",
+        "finance.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view",
+        "system_health.view",
+        "audit_logs.view",
+        "settings.manage"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "SALES",
+      "label": "Sales & Growth",
+      "description": "Mengelola leads, konsultasi, proposal penawaran, dan persetujuan akses Private Demo.",
+      "permissions": [
+        "command.overview",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "clients.view",
+        "support.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "PROJECT_MANAGER",
+      "label": "Project Manager",
+      "description": "Mengawasi proyek aktif, milestone, task tim, progres klien, serta koordinasi tiket revisi.",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "support.view",
+        "support.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "DEVELOPER",
+      "label": "Developer / Engineer",
+      "description": "Melihat dan memperbarui progres teknis proyek, task sprint, serta penanganan tiket teknis.",
+      "permissions": [
+        "command.overview",
+        "projects.view",
+        "projects.manage",
+        "support.view",
+        "support.manage",
+        "team.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "SUPPORT",
+      "label": "Customer Support",
+      "description": "Menangani tiket dukungan pelanggan, membalas pertanyaan klien, dan memantau eskalasi layanan.",
+      "permissions": [
+        "command.overview",
+        "support.view",
+        "support.manage",
+        "clients.view",
+        "projects.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    },
+    {
+      "role": "FINANCE",
+      "label": "Finance & Billing",
+      "description": "Memantau invoice, pembayaran gateway ArtoPay, verifikasi pelunasan, dan laporan pendapatan.",
+      "permissions": [
+        "command.overview",
+        "finance.view",
+        "finance.manage",
+        "clients.view",
+        "projects.view",
+        "activity.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-15T13:40:11.696Z",
+      "updatedBy": "System"
+    }
+  ],
+  "impersonationSessions": [],
+  "supportTickets": [],
+  "systemIncidents": []
 }

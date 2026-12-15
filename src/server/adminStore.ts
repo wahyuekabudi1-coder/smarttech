@@ -2103,6 +2103,7 @@ export class AdminStore {
   }
 
   public getClientByAccessCode(code: string) {
+    if (!code || !code.trim()) return undefined;
     return this.data.clients.find(c => c.portalAccessCode.toLowerCase() === code.trim().toLowerCase());
   }
 
@@ -8542,7 +8543,9 @@ export class AdminStore {
       ...entry,
     });
     client.loginHistory = client.loginHistory.slice(0, 50);
-    client.lastPortalAccessAt = entry.timestamp;
+    if (entry.method !== 'impersonation_super_admin') {
+      client.lastPortalAccessAt = entry.timestamp;
+    }
     this.saveData(undefined, { skipNormalizedSync: true });
   }
 
@@ -9159,9 +9162,9 @@ export class AdminStore {
     const supportTickets = (this.data.supportTickets || []).filter(
       (t) => t.clientId === client.id || t.email.toLowerCase() === cleanEmail
     );
-    const impersonationHistory = (this.data.impersonationSessions || []).filter(
-      (s) => s.clientId === client.id
-    );
+    const impersonationHistory = (this.data.impersonationSessions || [])
+      .filter((s) => s.clientId === client.id)
+      .map(({ tokenHash: _omit, ...safeSession }) => safeSession);
     const portalActivities = [
       ...projects.flatMap((p) =>
         (p.activityLog || []).map((act, idx) => ({
@@ -9214,6 +9217,7 @@ export class AdminStore {
   public getCommandOverview(checkoutOrders: any[] = []): CommandOverviewData {
     this.ensureCommandCollections();
     const todayStr = new Date().toISOString().slice(0, 10);
+    const thirtyDaysAgoMs = Date.now() - 30 * 86400000;
     const projects = this.getCommandProjectsMonitor();
     const clients = this.data.clients || [];
     const leads = this.data.leads || [];
@@ -9230,6 +9234,7 @@ export class AdminStore {
     const urgentTickets = openTickets.filter(
       (t) => t.priority === 'Urgent' || t.priority === 'High'
     );
+    const unassignedTickets = openTickets.filter((t) => !t.assignedTo || !t.assignedTo.trim());
 
     const responseDurationsMin = tickets
       .filter((t) => t.firstResponseAt && t.createdAt)
@@ -9241,6 +9246,7 @@ export class AdminStore {
         : 0;
 
     const unfollowedStatuses = new Set(['New Lead', 'New Demo Request', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
+    const followUpStatuses = new Set(['Contacted', 'Follow Up', 'Sudah Dihubungi', 'Follow-up Lagi', 'Tertarik', 'Qualified', 'Consultation Scheduled', 'Proposal Sent']);
     const wonLeads = leads.filter((l) => l.status === 'Won' || l.status === 'Menjadi Klien' || l.status === 'Converted').length;
 
     let totalInvoicedAmount = 0;
@@ -9248,13 +9254,18 @@ export class AdminStore {
     let pendingInvoiceAmount = 0;
     let overdueInvoicesCount = 0;
     let overdueInvoicesAmount = 0;
+    let paidInvoicesCount = 0;
+    let unpaidInvoicesCount = 0;
     for (const inv of invoices) {
       totalInvoicedAmount += Number(inv.amount || 0);
-      if (inv.status === 'Lunas') {
+      const invStatus = String(inv.status || '');
+      if (invStatus === 'Lunas') {
+        paidInvoicesCount += 1;
         paidInvoiceRevenue += Number(inv.paidAmount ?? inv.amount ?? 0);
-      } else if (inv.status === 'Menunggu Pembayaran' || inv.status === 'Jatuh Tempo') {
+      } else if (invStatus === 'Menunggu Pembayaran' || invStatus === 'Jatuh Tempo' || invStatus === 'Terlambat') {
+        unpaidInvoicesCount += 1;
         pendingInvoiceAmount += Number(inv.amount || 0);
-        if (inv.dueDate && inv.dueDate < todayStr) {
+        if (invStatus === 'Jatuh Tempo' || invStatus === 'Terlambat' || (inv.dueDate && inv.dueDate < todayStr)) {
           overdueInvoicesCount += 1;
           overdueInvoicesAmount += Number(inv.amount || 0);
         }
@@ -9294,6 +9305,17 @@ export class AdminStore {
       const mTasks = mProjects.flatMap((p) => p.tasks || []).filter((t) =>
         t.assignee?.toLowerCase().includes(mLower)
       );
+      const pendingTasks = mTasks.filter((t) => t.status !== 'Done').length;
+      const overdueTasks = mTasks.filter((t) => {
+        if (t.status === 'Done') return false;
+        return Boolean(t.dueDate && t.dueDate < todayStr);
+      }).length;
+      const projectUpdatesCount = mProjects.reduce(
+        (acc, p) =>
+          acc +
+          (p.activityLog || []).filter((act) => (act.user || '').toLowerCase().includes(mLower)).length,
+        0
+      );
       const mTickets = tickets.filter((t) => t.assignedTo?.toLowerCase().includes(mLower));
       const mLeads = leads.filter((l) => l.assignedMarketing?.toLowerCase().includes(mLower));
 
@@ -9303,23 +9325,33 @@ export class AdminStore {
         role: m.role,
         assignedProjects: mProjects.length,
         completedTasks: mTasks.filter((t) => t.status === 'Done').length,
+        pendingTasks,
+        overdueTasks,
         totalTasks: mTasks.length,
+        projectUpdatesCount,
         assignedTickets: mTickets.length,
         resolvedTickets: mTickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length,
         assignedLeads: mLeads.length,
       };
     });
 
+    const totalStaffCombined = staffUsers.length + (this.data.settings?.teamMembers?.length || 0);
+
     return {
       generatedAt: new Date().toISOString(),
       companyOverview: {
         totalClients: clients.length,
         activeClients: clients.filter((c) => c.type === 'Klien Aktif').length,
+        newClients: clients.filter((c) => {
+          const ms = Date.parse(c.createdAt || '');
+          return Number.isFinite(ms) && ms >= thirtyDaysAgoMs;
+        }).length,
         totalProjects: projects.length,
         activeProjects: projects.filter((p) => p.stage !== 'Completed' && p.status !== 'Selesai').length,
         completedProjects: projects.filter((p) => p.stage === 'Completed' || p.status === 'Selesai').length,
         overdueProjects: projects.filter((p) => p.isOverdue).length,
         staleProjects: projects.filter((p) => p.isStale).length,
+        totalStaffUsers: totalStaffCombined,
         openSupportTickets: openTickets.length,
         urgentSupportTickets: urgentTickets.length,
         unreadNotifications: notifications.filter((n) => !n.read).length,
@@ -9327,6 +9359,8 @@ export class AdminStore {
       salesAndCrm: {
         totalLeads: leads.length,
         newLeadsToday: leads.filter((l) => (l.createdAt || '').startsWith(todayStr)).length,
+        inFollowUpLeads: leads.filter((l) => followUpStatuses.has(l.status)).length,
+        wonLeads,
         pendingFollowUpLeads: leads.filter((l) => unfollowedStatuses.has(l.status)).length,
         totalConsultations: consultations.length,
         pendingProposals: proposals.filter((p) => p.status === 'Terkirim' || p.status === 'Revisi Klien').length,
@@ -9339,17 +9373,25 @@ export class AdminStore {
         activeDemoSessions: demoSessions.filter(
           (s) => s.status === 'Active' && Date.parse(s.expiresAt) > Date.now()
         ).length,
+        expiredDemoSessions: demoSessions.filter(
+          (s) => s.status === 'Expired' || (s.status === 'Active' && Date.parse(s.expiresAt) <= Date.now())
+        ).length,
       },
       clientService: {
         totalTickets: tickets.length,
         submittedTickets: tickets.filter((t) => t.status === 'Submitted').length,
+        unassignedTickets: unassignedTickets.length,
         inProgressTickets: tickets.filter((t) => t.status === 'In Progress').length,
         waitingCustomerTickets: tickets.filter((t) => t.status === 'Waiting for Customer').length,
         resolvedTickets: tickets.filter((t) => t.status === 'Resolved' || t.status === 'Closed').length,
+        urgentHighTickets: urgentTickets.length,
         avgFirstResponseMinutes,
         activeImpersonations: this.getActiveImpersonationSessions().length,
       },
       finance: {
+        totalInvoicesCount: invoices.length,
+        paidInvoicesCount,
+        unpaidInvoicesCount,
         totalInvoicedAmount,
         paidInvoiceRevenue,
         pendingInvoiceAmount,
@@ -9361,7 +9403,7 @@ export class AdminStore {
         combinedCollectedRevenue: paidInvoiceRevenue + paidCheckoutRevenue,
       },
       teamPerformance: {
-        totalStaffUsers: staffUsers.length + (this.data.settings?.teamMembers?.length || 0),
+        totalStaffUsers: totalStaffCombined,
         activeStaffUsers: staffUsers.filter((u) => u.status === 'active').length + (this.data.settings?.teamMembers?.length || 0),
         members,
       },

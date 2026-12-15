@@ -4,7 +4,12 @@ import { PortalAccessInfoModal } from '../common/PortalAccessInfoModal';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface PortalLoginProps {
-  onLoginSuccess: (client: any, activeProject: any, accessCode: string) => void;
+  onLoginSuccess: (
+    client: any,
+    activeProject: any,
+    accessCode: string,
+    extra?: { projects?: any[]; invoices?: any[]; supportTickets?: any[] }
+  ) => void;
   onNavigate: (path: string) => void;
   logoVersion: number;
 }
@@ -57,7 +62,12 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         onLoginSuccess(
           data.client,
           data.activeProject,
-          data.accessCode || accessCode.trim()
+          data.accessCode || accessCode.trim(),
+          {
+            projects: Array.isArray(data.projects) ? data.projects : undefined,
+            invoices: Array.isArray(data.invoices) ? data.invoices : undefined,
+            supportTickets: Array.isArray(data.supportTickets) ? data.supportTickets : undefined,
+          }
         );
       } else {
         setError(data.error || 'Kredensial Portal Client tidak valid.');

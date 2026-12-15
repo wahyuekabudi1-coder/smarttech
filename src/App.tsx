@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
-import { ArrowLeft, ArrowRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShieldAlert } from 'lucide-react';
 import type { Language } from './i18n';
-import type { AdminNotification, LeadSourceCategory } from './types';
+import type { AdminNotification, LeadSourceCategory, PermissionKey } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
 import { applyRouteSeoToDocument } from './lib/seo';
 import {
@@ -9,6 +9,7 @@ import {
   checkAdminSessionStatus,
   clearAdminSession,
   getAdminUser,
+  hasAdminPermission,
   lockoutAdminSession,
   onAdminUnauthorized,
   type AdminUserInfo,
@@ -72,7 +73,11 @@ import type { MobileAppShowcaseItem } from './data/mobileDemos';
 import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
 
 import { AdminLogin } from './components/admin/AdminLogin';
-import { AdminLayout, type AdminPrimarySection } from './components/admin/AdminLayout';
+import {
+  AdminLayout,
+  type ActiveImpersonationBanner,
+  type AdminPrimarySection,
+} from './components/admin/AdminLayout';
 import { DashboardView } from './components/admin/DashboardView';
 import { LeadsSalesHubView } from './components/admin/LeadsSalesHubView';
 import { ProjectsHubView } from './components/admin/ProjectsHubView';
@@ -86,9 +91,17 @@ import { ProjectsView } from './components/admin/ProjectsView';
 import { InvoicesView } from './components/admin/InvoicesView';
 import { SettingsView } from './components/admin/SettingsView';
 import { MarketingHubView } from './components/admin/MarketingHubView';
+import { ProjectMonitorView } from './components/admin/ProjectMonitorView';
+import { SupportCenterView } from './components/admin/SupportCenterView';
+import { TeamManagementView } from './components/admin/TeamManagementView';
+import { ActivityMonitorView } from './components/admin/ActivityMonitorView';
+import { NotificationCenterView } from './components/admin/NotificationCenterView';
+import { SystemHealthView } from './components/admin/SystemHealthView';
+import { UsersRolesView } from './components/admin/UsersRolesView';
+import { AuditLogsView } from './components/admin/AuditLogsView';
 
 import { PortalLogin } from './components/portal/PortalLogin';
-import { PortalDashboard } from './components/portal/PortalDashboard';
+import { PortalDashboard, type PortalImpersonationMeta } from './components/portal/PortalDashboard';
 import { MarketingLogin } from './components/marketing/MarketingLogin';
 import { MarketingDashboard } from './components/marketing/MarketingDashboard';
 
@@ -175,11 +188,21 @@ export const App: React.FC = () => {
   const [adminNotifications, setAdminNotifications] = useState<AdminNotification[]>([]);
   const [adminUnreadCount, setAdminUnreadCount] = useState<number>(0);
   const [pendingDemoApprovalsCount, setPendingDemoApprovalsCount] = useState<number>(0);
+  const [activeAdminImpersonation, setActiveAdminImpersonation] =
+    useState<ActiveImpersonationBanner | null>(null);
 
   // Portal State
   const [portalClient, setPortalClient] = useState<any>(null);
   const [portalProject, setPortalProject] = useState<any>(null);
+  const [portalProjects, setPortalProjects] = useState<any[]>([]);
+  const [portalInvoices, setPortalInvoices] = useState<any[]>([]);
+  const [portalTickets, setPortalTickets] = useState<any[]>([]);
   const [portalAccessCode, setPortalAccessCode] = useState<string>('');
+  const [portalMode, setPortalMode] = useState<'client' | 'impersonation'>('client');
+  const [portalImpersonation, setPortalImpersonation] = useState<PortalImpersonationMeta | undefined>(
+    undefined
+  );
+  const [portalChecking, setPortalChecking] = useState<boolean>(false);
 
   // Marketing Portal Session State (strictly in React memory)
   const [marketingToken, setMarketingToken] = useState<string | null>(null);
@@ -336,13 +359,54 @@ export const App: React.FC = () => {
     }
   }, [adminUser]);
 
+  const fetchActiveImpersonation = useCallback(async () => {
+    if (!adminAuthenticatedRef.current || !adminUser) return;
+    try {
+      const res = await adminFetch('/api/command/impersonation/active');
+      if (!res.ok) return;
+      const json = await res.json();
+      if (json.success && json.active && json.data) {
+        setActiveAdminImpersonation(json.data as ActiveImpersonationBanner);
+      } else {
+        setActiveAdminImpersonation(null);
+      }
+    } catch {
+      // ignore non-blocking poll errors
+    }
+  }, [adminUser]);
+
+  const handleExitAdminImpersonation = useCallback(async () => {
+    try {
+      await fetch('/api/command/impersonation/exit', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: { 'X-Requested-With': 'SmartTechAdminClient' },
+      });
+    } catch {
+      // ignore
+    }
+    setActiveAdminImpersonation(null);
+    if (portalMode === 'impersonation') {
+      setPortalClient(null);
+      setPortalProject(null);
+      setPortalProjects([]);
+      setPortalInvoices([]);
+      setPortalTickets([]);
+      setPortalAccessCode('');
+      setPortalMode('client');
+      setPortalImpersonation(undefined);
+    }
+    addToast('Mode View as Client Diakhiri', 'Anda kembali ke SmartTech Central Command.', 'info');
+  }, [addToast, portalMode]);
+
   useEffect(() => {
     const clean = currentPath.split('?')[0];
     if (adminAuthState !== 'authenticated' || !adminUser || !clean.startsWith('/admin')) return;
     fetchAdminNotifications();
+    fetchActiveImpersonation();
     const timer = setInterval(fetchAdminNotifications, 25000);
     return () => clearInterval(timer);
-  }, [adminAuthState, adminUser, currentPath, fetchAdminNotifications]);
+  }, [adminAuthState, adminUser, currentPath, fetchAdminNotifications, fetchActiveImpersonation]);
 
   const handleMarkAllNotificationsRead = async () => {
     try {
@@ -370,7 +434,9 @@ export const App: React.FC = () => {
     } catch {
       // ignore
     }
-    if (notif.leadId) {
+    if (notif.linkUrl) {
+      navigate(notif.linkUrl);
+    } else if (notif.leadId) {
       navigate(`/admin/leads/${notif.leadId}`);
     }
   };
@@ -394,6 +460,7 @@ export const App: React.FC = () => {
     setAdminNotifications([]);
     setAdminUnreadCount(0);
     setPendingDemoApprovalsCount(0);
+    setActiveAdminImpersonation(null);
     addToast('Logout Berhasil', 'Sesi administrator telah diakhiri dengan aman.', 'info');
   };
 
@@ -419,6 +486,7 @@ export const App: React.FC = () => {
     setAdminNotifications([]);
     setAdminUnreadCount(0);
     setPendingDemoApprovalsCount(0);
+    setActiveAdminImpersonation(null);
     addToast('Dashboard Dikunci', 'Akses Dashboard Admin telah dikunci secara manual.', 'info');
     return true;
   };
@@ -582,6 +650,49 @@ export const App: React.FC = () => {
   // Route Parsing
   const cleanPath = currentPath.split('?')[0].split('#')[0].replace(/\/$/, '') || '/';
 
+  // Hydrate /portal session (supports Super Admin View as Client HttpOnly impersonation cookie)
+  useEffect(() => {
+    if (cleanPath !== '/portal' && cleanPath !== '/portal/login') return;
+    let cancelled = false;
+    setPortalChecking(true);
+    fetch('/api/portal/session', {
+      credentials: 'same-origin',
+      headers: portalAccessCode && portalMode === 'client' ? { 'x-portal-code': portalAccessCode } : undefined,
+    })
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (cancelled || !json) return;
+        if (json.authenticated && json.client) {
+          setPortalClient(json.client);
+          setPortalProject(json.activeProject || null);
+          setPortalProjects(Array.isArray(json.projects) ? json.projects : []);
+          setPortalInvoices(Array.isArray(json.invoices) ? json.invoices : []);
+          setPortalTickets(Array.isArray(json.supportTickets) ? json.supportTickets : []);
+          setPortalAccessCode(json.accessCode || '');
+          setPortalMode(json.mode === 'impersonation' ? 'impersonation' : 'client');
+          setPortalImpersonation(json.impersonation?.active ? json.impersonation : undefined);
+        } else if (portalMode === 'impersonation') {
+          setPortalClient(null);
+          setPortalProject(null);
+          setPortalProjects([]);
+          setPortalInvoices([]);
+          setPortalTickets([]);
+          setPortalAccessCode('');
+          setPortalMode('client');
+          setPortalImpersonation(undefined);
+        }
+      })
+      .catch(() => {
+        // ignore non-blocking session check failure
+      })
+      .finally(() => {
+        if (!cancelled) setPortalChecking(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [cleanPath]);
+
   // 0.4 Privacy Policy & Data Deletion Portal
   if (cleanPath === '/privacy' || cleanPath === '/privacy-policy') {
     return (
@@ -681,17 +792,55 @@ export const App: React.FC = () => {
 
   // 1. Client Portal
   if (cleanPath === '/portal' || cleanPath === '/portal/login') {
+    if (portalChecking && !portalClient) {
+      return (
+        <>
+          <div className="min-h-screen bg-[#F0F7FF] flex items-center justify-center p-6 font-body">
+            <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center space-y-3">
+              <div className="w-10 h-10 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto" />
+              <div className="font-heading font-bold text-sm text-[#171E24]">
+                Memuat Client Portal...
+              </div>
+            </div>
+          </div>
+          <Toast toasts={toasts} onDismiss={dismissToast} />
+        </>
+      );
+    }
     if (portalClient) {
       return (
         <>
           <PortalDashboard
             client={portalClient}
             initialProject={portalProject}
+            projectsList={portalProjects}
+            initialInvoices={portalInvoices}
+            initialSupportTickets={portalTickets}
             accessCode={portalAccessCode}
+            mode={portalMode}
+            impersonation={portalImpersonation}
+            onExitImpersonation={() => {
+              const targetClientId = portalClient?.id;
+              setActiveAdminImpersonation(null);
+              setPortalClient(null);
+              setPortalProject(null);
+              setPortalProjects([]);
+              setPortalInvoices([]);
+              setPortalTickets([]);
+              setPortalAccessCode('');
+              setPortalMode('client');
+              setPortalImpersonation(undefined);
+              navigate(targetClientId ? `/admin/clients/${targetClientId}` : '/admin/clients');
+            }}
             onLogout={() => {
               setPortalClient(null);
               setPortalProject(null);
+              setPortalProjects([]);
+              setPortalInvoices([]);
+              setPortalTickets([]);
               setPortalAccessCode('');
+              setPortalMode('client');
+              setPortalImpersonation(undefined);
               navigate('/portal');
             }}
             onNavigate={navigate}
@@ -705,10 +854,15 @@ export const App: React.FC = () => {
     return (
       <>
         <PortalLogin
-          onLoginSuccess={(client, activeProj, code) => {
+          onLoginSuccess={(client, activeProj, code, extra) => {
             setPortalClient(client);
             setPortalProject(activeProj);
+            setPortalProjects(extra?.projects || (activeProj ? [activeProj] : []));
+            setPortalInvoices(extra?.invoices || []);
+            setPortalTickets(extra?.supportTickets || []);
             setPortalAccessCode(code);
+            setPortalMode('client');
+            setPortalImpersonation(undefined);
             addToast('Login Berhasil', `Selamat datang, ${client.name || client.company}!`);
           }}
           onNavigate={navigate}
@@ -961,11 +1115,13 @@ export const App: React.FC = () => {
     let adminView: AdminPrimarySection = 'overview';
     let breadcrumbs = [{ label: 'Control Center', path: '/admin/dashboard' }];
     let subContent: React.ReactNode = null;
+    let requiredPerm: PermissionKey | null = null;
     const queryParams = new URLSearchParams(currentPath.includes('?') ? currentPath.split('?')[1] : '');
     const leadFilterParam = queryParams.get('filter');
 
     if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
       adminView = 'overview';
+      requiredPerm = 'command.overview';
       breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
       subContent = (
         <DashboardView
@@ -976,6 +1132,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/calendar') {
       adminView = 'overview';
+      requiredPerm = 'command.overview';
       breadcrumbs.push(
         { label: 'Overview', path: '/admin/dashboard' },
         { label: 'Jadwal Penting', path: '/admin/calendar' }
@@ -989,6 +1146,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/reports') {
       adminView = 'overview';
+      requiredPerm = 'command.overview';
       breadcrumbs.push(
         { label: 'Overview', path: '/admin/dashboard' },
         { label: 'Laporan Bisnis', path: '/admin/reports' }
@@ -1002,6 +1160,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/crm-leads') {
       adminView = 'crm-leads';
+      requiredPerm = 'crm.view';
       breadcrumbs.push({ label: 'CRM & Leads', path: '/admin/crm-leads' });
       subContent = (
         <LeadsView
@@ -1013,6 +1172,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/crm-leads/new') {
       adminView = 'crm-leads';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'CRM & Leads', path: '/admin/crm-leads' },
         { label: 'Tambah Lead', path: cleanPath }
@@ -1028,6 +1188,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)!;
       adminView = 'crm-leads';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'CRM & Leads', path: '/admin/crm-leads' },
         { label: match[1], path: `/admin/crm-leads/${match[1]}` },
@@ -1045,6 +1206,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)!;
       adminView = 'crm-leads';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'CRM & Leads', path: '/admin/crm-leads' },
         { label: match[1], path: cleanPath }
@@ -1060,6 +1222,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/leads') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       const activeSalesTab =
         leadFilterParam === 'new'
           ? 'new-leads'
@@ -1083,6 +1246,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/leads/new') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Lead Baru', path: cleanPath }
@@ -1091,6 +1255,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: match[1], path: `/admin/leads/${match[1]}` },
@@ -1100,6 +1265,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: match[1], path: cleanPath }
@@ -1107,6 +1273,7 @@ export const App: React.FC = () => {
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/demo-approvals') {
       adminView = 'leads-sales';
+      requiredPerm = 'demo.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Demo Requests', path: '/admin/demo-approvals' }
@@ -1122,6 +1289,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/demo-leads') {
       adminView = 'leads-sales';
+      requiredPerm = 'demo.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Sales Pipeline', path: '/admin/demo-leads' }
@@ -1137,6 +1305,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/consultations') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Consultations', path: '/admin/consultations' }
@@ -1152,6 +1321,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/consultations/new') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Konsultasi Baru', path: cleanPath }
@@ -1160,6 +1330,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/consultations\/([^/]+)\/edit$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Edit Konsultasi', path: cleanPath }
@@ -1168,51 +1339,76 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/consultations\/([^/]+)$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = <ConsultationsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/clients') {
-      adminView = 'leads-sales';
-      breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Clients', path: '/admin/clients' }
-      );
+      adminView = 'clients-command';
+      requiredPerm = 'clients.view';
+      breadcrumbs.push({ label: 'Client Management', path: '/admin/clients' });
       subContent = (
-        <LeadsSalesHubView
-          activeTab="clients"
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+        <ClientsView
+          mode="list"
           onNavigate={navigate}
           onToast={addToast}
-          onStatusChanged={fetchAdminNotifications}
+          onImpersonationStarted={fetchActiveImpersonation}
         />
       );
     } else if (cleanPath === '/admin/clients/new') {
-      adminView = 'leads-sales';
+      adminView = 'clients-command';
+      requiredPerm = 'clients.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: 'Client Management', path: '/admin/clients' },
         { label: 'Klien Baru', path: cleanPath }
       );
-      subContent = <ClientsView mode="new" onNavigate={navigate} onToast={addToast} />;
+      subContent = (
+        <ClientsView
+          mode="new"
+          onNavigate={navigate}
+          onToast={addToast}
+          onImpersonationStarted={fetchActiveImpersonation}
+        />
+      );
     } else if (cleanPath.match(/^\/admin\/clients\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/clients\/([^/]+)\/edit$/)!;
-      adminView = 'leads-sales';
+      adminView = 'clients-command';
+      requiredPerm = 'clients.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: 'Client Management', path: '/admin/clients' },
         { label: 'Edit Klien', path: cleanPath }
       );
-      subContent = <ClientsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
+      subContent = (
+        <ClientsView
+          mode="edit"
+          id={match[1]}
+          onNavigate={navigate}
+          onToast={addToast}
+          onImpersonationStarted={fetchActiveImpersonation}
+        />
+      );
     } else if (cleanPath.match(/^\/admin\/clients\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/clients\/([^/]+)$/)!;
-      adminView = 'leads-sales';
+      adminView = 'clients-command';
+      requiredPerm = 'clients.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/clients' },
+        { label: 'Client Management', path: '/admin/clients' },
         { label: match[1], path: cleanPath }
       );
-      subContent = <ClientsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
+      subContent = (
+        <ClientsView
+          mode="detail"
+          id={match[1]}
+          onNavigate={navigate}
+          onToast={addToast}
+          onImpersonationStarted={fetchActiveImpersonation}
+        />
+      );
     } else if (cleanPath === '/admin/proposals') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Proposals', path: '/admin/proposals' }
@@ -1228,6 +1424,7 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/proposals/new') {
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/proposals' },
         { label: 'Proposal Baru', path: cleanPath }
@@ -1236,6 +1433,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/proposals\/([^/]+)\/edit$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.manage';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/proposals' },
         { label: 'Edit Proposal', path: cleanPath }
@@ -1244,6 +1442,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/proposals\/([^/]+)$/)!;
       adminView = 'leads-sales';
+      requiredPerm = 'crm.view';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/proposals' },
         { label: match[1], path: cleanPath }
@@ -1251,10 +1450,22 @@ export const App: React.FC = () => {
       subContent = <ProposalsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects') {
       adminView = 'projects';
+      requiredPerm = 'projects.view';
       breadcrumbs.push({ label: 'Projects', path: '/admin/projects' });
       subContent = <ProjectsHubView activeTab="projects" onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/projects/monitor') {
+      adminView = 'project-monitor';
+      requiredPerm = 'projects.view';
+      breadcrumbs.push(
+        { label: 'Projects', path: '/admin/projects' },
+        { label: 'Project Monitor', path: '/admin/projects/monitor' }
+      );
+      subContent = (
+        <ProjectMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
     } else if (cleanPath === '/admin/projects/clients') {
       adminView = 'projects';
+      requiredPerm = 'projects.view';
       breadcrumbs.push(
         { label: 'Projects', path: '/admin/projects' },
         { label: 'Klien Proyek', path: '/admin/projects/clients' }
@@ -1262,6 +1473,7 @@ export const App: React.FC = () => {
       subContent = <ProjectsHubView activeTab="clients" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/documents') {
       adminView = 'projects';
+      requiredPerm = 'projects.view';
       breadcrumbs.push(
         { label: 'Projects', path: '/admin/projects' },
         { label: 'Dokumen Proyek', path: '/admin/documents' }
@@ -1269,6 +1481,7 @@ export const App: React.FC = () => {
       subContent = <ProjectsHubView activeTab="documents" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/new') {
       adminView = 'projects';
+      requiredPerm = 'projects.manage';
       breadcrumbs.push(
         { label: 'Projects', path: '/admin/projects' },
         { label: 'Proyek Baru', path: cleanPath }
@@ -1277,6 +1490,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/projects\/([^/]+)\/edit$/)!;
       adminView = 'projects';
+      requiredPerm = 'projects.manage';
       breadcrumbs.push(
         { label: 'Projects', path: '/admin/projects' },
         { label: 'Edit Proyek', path: cleanPath }
@@ -1285,6 +1499,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/projects\/([^/]+)$/)!;
       adminView = 'projects';
+      requiredPerm = 'projects.view';
       breadcrumbs.push(
         { label: 'Projects', path: '/admin/projects' },
         { label: match[1], path: cleanPath }
@@ -1292,10 +1507,12 @@ export const App: React.FC = () => {
       subContent = <ProjectsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/finance' || cleanPath === '/admin/invoices') {
       adminView = 'finance';
+      requiredPerm = 'finance.view';
       breadcrumbs.push({ label: 'Finance', path: '/admin/finance' });
       subContent = <FinanceHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/invoices/new') {
       adminView = 'finance';
+      requiredPerm = 'finance.manage';
       breadcrumbs.push(
         { label: 'Finance', path: '/admin/finance' },
         { label: 'Invoice Baru', path: cleanPath }
@@ -1304,6 +1521,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/invoices\/([^/]+)\/edit$/)!;
       adminView = 'finance';
+      requiredPerm = 'finance.manage';
       breadcrumbs.push(
         { label: 'Finance', path: '/admin/finance' },
         { label: 'Edit Invoice', path: cleanPath }
@@ -1312,6 +1530,7 @@ export const App: React.FC = () => {
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/invoices\/([^/]+)$/)!;
       adminView = 'finance';
+      requiredPerm = 'finance.view';
       breadcrumbs.push(
         { label: 'Finance', path: '/admin/finance' },
         { label: match[1], path: cleanPath }
@@ -1319,6 +1538,7 @@ export const App: React.FC = () => {
       subContent = <InvoicesView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/website-demo' || cleanPath === '/admin/demos') {
       adminView = 'website-demo';
+      requiredPerm = 'demo.view';
       breadcrumbs.push({ label: 'Website & Demo', path: '/admin/website-demo' });
       subContent = (
         <WebsiteDemoHubView
@@ -1329,10 +1549,66 @@ export const App: React.FC = () => {
       );
     } else if (cleanPath === '/admin/marketing') {
       adminView = 'marketing';
+      requiredPerm = 'crm.view';
       breadcrumbs.push({ label: 'Marketing & Referral', path: '/admin/marketing' });
       subContent = <MarketingHubView onNavigate={navigate} onToast={addToast} />;
+    } else if (cleanPath === '/admin/support') {
+      adminView = 'support-center';
+      requiredPerm = 'support.view';
+      breadcrumbs.push({ label: 'Support Center', path: '/admin/support' });
+      subContent = (
+        <SupportCenterView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
+    } else if (cleanPath === '/admin/team') {
+      adminView = 'team-management';
+      requiredPerm = 'team.view';
+      breadcrumbs.push({ label: 'Team Performance', path: '/admin/team' });
+      subContent = (
+        <TeamManagementView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
+    } else if (cleanPath === '/admin/activity') {
+      adminView = 'activity-monitor';
+      requiredPerm = 'activity.view';
+      breadcrumbs.push({ label: 'Activity Monitor', path: '/admin/activity' });
+      subContent = (
+        <ActivityMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
+    } else if (cleanPath === '/admin/notifications') {
+      adminView = 'notification-center';
+      requiredPerm = 'notifications.view';
+      breadcrumbs.push({ label: 'Notification Center', path: '/admin/notifications' });
+      subContent = (
+        <NotificationCenterView
+          adminUser={adminUser}
+          onNavigate={navigate}
+          onToast={addToast}
+          onNotificationsUpdated={fetchAdminNotifications}
+        />
+      );
+    } else if (cleanPath === '/admin/system-health') {
+      adminView = 'system-health';
+      requiredPerm = 'system_health.view';
+      breadcrumbs.push({ label: 'System Health', path: '/admin/system-health' });
+      subContent = (
+        <SystemHealthView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
+    } else if (cleanPath === '/admin/users-roles') {
+      adminView = 'users-roles';
+      requiredPerm = 'users_roles.manage';
+      breadcrumbs.push({ label: 'Users & Roles', path: '/admin/users-roles' });
+      subContent = (
+        <UsersRolesView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
+    } else if (cleanPath === '/admin/audit-logs') {
+      adminView = 'audit-logs';
+      requiredPerm = 'audit_logs.view';
+      breadcrumbs.push({ label: 'Audit Logs', path: '/admin/audit-logs' });
+      subContent = (
+        <AuditLogsView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+      );
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
+      requiredPerm = 'settings.manage';
       breadcrumbs.push({ label: 'Settings', path: '/admin/settings' });
       subContent = (
         <SettingsView
@@ -1355,6 +1631,7 @@ export const App: React.FC = () => {
     } else {
       // Fallback for any unknown /admin/* route -> Overview Control Center
       adminView = 'overview';
+      requiredPerm = 'command.overview';
       breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
       subContent = (
         <DashboardView
@@ -1362,6 +1639,30 @@ export const App: React.FC = () => {
           onNavigate={navigate}
           onToast={addToast}
         />
+      );
+    }
+
+    if (requiredPerm && !hasAdminPermission(adminUser, requiredPerm)) {
+      subContent = (
+        <div className="max-w-xl mx-auto my-12 bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-4">
+          <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+            <ShieldAlert className="w-6 h-6" aria-hidden="true" />
+          </div>
+          <h2 className="font-heading font-extrabold text-lg text-[#171E24]">
+            Akses Ditolak (403)
+          </h2>
+          <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
+            Role akun Anda (<code className="font-mono font-bold">{adminUser.role}</code>) tidak memiliki izin{' '}
+            <code className="font-mono font-bold">{requiredPerm}</code> untuk membuka halaman ini.
+          </p>
+          <button
+            type="button"
+            onClick={() => navigate('/admin/dashboard')}
+            className="min-h-[40px] px-5 py-2 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
+          >
+            Kembali ke Control Center
+          </button>
+        </div>
       );
     }
 
@@ -1380,6 +1681,8 @@ export const App: React.FC = () => {
           pendingDemoApprovalsCount={pendingDemoApprovalsCount}
           onMarkAllRead={handleMarkAllNotificationsRead}
           onNotificationClick={handleNotificationClick}
+          activeImpersonation={activeAdminImpersonation}
+          onExitImpersonation={handleExitAdminImpersonation}
         >
           {subContent}
         </AdminLayout>

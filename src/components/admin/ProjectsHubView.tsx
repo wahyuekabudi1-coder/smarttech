@@ -34,30 +34,39 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
           </p>
         </div>
 
-        <div
-          role="tablist"
-          aria-label="Submenu Projects"
-          className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl self-start sm:self-auto overflow-x-auto"
-        >
-          {tabs.map((tab) => {
-            const isActive = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                role="tab"
-                aria-selected={isActive}
-                onClick={() => onNavigate(tab.path)}
-                className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                  isActive
-                    ? 'bg-[#2F70F2] text-white'
-                    : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
-                }`}
-              >
-                {tab.label}
-              </button>
-            );
-          })}
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div
+            role="tablist"
+            aria-label="Submenu Projects"
+            className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto"
+          >
+            {tabs.map((tab) => {
+              const isActive = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => onNavigate(tab.path)}
+                  className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-[#2F70F2] text-white'
+                      : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin/projects/monitor')}
+            className="min-h-[42px] px-3.5 py-2 rounded-xl bg-[#172554] hover:bg-[#1e3a8a] text-white text-xs font-semibold cursor-pointer whitespace-nowrap"
+          >
+            Project Monitor
+          </button>
         </div>
       </div>
 

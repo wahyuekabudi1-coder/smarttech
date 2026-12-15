@@ -1,7 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Menu, X } from 'lucide-react';
-import type { AdminNotification } from '../../types';
-import type { AdminUserInfo } from '../../lib/adminAuthClient';
+import { ChevronRight, Eye, Menu, Shield, X } from 'lucide-react';
+import type { AdminNotification, PermissionKey } from '../../types';
+import {
+  hasAdminPermission,
+  isSuperAdminUser,
+  normalizeAdminRole,
+  type AdminUserInfo,
+} from '../../lib/adminAuthClient';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface BreadcrumbItem {
@@ -17,7 +22,25 @@ export type AdminPrimarySection =
   | 'projects'
   | 'finance'
   | 'website-demo'
-  | 'settings';
+  | 'settings'
+  | 'clients-command'
+  | 'project-monitor'
+  | 'support-center'
+  | 'team-management'
+  | 'activity-monitor'
+  | 'notification-center'
+  | 'system-health'
+  | 'users-roles'
+  | 'audit-logs';
+
+export interface ActiveImpersonationBanner {
+  id: string;
+  clientId: string;
+  clientName: string;
+  clientCompany?: string;
+  superAdminEmail: string;
+  expiresAt: string;
+}
 
 interface AdminLayoutProps {
   currentView: AdminPrimarySection | string;
@@ -32,6 +55,8 @@ interface AdminLayoutProps {
   pendingDemoApprovalsCount?: number;
   onMarkAllRead?: () => void;
   onNotificationClick?: (notif: AdminNotification) => void;
+  activeImpersonation?: ActiveImpersonationBanner | null;
+  onExitImpersonation?: () => void;
   children: React.ReactNode;
 }
 
@@ -41,6 +66,15 @@ interface SidebarNavItem {
   icon: string;
   path: string;
   counter?: number;
+  permission?: PermissionKey;
+}
+
+interface CommandNavItem {
+  id: AdminPrimarySection;
+  icon: string;
+  path: string;
+  label: string;
+  permission: PermissionKey;
 }
 
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
@@ -56,12 +90,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   pendingDemoApprovalsCount = 0,
   onMarkAllRead,
   onNotificationClick,
+  activeImpersonation,
+  onExitImpersonation,
   children,
 }) => {
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [confirmLockoutOpen, setConfirmLockoutOpen] = useState(false);
   const [lockoutSubmitting, setLockoutSubmitting] = useState(false);
+
+  const normalizedRole = normalizeAdminRole(adminUser?.role);
+  const superAdmin = isSuperAdminUser(adminUser);
 
   // Close mobile drawer or Lockout confirmation on Escape
   useEffect(() => {
@@ -91,13 +130,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     }
   };
 
-  // Primary business-oriented admin menus including dedicated CRM & Leads
+  // Primary 8 business-oriented admin menus
   const navItems: SidebarNavItem[] = [
     {
       id: 'overview',
       label: 'Overview',
       icon: 'space_dashboard',
       path: '/admin/dashboard',
+      permission: 'command.overview',
     },
     {
       id: 'crm-leads',
@@ -105,6 +145,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: 'contact_phone',
       path: '/admin/crm-leads',
       counter: unreadCount > 0 ? unreadCount : undefined,
+      permission: 'crm.view',
     },
     {
       id: 'leads-sales',
@@ -112,38 +153,118 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       icon: 'groups',
       path: '/admin/leads',
       counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : unreadCount,
+      permission: 'crm.view',
     },
     {
       id: 'projects',
       label: 'Projects',
       icon: 'rocket_launch',
       path: '/admin/projects',
+      permission: 'projects.view',
     },
     {
       id: 'finance',
       label: 'Finance',
       icon: 'receipt_long',
       path: '/admin/finance',
+      permission: 'finance.view',
     },
     {
       id: 'website-demo',
       label: 'Website & Demo',
       icon: 'web',
       path: '/admin/website-demo',
+      permission: 'demo.view',
     },
     {
       id: 'marketing',
       label: 'Marketing & Referral',
       icon: 'campaign',
       path: '/admin/marketing',
+      permission: 'crm.view',
     },
     {
       id: 'settings',
       label: 'Settings',
       icon: 'settings',
       path: '/admin/settings',
+      permission: 'settings.manage',
     },
   ];
+
+  // Central Command monitoring & governance modules
+  const commandItems: CommandNavItem[] = [
+    {
+      id: 'clients-command',
+      icon: 'business_center',
+      path: '/admin/clients',
+      label: 'Client Management',
+      permission: 'clients.view',
+    },
+    {
+      id: 'project-monitor',
+      icon: 'monitoring',
+      path: '/admin/projects/monitor',
+      label: 'Project Monitor',
+      permission: 'projects.view',
+    },
+    {
+      id: 'support-center',
+      icon: 'support_agent',
+      path: '/admin/support',
+      label: 'Support Center',
+      permission: 'support.view',
+    },
+    {
+      id: 'team-management',
+      icon: 'badge',
+      path: '/admin/team',
+      label: 'Team Management',
+      permission: 'team.view',
+    },
+    {
+      id: 'activity-monitor',
+      icon: 'history',
+      path: '/admin/activity',
+      label: 'Activity Monitor',
+      permission: 'activity.view',
+    },
+    {
+      id: 'notification-center',
+      icon: 'notifications_active',
+      path: '/admin/notifications',
+      label: 'Alerts & Notifikasi',
+      permission: 'notifications.view',
+    },
+    {
+      id: 'system-health',
+      icon: 'health_and_safety',
+      path: '/admin/system-health',
+      label: 'System Health',
+      permission: 'system_health.view',
+    },
+    {
+      id: 'users-roles',
+      icon: 'admin_panel_settings',
+      path: '/admin/users-roles',
+      label: 'User & Role Access',
+      permission: 'users_roles.manage',
+    },
+    {
+      id: 'audit-logs',
+      icon: 'fact_check',
+      path: '/admin/audit-logs',
+      label: 'Audit Logs',
+      permission: 'audit_logs.view',
+    },
+  ];
+
+  const visiblePrimaryItems = navItems.filter(
+    (item) => !item.permission || hasAdminPermission(adminUser, item.permission)
+  );
+  const visibleCommandItems = commandItems.filter((item) =>
+    hasAdminPermission(adminUser, item.permission)
+  );
 
   const initials = (adminUser?.name || 'ST')
     .split(' ')
@@ -179,8 +300,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             <span className="font-heading font-bold text-base tracking-tight text-white block truncate leading-tight">
               Smart Tech
             </span>
-            <span className="text-[11px] text-slate-400 block truncate">
-              Control Center
+            <span className="text-[11px] text-[#93C5FD] font-semibold block truncate">
+              {superAdmin ? 'Central Command' : 'Control Center'}
             </span>
           </div>
         </button>
@@ -197,48 +318,93 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         )}
       </div>
 
-      {/* Primary 6-Menu Navigation */}
-      <nav aria-label="Menu Utama Admin" className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
-        {navItems.map((item) => {
-          const isActive = currentView === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => {
-                setSidebarOpen(false);
-                onNavigate(item.path);
-              }}
-              aria-current={isActive ? 'page' : undefined}
-              className={`w-full min-h-[44px] flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-lg text-sm transition-colors text-left cursor-pointer ${
-                isActive
-                  ? 'bg-[#2F70F2] text-white font-semibold'
-                  : 'text-slate-300 hover:text-white hover:bg-white/8 font-medium'
-              }`}
-            >
-              <span className="flex items-center gap-3 min-w-0">
-                <span
-                  className={`material-symbols-outlined text-[20px] shrink-0 ${
-                    isActive ? 'text-white' : 'text-slate-400'
-                  }`}
-                  aria-hidden="true"
-                >
-                  {item.icon}
+      {/* Scrollable Navigation */}
+      <nav aria-label="Menu Utama Admin" className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+        <div className="space-y-1">
+          <div className="px-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
+            Workspace Utama
+          </div>
+          {visiblePrimaryItems.map((item) => {
+            const isActive = currentView === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => {
+                  setSidebarOpen(false);
+                  onNavigate(item.path);
+                }}
+                aria-current={isActive ? 'page' : undefined}
+                className={`w-full min-h-[42px] flex items-center justify-between gap-2 px-3 py-2 rounded-lg text-xs sm:text-sm transition-colors text-left cursor-pointer ${
+                  isActive
+                    ? 'bg-[#2F70F2] text-white font-semibold'
+                    : 'text-slate-300 hover:text-white hover:bg-white/8 font-medium'
+                }`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`material-symbols-outlined text-[19px] shrink-0 ${
+                      isActive ? 'text-white' : 'text-slate-400'
+                    }`}
+                    aria-hidden="true"
+                  >
+                    {item.icon}
+                  </span>
+                  <span className="truncate whitespace-nowrap">{item.label}</span>
                 </span>
-                <span className="truncate whitespace-nowrap">{item.label}</span>
-              </span>
-              {item.counter && item.counter > 0 ? (
-                <span
-                  className={`font-mono tabular-nums text-[11px] font-bold shrink-0 ${
-                    isActive ? 'text-white/95' : 'text-[#00D2D3]'
+                {item.counter && item.counter > 0 ? (
+                  <span
+                    className={`font-mono tabular-nums text-[11px] font-bold shrink-0 ${
+                      isActive ? 'text-white/95' : 'text-[#00D2D3]'
+                    }`}
+                  >
+                    {item.counter > 99 ? '99+' : item.counter}
+                  </span>
+                ) : null}
+              </button>
+            );
+          })}
+        </div>
+
+        {visibleCommandItems.length > 0 && (
+          <div className="space-y-1 pt-2 border-t border-white/10">
+            <div className="px-3 pb-1 flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#93C5FD]">
+              <Shield className="w-3 h-3 shrink-0" />
+              <span>Central Command</span>
+            </div>
+            {visibleCommandItems.map((item) => {
+              const isActive = currentView === item.id;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => {
+                    setSidebarOpen(false);
+                    onNavigate(item.path);
+                  }}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`w-full min-h-[40px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer ${
+                    isActive
+                      ? 'bg-[#2F70F2] text-white font-semibold'
+                      : 'text-slate-300 hover:text-white hover:bg-white/8 font-medium'
                   }`}
                 >
-                  {item.counter > 99 ? '99+' : item.counter}
-                </span>
-              ) : null}
-            </button>
-          );
-        })}
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <span
+                      className={`material-symbols-outlined text-[18px] shrink-0 ${
+                        isActive ? 'text-white' : 'text-slate-400'
+                      }`}
+                      aria-hidden="true"
+                    >
+                      {item.icon}
+                    </span>
+                    <span className="truncate whitespace-nowrap">{item.label}</span>
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
       </nav>
 
       {/* Compact Sidebar Footer */}
@@ -249,7 +415,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             setSidebarOpen(false);
             onNavigate('/portal');
           }}
-          className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/8 transition-colors text-left cursor-pointer"
+          className="w-full min-h-[38px] flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/8 transition-colors text-left cursor-pointer"
         >
           <span className="material-symbols-outlined text-base text-slate-400" aria-hidden="true">
             lock_open
@@ -262,7 +428,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             setSidebarOpen(false);
             onNavigate('/');
           }}
-          className="w-full min-h-[40px] flex items-center gap-2.5 px-3 py-2 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/8 transition-colors text-left cursor-pointer"
+          className="w-full min-h-[38px] flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/8 transition-colors text-left cursor-pointer"
         >
           <span className="material-symbols-outlined text-base text-slate-400" aria-hidden="true">
             open_in_new
@@ -276,11 +442,13 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               {initials}
             </div>
             <div className="min-w-0 text-left">
-              <p className="text-xs font-semibold text-white truncate">
-                {adminUser?.name || 'Administrator'}
-              </p>
-              <p className="text-[11px] text-slate-400 truncate">
-                {adminUser?.email || 'admin@smarttech.id'}
+              <div className="flex items-center gap-1.5">
+                <p className="text-xs font-semibold text-white truncate">
+                  {adminUser?.name || 'Administrator'}
+                </p>
+              </div>
+              <p className="text-[10px] font-mono text-[#93C5FD] truncate">
+                {normalizedRole}
               </p>
             </div>
           </div>
@@ -370,13 +538,44 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
         </div>
       )}
 
-      {/* Desktop Fixed Sidebar (6 Core Items) */}
+      {/* Desktop Fixed Sidebar */}
       <aside className="hidden md:flex flex-col w-64 bg-[#171E24] text-white shrink-0 border-r border-slate-800/80 sticky top-0 h-screen z-20">
         {renderSidebarContent(false)}
       </aside>
 
       {/* Main Content Area */}
       <main className="flex-1 flex flex-col min-w-0 bg-[#F0F7FF]">
+        {/* Active View As Client Notice Bar */}
+        {activeImpersonation && (
+          <div className="bg-amber-500 text-[#0B1433] px-4 sm:px-6 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-semibold border-b border-amber-600">
+            <span className="inline-flex items-center gap-2">
+              <Eye className="w-4 h-4 shrink-0" />
+              <span>
+                Sesi <strong>View as Client</strong> aktif untuk{' '}
+                <strong>{activeImpersonation.clientCompany || activeImpersonation.clientName}</strong>
+              </span>
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => onNavigate('/portal')}
+                className="px-2.5 py-1 rounded bg-[#0B1433] text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Buka Portal Klien
+              </button>
+              {onExitImpersonation && (
+                <button
+                  type="button"
+                  onClick={onExitImpersonation}
+                  className="px-2.5 py-1 rounded bg-white/80 hover:bg-white text-[#0B1433] text-[11px] font-bold cursor-pointer"
+                >
+                  Exit View Mode
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+
         {/* Sticky Topbar */}
         <header className="bg-white border-b border-slate-200 px-4 sm:px-6 py-3 flex items-center justify-between gap-3 sticky top-16 md:top-0 z-10">
           <nav
@@ -406,7 +605,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
-            {/* Notification Center (Instead of Separate Sidebar Menu) */}
+            {/* Notification Center Bell */}
             <div className="relative">
               <button
                 type="button"
@@ -440,15 +639,27 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           {unreadCount} belum dibaca
                         </span>
                       </div>
-                      {unreadCount > 0 && onMarkAllRead && (
+                      <div className="flex items-center gap-2">
+                        {unreadCount > 0 && onMarkAllRead && (
+                          <button
+                            type="button"
+                            onClick={() => onMarkAllRead()}
+                            className="text-[11px] font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                          >
+                            Tandai dibaca
+                          </button>
+                        )}
                         <button
                           type="button"
-                          onClick={() => onMarkAllRead()}
-                          className="text-[11px] font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                          onClick={() => {
+                            setNotifDropdownOpen(false);
+                            onNavigate('/admin/notifications');
+                          }}
+                          className="text-[11px] font-semibold text-[#172554] hover:underline cursor-pointer whitespace-nowrap"
                         >
-                          Tandai dibaca
+                          Semua
                         </button>
-                      )}
+                      </div>
                     </div>
 
                     <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
@@ -525,7 +736,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                   type="button"
                                   onClick={() => {
                                     setNotifDropdownOpen(false);
-                                    if (isApprovalAlert) {
+                                    if (n.linkUrl) {
+                                      if (onNotificationClick)
+                                        onNotificationClick({ ...n, leadId: undefined });
+                                      onNavigate(n.linkUrl);
+                                    } else if (isApprovalAlert) {
                                       if (onNotificationClick)
                                         onNotificationClick({ ...n, leadId: undefined });
                                       onNavigate('/admin/demo-approvals');
@@ -540,7 +755,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                     }
                                   }}
                                   className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer ${
-                                    isPendingApproval || isExpiring || isExpired
+                                    isPendingApproval || isExpiring || isExpired || n.priority === 'critical' || n.priority === 'high'
                                       ? 'bg-[#2F70F2] text-white hover:bg-[#255ED4]'
                                       : 'bg-slate-100 text-[#171E24] hover:bg-slate-200'
                                   }`}
@@ -589,16 +804,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               </button>
             )}
 
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin/leads/new')}
-              className="inline-flex items-center justify-center gap-1.5 min-h-[44px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
-            >
-              <span className="material-symbols-outlined text-base" aria-hidden="true">
-                person_add
-              </span>
-              <span className="hidden sm:inline">Lead Baru</span>
-            </button>
+            {hasAdminPermission(adminUser, 'crm.manage') && (
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/leads/new')}
+                className="inline-flex items-center justify-center gap-1.5 min-h-[44px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-3.5 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <span className="material-symbols-outlined text-base" aria-hidden="true">
+                  person_add
+                </span>
+                <span className="hidden sm:inline">Lead Baru</span>
+              </button>
+            )}
           </div>
         </header>
 

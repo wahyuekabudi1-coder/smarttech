@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
-import type { DashboardSummary } from '../../types';
-import { adminFetch } from '../../lib/adminAuthClient';
+import {
+  Activity,
+  Briefcase,
+  CreditCard,
+  Headset,
+  ShieldCheck,
+  TrendingUp,
+  Users,
+} from 'lucide-react';
+import type { CommandOverviewData, DashboardSummary } from '../../types';
+import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
 import { CalendarView } from './CalendarView';
 import { ReportsView } from './ReportsView';
 
@@ -50,8 +59,12 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 }) => {
   const [activeTab, setActiveTab] = useState<OverviewSubTab>(initialTab);
   const [data, setData] = useState<DashboardSummary | null>(null);
+  const [commandData, setCommandData] = useState<CommandOverviewData | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchError, setFetchError] = useState('');
+
+  const currentUser = getAdminUser();
+  const isSuperAdmin = isSuperAdminUser(currentUser);
 
   useEffect(() => {
     setActiveTab(initialTab);
@@ -61,15 +74,24 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setLoading(true);
     setFetchError('');
     try {
-      const res = await adminFetch('/api/admin/dashboard');
-      const json = await res.json().catch(() => null);
-      if (res.ok && json?.success && json?.data) {
+      const [dashRes, cmdRes] = await Promise.all([
+        adminFetch('/api/admin/dashboard'),
+        adminFetch('/api/command/overview'),
+      ]);
+      const [json, cmdJson] = await Promise.all([
+        dashRes.json().catch(() => null),
+        cmdRes.json().catch(() => null),
+      ]);
+      if (dashRes.ok && json?.success && json?.data) {
         setData(json.data);
-      } else if (res.status !== 401) {
+      } else if (dashRes.status !== 401) {
         setFetchError(
           json?.error ||
             'Gagal memuat ringkasan dashboard dari server. Periksa koneksi atau coba lagi.'
         );
+      }
+      if (cmdRes.ok && cmdJson?.success && cmdJson?.data) {
+        setCommandData(cmdJson.data);
       }
     } catch {
       setFetchError('Koneksi ke server terputus saat memuat dashboard. Silakan coba lagi.');
@@ -176,16 +198,33 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
   ];
 
+  const co = commandData?.companyOverview;
+  const crm = commandData?.salesAndCrm;
+  const svc = commandData?.clientService;
+  const fin = commandData?.finance;
+  const team = commandData?.teamPerformance;
+
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       {/* Header & Integrated Overview Sub-Navigation (Ringkasan / Jadwal / Laporan) */}
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div className="min-w-0">
+          <div className="flex items-center gap-2 mb-1">
+            <span className="inline-flex items-center gap-1.5 text-[11px] font-mono uppercase tracking-wider font-bold text-[#2F70F2]">
+              <ShieldCheck className="w-3.5 h-3.5" />
+              <span>SMARTTECH CENTRAL COMMAND</span>
+            </span>
+            {isSuperAdmin && (
+              <span className="px-2 py-0.5 rounded bg-[#172554] text-white font-mono text-[10px] font-bold">
+                SUPER ADMIN
+              </span>
+            )}
+          </div>
           <h1 className="type-h1 text-[#171E24] font-heading">
             Overview
           </h1>
           <p className="text-sm text-slate-600 mt-1">
-            Ringkasan operasional Smart Tech: leads masuk, persetujuan demo, proyek berjalan, dan tagihan prioritas.
+            Pusat kendali operasional PT. SmartTech Digital Indonesia: seluruh metrik bersumber langsung dari database &amp; API produksi.
           </p>
         </div>
 
@@ -282,6 +321,263 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </button>
                 </div>
               )}
+
+              {/* 0. SMARTTECH CENTRAL COMMAND — 5 EXECUTIVE PILLARS (REAL DB DATA) */}
+              {commandData && (
+                <section aria-label="SmartTech Central Command 5 Pilar" className="space-y-4">
+                  <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                    {/* A. Company Overview */}
+                    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Briefcase className="w-4 h-4 text-[#2F70F2]" />
+                          <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                            A. Company Overview
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/clients')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Client Management &rarr;
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Total Klien</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {co?.totalClients ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Klien Aktif / Baru</span>
+                          <span className="font-heading font-extrabold text-base text-[#2F70F2] tabular-nums">
+                            {co?.activeClients ?? 0} / {co?.newClients ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Proyek (Jalan/Selesai)</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {co?.totalProjects ?? 0} ({co?.activeProjects ?? 0}/{co?.completedProjects ?? 0})
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Terlambat / Staff</span>
+                          <span className={`font-heading font-extrabold text-base tabular-nums ${(co?.overdueProjects ?? 0) > 0 ? 'text-red-600' : 'text-[#171E24]'}`}>
+                            {co?.overdueProjects ?? 0} / {co?.totalStaffUsers ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* B. Sales & CRM */}
+                    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <TrendingUp className="w-4 h-4 text-[#2F70F2]" />
+                          <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                            B. Sales &amp; CRM
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/leads')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Leads &amp; Demo &rarr;
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Total / Baru Hari Ini</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {crm?.totalLeads ?? 0} / {crm?.newLeadsToday ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Follow-Up / Won</span>
+                          <span className="font-heading font-extrabold text-base text-[#2F70F2] tabular-nums">
+                            {crm?.inFollowUpLeads ?? 0} / {crm?.wonLeads ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Demo (Req/Pending)</span>
+                          <span className="font-heading font-extrabold text-base text-amber-700 tabular-nums">
+                            {crm?.totalDemoRequests ?? 0} / {crm?.pendingDemoApprovals ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Aktif/Exp &amp; Conv.</span>
+                          <span className="font-heading font-extrabold text-base text-emerald-700 tabular-nums">
+                            {crm?.activeDemoSessions ?? 0}/{crm?.expiredDemoSessions ?? 0} · {crm?.leadConversionRate ?? 0}%
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* C. Client Service */}
+                    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <Headset className="w-4 h-4 text-[#2F70F2]" />
+                          <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                            C. Client Service
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/support')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Support Center &rarr;
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Tiket Baru / Blm PIC</span>
+                          <span className="font-heading font-extrabold text-base text-[#2F70F2] tabular-nums">
+                            {svc?.submittedTickets ?? 0} / {svc?.unassignedTickets ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Diproses / Selesai</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {svc?.inProgressTickets ?? 0} / {svc?.resolvedTickets ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Prioritas Tinggi</span>
+                          <span className={`font-heading font-extrabold text-base tabular-nums ${(svc?.urgentHighTickets ?? 0) > 0 ? 'text-red-600' : 'text-[#171E24]'}`}>
+                            {svc?.urgentHighTickets ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Avg Respon / View</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {svc?.avgFirstResponseMinutes ?? 0}m · {svc?.activeImpersonations ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    {/* D. Finance */}
+                    <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2">
+                          <CreditCard className="w-4 h-4 text-[#2F70F2]" />
+                          <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                            D. Finance
+                          </h2>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/finance')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Finance Monitor &rarr;
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Total / Blm Bayar</span>
+                          <span className="font-heading font-extrabold text-base text-[#171E24] tabular-nums">
+                            {fin?.totalInvoicesCount ?? 0} / {fin?.unpaidInvoicesCount ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Jatuh Tempo</span>
+                          <span className={`font-heading font-extrabold text-base tabular-nums ${(fin?.overdueInvoicesCount ?? 0) > 0 ? 'text-red-600' : 'text-[#171E24]'}`}>
+                            {fin?.overdueInvoicesCount ?? 0}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Pembayaran Masuk</span>
+                          <span className="font-heading font-extrabold text-sm text-emerald-700 tabular-nums truncate block">
+                            {formatRupiahCompact(fin?.combinedCollectedRevenue ?? 0)}
+                          </span>
+                        </div>
+                        <div className="p-2.5 rounded-lg bg-[#F0F7FF] border border-slate-200/80">
+                          <span className="text-[11px] text-slate-500 block">Transaksi ArtoPay</span>
+                          <span className="font-heading font-extrabold text-base text-[#2F70F2] tabular-nums">
+                            {fin?.totalCheckoutOrders ?? 0}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* E. Team Performance Summary */}
+                  <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <Users className="w-4 h-4 text-[#2F70F2]" />
+                        <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                          E. Team Performance ({team?.activeStaffUsers ?? 0} / {team?.totalStaffUsers ?? 0} Aktif)
+                        </h2>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/activity')}
+                          className="text-xs font-semibold text-slate-600 hover:text-[#2F70F2] inline-flex items-center gap-1 cursor-pointer"
+                        >
+                          <Activity className="w-3.5 h-3.5" />
+                          <span>Activity Monitor</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onNavigate('/admin/team')}
+                          className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                        >
+                          Team Detail &rarr;
+                        </button>
+                      </div>
+                    </div>
+                    {(team?.members || []).length === 0 ? (
+                      <p className="text-xs text-slate-500 py-2">
+                        Belum ada anggota staff internal atau tim proyek yang terdaftar. Tambahkan melalui menu User &amp; Role Access.
+                      </p>
+                    ) : (
+                      <div className="overflow-x-auto">
+                        <table className="w-full text-left text-xs">
+                          <thead>
+                            <tr className="border-b border-slate-100 text-[11px] text-slate-500">
+                              <th className="py-2 pr-3 font-semibold">Staff / PIC</th>
+                              <th className="py-2 px-3 font-semibold">Role</th>
+                              <th className="py-2 px-3 font-semibold tabular-nums">Proyek</th>
+                              <th className="py-2 px-3 font-semibold tabular-nums">Tugas Selesai/Tertunda</th>
+                              <th className="py-2 px-3 font-semibold tabular-nums">Update Proyek</th>
+                              <th className="py-2 pl-3 font-semibold tabular-nums">Lewat Tenggat</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-100">
+                            {(team?.members || []).slice(0, 6).map((m) => (
+                              <tr key={m.email}>
+                                <td className="py-2 pr-3 font-semibold text-[#171E24]">
+                                  {m.name}
+                                </td>
+                                <td className="py-2 px-3 font-mono text-[11px] text-slate-500">
+                                  {m.role}
+                                </td>
+                                <td className="py-2 px-3 tabular-nums">{m.assignedProjects}</td>
+                                <td className="py-2 px-3 tabular-nums">
+                                  {m.completedTasks} / {m.pendingTasks}
+                                </td>
+                                <td className="py-2 px-3 tabular-nums">{m.projectUpdatesCount}</td>
+                                <td className={`py-2 pl-3 tabular-nums font-semibold ${m.overdueTasks > 0 ? 'text-red-600' : 'text-slate-600'}`}>
+                                  {m.overdueTasks}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                </section>
+              )}
+
               {/* 1. RINGKASAN BISNIS (8 Focused Decision Metrics) */}
               <section aria-label="Ringkasan Bisnis">
                 <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
@@ -310,7 +606,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               {/* 2 & 3. DEMO APPROVAL QUEUE + LEADS NEEDING FOLLOW-UP */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* 2. Pengajuan Demo Menunggu Persetujuan */}
                 <section className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col">
                   <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -381,7 +676,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </section>
 
-                {/* 3. Leads yang Perlu Di-follow-up */}
                 <section className="lg:col-span-6 bg-white rounded-xl border border-slate-200 flex flex-col">
                   <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-3">
                     <div className="min-w-0">
@@ -459,7 +753,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
               {/* 4, 5, 6. PROPOSALS + ACTIVE PROJECTS + UNPAID INVOICES */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-                {/* 4. Proposal Menunggu Respons */}
                 <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
                   <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
                     <h2 className="font-heading font-bold text-base text-[#171E24]">
@@ -507,7 +800,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </section>
 
-                {/* 5. Proyek Sedang Berjalan */}
                 <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
                   <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
                     <h2 className="font-heading font-bold text-base text-[#171E24]">
@@ -563,7 +855,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                   </div>
                 </section>
 
-                {/* 6. Invoice Belum Dibayar */}
                 <section className="lg:col-span-4 bg-white rounded-xl border border-slate-200 flex flex-col">
                   <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between gap-2">
                     <h2 className="font-heading font-bold text-base text-[#171E24]">
@@ -621,10 +912,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                     </h2>
                     <button
                       type="button"
-                      onClick={() => onNavigate('/admin/settings')}
+                      onClick={() => onNavigate('/admin/activity')}
                       className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
                     >
-                      Log Audit
+                      Activity Monitor
                     </button>
                   </div>
                   <div className="divide-y divide-slate-100">

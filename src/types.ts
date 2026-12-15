@@ -302,7 +302,7 @@ export interface Consultation {
 export interface ClientLoginHistoryEntry {
   id: string;
   timestamp: string;
-  method: 'portal_code' | 'impersonation_super_admin';
+  method: 'portal_code' | 'portal_email' | 'impersonation_super_admin';
   actor: string;
   ipAddress?: string;
   userAgent?: string;
@@ -1120,11 +1120,13 @@ export interface CommandOverviewData {
   companyOverview: {
     totalClients: number;
     activeClients: number;
+    newClients: number;
     totalProjects: number;
     activeProjects: number;
     completedProjects: number;
     overdueProjects: number;
     staleProjects: number;
+    totalStaffUsers: number;
     openSupportTickets: number;
     urgentSupportTickets: number;
     unreadNotifications: number;
@@ -1132,6 +1134,8 @@ export interface CommandOverviewData {
   salesAndCrm: {
     totalLeads: number;
     newLeadsToday: number;
+    inFollowUpLeads: number;
+    wonLeads: number;
     pendingFollowUpLeads: number;
     totalConsultations: number;
     pendingProposals: number;
@@ -1140,17 +1144,23 @@ export interface CommandOverviewData {
     totalDemoRequests: number;
     pendingDemoApprovals: number;
     activeDemoSessions: number;
+    expiredDemoSessions: number;
   };
   clientService: {
     totalTickets: number;
     submittedTickets: number;
+    unassignedTickets: number;
     inProgressTickets: number;
     waitingCustomerTickets: number;
     resolvedTickets: number;
+    urgentHighTickets: number;
     avgFirstResponseMinutes: number;
     activeImpersonations: number;
   };
   finance: {
+    totalInvoicesCount: number;
+    paidInvoicesCount: number;
+    unpaidInvoicesCount: number;
     totalInvoicedAmount: number;
     paidInvoiceRevenue: number;
     pendingInvoiceAmount: number;
@@ -1170,7 +1180,10 @@ export interface CommandOverviewData {
       role: StaffRole | 'MARKETING';
       assignedProjects: number;
       completedTasks: number;
+      pendingTasks: number;
+      overdueTasks: number;
       totalTasks: number;
+      projectUpdatesCount: number;
       assignedTickets: number;
       resolvedTickets: number;
       assignedLeads: number;
@@ -1198,7 +1211,7 @@ export interface SystemHealthReport {
     adminAuthConfigured: boolean;
     sessionSigningReady: boolean;
     emailSmtpConfigured: boolean;
-    mediaStorageProvider: 'supabase-storage' | 'local-filesystem';
+    mediaStorageProvider: 'supabase-storage' | 'local-filesystem' | 'serverless-unconfigured';
     paymentGatewayMode: 'production' | 'sandbox';
     paymentGatewayConfigured: boolean;
   };

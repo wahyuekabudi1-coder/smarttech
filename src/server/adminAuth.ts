@@ -564,7 +564,7 @@ export async function verifyAdminLogin(
   }
 
   // 2. Staff Users in Central Command RBAC directory (active across both PostgreSQL & local dev)
-  await adminStore.waitForReady();
+  await adminStore.syncFromPostgresIfStale();
   const staffMatch = adminStore.findStaffUserByEmail(cleanEmail);
   if (staffMatch) {
     const { hash } = hashPassword(rawPassword, staffMatch.passwordSalt);

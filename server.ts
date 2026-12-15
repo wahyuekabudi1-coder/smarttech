@@ -17,6 +17,7 @@ import {
 } from './src/server/supabaseStorage.ts';
 import {
   getAdminAuthStatus,
+  getConfiguredAdminEmail,
   verifyAdminLogin,
   revokeAdminSessionByToken,
   extractAdminSessionToken,
@@ -528,62 +529,6 @@ app.get(
     next();
   }
 );
-
-// Existing Smart Tech In-memory Store (preserves 100% existing data & functionality)
-const leads = [
-  {
-    id: 'LEAD-001',
-    name: 'Budi Santoso',
-    email: 'budi@nusantaragroup.id',
-    phone: '+62 812-9876-5432',
-    category: 'webapp',
-    categoryName: 'Aplikasi Bisnis / Internal Tool',
-    budget: '15-30',
-    budgetRange: 'Rp 15.000.000 – Rp 30.000.000',
-    message: 'Perlu sistem internal untuk approval procurement dan pencatatan inventaris gudang.',
-    status: 'Dalam Diskusi',
-    createdAt: new Date(Date.now() - 3600 * 1000 * 8).toISOString()
-  },
-  {
-    id: 'LEAD-002',
-    name: 'Siti Rahmawati',
-    email: 'siti@karyacreative.com',
-    phone: '+62 856-7890-1234',
-    category: 'ecommerce',
-    categoryName: 'Toko Online / E-Commerce',
-    budget: '5-15',
-    budgetRange: 'Rp 5.000.000 – Rp 15.000.000',
-    message: 'Ingin website e-commerce fashion dengan checkout otomatis QRIS dan integrasi kurir JNE/SiCepat.',
-    status: 'Proposal Terkirim',
-    createdAt: new Date(Date.now() - 3600 * 1000 * 24).toISOString()
-  }
-];
-
-const clientProject = {
-  clientName: 'PT Nusantara Retailindo',
-  projectName: 'OmniCommerce Headless Platform',
-  projectId: 'PRJ-2026-08',
-  status: 'In Progress (Fase 3)',
-  progressPercentage: 75,
-  deadline: '28 November 2026',
-  techStack: ['Next.js 15', 'TypeScript', 'PostgreSQL', 'ArtoPay Gateway', 'Docker'],
-  milestones: [
-    { title: 'Discovery & Requirement Analysis (FSD)', status: 'Selesai', date: '04 Okt 2026', desc: 'Penyusunan arsitektur data & scope deliverables disetujui.' },
-    { title: 'UI/UX Design System & Interactive Prototype', status: 'Selesai', date: '14 Okt 2026', desc: 'Design system Figma disetujui untuk desktop dan mobile.' },
-    { title: 'Core Development & ArtoPay Gateway Integration', status: 'Sedang Berjalan', date: '08 Nov 2026', desc: 'Integrasi webhook ArtoPay, keranjang belanja, & auth.' },
-    { title: 'Quality Assurance, Load Test & Cloud Deployment', status: 'Menunggu', date: '28 Nov 2026', desc: 'Audit performa Core Web Vitals dan serah terima hak akses.' }
-  ],
-  documents: [
-    { name: 'FSD_OmniCommerce_v1.2.pdf', type: 'PDF', size: '2.4 MB', updated: '06 Okt 2026' },
-    { name: 'Database_Schema_PostgreSQL.sql', type: 'SQL', size: '145 KB', updated: '12 Okt 2026' },
-    { name: 'API_Documentation_Swagger.json', type: 'JSON', size: '68 KB', updated: '15 Okt 2026' }
-  ],
-  invoices: [
-    { id: 'INV-2026-001', title: 'DP Tahap 1 (50%) - Kickoff', amount: 'Rp 12.500.000', status: 'Lunas', paymentDate: '04 Okt 2026' },
-    { id: 'INV-2026-002', title: 'Termin 2 (30%) - Development', amount: 'Rp 7.500.000', status: 'Lunas', paymentDate: '18 Okt 2026' },
-    { id: 'INV-2026-003', title: 'Pelunasan Akhir (20%) - Handover', amount: 'Rp 5.000.000', status: 'Menunggu Pelunasan', dueDate: '28 Nov 2026', paymentMethod: 'Transfer Bank Manual (BCA)' }
-  ]
-};
 
 // ============================================================================
 // 1. SYSTEM HEALTH & ARTOPAY GATEWAY STATUS
@@ -1881,13 +1826,15 @@ app.post('/api/command/clients/:id/impersonate', requireSuperAdmin, async (req: 
   });
 });
 
-app.get('/api/command/impersonation/active', (req: Request, res: Response) => {
+app.get('/api/command/impersonation/active', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const token = extractImpersonationToken(req);
   if (!token) {
     return res.json({ success: true, active: false });
   }
   const check = verifyImpersonationToken(token);
   if (!check.valid || !check.record) {
+    await adminStore.flushToStorage();
     return res.json({ success: true, active: false });
   }
   return res.json({
@@ -1902,6 +1849,28 @@ app.get('/api/command/impersonation/active', (req: Request, res: Response) => {
       startedAt: check.record.startedAt,
       expiresAt: check.record.expiresAt,
     },
+  });
+});
+
+app.post('/api/command/impersonation/:id/revoke', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const impId = String(req.params.id || '').trim();
+  const actor = (req as any).adminUser?.email || 'Owner / Super Admin';
+  const active = adminStore.getActiveImpersonationSessions().find((s) => s.id === impId);
+  if (!active) {
+    return res.status(404).json({ success: false, error: 'Sesi View as Client aktif tidak ditemukan.' });
+  }
+  const ended = adminStore.endImpersonationSession(impId, 'manual_exit', actor);
+  await adminStore.flushToStorage();
+  const currentImpToken = extractImpersonationToken(req);
+  const currentCheck = currentImpToken ? verifyImpersonationToken(currentImpToken) : null;
+  if (currentCheck?.valid && currentCheck.payload?.impId === impId) {
+    clearImpersonationCookie(req, res);
+  }
+  return res.json({
+    success: true,
+    message: `Sesi View as Client ${impId} telah dihentikan.`,
+    data: ended ? (({ tokenHash: _omit, ...safe }) => safe)(ended) : null,
   });
 });
 
@@ -2104,10 +2073,64 @@ app.get('/api/command/team', requirePermission('team.view'), async (_req: Reques
 app.get('/api/command/activities', requirePermission('activity.view'), async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   const moduleFilter = typeof req.query.module === 'string' ? req.query.module.trim() : 'all';
+  const roleFilter = typeof req.query.role === 'string' ? req.query.role.trim() : 'all';
+  const userFilter = typeof req.query.user === 'string' ? req.query.user.trim().toLowerCase() : '';
+  const actionFilter = typeof req.query.action === 'string' ? req.query.action.trim().toLowerCase() : '';
+  const dateFrom = typeof req.query.dateFrom === 'string' ? req.query.dateFrom.trim() : '';
+  const dateTo = typeof req.query.dateTo === 'string' ? req.query.dateTo.trim() : '';
   const search = typeof req.query.search === 'string' ? req.query.search.trim().toLowerCase() : '';
-  let logs = adminStore.getActivityLogs(250);
+
+  const staffUsers = adminStore.getStaffUsers();
+  const clients = adminStore.getAllClients();
+  const ownerEmail = (process.env.ADMIN_EMAIL || getConfiguredAdminEmail() || '').toLowerCase();
+
+  const resolveActorRole = (actorName: string, moduleName: string): string => {
+    const clean = (actorName || '').trim().toLowerCase();
+    if (!clean || clean === 'system' || clean.includes('command center') || clean.includes('website')) {
+      return 'SYSTEM';
+    }
+    if (clean === ownerEmail || clean.includes('super admin') || clean.includes('owner')) {
+      return 'SUPER_ADMIN';
+    }
+    const staffMatch = staffUsers.find(
+      (u) => u.email.toLowerCase() === clean || u.name.toLowerCase() === clean
+    );
+    if (staffMatch) return staffMatch.role;
+    const clientMatch = clients.find(
+      (c) => c.email.toLowerCase() === clean || c.name.toLowerCase() === clean || c.company.toLowerCase() === clean
+    );
+    if (clientMatch || moduleName === 'Portal') return 'CLIENT';
+    return 'ADMIN';
+  };
+
+  let logs = adminStore.getActivityLogs(500).map((l) => ({
+    ...l,
+    userRole: resolveActorRole(l.user, l.module),
+  }));
+
   if (moduleFilter && moduleFilter !== 'all') {
     logs = logs.filter((l) => l.module.toLowerCase() === moduleFilter.toLowerCase());
+  }
+  if (roleFilter && roleFilter !== 'all') {
+    logs = logs.filter((l) => l.userRole.toLowerCase() === roleFilter.toLowerCase());
+  }
+  if (userFilter) {
+    logs = logs.filter((l) => l.user.toLowerCase().includes(userFilter));
+  }
+  if (actionFilter) {
+    logs = logs.filter((l) => l.action.toLowerCase().includes(actionFilter));
+  }
+  if (dateFrom) {
+    const fromMs = Date.parse(`${dateFrom}T00:00:00.000Z`);
+    if (Number.isFinite(fromMs)) {
+      logs = logs.filter((l) => Date.parse(l.timestamp) >= fromMs);
+    }
+  }
+  if (dateTo) {
+    const toMs = Date.parse(`${dateTo}T23:59:59.999Z`);
+    if (Number.isFinite(toMs)) {
+      logs = logs.filter((l) => Date.parse(l.timestamp) <= toMs);
+    }
   }
   if (search) {
     logs = logs.filter(
@@ -2115,20 +2138,24 @@ app.get('/api/command/activities', requirePermission('activity.view'), async (re
         l.user.toLowerCase().includes(search) ||
         l.action.toLowerCase().includes(search) ||
         l.details.toLowerCase().includes(search) ||
-        l.module.toLowerCase().includes(search)
+        l.module.toLowerCase().includes(search) ||
+        l.userRole.toLowerCase().includes(search)
     );
   }
   return res.json({
     success: true,
     data: {
-      activities: logs,
+      activities: logs.slice(0, 250),
       activeImpersonations: adminStore.getActiveImpersonationSessions().map((s) => ({
         id: s.id,
         superAdminEmail: s.superAdminEmail,
+        superAdminName: s.superAdminName,
         clientId: s.clientId,
         clientName: s.clientName,
+        clientCompany: s.clientCompany,
         startedAt: s.startedAt,
         expiresAt: s.expiresAt,
+        activitiesCount: (s.activities || []).length,
       })),
     },
   });
@@ -2182,7 +2209,7 @@ app.get('/api/command/system-health', requirePermission('system_health.view'), a
     checkedAt: new Date().toISOString(),
     overallStatus: !dbConnected
       ? 'unavailable'
-      : !authStatus.sessionSigningReady || unresolvedCount > 0
+      : !authStatus.sessionSecretConfigured || unresolvedCount > 0
         ? 'degraded'
         : 'healthy',
     api: {
@@ -2199,8 +2226,8 @@ app.get('/api/command/system-health', requirePermission('system_health.view'), a
       error: dbError,
     },
     services: {
-      adminAuthConfigured: authStatus.credentialsConfigured,
-      sessionSigningReady: authStatus.sessionSigningReady,
+      adminAuthConfigured: authStatus.configured,
+      sessionSigningReady: authStatus.sessionSecretConfigured,
       emailSmtpConfigured: emailConfigured,
       mediaStorageProvider: mediaStatus.storageMode,
       paymentGatewayMode: artopayAdapter.isSandboxMode() ? 'sandbox' : 'production',
@@ -2226,9 +2253,8 @@ app.post('/api/command/system-health/incidents/:id/resolve', requirePermission('
 
 app.get('/api/command/users', requirePermission('users_roles.manage'), async (_req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
-  const authStatus = await getAdminAuthStatus();
   const staffUsers = adminStore.getStaffUsers();
-  const ownerEmail = (process.env.ADMIN_EMAIL || authStatus.configuredEmail || 'admin@smarttech.id').toLowerCase();
+  const ownerEmail = (process.env.ADMIN_EMAIL || getConfiguredAdminEmail() || 'admin@smarttech.id').toLowerCase();
   const ownerRecord = {
     id: 'OWNER-SUPER-ADMIN',
     name: 'Owner / Super Admin',
@@ -2358,14 +2384,16 @@ app.put('/api/command/roles/:role', requireSuperAdmin, async (req: Request, res:
 
 app.get('/api/command/audit-logs', requirePermission('audit_logs.view'), async (_req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
+  const rawSessions = Array.isArray((adminStore as any).data?.impersonationSessions)
+    ? ((adminStore as any).data.impersonationSessions as any[])
+    : [];
+  const safeImpersonationHistory = rawSessions.map(({ tokenHash: _omit, ...safe }) => safe);
   return res.json({
     success: true,
     data: {
       activityLogs: adminStore.getActivityLogs(250),
-      impersonationSessions: adminStore.getActiveImpersonationSessions().length > 0
-        ? adminStore.getCommandOverview().clientService.activeImpersonations
-        : 0,
-      impersonationHistory: (adminStore as any).data?.impersonationSessions || [],
+      impersonationSessions: adminStore.getActiveImpersonationSessions().length,
+      impersonationHistory: safeImpersonationHistory,
     },
   });
 });
@@ -4901,7 +4929,7 @@ app.get('/api/admin/demos', (_req: Request, res: Response) => {
   return res.json({ success: true, total: enriched.length, data: enriched });
 });
 
-app.post('/api/admin/demos', (req: Request, res: Response) => {
+app.post('/api/admin/demos', async (req: Request, res: Response) => {
   const { name, category, shortDescription, slug, thumbnail, targetRoute, accentColor, active } = req.body || {};
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     return res.status(400).json({ success: false, error: 'Nama demo wajib diisi.' });
@@ -4940,10 +4968,11 @@ app.post('/api/admin/demos', (req: Request, res: Response) => {
   if (!result.success) {
     return res.status(400).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.status(201).json({ success: true, message: 'Demo baru berhasil ditambahkan.', data: result.demo });
 });
 
-app.put('/api/admin/demos/:id', (req: Request, res: Response) => {
+app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
   const { name, category, shortDescription, slug, thumbnail, active } = req.body || {};
 
@@ -4973,10 +5002,11 @@ app.put('/api/admin/demos/:id', (req: Request, res: Response) => {
   if (!result.success) {
     return res.status(400).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.json({ success: true, message: 'Detail demo berhasil diperbarui.', data: result.demo });
 });
 
-app.patch('/api/admin/demos/:id/toggle', (req: Request, res: Response) => {
+app.patch('/api/admin/demos/:id/toggle', async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
   const demos = adminStore.getManagedDemos(true);
   const existing = demos.find((d) => d.id === id);
@@ -4989,6 +5019,7 @@ app.patch('/api/admin/demos/:id/toggle', (req: Request, res: Response) => {
   if (!result.success) {
     return res.status(400).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.json({
     success: true,
     message: `Demo ${nextActive ? 'diaktifkan' : 'dinonaktifkan'}.`,
@@ -5182,10 +5213,6 @@ app.delete('/api/admin/leads/:id', async (req: Request, res: Response) => {
   res.json({ success: true, message: 'Lead berhasil dihapus' });
 });
 
-app.get('/api/client/portal', (_req: Request, res: Response) => {
-  res.json({ success: true, brand: 'Smart Tech', project: clientProject });
-});
-
 // ============================================================================
 // 8. ADMIN DASHBOARD & CRM REST APIS (All protected by requireAdminAuth above)
 // ============================================================================
@@ -5207,8 +5234,10 @@ app.get('/api/admin/consultations', (req: Request, res: Response) => {
   res.json({ success: true, total: list.length, data: list });
 });
 
-app.post('/api/admin/consultations', (req: Request, res: Response) => {
-  const item = adminStore.createConsultation(req.body, 'Admin');
+app.post('/api/admin/consultations', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const item = adminStore.createConsultation(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Konsultasi berhasil dibuat', data: item });
 });
 
@@ -5218,15 +5247,19 @@ app.get('/api/admin/consultations/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: item });
 });
 
-app.put('/api/admin/consultations/:id', (req: Request, res: Response) => {
-  const updated = adminStore.updateConsultation(req.params.id as string, req.body, 'Admin');
+app.put('/api/admin/consultations/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateConsultation(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Konsultasi tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Konsultasi berhasil diperbarui', data: updated });
 });
 
-app.delete('/api/admin/consultations/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteConsultation(req.params.id as string, 'Admin');
+app.delete('/api/admin/consultations/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteConsultation(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Konsultasi tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Konsultasi berhasil dihapus' });
 });
 
@@ -5238,7 +5271,7 @@ app.get('/api/admin/clients', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/clients', async (req: Request, res: Response) => {
-  const actor = (req as any).adminUser?.name || 'Admin';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const item = adminStore.createClient(req.body, actor);
   await adminStore.flushToStorage();
   res.json({ success: true, message: 'Klien berhasil didaftarkan', data: item });
@@ -5250,15 +5283,19 @@ app.get('/api/admin/clients/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: item });
 });
 
-app.put('/api/admin/clients/:id', (req: Request, res: Response) => {
-  const updated = adminStore.updateClient(req.params.id as string, req.body, 'Admin');
+app.put('/api/admin/clients/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateClient(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Klien tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Data klien berhasil diperbarui', data: updated });
 });
 
-app.delete('/api/admin/clients/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteClient(req.params.id as string, 'Admin');
+app.delete('/api/admin/clients/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteClient(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Klien tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Klien berhasil dihapus' });
 });
 
@@ -5269,7 +5306,7 @@ app.get('/api/admin/proposals', (_req: Request, res: Response) => {
 });
 
 app.post('/api/admin/proposals', async (req: Request, res: Response) => {
-  const actor = (req as any).adminUser?.name || 'Admin';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const item = adminStore.createProposal(req.body, actor);
   await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proposal penawaran berhasil dibuat', data: item });
@@ -5281,21 +5318,25 @@ app.get('/api/admin/proposals/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: item });
 });
 
-app.put('/api/admin/proposals/:id', (req: Request, res: Response) => {
-  const updated = adminStore.updateProposal(req.params.id as string, req.body, 'Admin');
+app.put('/api/admin/proposals/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateProposal(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Proposal tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proposal berhasil diperbarui', data: updated });
 });
 
-app.delete('/api/admin/proposals/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteProposal(req.params.id as string, 'Admin');
+app.delete('/api/admin/proposals/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteProposal(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Proposal tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proposal berhasil dihapus' });
 });
 
 app.post('/api/admin/proposals/:id/convert-to-project', async (req: Request, res: Response) => {
   try {
-    const actor = (req as any).adminUser?.name || 'Admin';
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
     const result = adminStore.convertProposalToProject(req.params.id as string, actor);
     await adminStore.flushToStorage();
     res.json({
@@ -5316,7 +5357,7 @@ app.get('/api/admin/projects', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/projects', async (req: Request, res: Response) => {
-  const actor = (req as any).adminUser?.name || 'Admin';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const item = adminStore.createProject(req.body, actor);
   await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proyek berhasil dibuat', data: item });
@@ -5328,33 +5369,43 @@ app.get('/api/admin/projects/:id', (req: Request, res: Response) => {
   res.json({ success: true, data: item });
 });
 
-app.put('/api/admin/projects/:id', (req: Request, res: Response) => {
-  const updated = adminStore.updateProject(req.params.id as string, req.body, 'Admin');
+app.put('/api/admin/projects/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateProject(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proyek berhasil diperbarui', data: updated });
 });
 
-app.post('/api/admin/projects/:id/milestone', (req: Request, res: Response) => {
-  const item = adminStore.addProjectMilestone(req.params.id as string, req.body, 'Admin');
+app.post('/api/admin/projects/:id/milestone', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const item = adminStore.addProjectMilestone(req.params.id as string, req.body, actor);
   if (!item) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Milestone berhasil ditambahkan', data: item });
 });
 
-app.post('/api/admin/projects/:id/task', (req: Request, res: Response) => {
-  const item = adminStore.addProjectTask(req.params.id as string, req.body, 'Admin');
+app.post('/api/admin/projects/:id/task', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const item = adminStore.addProjectTask(req.params.id as string, req.body, actor);
   if (!item) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Tugas berhasil ditambahkan', data: item });
 });
 
-app.post('/api/admin/projects/:id/revision', (req: Request, res: Response) => {
-  const item = adminStore.addProjectRevision(req.params.id as string, req.body, req.body.requestedBy || 'Admin');
+app.post('/api/admin/projects/:id/revision', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const item = adminStore.addProjectRevision(req.params.id as string, req.body, req.body.requestedBy || actor);
   if (!item) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Revisi berhasil dicatat', data: item });
 });
 
-app.delete('/api/admin/projects/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteProject(req.params.id as string, 'Admin');
+app.delete('/api/admin/projects/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteProject(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Proyek berhasil dihapus' });
 });
 
@@ -5366,7 +5417,7 @@ app.get('/api/admin/invoices', (_req: Request, res: Response) => {
 
 app.post('/api/admin/invoices', async (req: Request, res: Response) => {
   try {
-    const actor = (req as any).adminUser?.name || 'Admin';
+    const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
     const item = adminStore.createInvoice(req.body, actor);
     await adminStore.flushToStorage();
     res.json({ success: true, message: 'Tagihan berhasil dibuat', data: item });
@@ -5382,7 +5433,7 @@ app.get('/api/admin/invoices/:id', (req: Request, res: Response) => {
 });
 
 app.put('/api/admin/invoices/:id', async (req: Request, res: Response) => {
-  const actor = (req as any).adminUser?.name || 'Admin';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const updated = adminStore.updateInvoice(req.params.id as string, req.body, actor);
   if (!updated) return res.status(404).json({ success: false, error: 'Tagihan tidak ditemukan' });
   await adminStore.flushToStorage();
@@ -5419,7 +5470,7 @@ app.post('/api/admin/invoices/:id/record-payment', async (req: Request, res: Res
 });
 
 app.delete('/api/admin/invoices/:id', async (req: Request, res: Response) => {
-  const actor = (req as any).adminUser?.name || 'Admin';
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const ok = adminStore.deleteInvoice(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Tagihan tidak ditemukan' });
   await adminStore.flushToStorage();
@@ -5439,14 +5490,18 @@ app.get('/api/admin/calendar', (_req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getAllEvents() });
 });
 
-app.post('/api/admin/calendar', (req: Request, res: Response) => {
-  const event = adminStore.createEvent(req.body, 'Admin');
+app.post('/api/admin/calendar', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const event = adminStore.createEvent(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Agenda berhasil ditambahkan', data: event });
 });
 
-app.delete('/api/admin/calendar/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteEvent(req.params.id as string, 'Admin');
+app.delete('/api/admin/calendar/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteEvent(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Agenda tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Agenda berhasil dihapus' });
 });
 
@@ -5454,14 +5509,18 @@ app.get('/api/admin/documents', (_req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getAllDocuments() });
 });
 
-app.post('/api/admin/documents', (req: Request, res: Response) => {
-  const doc = adminStore.createDocument(req.body, 'Admin');
+app.post('/api/admin/documents', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const doc = adminStore.createDocument(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Dokumen berhasil diarsipkan', data: doc });
 });
 
-app.delete('/api/admin/documents/:id', (req: Request, res: Response) => {
-  const ok = adminStore.deleteDocument(req.params.id as string, 'Admin');
+app.delete('/api/admin/documents/:id', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const ok = adminStore.deleteDocument(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Dokumen tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Dokumen berhasil dihapus' });
 });
 
@@ -5473,9 +5532,15 @@ app.get('/api/admin/settings', (_req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getSettings() });
 });
 
-app.put('/api/admin/settings', (req: Request, res: Response) => {
-  const updated = adminStore.updateSettings(req.body, 'Admin');
+app.put('/api/admin/settings', async (req: Request, res: Response) => {
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateSettings(req.body, actor);
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Pengaturan berhasil disimpan', data: updated });
+});
+
+app.get('/api/admin/activity-logs', (_req: Request, res: Response) => {
+  res.json({ success: true, data: adminStore.getActivityLogs() });
 });
 
 app.get('/api/admin/activity-logs', (_req: Request, res: Response) => {
@@ -5748,7 +5813,7 @@ app.get('/api/admin/pricing', (_req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getPricingPackages(true) });
 });
 
-app.put('/api/admin/pricing', (req: Request, res: Response) => {
+app.put('/api/admin/pricing', async (req: Request, res: Response) => {
   const rawPackages = req.body?.packages;
   if (!Array.isArray(rawPackages) || rawPackages.length === 0 || rawPackages.length > 8) {
     return res.status(400).json({
@@ -5858,6 +5923,7 @@ app.put('/api/admin/pricing', (req: Request, res: Response) => {
 
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const updated = adminStore.updatePricingPackages(sanitized, actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket layanan dan harga berhasil diperbarui dan diterapkan ke website publik.',
@@ -5865,9 +5931,10 @@ app.put('/api/admin/pricing', (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/admin/pricing/reset', (req: Request, res: Response) => {
+app.post('/api/admin/pricing/reset', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const restored = adminStore.resetPricingPackages(actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket layanan Website Development berhasil dikembalikan ke konfigurasi standar.',
@@ -5887,7 +5954,7 @@ app.get('/api/admin/pricing/digital-marketing', (_req: Request, res: Response) =
   res.json({ success: true, data: adminStore.getDigitalMarketingPackages(true) });
 });
 
-app.put('/api/admin/pricing/digital-marketing', (req: Request, res: Response) => {
+app.put('/api/admin/pricing/digital-marketing', async (req: Request, res: Response) => {
   const rawPackages = req.body?.packages;
   if (!Array.isArray(rawPackages) || rawPackages.length === 0 || rawPackages.length > 8) {
     return res.status(400).json({
@@ -5976,6 +6043,7 @@ app.put('/api/admin/pricing/digital-marketing', (req: Request, res: Response) =>
 
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const updated = adminStore.updateDigitalMarketingPackages(sanitized, actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket Google Ads Management berhasil diperbarui dan diterapkan ke website publik.',
@@ -5983,9 +6051,10 @@ app.put('/api/admin/pricing/digital-marketing', (req: Request, res: Response) =>
   });
 });
 
-app.post('/api/admin/pricing/digital-marketing/reset', (req: Request, res: Response) => {
+app.post('/api/admin/pricing/digital-marketing/reset', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const restored = adminStore.resetDigitalMarketingPackages(actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket Google Ads Management berhasil dikembalikan ke konfigurasi standar.',
@@ -6006,7 +6075,7 @@ app.get('/api/admin/pricing/mobile-application', (_req: Request, res: Response) 
   res.json({ success: true, data: adminStore.getMobileAppPackages(true) });
 });
 
-app.put('/api/admin/pricing/mobile-application', (req: Request, res: Response) => {
+app.put('/api/admin/pricing/mobile-application', async (req: Request, res: Response) => {
   const rawPackages = req.body?.packages;
   if (!Array.isArray(rawPackages) || rawPackages.length === 0 || rawPackages.length > 8) {
     return res.status(400).json({
@@ -6133,6 +6202,7 @@ app.put('/api/admin/pricing/mobile-application', (req: Request, res: Response) =
 
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const updated = adminStore.updateMobileAppPackages(sanitized, actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket Mobile Application Development berhasil diperbarui dan diterapkan ke website publik.',
@@ -6140,9 +6210,10 @@ app.put('/api/admin/pricing/mobile-application', (req: Request, res: Response) =
   });
 });
 
-app.post('/api/admin/pricing/mobile-application/reset', (req: Request, res: Response) => {
+app.post('/api/admin/pricing/mobile-application/reset', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const restored = adminStore.resetMobileAppPackages(actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Paket Mobile Application Development berhasil dikembalikan ke konfigurasi standar.',
@@ -6170,7 +6241,7 @@ app.get('/api/admin/services', (req: Request, res: Response) => {
   res.json({ success: true, data: adminStore.getServiceCatalog(category, true) });
 });
 
-app.put('/api/admin/services', (req: Request, res: Response) => {
+app.put('/api/admin/services', async (req: Request, res: Response) => {
   const rawServices = req.body?.services;
   if (!Array.isArray(rawServices) || rawServices.length === 0 || rawServices.length > 48) {
     return res.status(400).json({
@@ -6250,6 +6321,7 @@ app.put('/api/admin/services', (req: Request, res: Response) => {
 
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const updated = adminStore.updateServiceCatalog(sanitized, actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Katalog layanan berhasil diperbarui dan diterapkan ke website publik.',
@@ -6257,9 +6329,10 @@ app.put('/api/admin/services', (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/admin/services/reset', (req: Request, res: Response) => {
+app.post('/api/admin/services/reset', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const restored = adminStore.resetServiceCatalog(actor);
+  await adminStore.flushToStorage();
   res.json({
     success: true,
     message: 'Katalog layanan berhasil dikembalikan ke konfigurasi standar.',
@@ -6270,24 +6343,15 @@ app.post('/api/admin/services/reset', (req: Request, res: Response) => {
 // ============================================================================
 // 9. CLIENT PORTAL SECURE ENDPOINTS & SUPER ADMIN IMPERSONATION BOUNDARY
 // ============================================================================
-function resolvePortalAuth(req: Request, targetClientId?: string):
-  | {
-      authorized: true;
-      mode: 'impersonation';
-      clientId: string;
-      impersonation: NonNullable<ReturnType<typeof verifyImpersonationToken>>;
-    }
-  | {
-      authorized: true;
-      mode: 'client';
-      clientId: string;
-      client: NonNullable<ReturnType<typeof adminStore.getClientByAccessCode>>;
-    }
-  | {
-      authorized: false;
-      status: 401 | 403;
-      error: string;
-    } {
+function resolvePortalAuth(req: Request, targetClientId?: string): {
+  authorized: boolean;
+  mode?: 'impersonation' | 'client';
+  clientId?: string;
+  impersonation?: NonNullable<ReturnType<typeof verifyImpersonationToken>>;
+  client?: NonNullable<ReturnType<typeof adminStore.getClientByAccessCode>>;
+  status?: 401 | 403;
+  error?: string;
+} {
   const impToken = extractImpersonationToken(req);
   if (impToken) {
     const imp = verifyImpersonationToken(impToken);
@@ -6336,6 +6400,9 @@ app.get('/api/portal/session', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   const auth = resolvePortalAuth(req);
   if (!auth.authorized) {
+    if (extractImpersonationToken(req)) {
+      await adminStore.flushToStorage();
+    }
     return res.json({
       success: true,
       authenticated: false,
@@ -6362,6 +6429,7 @@ app.get('/api/portal/session', async (req: Request, res: Response) => {
       path: '/portal',
       details: `Memuat workspace portal klien ${client.company || client.name}`,
     });
+    await adminStore.flushToStorage();
   }
 
   return res.json({
@@ -6465,6 +6533,11 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
   resetLoginRateLimit(req);
 
   const projects = adminStore.getAllProjects().filter(p => p.clientId === client!.id);
+  const invoices = adminStore.getAllInvoices().filter(i => i.clientId === client!.id);
+  const supportTickets = adminStore.getAllSupportTickets({ clientId: client!.id }).map((t) => ({
+    ...t,
+    messages: (t.messages || []).filter((m) => !m.isInternal),
+  }));
   const activeProject = projects[0] || null;
 
   adminStore.recordClientPortalLogin(client.id, {
@@ -6492,19 +6565,34 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
     },
     activeProject,
     projects,
+    invoices,
+    supportTickets,
   });
 });
 
 app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
-  const project = adminStore.getProjectById(req.params.id as string);
-  if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
-
-  const auth = resolvePortalAuth(req, project.clientId);
+  const auth = resolvePortalAuth(req);
   if (!auth.authorized) {
+    if (extractImpersonationToken(req)) {
+      await adminStore.flushToStorage();
+    }
     return res.status(auth.status).json({
       success: false,
       error: auth.error,
+    });
+  }
+
+  const project = adminStore.getProjectById(req.params.id as string);
+  if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
+
+  if (project.clientId !== auth.clientId) {
+    return res.status(403).json({
+      success: false,
+      error:
+        auth.mode === 'impersonation'
+          ? 'Sesi View as Client terikat pada klien lain dan tidak diizinkan mengakses data klien ini.'
+          : 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengakses data proyek klien lain.',
     });
   }
 
@@ -6514,10 +6602,24 @@ app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
       path: `/api/portal/project/${project.id}`,
       details: `Melihat detail proyek ${project.name}`,
     });
+    await adminStore.flushToStorage();
+  } else if (auth.client) {
+    adminStore.logActivity(
+      auth.client.name,
+      'Portal',
+      'Lihat Detail Proyek',
+      `Klien mengakses proyek ${project.id} (${project.name})`
+    );
+    await adminStore.flushToStorage();
   }
 
   const invoices = adminStore.getAllInvoices().filter(i => i.projectId === project.id);
-  const documents = project.files.filter(f => f.allowedForClient);
+  const documents = project.files
+    .filter(f => f.allowedForClient)
+    .map(f => ({
+      ...f,
+      fileUrl: (f as any).fileUrl || f.url,
+    }));
 
   res.json({
     success: true,
@@ -6531,6 +6633,18 @@ app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
 });
 
 app.post('/api/portal/feedback', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const auth = resolvePortalAuth(req);
+  if (!auth.authorized) {
+    if (extractImpersonationToken(req)) {
+      await adminStore.flushToStorage();
+    }
+    return res.status(auth.status).json({
+      success: false,
+      error: auth.error,
+    });
+  }
+
   const { projectId, title, description, clientName } = req.body || {};
   if (!projectId || !title) {
     return res.status(400).json({ success: false, error: 'ID Proyek dan Judul Revisi wajib diisi.' });
@@ -6539,13 +6653,16 @@ app.post('/api/portal/feedback', async (req: Request, res: Response) => {
   const project = adminStore.getProjectById(projectId);
   if (!project) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
 
-  const auth = resolvePortalAuth(req, project.clientId);
-  if (!auth.authorized) {
-    return res.status(auth.status).json({
+  if (project.clientId !== auth.clientId) {
+    return res.status(403).json({
       success: false,
-      error: auth.error,
+      error:
+        auth.mode === 'impersonation'
+          ? 'Sesi View as Client terikat pada klien lain dan tidak diizinkan mengakses data klien ini.'
+          : 'Akses Ditolak: Anda tidak memiliki wewenang untuk mengakses data proyek klien lain.',
     });
   }
+
   if (auth.mode === 'impersonation' && auth.impersonation.payload) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'BLOCKED_PORTAL_REVISION_MUTATION',
