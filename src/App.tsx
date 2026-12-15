@@ -41,6 +41,7 @@ import { PortfolioDetailModal } from './components/public/PortfolioDetailModal';
 import { DemoShowcaseSection } from './components/public/DemoShowcaseSection';
 import { DemoAccessGate } from './components/public/DemoAccessGate';
 import { PrivacyPolicyView } from './components/public/PrivacyPolicyView';
+import { FloatingCustomerSupport } from './components/public/FloatingCustomerSupport';
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from './data/demoWebsites';
 
 // Private demo bundles are strictly lazy-loaded ONLY inside DemoAccessGate after server authorization
@@ -586,6 +587,7 @@ export const App: React.FC = () => {
     return (
       <>
         <PrivacyPolicyView onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -1476,6 +1478,7 @@ export const App: React.FC = () => {
           }}
         />
 
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1518,6 +1521,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1543,6 +1547,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1567,6 +1572,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1591,6 +1597,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1620,6 +1627,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1644,6 +1652,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1668,6 +1677,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1715,6 +1725,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1787,6 +1798,7 @@ export const App: React.FC = () => {
           />
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1852,6 +1864,7 @@ export const App: React.FC = () => {
           }
         />
 
+        <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </div>
     );
@@ -1915,6 +1928,7 @@ export const App: React.FC = () => {
         </div>
       </main>
       <Footer onNavigate={navigate} logoVersion={logoVersion} />
+      <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
       <Toast toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
