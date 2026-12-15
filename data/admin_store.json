@@ -22904,6 +22904,19 @@
   "adminCredentialVersion": 1,
   "adminSessions": [
     {
+      "id": "adm_sess_9b7915162571db6c36b3f49b747ce7c1",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Test Admin",
+      "role": "admin",
+      "tokenHash": "671dd70a0fe1a61bb0d61624c01f3cf1603224ff783a985609a6cd7ead274c9a",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-15T07:23:48.299Z",
+      "expiresAt": "2026-12-15T19:23:48.299Z",
+      "lastActivityAt": "2026-12-15T07:23:48.299Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
       "id": "adm_sess_827da2ecafc501f8c275dd8eca383fad",
       "adminEmail": "admin@smarttech.id",
       "adminName": "Test Admin",

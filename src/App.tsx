@@ -953,6 +953,64 @@ export const App: React.FC = () => {
           onToast={addToast}
         />
       );
+    } else if (cleanPath === '/admin/crm-leads') {
+      adminView = 'crm-leads';
+      breadcrumbs.push({ label: 'CRM & Leads', path: '/admin/crm-leads' });
+      subContent = (
+        <LeadsView
+          mode="list"
+          basePath="/admin/crm-leads"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath === '/admin/crm-leads/new') {
+      adminView = 'crm-leads';
+      breadcrumbs.push(
+        { label: 'CRM & Leads', path: '/admin/crm-leads' },
+        { label: 'Tambah Lead', path: cleanPath }
+      );
+      subContent = (
+        <LeadsView
+          mode="new"
+          basePath="/admin/crm-leads"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)) {
+      const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)!;
+      adminView = 'crm-leads';
+      breadcrumbs.push(
+        { label: 'CRM & Leads', path: '/admin/crm-leads' },
+        { label: match[1], path: `/admin/crm-leads/${match[1]}` },
+        { label: 'Edit Lead', path: cleanPath }
+      );
+      subContent = (
+        <LeadsView
+          mode="edit"
+          id={match[1]}
+          basePath="/admin/crm-leads"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)) {
+      const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)!;
+      adminView = 'crm-leads';
+      breadcrumbs.push(
+        { label: 'CRM & Leads', path: '/admin/crm-leads' },
+        { label: match[1], path: cleanPath }
+      );
+      subContent = (
+        <LeadsView
+          mode="detail"
+          id={match[1]}
+          basePath="/admin/crm-leads"
+          onNavigate={navigate}
+          onToast={addToast}
+        />
+      );
     } else if (cleanPath === '/admin/leads') {
       adminView = 'leads-sales';
       const activeSalesTab =
@@ -982,15 +1040,16 @@ export const App: React.FC = () => {
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: 'Lead Baru', path: cleanPath }
       );
-      subContent = <LeadsView mode="new" onNavigate={navigate} onToast={addToast} />;
+      subContent = <LeadsView mode="new" basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)!;
       adminView = 'leads-sales';
       breadcrumbs.push(
         { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: match[1], path: `/admin/leads/${match[1]}` },
         { label: 'Edit Lead', path: cleanPath }
       );
-      subContent = <LeadsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
+      subContent = <LeadsView mode="edit" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/leads\/([^/]+)$/)!;
       adminView = 'leads-sales';
@@ -998,7 +1057,7 @@ export const App: React.FC = () => {
         { label: 'Leads & Sales', path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
-      subContent = <LeadsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
+      subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/demo-approvals') {
       adminView = 'leads-sales';
       breadcrumbs.push(

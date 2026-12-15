@@ -580,6 +580,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       };
       if (demoToken) headers['X-Demo-Token'] = demoToken;
 
+      const currentSourcePage =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : `/demo/${demoInfo.slug}`;
+      const currentReferrer =
+        typeof document !== 'undefined' && document.referrer ? document.referrer : undefined;
+
       const res = await fetch('/api/demo-access/register', {
         method: 'POST',
         credentials: 'include',
@@ -596,6 +603,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           consent,
           visitorKey: visitorKeyRef.current,
           company_fax: honeypot,
+          sourcePage: currentSourcePage,
+          referrer: currentReferrer,
         }),
       });
 

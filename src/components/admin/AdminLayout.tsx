@@ -11,6 +11,7 @@ interface BreadcrumbItem {
 
 export type AdminPrimarySection =
   | 'overview'
+  | 'crm-leads'
   | 'leads-sales'
   | 'projects'
   | 'finance'
@@ -89,13 +90,20 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     }
   };
 
-  // Exactly 6 primary business-oriented admin menus
+  // Primary business-oriented admin menus including dedicated CRM & Leads
   const navItems: SidebarNavItem[] = [
     {
       id: 'overview',
       label: 'Overview',
       icon: 'space_dashboard',
       path: '/admin/dashboard',
+    },
+    {
+      id: 'crm-leads',
+      label: 'CRM & Leads',
+      icon: 'contact_phone',
+      path: '/admin/crm-leads',
+      counter: unreadCount > 0 ? unreadCount : undefined,
     },
     {
       id: 'leads-sales',

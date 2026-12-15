@@ -1,4 +1,5 @@
 import pg from 'pg';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -170,6 +171,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS marketing_consent_at TIMESTAMPTZ`,
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS submission_id VARCHAR(128)`,
       `ALTER TABLE leads ADD COLUMN IF NOT EXISTS follow_up_history JSONB DEFAULT '[]'::jsonb`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS source_page TEXT`,
+      `ALTER TABLE leads ADD COLUMN IF NOT EXISTS form_type VARCHAR(64)`,
       `ALTER TABLE leads ALTER COLUMN source TYPE VARCHAR(64)`,
     ];
     for (const stmt of leadAlterStatements) {
@@ -180,11 +183,29 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_status ON leads (status);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_created_at ON leads (created_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_source ON leads (source);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_form_type ON leads (form_type);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_service_interest ON leads (service_interest);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_budget ON leads (budget);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_whatsapp ON leads (whatsapp);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_leads_email ON leads (email);`);
     await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_leads_submission_id ON leads (submission_id) WHERE submission_id IS NOT NULL;`);
+
+    // Normalized Lead Activities table (Relational 1-to-Many history linked to leads.id)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS lead_activities (
+        id VARCHAR(64) PRIMARY KEY,
+        lead_id VARCHAR(64) NOT NULL REFERENCES leads(id) ON DELETE CASCADE,
+        activity_type VARCHAR(64) NOT NULL DEFAULT 'activity',
+        channel VARCHAR(32),
+        actor VARCHAR(128) NOT NULL DEFAULT 'System',
+        action VARCHAR(160) NOT NULL,
+        note TEXT,
+        metadata JSONB DEFAULT '{}'::jsonb,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_lead_activities_lead_id ON lead_activities (lead_id, created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_lead_activities_created_at ON lead_activities (created_at DESC);`);
 
     // Admin Notifications table (internal CRM alerts for incoming leads)
     await client.query(`
@@ -651,100 +672,11 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
   const shouldRelease = !existingClient;
 
   try {
-    // 1. Leads
+    // 1. Leads & Normalized Lead Activities
     if (Array.isArray(adminData.leads)) {
       for (const lead of adminData.leads) {
-        await client.query(`
-          INSERT INTO leads (
-            id, name, company, industry, service_interest, request_type, description,
-            email, whatsapp, phone, address, budget, timeline, follow_up_preference,
-            source, interest_source, utm, landing_page, referrer,
-            status, assigned_marketing, next_follow_up_date, next_follow_up_time,
-            consent_given, communication_consent, communication_consent_at,
-            marketing_consent, marketing_consent_at, submission_id,
-            consultation_id, client_id, notes, activities, follow_up_history,
-            created_at, updated_at
-          ) VALUES (
-            $1, $2, $3, $4, $5, $6, $7,
-            $8, $9, $10, $11, $12, $13, $14,
-            $15, $16, $17, $18, $19,
-            $20, $21, $22, $23,
-            $24, $25, $26,
-            $27, $28, $29,
-            $30, $31, $32, $33, $34,
-            $35, $36
-          )
-          ON CONFLICT (id) DO UPDATE SET
-            name = EXCLUDED.name,
-            company = EXCLUDED.company,
-            industry = EXCLUDED.industry,
-            service_interest = EXCLUDED.service_interest,
-            request_type = EXCLUDED.request_type,
-            description = EXCLUDED.description,
-            email = EXCLUDED.email,
-            whatsapp = EXCLUDED.whatsapp,
-            phone = EXCLUDED.phone,
-            address = EXCLUDED.address,
-            budget = EXCLUDED.budget,
-            timeline = EXCLUDED.timeline,
-            follow_up_preference = EXCLUDED.follow_up_preference,
-            source = EXCLUDED.source,
-            interest_source = EXCLUDED.interest_source,
-            utm = EXCLUDED.utm,
-            landing_page = EXCLUDED.landing_page,
-            referrer = EXCLUDED.referrer,
-            status = EXCLUDED.status,
-            assigned_marketing = EXCLUDED.assigned_marketing,
-            next_follow_up_date = EXCLUDED.next_follow_up_date,
-            next_follow_up_time = EXCLUDED.next_follow_up_time,
-            communication_consent = EXCLUDED.communication_consent,
-            communication_consent_at = EXCLUDED.communication_consent_at,
-            marketing_consent = EXCLUDED.marketing_consent,
-            marketing_consent_at = EXCLUDED.marketing_consent_at,
-            consultation_id = EXCLUDED.consultation_id,
-            client_id = EXCLUDED.client_id,
-            notes = EXCLUDED.notes,
-            activities = EXCLUDED.activities,
-            follow_up_history = EXCLUDED.follow_up_history,
-            updated_at = EXCLUDED.updated_at
-        `, [
-          lead.id,
-          lead.name,
-          lead.company || null,
-          lead.industry || null,
-          lead.serviceInterest || null,
-          lead.requestType || null,
-          lead.description || null,
-          lead.email || null,
-          lead.whatsapp || '',
-          lead.phone || null,
-          lead.address || null,
-          lead.budget || null,
-          lead.timeline || null,
-          lead.followUpPreference || null,
-          lead.source || 'Direct Traffic',
-          lead.interestSource || null,
-          JSON.stringify(lead.utm || {}),
-          lead.landingPage || null,
-          lead.referrer || null,
-          lead.status || 'New Lead',
-          lead.assignedMarketing || null,
-          lead.nextFollowUpDate || null,
-          lead.nextFollowUpTime || null,
-          lead.consentGiven !== false,
-          lead.communicationConsent !== undefined ? Boolean(lead.communicationConsent) : lead.consentGiven !== false,
-          lead.communicationConsentAt || null,
-          Boolean(lead.marketingConsent),
-          lead.marketingConsentAt || null,
-          lead.submissionId || null,
-          lead.consultationId || null,
-          lead.clientId || null,
-          JSON.stringify(lead.notes || []),
-          JSON.stringify(lead.activities || []),
-          JSON.stringify(lead.followUpHistory || []),
-          lead.createdAt || new Date().toISOString(),
-          lead.updatedAt || new Date().toISOString(),
-        ]);
+        await upsertLeadRowWithClient(client, lead);
+        await syncLeadActivitiesWithClient(client, lead);
       }
     }
 
@@ -1157,65 +1089,8 @@ export async function persistLeadTransaction(
   try {
     await client.query('BEGIN');
 
-    await client.query(`
-      INSERT INTO leads (
-        id, name, company, industry, service_interest, request_type, description,
-        email, whatsapp, phone, address, budget, timeline, follow_up_preference,
-        source, interest_source, utm, landing_page, referrer,
-        status, assigned_marketing, next_follow_up_date, next_follow_up_time,
-        consent_given, communication_consent, communication_consent_at,
-        marketing_consent, marketing_consent_at, submission_id,
-        consultation_id, client_id, notes, activities, follow_up_history,
-        created_at, updated_at
-      ) VALUES (
-        $1, $2, $3, $4, $5, $6, $7,
-        $8, $9, $10, $11, $12, $13, $14,
-        $15, $16, $17, $18, $19,
-        $20, $21, $22, $23,
-        $24, $25, $26,
-        $27, $28, $29,
-        $30, $31, $32, $33, $34,
-        $35, $36
-      )
-      ON CONFLICT (id) DO NOTHING
-    `, [
-      lead.id,
-      lead.name,
-      lead.company || null,
-      lead.industry || null,
-      lead.serviceInterest || null,
-      lead.requestType || null,
-      lead.description || null,
-      lead.email || null,
-      lead.whatsapp || '',
-      lead.phone || null,
-      lead.address || null,
-      lead.budget || null,
-      lead.timeline || null,
-      lead.followUpPreference || null,
-      lead.source || 'Direct Traffic',
-      lead.interestSource || null,
-      JSON.stringify(lead.utm || {}),
-      lead.landingPage || null,
-      lead.referrer || null,
-      lead.status || 'New Lead',
-      lead.assignedMarketing || null,
-      lead.nextFollowUpDate || null,
-      lead.nextFollowUpTime || null,
-      lead.consentGiven !== false,
-      Boolean(lead.communicationConsent),
-      lead.communicationConsentAt || null,
-      Boolean(lead.marketingConsent),
-      lead.marketingConsentAt || null,
-      lead.submissionId || null,
-      lead.consultationId || null,
-      lead.clientId || null,
-      JSON.stringify(lead.notes || []),
-      JSON.stringify(lead.activities || []),
-      JSON.stringify(lead.followUpHistory || []),
-      lead.createdAt || new Date().toISOString(),
-      lead.updatedAt || new Date().toISOString(),
-    ]);
+    await upsertLeadRowWithClient(client, lead);
+    await syncLeadActivitiesWithClient(client, lead);
 
     if (notification) {
       await client.query(`
@@ -1561,3 +1436,277 @@ export async function fetchMediaAssetsFromPostgres(): Promise<
     return null;
   }
 }
+
+function buildDeterministicLeadActivityId(leadId: string, act: any, index: number): string {
+  if (typeof act?.id === 'string' && act.id.trim().length > 0 && act.id.trim().length <= 64) {
+    return act.id.trim();
+  }
+  const fingerprint = `${leadId}|${act?.date || ''}|${act?.user || ''}|${act?.action || ''}|${act?.note || ''}|${index}`;
+  const hash = crypto.createHash('sha256').update(fingerprint).digest('hex').slice(0, 24);
+  return `LACT-${hash}`;
+}
+
+async function upsertLeadRowWithClient(client: pg.PoolClient, lead: any): Promise<void> {
+  await client.query(
+    `INSERT INTO leads (
+      id, name, company, industry, service_interest, request_type, description,
+      email, whatsapp, phone, address, budget, timeline, follow_up_preference,
+      source, source_page, form_type, interest_source, utm, landing_page, referrer,
+      status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+      consent_given, communication_consent, communication_consent_at,
+      marketing_consent, marketing_consent_at, submission_id,
+      consultation_id, client_id, notes, activities, follow_up_history,
+      created_at, updated_at
+    ) VALUES (
+      $1, $2, $3, $4, $5, $6, $7,
+      $8, $9, $10, $11, $12, $13, $14,
+      $15, $16, $17, $18, $19, $20, $21,
+      $22, $23, $24, $25,
+      $26, $27, $28,
+      $29, $30, $31,
+      $32, $33, $34, $35, $36,
+      $37, $38
+    )
+    ON CONFLICT (id) DO UPDATE SET
+      name = EXCLUDED.name,
+      company = EXCLUDED.company,
+      industry = EXCLUDED.industry,
+      service_interest = EXCLUDED.service_interest,
+      request_type = EXCLUDED.request_type,
+      description = EXCLUDED.description,
+      email = EXCLUDED.email,
+      whatsapp = EXCLUDED.whatsapp,
+      phone = EXCLUDED.phone,
+      address = EXCLUDED.address,
+      budget = EXCLUDED.budget,
+      timeline = EXCLUDED.timeline,
+      follow_up_preference = EXCLUDED.follow_up_preference,
+      source = EXCLUDED.source,
+      source_page = EXCLUDED.source_page,
+      form_type = EXCLUDED.form_type,
+      interest_source = EXCLUDED.interest_source,
+      utm = EXCLUDED.utm,
+      landing_page = EXCLUDED.landing_page,
+      referrer = EXCLUDED.referrer,
+      status = EXCLUDED.status,
+      assigned_marketing = EXCLUDED.assigned_marketing,
+      next_follow_up_date = EXCLUDED.next_follow_up_date,
+      next_follow_up_time = EXCLUDED.next_follow_up_time,
+      communication_consent = EXCLUDED.communication_consent,
+      communication_consent_at = EXCLUDED.communication_consent_at,
+      marketing_consent = EXCLUDED.marketing_consent,
+      marketing_consent_at = EXCLUDED.marketing_consent_at,
+      consultation_id = EXCLUDED.consultation_id,
+      client_id = EXCLUDED.client_id,
+      notes = EXCLUDED.notes,
+      activities = EXCLUDED.activities,
+      follow_up_history = EXCLUDED.follow_up_history,
+      updated_at = EXCLUDED.updated_at`,
+    [
+      lead.id,
+      lead.name,
+      lead.company || null,
+      lead.industry || null,
+      lead.serviceInterest || null,
+      lead.requestType || null,
+      lead.description || null,
+      lead.email || null,
+      lead.whatsapp || '',
+      lead.phone || null,
+      lead.address || null,
+      lead.budget || null,
+      lead.timeline || null,
+      lead.followUpPreference || null,
+      lead.source || 'Direct Traffic',
+      lead.sourcePage || lead.landingPage || null,
+      lead.formType || null,
+      lead.interestSource || null,
+      JSON.stringify(lead.utm || {}),
+      lead.landingPage || lead.sourcePage || null,
+      lead.referrer || null,
+      lead.status || 'New Lead',
+      lead.assignedMarketing || null,
+      lead.nextFollowUpDate || null,
+      lead.nextFollowUpTime || null,
+      lead.consentGiven !== false,
+      lead.communicationConsent !== undefined ? Boolean(lead.communicationConsent) : lead.consentGiven !== false,
+      lead.communicationConsentAt || null,
+      Boolean(lead.marketingConsent),
+      lead.marketingConsentAt || null,
+      lead.submissionId || null,
+      lead.consultationId || null,
+      lead.clientId || null,
+      JSON.stringify(lead.notes || []),
+      JSON.stringify(lead.activities || []),
+      JSON.stringify(lead.followUpHistory || []),
+      lead.createdAt || new Date().toISOString(),
+      lead.updatedAt || new Date().toISOString(),
+    ]
+  );
+}
+
+async function syncLeadActivitiesWithClient(client: pg.PoolClient, lead: any): Promise<void> {
+  if (!lead?.id || !Array.isArray(lead.activities) || lead.activities.length === 0) return;
+  for (let i = 0; i < lead.activities.length; i++) {
+    const act = lead.activities[i];
+    if (!act || typeof act !== 'object') continue;
+    const actId = buildDeterministicLeadActivityId(lead.id, act, i);
+    const createdAt = act.date || lead.updatedAt || lead.createdAt || new Date().toISOString();
+    await client.query(
+      `INSERT INTO lead_activities (
+        id, lead_id, activity_type, channel, actor, action, note, metadata, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9)
+      ON CONFLICT (id) DO NOTHING`,
+      [
+        actId,
+        lead.id,
+        typeof act.activityType === 'string' && act.activityType.trim()
+          ? act.activityType.trim().slice(0, 64)
+          : 'activity',
+        typeof act.channel === 'string' && act.channel.trim()
+          ? act.channel.trim().slice(0, 32)
+          : null,
+        String(act.user || 'System').slice(0, 128),
+        String(act.action || 'Aktivitas Lead').slice(0, 160),
+        act.note ? String(act.note) : null,
+        JSON.stringify(act.metadata && typeof act.metadata === 'object' ? act.metadata : {}),
+        createdAt,
+      ]
+    );
+  }
+}
+
+export async function upsertLeadAndActivitiesInPostgres(lead: any): Promise<boolean> {
+  if (!pool || !lead?.id) return false;
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    await upsertLeadRowWithClient(client, lead);
+    await syncLeadActivitiesWithClient(client, lead);
+    await client.query('COMMIT');
+    return true;
+  } catch (err: any) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (_) {}
+    console.warn('[PostgreSQL] upsertLeadAndActivitiesInPostgres warning:', err?.message);
+    return false;
+  } finally {
+    client.release();
+  }
+}
+
+export async function deleteLeadInPostgres(leadId: string): Promise<boolean> {
+  if (!pool || !leadId) return false;
+  try {
+    // ON DELETE CASCADE automatically removes linked rows from lead_activities
+    await pool.query('DELETE FROM leads WHERE id = $1', [leadId]);
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] deleteLeadInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function fetchLeadsAndActivitiesFromPostgres(): Promise<{
+  leads: any[];
+  activitiesByLeadId: Record<string, any[]>;
+} | null> {
+  if (!pool) return null;
+  try {
+    const [leadsRes, actsRes] = await Promise.all([
+      pool.query(
+        `SELECT id, name, company, industry, service_interest, request_type, description,
+                email, whatsapp, phone, address, budget, timeline, follow_up_preference,
+                source, source_page, form_type, interest_source, utm, landing_page, referrer,
+                status, assigned_marketing, next_follow_up_date, next_follow_up_time,
+                consent_given, communication_consent, communication_consent_at,
+                marketing_consent, marketing_consent_at, submission_id,
+                consultation_id, client_id, notes, activities, follow_up_history,
+                created_at, updated_at
+         FROM leads
+         ORDER BY created_at DESC`
+      ),
+      pool.query(
+        `SELECT id, lead_id, activity_type, channel, actor, action, note, metadata, created_at
+         FROM lead_activities
+         ORDER BY created_at DESC`
+      ),
+    ]);
+
+    const toIso = (val: any): string | undefined => {
+      if (!val) return undefined;
+      const d = val instanceof Date ? val : new Date(val);
+      return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+    };
+
+    const activitiesByLeadId: Record<string, any[]> = {};
+    for (const row of actsRes.rows) {
+      const lid = row.lead_id;
+      if (!activitiesByLeadId[lid]) activitiesByLeadId[lid] = [];
+      activitiesByLeadId[lid].push({
+        id: row.id,
+        leadId: row.lead_id,
+        activityType: row.activity_type || 'activity',
+        channel: row.channel || undefined,
+        date: toIso(row.created_at) || new Date().toISOString(),
+        user: row.actor || 'System',
+        action: row.action,
+        note: row.note || undefined,
+        metadata: row.metadata && typeof row.metadata === 'object' ? row.metadata : undefined,
+      });
+    }
+
+    const leads = leadsRes.rows.map((r: any) => ({
+      id: r.id,
+      name: r.name,
+      company: r.company || '',
+      industry: r.industry || '',
+      serviceInterest: r.service_interest || '',
+      requestType: r.request_type || '',
+      description: r.description || '',
+      email: r.email || '',
+      whatsapp: r.whatsapp || '',
+      phone: r.phone || '',
+      address: r.address || '',
+      budget: r.budget || '',
+      timeline: r.timeline || '',
+      followUpPreference: r.follow_up_preference || '',
+      source: r.source || 'Direct Traffic',
+      sourcePage: r.source_page || r.landing_page || '',
+      formType: r.form_type || undefined,
+      interestSource: r.interest_source || '',
+      utm: r.utm && typeof r.utm === 'object' ? r.utm : {},
+      landingPage: r.landing_page || r.source_page || '',
+      referrer: r.referrer || '',
+      status: r.status || 'New Lead',
+      assignedMarketing: r.assigned_marketing || 'Belum Ditugaskan',
+      nextFollowUpDate: r.next_follow_up_date || '',
+      nextFollowUpTime: r.next_follow_up_time || '',
+      consentGiven: r.consent_given !== false,
+      communicationConsent: r.communication_consent !== false,
+      communicationConsentAt: toIso(r.communication_consent_at),
+      marketingConsent: Boolean(r.marketing_consent),
+      marketingConsentAt: toIso(r.marketing_consent_at),
+      submissionId: r.submission_id || undefined,
+      consultationId: r.consultation_id || undefined,
+      clientId: r.client_id || undefined,
+      notes: Array.isArray(r.notes) ? r.notes : [],
+      activities:
+        activitiesByLeadId[r.id] && activitiesByLeadId[r.id].length > 0
+          ? activitiesByLeadId[r.id]
+          : Array.isArray(r.activities)
+            ? r.activities
+            : [],
+      followUpHistory: Array.isArray(r.follow_up_history) ? r.follow_up_history : [],
+      createdAt: toIso(r.created_at) || new Date().toISOString(),
+      updatedAt: toIso(r.updated_at) || new Date().toISOString(),
+    }));
+
+    return { leads, activitiesByLeadId };
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchLeadsAndActivitiesFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+

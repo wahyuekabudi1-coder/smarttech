@@ -7,10 +7,11 @@ const read = (rel: string) => fs.readFileSync(path.resolve(rel), 'utf8');
 
 console.log('Running Admin Dashboard Simplification & Restructuring verification...');
 
-// 1. Sidebar strictly limited to 6 primary business-oriented menus
+// 1. Sidebar primary business-oriented menus (including dedicated CRM & Leads)
 const layoutSrc = read('src/components/admin/AdminLayout.tsx');
 const expectedNavLabels = [
   "label: 'Overview'",
+  "label: 'CRM & Leads'",
   "label: 'Leads & Sales'",
   "label: 'Projects'",
   "label: 'Finance'",
@@ -23,8 +24,8 @@ for (const token of expectedNavLabels) {
 const navMatches = layoutSrc.match(/label:\s*'[^']+',\s*\n\s*icon:/g) || [];
 assert.equal(
   navMatches.length,
-  6,
-  `AdminLayout must have exactly 6 primary sidebar items, found ${navMatches.length}`
+  7,
+  `AdminLayout must have 7 primary sidebar items including CRM & Leads, found ${navMatches.length}`
 );
 assert.ok(layoutSrc.includes('Notification Center'), 'Notifications must live in Notification Center, not sidebar');
 assert.ok(layoutSrc.includes('safe-top'), 'Mobile admin header must respect safe-top');

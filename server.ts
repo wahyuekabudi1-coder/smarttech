@@ -53,7 +53,7 @@ import {
   generateTemporaryClientPassword,
   verifyClientPortalEmailPassword,
 } from './src/server/portalAccessInfo.ts';
-import type { DemoAnalyticsEventType, LeadSourceCategory, LeadStatus } from './src/types.ts';
+import type { DemoAnalyticsEventType, Lead, LeadNote, LeadSourceCategory, LeadStatus } from './src/types.ts';
 import {
   PRICING_PACKAGE_BY_ID,
   MOBILE_APP_PACKAGE_BY_ID,
@@ -134,12 +134,16 @@ function checkCodeRedeemRateLimit(req: Request): { allowed: boolean; retryAfterS
 }
 
 const VALID_LEAD_SOURCES = new Set<LeadSourceCategory>([
+  'Website Demo Request',
+  'Website Demo Registration',
+  'Quote Request',
+  'Contact Form',
+  'Digital Marketing & SEO',
   'Homepage',
   'Services',
   'Pricing',
   'Portfolio',
   'Demo Showcase',
-  'Website Demo Registration',
   'Consultation',
   'Google Ads',
   'Organic Search',
@@ -152,27 +156,28 @@ const VALID_LEAD_SOURCES = new Set<LeadSourceCategory>([
 ]);
 
 const VALID_LEAD_STATUSES = new Set<LeadStatus>([
+  'New Lead',
+  'Contacted',
+  'Follow-up',
+  'Negotiation',
+  'Won',
+  'Lost',
   'New Demo Request',
   'Demo Access Granted',
   'Demo Viewed',
   'Follow-up Required',
-  'Contacted',
   'Interested',
   'Qualified',
   'Proposal Sent',
-  'Negotiation',
   'Converted / Won',
   'Lost / Not Interested',
   'New',
-  'New Lead',
   'Uncontacted',
   'Waiting for Response',
   'Consultation Scheduled',
   'Consultation Completed',
   'Converted',
-  'Won',
   'Not Interested',
-  'Lost',
   'Not Qualified',
   'Baru',
   'Belum Dihubungi',
@@ -220,6 +225,79 @@ function sanitizeLeadSource(raw?: unknown): LeadSourceCategory {
     return raw.trim() as LeadSourceCategory;
   }
   return 'Direct Traffic';
+}
+
+function sanitizeSourcePage(raw: unknown, req?: Request): string {
+  const candidates = [
+    typeof raw === 'string' ? raw.trim() : '',
+    typeof req?.headers?.referer === 'string' ? req.headers.referer.trim() : '',
+  ];
+  for (const val of candidates) {
+    if (!val) continue;
+    if (/^(javascript|data|vbscript|file):/i.test(val)) continue;
+    if (val.startsWith('/')) return val.slice(0, 300);
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+        return `${parsed.pathname}${parsed.search}`.slice(0, 300) || '/';
+      }
+    } catch {
+      // Ignore malformed URL
+    }
+  }
+  return '';
+}
+
+function deriveLeadFormType(params: {
+  explicitFormType?: unknown;
+  requestType?: unknown;
+  serviceLine?: unknown;
+  serviceInterest?: unknown;
+  leadSource?: unknown;
+  sourcePage?: string;
+}): 'demo_request' | 'private_demo_registration' | 'consultation' | 'quote_request' | 'contact' | 'digital_marketing_seo' | 'manual' | 'other' {
+  const allowed = new Set([
+    'demo_request',
+    'private_demo_registration',
+    'consultation',
+    'quote_request',
+    'contact',
+    'digital_marketing_seo',
+    'manual',
+    'other',
+  ]);
+  if (typeof params.explicitFormType === 'string' && allowed.has(params.explicitFormType.trim())) {
+    return params.explicitFormType.trim() as any;
+  }
+  const reqType = String(params.requestType || '').toLowerCase();
+  const srvLine = String(params.serviceLine || '').toLowerCase();
+  const srv = String(params.serviceInterest || '').toLowerCase();
+  const src = String(params.leadSource || '').toLowerCase();
+  const page = String(params.sourcePage || '').toLowerCase();
+
+  if (src.includes('demo registration')) return 'private_demo_registration';
+  if (reqType.includes('demo') || src.includes('demo request')) return 'demo_request';
+  if (srvLine.includes('digital marketing') || srv.includes('seo') || srv.includes('digital marketing') || src.includes('digital marketing') || page.includes('digital-marketing')) {
+    return 'digital_marketing_seo';
+  }
+  if (reqType.includes('penawaran') || reqType.includes('quote') || src === 'pricing' || src === 'quote request') {
+    return 'quote_request';
+  }
+  if (reqType.includes('informasi') || src === 'contact form' || page.startsWith('/kontak')) {
+    return 'contact';
+  }
+  if (reqType.includes('konsultasi') || src === 'consultation' || page.startsWith('/konsultasi')) {
+    return 'consultation';
+  }
+  return 'other';
+}
+
+function csvEscapeCell(val: unknown): string {
+  const raw = val === undefined || val === null ? '' : String(val);
+  const cleaned = raw.replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  // Prevent CSV/Excel formula injection (OWASP CSV Injection defense)
+  const neutralized = /^[=+\-@\t]/.test(cleaned) ? `'${cleaned}` : cleaned;
+  return `"${neutralized.replace(/"/g, '""')}"`;
 }
 
 function isValidEmail(val: string): boolean {
@@ -1220,6 +1298,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     communicationConsent,
     marketingConsent,
     leadSource,
+    sourcePage,
+    formType,
     interestSource,
     demoInterest,
     utm,
@@ -1302,7 +1382,7 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     }
   }
 
-  // 5. Validate Step 2 Contact fields (WhatsApp & Email)
+  // 5. Validate Contact fields (WhatsApp/Phone & Email) without requiring fields absent from lighter source forms
   const cleanEmail = typeof email === 'string' ? email.trim() : '';
   if (isTwoStepV2 || cleanEmail.length > 0) {
     if (!cleanEmail || !isValidEmail(cleanEmail)) {
@@ -1315,8 +1395,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
   }
 
   const noFollowUpYet = followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi';
-  const { cleaned: cleanWA, digits: waDigits } = normalizePhoneInput(whatsapp);
-  const waRequired = !noFollowUpYet;
+  const { cleaned: cleanWA, digits: waDigits } = normalizePhoneInput(whatsapp || phone);
+  const waRequired = isTwoStepV2 ? !noFollowUpYet : !cleanEmail;
 
   if (waRequired) {
     if (!cleanWA || waDigits.length < 8 || waDigits.length > 16) {
@@ -1334,9 +1414,10 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     });
   }
 
-  // 6. Validate explicit communication consent (must be explicitly true)
+  // 6. Validate explicit communication consent when consent is required on v2 or explicitly set to false
+  const consentExplicitlyFalse = communicationConsent === false || (communicationConsent === undefined && consent === false);
   const hasCommConsent = communicationConsent === true || (communicationConsent === undefined && consent === true);
-  if (!hasCommConsent) {
+  if ((isTwoStepV2 && !hasCommConsent) || (!isTwoStepV2 && consentExplicitlyFalse)) {
     return res.status(400).json({
       success: false,
       field: 'communicationConsent',
@@ -1348,6 +1429,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
   const cleanSubmissionId = typeof submissionId === 'string' && submissionId.trim().length >= 8
     ? submissionId.trim().slice(0, 120)
     : undefined;
+
+  await adminStore.syncFromPostgresIfStale();
 
   if (cleanSubmissionId) {
     const existingBySub = adminStore.findLeadBySubmissionId(cleanSubmissionId);
@@ -1371,13 +1454,17 @@ app.post('/api/leads', async (req: Request, res: Response) => {
   }
 
   const existingLeads = adminStore.getAllLeads();
+  const normalizedServiceInput = typeof serviceInterest === 'string' ? serviceInterest.trim().toLowerCase() : '';
+  const normalizedReqTypeInput = typeof requestType === 'string' ? requestType.trim().toLowerCase() : '';
   const recentDuplicate = existingLeads.find(l => {
-    const withinWindow = (Date.now() - new Date(l.createdAt).getTime()) < 15000;
+    const withinWindow = (Date.now() - new Date(l.createdAt).getTime()) < 60000;
     if (!withinWindow) return false;
     const sameName = l.name.toLowerCase() === name.trim().toLowerCase();
     const sameWA = Boolean(cleanWA && l.whatsapp === cleanWA);
     const sameEmail = Boolean(cleanEmail && l.email && l.email.toLowerCase() === cleanEmail.toLowerCase());
-    return sameName && (cleanWA ? sameWA : sameEmail);
+    const sameService = !normalizedServiceInput || (l.serviceInterest || '').toLowerCase() === normalizedServiceInput;
+    const sameReq = !normalizedReqTypeInput || (l.requestType || '').toLowerCase() === normalizedReqTypeInput;
+    return sameName && (cleanWA ? sameWA : sameEmail) && sameService && sameReq;
   });
 
   if (recentDuplicate) {
@@ -1398,8 +1485,27 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     });
   }
 
-  // 8. Sanitize Lead Source, Interest Source, and UTM parameters
-  const resolvedSource = sanitizeLeadSource(leadSource || (demoInterest ? 'Demo Showcase' : 'Direct Traffic'));
+  // 8. Sanitize Lead Source, Source Page, Form Type, Interest Source, and UTM parameters
+  const resolvedSourcePage = sanitizeSourcePage(sourcePage || landingPage, req);
+  const resolvedFormType = deriveLeadFormType({
+    explicitFormType: formType,
+    requestType,
+    serviceLine,
+    serviceInterest,
+    leadSource,
+    sourcePage: resolvedSourcePage,
+  });
+  const defaultSourceByFormType: Record<string, LeadSourceCategory> = {
+    demo_request: 'Website Demo Request',
+    private_demo_registration: 'Website Demo Registration',
+    quote_request: 'Quote Request',
+    contact: 'Contact Form',
+    digital_marketing_seo: 'Digital Marketing & SEO',
+    consultation: 'Consultation',
+  };
+  const resolvedSource = sanitizeLeadSource(
+    leadSource || (demoInterest ? 'Demo Showcase' : defaultSourceByFormType[resolvedFormType] || 'Direct Traffic')
+  );
   const resolvedInterest = typeof interestSource === 'string' && interestSource.trim()
     ? interestSource.trim().slice(0, 250)
     : (typeof demoInterest === 'string' && demoInterest.trim() ? demoInterest.trim().slice(0, 250) : '');
@@ -1553,13 +1659,15 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     timeline: typeof timeline === 'string' ? timeline.trim().slice(0, 80) : '',
     followUpPreference: typeof followUpPreference === 'string' ? followUpPreference.trim().slice(0, 120) : 'WhatsApp',
     source: resolvedSource,
+    sourcePage: resolvedSourcePage,
+    formType: resolvedFormType,
     interestSource: finalInterestSource,
     utm: sanitizedUtm,
-    landingPage: typeof landingPage === 'string' ? landingPage.trim().slice(0, 300) : '',
+    landingPage: typeof landingPage === 'string' && landingPage.trim() ? landingPage.trim().slice(0, 300) : resolvedSourcePage,
     referrer: typeof referrer === 'string' ? referrer.trim().slice(0, 300) : '',
     status: 'New Lead',
-    consentGiven: true,
-    communicationConsent: true,
+    consentGiven: hasCommConsent || !consentExplicitlyFalse,
+    communicationConsent: hasCommConsent || !consentExplicitlyFalse,
     communicationConsentAt: nowIso,
     marketingConsent: marketingConsent === true,
     marketingConsentAt: marketingConsent === true ? nowIso : undefined,
@@ -1594,6 +1702,9 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     );
   }
 
+  // Ensure durable PostgreSQL flush before replying (serverless-safe)
+  await adminStore.flushToStorage();
+
   // 10. Privacy-safe public response (never return internal admin fields or sensitive data)
   res.status(201).json({
     success: true,
@@ -1612,46 +1723,115 @@ app.post('/api/leads', async (req: Request, res: Response) => {
   });
 });
 
-app.post('/api/inquiry', (req: Request, res: Response) => {
-  const rate = checkPublicFormRateLimit(req, 12, 10 * 60 * 1000);
+app.post('/api/inquiry', async (req: Request, res: Response) => {
+  const maxReqs = process.env.NODE_ENV === 'test' ? 40 : 12;
+  const rate = checkPublicFormRateLimit(req, maxReqs, 10 * 60 * 1000);
   if (!rate.allowed) {
     return res.status(429).json({ success: false, message: 'Terlalu banyak permintaan. Silakan coba beberapa saat lagi.' });
   }
 
-  const { name, email, phone, category, budget, message, company, address, website_url, _hp } = req.body || {};
+  const {
+    name,
+    email,
+    phone,
+    whatsapp,
+    category,
+    industry,
+    budget,
+    message,
+    company,
+    address,
+    leadSource,
+    sourcePage,
+    formType,
+    website_url,
+    _hp,
+  } = req.body || {};
   if ((website_url && String(website_url).trim()) || (_hp && String(_hp).trim())) {
     return res.status(400).json({ success: false, message: 'Permintaan tidak valid.' });
   }
 
-  if (!name || (!phone && !req.body.whatsapp)) {
-    return res.status(400).json({ success: false, message: 'Nama dan Nomor WhatsApp wajib diisi.' });
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  if (!cleanName || cleanName.length < 2 || cleanName.length > 120) {
+    return res.status(400).json({ success: false, message: 'Nama lengkap wajib diisi (2–120 karakter).' });
   }
 
-  const contactPhone = phone || req.body.whatsapp;
+  const cleanEmail = typeof email === 'string' ? email.trim() : '';
+  if (cleanEmail && !isValidEmail(cleanEmail)) {
+    return res.status(400).json({ success: false, message: 'Format email tidak valid.' });
+  }
+
+  const { cleaned: cleanPhone, digits: phoneDigits } = normalizePhoneInput(whatsapp || phone);
+  if (!cleanPhone && !cleanEmail) {
+    return res.status(400).json({ success: false, message: 'Minimal satu kontak (WhatsApp/telepon atau email) wajib diisi.' });
+  }
+  if (cleanPhone && (phoneDigits.length < 8 || phoneDigits.length > 16)) {
+    return res.status(400).json({ success: false, message: 'Format nomor WhatsApp/telepon tidak valid (8–15 digit angka).' });
+  }
+
   const categoryNames: Record<string, string> = {
     'website': 'Website Company Profile',
     'ecommerce': 'E-commerce Website',
     'webapp': 'Custom Website / Web Application',
     'marketplace': 'Custom Website / Web Application',
     'ai-integration': 'Sistem Informasi / Dashboard',
-    'maintenance': 'Website Redesign'
+    'digital-marketing': 'Digital Marketing',
+    'seo': 'SEO Optimization',
+    'maintenance': 'Website Redesign',
   };
 
-  const categoryName = categoryNames[category] || category || 'Custom Website / Web Application';
+  const categoryName = categoryNames[category] || (typeof category === 'string' && category.trim() ? category.trim().slice(0, 120) : 'Custom Website / Web Application');
+  const resolvedSourcePage = sanitizeSourcePage(sourcePage, req);
+  const resolvedFormType = deriveLeadFormType({
+    explicitFormType: formType,
+    serviceInterest: categoryName,
+    leadSource: leadSource || 'Contact Form',
+    sourcePage: resolvedSourcePage,
+  });
+  const resolvedSource = sanitizeLeadSource(leadSource || (resolvedFormType === 'contact' ? 'Contact Form' : 'Consultation'));
+
+  await adminStore.syncFromPostgresIfStale();
+
+  // Deduplication within 60s window
+  const existingDuplicate = adminStore.getAllLeads().find((l) => {
+    const withinWindow = Date.now() - new Date(l.createdAt).getTime() < 60000;
+    if (!withinWindow) return false;
+    const sameName = l.name.toLowerCase() === cleanName.toLowerCase();
+    const sameContact = (cleanPhone && l.whatsapp === cleanPhone) || (cleanEmail && l.email?.toLowerCase() === cleanEmail.toLowerCase());
+    return sameName && Boolean(sameContact);
+  });
+
+  if (existingDuplicate) {
+    return res.status(200).json({
+      success: true,
+      isDuplicateSubmission: true,
+      message: 'Permintaan Anda sudah tercatat sebelumnya. Tim Smart Tech akan segera menghubungi Anda.',
+      data: {
+        id: existingDuplicate.consultationId || existingDuplicate.id,
+        leadId: existingDuplicate.id,
+        status: existingDuplicate.status,
+        createdAt: existingDuplicate.createdAt,
+      },
+    });
+  }
 
   // 1. Sync ke CRM Leads
   const lead = adminStore.createLead({
-    name: String(name).trim(),
-    company: company ? String(company).trim() : '',
+    name: cleanName,
+    company: typeof company === 'string' ? company.trim().slice(0, 200) : '',
+    industry: typeof industry === 'string' ? industry.trim().slice(0, 120) : '',
     serviceInterest: categoryName,
-    requestType: 'Konsultasi Proyek',
-    description: message ? String(message).trim() : '',
-    email: email ? String(email).trim() : '',
-    whatsapp: String(contactPhone).trim(),
-    phone: phone ? String(phone).trim() : '',
-    address: address ? String(address).trim() : '',
-    budget: budget ? String(budget).trim() : 'Belum menentukan',
-    source: 'Consultation',
+    requestType: resolvedFormType === 'contact' ? 'Pertanyaan / Kontak' : 'Konsultasi Proyek',
+    description: typeof message === 'string' ? message.trim().slice(0, 2500) : '',
+    email: cleanEmail,
+    whatsapp: cleanPhone,
+    phone: typeof phone === 'string' ? phone.trim().slice(0, 40) : cleanPhone,
+    address: typeof address === 'string' ? address.trim().slice(0, 300) : '',
+    budget: typeof budget === 'string' ? budget.trim().slice(0, 80) : 'Belum menentukan',
+    source: resolvedSource,
+    sourcePage: resolvedSourcePage,
+    formType: resolvedFormType,
+    landingPage: resolvedSourcePage,
     status: 'New Lead',
     consentGiven: true,
     communicationConsent: true,
@@ -1659,22 +1839,23 @@ app.post('/api/inquiry', (req: Request, res: Response) => {
 
   // 2. Persist in AdminStore Consultation
   const consultation = adminStore.createConsultation({
-    name,
-    email: email || '',
-    phone: contactPhone,
-    company: company || address || '',
-    category: category || 'general',
+    name: cleanName,
+    email: cleanEmail,
+    phone: cleanPhone || '-',
+    company: (typeof company === 'string' ? company.trim() : '') || (typeof address === 'string' ? address.trim() : ''),
+    category: typeof category === 'string' ? category : 'general',
     categoryName,
-    budget: budget || 'Fleksibel',
-    budgetRange: budget ? `Rp ${budget} Juta` : 'Fleksibel',
-    message: message || '-',
-    priority: budget && (budget.includes('30') || budget.includes('50')) ? 'Tinggi' : 'Sedang',
-    status: 'Baru Masuk'
+    budget: typeof budget === 'string' && budget.trim() ? budget.trim() : 'Fleksibel',
+    budgetRange: typeof budget === 'string' && budget.trim() ? `Rp ${budget.trim()} Juta` : 'Fleksibel',
+    message: typeof message === 'string' && message.trim() ? message.trim() : '-',
+    priority: typeof budget === 'string' && (budget.includes('30') || budget.includes('50')) ? 'Tinggi' : 'Sedang',
+    status: 'Baru Masuk',
   }, 'Website Visitor');
 
   adminStore.updateLead(lead.id, { consultationId: consultation.id }, 'System');
+  await adminStore.flushToStorage();
 
-  res.json({
+  res.status(201).json({
     success: true,
     message: 'Permintaan konsultasi berhasil diterima! Tim Smart Tech akan menindaklanjuti dalam 1x24 jam kerja.',
     data: {
@@ -1682,7 +1863,7 @@ app.post('/api/inquiry', (req: Request, res: Response) => {
       leadId: lead.id,
       status: consultation.status,
       createdAt: consultation.createdAt,
-    }
+    },
   });
 });
 
@@ -2200,6 +2381,7 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
 
   // Private Demo Access: registration ALWAYS starts as Pending Approval, codeStatus = Not Issued, accessStatus = Not Granted
+  const resolvedDemoSourcePage = sanitizeSourcePage(body.sourcePage, req) || `/demo/${demo.slug}`;
   const { lead, registration, isRepeatContact } = adminStore.registerDemoAccess({
     fullName,
     email,
@@ -2210,6 +2392,8 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
     selectedService,
     demo,
     demoUrl,
+    sourcePage: resolvedDemoSourcePage,
+    referrer: typeof body.referrer === 'string' ? body.referrer.trim().slice(0, 300) : '',
     visitorKey: cleanVisitorKey,
   });
 
@@ -2688,64 +2872,227 @@ app.post('/api/admin/notifications/mark-read', (req: Request, res: Response) => 
   return res.status(400).json({ success: false, error: 'Parameter id atau all diperlukan' });
 });
 
-// Admin Leads Endpoints
-app.get('/api/admin/leads', (req: Request, res: Response) => {
-  const { search, status, marketing, source, service } = req.query;
+// Admin Leads Endpoints (Protected by global requireAdminAuth middleware)
+app.get('/api/admin/leads', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileLeadsFromPostgres();
+  const { search, status, marketing, source, service, dateFrom, dateTo, from, to, formType } = req.query;
   const list = adminStore.getAllLeads({
-    search: search as string,
-    status: status as string,
-    marketing: marketing as string,
-    source: source as string,
-    service: service as string,
+    search: typeof search === 'string' ? search : undefined,
+    status: typeof status === 'string' ? status : undefined,
+    marketing: typeof marketing === 'string' ? marketing : undefined,
+    source: typeof source === 'string' ? source : undefined,
+    service: typeof service === 'string' ? service : undefined,
+    dateFrom: typeof (dateFrom || from) === 'string' ? String(dateFrom || from) : undefined,
+    dateTo: typeof (dateTo || to) === 'string' ? String(dateTo || to) : undefined,
+    formType: typeof formType === 'string' ? formType : undefined,
   });
-  const uncontactedSet = new Set(['New Lead', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
+  const uncontactedSet = new Set(['New Lead', 'New Demo Request', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
   const uncontacted = list.filter(l => uncontactedSet.has(l.status)).length;
-  res.json({ success: true, total: list.length, uncontacted, data: list });
+  res.json({
+    success: true,
+    total: list.length,
+    uncontacted,
+    filters: adminStore.getLeadFilterOptions(),
+    data: list,
+  });
 });
 
-app.get('/api/admin/leads/:id', (req: Request, res: Response) => {
+// Admin CRM Leads CSV Export (Protected by global requireAdminAuth — MUST be before /api/admin/leads/:id)
+app.get('/api/admin/leads/export', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileLeadsFromPostgres();
+  const { search, status, marketing, source, service, dateFrom, dateTo, from, to, formType } = req.query;
+  const list = adminStore.getAllLeads({
+    search: typeof search === 'string' ? search : undefined,
+    status: typeof status === 'string' ? status : undefined,
+    marketing: typeof marketing === 'string' ? marketing : undefined,
+    source: typeof source === 'string' ? source : undefined,
+    service: typeof service === 'string' ? service : undefined,
+    dateFrom: typeof (dateFrom || from) === 'string' ? String(dateFrom || from) : undefined,
+    dateTo: typeof (dateTo || to) === 'string' ? String(dateTo || to) : undefined,
+    formType: typeof formType === 'string' ? formType : undefined,
+  });
+
+  const headers = [
+    'Lead ID',
+    'Tanggal Masuk',
+    'Nama Lengkap',
+    'Email',
+    'WhatsApp / Telepon',
+    'Perusahaan',
+    'Kategori Bisnis',
+    'Layanan Diminati',
+    'Jenis Permintaan',
+    'Pesan / Kebutuhan',
+    'Sumber Leads',
+    'Halaman Asal',
+    'Status Follow-up',
+    'PIC Sales',
+    'Jadwal Follow-up',
+    'Catatan Terakhir',
+  ];
+
+  const rows = list.map((l) => {
+    const latestNote = Array.isArray(l.notes) && l.notes.length > 0
+      ? `[${l.notes[0].type} - ${l.notes[0].author}] ${l.notes[0].content}`
+      : '';
+    return [
+      l.id,
+      l.createdAt,
+      l.name,
+      l.email || '',
+      l.whatsapp || l.phone || '',
+      l.company || '',
+      l.industry || '',
+      l.serviceInterest || '',
+      l.requestType || '',
+      l.description || '',
+      l.source || '',
+      l.sourcePage || l.landingPage || '',
+      l.status || '',
+      l.assignedMarketing || '',
+      l.nextFollowUpDate || '',
+      latestNote,
+    ]
+      .map(csvEscapeCell)
+      .join(',');
+  });
+
+  const csvBody = '\uFEFF' + [headers.map(csvEscapeCell).join(','), ...rows].join('\r\n');
+  const todayStr = new Date().toISOString().slice(0, 10);
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="smarttech-crm-leads-${todayStr}.csv"`);
+  res.setHeader('Cache-Control', 'no-store');
+  res.status(200).send(csvBody);
+});
+
+app.get('/api/admin/leads/:id', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileLeadsFromPostgres();
   const lead = adminStore.getLeadById(req.params.id as string);
   if (!lead) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
   res.json({ success: true, data: lead });
 });
 
-app.post('/api/admin/leads', (req: Request, res: Response) => {
-  const { name, whatsapp, email } = req.body || {};
-  if (!name || (!whatsapp && !email)) {
-    return res.status(400).json({ success: false, error: 'Nama dan minimal satu kontak (WhatsApp atau Email) wajib diisi.' });
+app.post('/api/admin/leads', async (req: Request, res: Response) => {
+  const { name, whatsapp, email, phone } = req.body || {};
+  const cleanName = typeof name === 'string' ? name.trim() : '';
+  const cleanEmail = typeof email === 'string' ? email.trim() : '';
+  const { cleaned: cleanWa, digits: waDigits } = normalizePhoneInput(whatsapp || phone);
+
+  if (!cleanName || cleanName.length < 2 || cleanName.length > 120) {
+    return res.status(400).json({ success: false, error: 'Nama lengkap wajib diisi (2–120 karakter).' });
   }
-  const actor = (req as any).adminUser?.email || 'Admin';
+  if (!cleanWa && !cleanEmail) {
+    return res.status(400).json({ success: false, error: 'Minimal satu kontak (WhatsApp atau Email) wajib diisi.' });
+  }
+  if (cleanEmail && !isValidEmail(cleanEmail)) {
+    return res.status(400).json({ success: false, error: 'Format email tidak valid.' });
+  }
+  if (cleanWa && (waDigits.length < 8 || waDigits.length > 16)) {
+    return res.status(400).json({ success: false, error: 'Format nomor WhatsApp tidak valid (8–15 digit).' });
+  }
+
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const lead = adminStore.createLead({
     ...req.body,
+    name: cleanName,
+    email: cleanEmail,
+    whatsapp: cleanWa,
+    formType: 'manual',
     source: sanitizeLeadSource(req.body.source || 'Manual'),
+    sourcePage: typeof req.body.sourcePage === 'string' ? req.body.sourcePage.trim().slice(0, 300) : '/admin/crm-leads',
     status: req.body.status && VALID_LEAD_STATUSES.has(req.body.status) ? req.body.status : 'New Lead',
   }, actor);
+  await adminStore.flushToStorage();
   res.status(201).json({ success: true, message: 'Lead berhasil didaftarkan', data: lead });
 });
 
-app.put('/api/admin/leads/:id', (req: Request, res: Response) => {
-  if (req.body?.status && !VALID_LEAD_STATUSES.has(req.body.status)) {
+const handleAdminUpdateLead = async (req: Request, res: Response) => {
+  const body = req.body || {};
+  if (body.status !== undefined && !VALID_LEAD_STATUSES.has(body.status)) {
     return res.status(400).json({ success: false, error: 'Status lead tidak valid.' });
   }
-  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
-  const updated = adminStore.updateLead(req.params.id as string, req.body, actor);
-  if (!updated) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
-  res.json({ success: true, message: 'Data lead berhasil diperbarui', data: updated });
-});
+  if (body.name !== undefined && (typeof body.name !== 'string' || body.name.trim().length < 2 || body.name.trim().length > 120)) {
+    return res.status(400).json({ success: false, error: 'Nama lengkap harus 2–120 karakter.' });
+  }
+  if (body.email !== undefined && typeof body.email === 'string' && body.email.trim() && !isValidEmail(body.email.trim())) {
+    return res.status(400).json({ success: false, error: 'Format email tidak valid.' });
+  }
+  if (body.whatsapp !== undefined && typeof body.whatsapp === 'string' && body.whatsapp.trim()) {
+    const { digits } = normalizePhoneInput(body.whatsapp);
+    if (digits.length < 8 || digits.length > 16) {
+      return res.status(400).json({ success: false, error: 'Format nomor WhatsApp tidak valid (8–15 digit).' });
+    }
+  }
 
-app.post('/api/admin/leads/:id/notes', (req: Request, res: Response) => {
+  const sanitizedUpdate: Partial<Lead> = {};
+  if (typeof body.name === 'string') sanitizedUpdate.name = body.name.trim().slice(0, 120);
+  if (typeof body.email === 'string') sanitizedUpdate.email = body.email.trim().slice(0, 160);
+  if (typeof body.whatsapp === 'string') sanitizedUpdate.whatsapp = normalizePhoneInput(body.whatsapp).cleaned;
+  if (typeof body.phone === 'string') sanitizedUpdate.phone = body.phone.trim().slice(0, 40);
+  if (typeof body.company === 'string') sanitizedUpdate.company = body.company.trim().slice(0, 200);
+  if (typeof body.industry === 'string') sanitizedUpdate.industry = body.industry.trim().slice(0, 120);
+  if (typeof body.serviceInterest === 'string') sanitizedUpdate.serviceInterest = body.serviceInterest.trim().slice(0, 120);
+  if (typeof body.requestType === 'string') sanitizedUpdate.requestType = body.requestType.trim().slice(0, 80);
+  if (typeof body.description === 'string') sanitizedUpdate.description = body.description.trim().slice(0, 2500);
+  if (typeof body.budget === 'string') sanitizedUpdate.budget = body.budget.trim().slice(0, 80);
+  if (typeof body.timeline === 'string') sanitizedUpdate.timeline = body.timeline.trim().slice(0, 80);
+  if (typeof body.followUpPreference === 'string') sanitizedUpdate.followUpPreference = body.followUpPreference.trim().slice(0, 120);
+  if (typeof body.address === 'string') sanitizedUpdate.address = body.address.trim().slice(0, 300);
+  if (typeof body.source === 'string') sanitizedUpdate.source = sanitizeLeadSource(body.source);
+  if (typeof body.sourcePage === 'string') sanitizedUpdate.sourcePage = body.sourcePage.trim().slice(0, 300);
+  if (typeof body.interestSource === 'string') sanitizedUpdate.interestSource = body.interestSource.trim().slice(0, 250);
+  if (body.status) sanitizedUpdate.status = body.status;
+  if (typeof body.assignedMarketing === 'string') sanitizedUpdate.assignedMarketing = body.assignedMarketing.trim().slice(0, 120);
+  if (typeof body.nextFollowUpDate === 'string') sanitizedUpdate.nextFollowUpDate = body.nextFollowUpDate.trim().slice(0, 64);
+  if (typeof body.nextFollowUpTime === 'string') sanitizedUpdate.nextFollowUpTime = body.nextFollowUpTime.trim().slice(0, 32);
+
+  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const updated = adminStore.updateLead(req.params.id as string, sanitizedUpdate, actor);
+  if (!updated) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
+  await adminStore.flushToStorage();
+  res.json({ success: true, message: 'Data lead berhasil diperbarui', data: updated });
+};
+
+app.put('/api/admin/leads/:id', handleAdminUpdateLead);
+app.patch('/api/admin/leads/:id', handleAdminUpdateLead);
+
+app.post('/api/admin/leads/:id/notes', async (req: Request, res: Response) => {
   const { author, type, content } = req.body || {};
   if (!content || typeof content !== 'string' || !content.trim()) {
     return res.status(400).json({ success: false, error: 'Isi catatan tidak boleh kosong.' });
   }
-  const actor = author || (req as any).adminUser?.name || 'Admin';
+  const allowedNoteTypes = new Set(['Telepon', 'WhatsApp', 'Email', 'Meeting', 'Catatan']);
+  const safeType = typeof type === 'string' && allowedNoteTypes.has(type) ? (type as LeadNote['type']) : 'Catatan';
+  const actor = (typeof author === 'string' && author.trim()) || (req as any).adminUser?.name || 'Admin';
   const note = adminStore.addLeadNote(req.params.id as string, {
-    author: actor,
-    type: type || 'Catatan',
-    content: content.trim()
+    author: actor.slice(0, 120),
+    type: safeType,
+    content: content.trim().slice(0, 2000),
   });
   if (!note) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
-  res.json({ success: true, message: 'Catatan follow-up berhasil ditambahkan', data: note });
+  await adminStore.flushToStorage();
+  res.status(201).json({ success: true, message: 'Catatan follow-up berhasil ditambahkan', data: note });
+});
+
+app.post('/api/admin/leads/:id/activities', async (req: Request, res: Response) => {
+  const { action, note, channel, activityType, actor: bodyActor } = req.body || {};
+  if (!action || typeof action !== 'string' || !action.trim()) {
+    return res.status(400).json({ success: false, error: 'Judul aktivitas wajib diisi.' });
+  }
+  const actor = (typeof bodyActor === 'string' && bodyActor.trim()) || (req as any).adminUser?.name || 'Admin';
+  const entry = adminStore.addLeadActivity(req.params.id as string, {
+    user: actor.slice(0, 120),
+    action: action.trim().slice(0, 160),
+    note: typeof note === 'string' ? note.trim().slice(0, 2000) : undefined,
+    channel: typeof channel === 'string' ? channel.trim().slice(0, 32) : undefined,
+    activityType: typeof activityType === 'string' ? (activityType.trim().slice(0, 32) as any) : 'activity',
+  });
+  if (!entry) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
+  await adminStore.flushToStorage();
+  res.status(201).json({ success: true, message: 'Aktivitas komunikasi berhasil dicatat', data: entry });
 });
 
 // ============================================================================
@@ -3457,6 +3804,7 @@ app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) =
       result.success
     );
 
+    await adminStore.flushToStorage();
     return res.json({
       success: result.success,
       mode: result.mode,
@@ -3497,6 +3845,7 @@ app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) =
       emailRes.success
     );
 
+    await adminStore.flushToStorage();
     return res.json({
       success: emailRes.success,
       status: emailRes.status,
@@ -3547,6 +3896,7 @@ app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) =
       }, actor);
     }
 
+    await adminStore.flushToStorage();
     return res.json({
       success: true,
       message: 'Jadwal follow-up berhasil disimpan & disinkronkan ke kalender CRM.',
@@ -3557,10 +3907,11 @@ app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) =
   return res.status(400).json({ success: false, error: 'Kanal follow-up tidak valid (gunakan WhatsApp, Email, atau Schedule).' });
 });
 
-app.post('/api/admin/leads/:id/convert-to-consultation', (req: Request, res: Response) => {
+app.post('/api/admin/leads/:id/convert-to-consultation', async (req: Request, res: Response) => {
   try {
     const actor = (req as any).adminUser?.name || 'Admin';
     const result = adminStore.convertLeadToConsultation(req.params.id as string, actor);
+    await adminStore.flushToStorage();
     res.json({
       success: true,
       message: result.alreadyConverted
@@ -3573,10 +3924,11 @@ app.post('/api/admin/leads/:id/convert-to-consultation', (req: Request, res: Res
   }
 });
 
-app.delete('/api/admin/leads/:id', (req: Request, res: Response) => {
+app.delete('/api/admin/leads/:id', async (req: Request, res: Response) => {
   const actor = (req as any).adminUser?.name || 'Admin';
   const ok = adminStore.deleteLead(req.params.id as string, actor);
   if (!ok) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
+  await adminStore.flushToStorage();
   res.json({ success: true, message: 'Lead berhasil dihapus' });
 });
 

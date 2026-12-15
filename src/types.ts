@@ -34,17 +34,23 @@ export type DemoAccessStatus =
   | 'Revoked'
   | 'Extended';
 
+export type CrmPrimaryLeadStatus =
+  | 'New Lead'
+  | 'Contacted'
+  | 'Follow-up'
+  | 'Negotiation'
+  | 'Won'
+  | 'Lost';
+
 export type LeadStatus =
+  | CrmPrimaryLeadStatus
   | DemoSalesPipelineStatus
   | 'New'
-  | 'New Lead'
   | 'Uncontacted'
   | 'Waiting for Response'
   | 'Consultation Scheduled'
   | 'Consultation Completed'
   | 'Converted'
-  | 'Won'
-  | 'Lost'
   | 'Not Interested'
   | 'Not Qualified'
   // Legacy statuses preserved for backward compatibility with existing records/tests
@@ -57,7 +63,11 @@ export type LeadStatus =
   | 'Menjadi Klien';
 
 export type LeadSourceCategory =
+  | 'Website Demo Request'
   | 'Website Demo Registration'
+  | 'Quote Request'
+  | 'Contact Form'
+  | 'Digital Marketing & SEO'
   | 'Homepage'
   | 'Services'
   | 'Pricing'
@@ -74,6 +84,16 @@ export type LeadSourceCategory =
   | 'Manual'
   | 'Rujukan';
 
+export type LeadFormType =
+  | 'demo_request'
+  | 'private_demo_registration'
+  | 'consultation'
+  | 'quote_request'
+  | 'contact'
+  | 'digital_marketing_seo'
+  | 'manual'
+  | 'other';
+
 export interface LeadUtmParams {
   utm_source?: string;
   utm_medium?: string;
@@ -86,15 +106,20 @@ export interface LeadNote {
   id: string;
   date: string;
   author: string;
-  type: 'Telepon' | 'WhatsApp' | 'Email' | 'Catatan';
+  type: 'Telepon' | 'WhatsApp' | 'Email' | 'Meeting' | 'Catatan';
   content: string;
 }
 
 export interface LeadActivity {
+  id?: string;
+  leadId?: string;
+  activityType?: 'created' | 'status_change' | 'note' | 'follow_up' | 'update' | 'demo' | 'conversion' | 'activity';
+  channel?: string;
   date: string;
   user: string;
   action: string;
   note?: string;
+  metadata?: Record<string, unknown>;
 }
 
 export interface LeadFollowUpRecord {
@@ -126,6 +151,8 @@ export interface Lead {
   timeline?: string;
   followUpPreference?: string;
   source: LeadSourceCategory;
+  sourcePage?: string;
+  formType?: LeadFormType;
   interestSource?: string;
   utm?: LeadUtmParams;
   landingPage?: string;

@@ -14,10 +14,14 @@ import {
   upsertMediaAssetInPostgres,
   deleteMediaAssetInPostgres,
   fetchMediaAssetsFromPostgres,
+  upsertLeadAndActivitiesInPostgres,
+  deleteLeadInPostgres,
+  fetchLeadsAndActivitiesFromPostgres,
 } from './db.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
+  LeadFormType,
   LeadUtmParams,
   LeadNote,
   LeadActivity,
@@ -1078,45 +1082,185 @@ export class AdminStore {
   // ==========================================================================
   // LEADS MANAGEMENT CRUD, FOLLOW-UP & ANALYTICS
   // ==========================================================================
-  public getAllLeads(query?: { status?: string; search?: string; marketing?: string; source?: string; service?: string }): Lead[] {
+  private generateLeadActivityId(): string {
+    return `LACT-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
+  }
+
+  public async reconcileLeadsFromPostgres(): Promise<void> {
+    if (!pool) return;
+    const pgLeads = await fetchLeadsAndActivitiesFromPostgres();
+    if (!pgLeads || !Array.isArray(pgLeads.leads)) return;
+    if (!this.data.leads) this.data.leads = [];
+
+    const existingMap = new Map(this.data.leads.map((l) => [l.id, l]));
+    for (const pgLead of pgLeads.leads) {
+      const local = existingMap.get(pgLead.id);
+      if (!local) {
+        this.data.leads.push(pgLead);
+      } else {
+        const pgUpdated = new Date(pgLead.updatedAt || pgLead.createdAt || 0).getTime();
+        const localUpdated = new Date(local.updatedAt || local.createdAt || 0).getTime();
+        if (pgUpdated >= localUpdated) {
+          Object.assign(local, pgLead);
+        } else if (
+          pgLeads.activitiesByLeadId[pgLead.id] &&
+          pgLeads.activitiesByLeadId[pgLead.id].length > (local.activities?.length || 0)
+        ) {
+          local.activities = pgLeads.activitiesByLeadId[pgLead.id];
+        }
+      }
+    }
+    this.data.leads.sort(
+      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+    );
+  }
+
+  public reloadFromLocalDisk(): void {
+    if (!fs.existsSync(STORE_FILE)) return;
+    try {
+      const raw = fs.readFileSync(STORE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (parsed && Array.isArray(parsed.leads)) {
+        this.data = parsed;
+      }
+    } catch (_) {}
+  }
+
+  public getAllLeads(query?: {
+    status?: string;
+    search?: string;
+    marketing?: string;
+    source?: string;
+    service?: string;
+    dateFrom?: string;
+    dateTo?: string;
+    formType?: string;
+  }): Lead[] {
     let list = [...(this.data.leads || [])];
     if (query?.status && query.status !== 'Semua' && query.status !== 'all') {
-      list = list.filter(l => l.status === query.status);
+      list = list.filter((l) => l.status === query.status);
     }
     if (query?.marketing && query.marketing !== 'Semua' && query.marketing !== 'all') {
-      list = list.filter(l => l.assignedMarketing === query.marketing);
+      list = list.filter((l) => l.assignedMarketing === query.marketing);
     }
     if (query?.source && query.source !== 'Semua' && query.source !== 'all') {
-      list = list.filter(l => l.source === query.source);
+      list = list.filter((l) => l.source === query.source);
     }
     if (query?.service && query.service !== 'Semua' && query.service !== 'all') {
-      list = list.filter(l => l.serviceInterest === query.service);
+      list = list.filter((l) => l.serviceInterest === query.service);
+    }
+    if (query?.formType && query.formType !== 'Semua' && query.formType !== 'all') {
+      list = list.filter((l) => l.formType === query.formType);
+    }
+    if (query?.dateFrom && /^\d{4}-\d{2}-\d{2}$/.test(query.dateFrom.trim())) {
+      const fromMs = new Date(`${query.dateFrom.trim()}T00:00:00.000Z`).getTime();
+      if (!Number.isNaN(fromMs)) {
+        list = list.filter((l) => {
+          const ts = new Date(l.createdAt).getTime();
+          return !Number.isNaN(ts) && ts >= fromMs;
+        });
+      }
+    }
+    if (query?.dateTo && /^\d{4}-\d{2}-\d{2}$/.test(query.dateTo.trim())) {
+      const toMs = new Date(`${query.dateTo.trim()}T23:59:59.999Z`).getTime();
+      if (!Number.isNaN(toMs)) {
+        list = list.filter((l) => {
+          const ts = new Date(l.createdAt).getTime();
+          return !Number.isNaN(ts) && ts <= toMs;
+        });
+      }
     }
     if (query?.search && query.search.trim()) {
       const q = query.search.toLowerCase().trim();
-      list = list.filter(l =>
-        l.name.toLowerCase().includes(q) ||
-        (l.company && l.company.toLowerCase().includes(q)) ||
-        (l.whatsapp && l.whatsapp.toLowerCase().includes(q)) ||
-        (l.phone && l.phone.toLowerCase().includes(q)) ||
-        (l.email && l.email.toLowerCase().includes(q)) ||
-        (l.address && l.address.toLowerCase().includes(q)) ||
-        (l.serviceInterest && l.serviceInterest.toLowerCase().includes(q)) ||
-        (l.industry && l.industry.toLowerCase().includes(q)) ||
-        (l.interestSource && l.interestSource.toLowerCase().includes(q)) ||
-        l.id.toLowerCase().includes(q)
-      );
+      const qDigits = q.replace(/\D/g, '');
+      const qCanonical = qDigits.startsWith('0') ? `62${qDigits.slice(1)}` : qDigits;
+      list = list.filter((l) => {
+        const waDigits = (l.whatsapp || '').replace(/\D/g, '');
+        const waCanonical = waDigits.startsWith('0') ? `62${waDigits.slice(1)}` : waDigits;
+        const phoneDigits = (l.phone || '').replace(/\D/g, '');
+        const phoneCanonical = phoneDigits.startsWith('0') ? `62${phoneDigits.slice(1)}` : phoneDigits;
+        return (
+          l.name.toLowerCase().includes(q) ||
+          (l.company && l.company.toLowerCase().includes(q)) ||
+          (l.whatsapp && l.whatsapp.toLowerCase().includes(q)) ||
+          (qDigits.length >= 4 &&
+            (waDigits.includes(qDigits) ||
+              waCanonical.includes(qCanonical) ||
+              phoneDigits.includes(qDigits) ||
+              phoneCanonical.includes(qCanonical))) ||
+          (l.phone && l.phone.toLowerCase().includes(q)) ||
+          (l.email && l.email.toLowerCase().includes(q)) ||
+          (l.address && l.address.toLowerCase().includes(q)) ||
+          (l.serviceInterest && l.serviceInterest.toLowerCase().includes(q)) ||
+          (l.industry && l.industry.toLowerCase().includes(q)) ||
+          (l.interestSource && l.interestSource.toLowerCase().includes(q)) ||
+          (l.sourcePage && l.sourcePage.toLowerCase().includes(q)) ||
+          l.id.toLowerCase().includes(q)
+        );
+      });
     }
     return list.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   }
 
+  public getLeadFilterOptions(): { sources: string[]; services: string[]; statuses: string[] } {
+    const leads = this.data.leads || [];
+    const sources = new Set<string>([
+      'Website Demo Request',
+      'Website Demo Registration',
+      'Consultation',
+      'Quote Request',
+      'Contact Form',
+      'Digital Marketing & SEO',
+      'Homepage',
+      'Services',
+      'Pricing',
+      'Portfolio',
+      'Demo Showcase',
+      'Direct Traffic',
+      'Google Ads',
+      'Organic Search',
+      'Referral',
+      'Manual',
+      'Other',
+    ]);
+    const services = new Set<string>([
+      'Website Company Profile',
+      'Custom Website / Web Application',
+      'E-commerce Website',
+      'Mobile Application Development',
+      'Sistem Informasi / Dashboard',
+      'Digital Marketing',
+      'SEO Optimization',
+      'Website Redesign',
+      'Website Development',
+    ]);
+    const statuses = new Set<string>([
+      'New Lead',
+      'Contacted',
+      'Follow-up',
+      'Negotiation',
+      'Won',
+      'Lost',
+    ]);
+    for (const l of leads) {
+      if (l.source) sources.add(l.source);
+      if (l.serviceInterest) services.add(l.serviceInterest);
+      if (l.status) statuses.add(l.status);
+    }
+    return {
+      sources: Array.from(sources),
+      services: Array.from(services),
+      statuses: Array.from(statuses),
+    };
+  }
+
   public getLeadById(id: string): Lead | undefined {
-    return (this.data.leads || []).find(l => l.id === id);
+    return (this.data.leads || []).find((l) => l.id === id);
   }
 
   public findLeadBySubmissionId(submissionId: string): Lead | undefined {
     if (!submissionId) return undefined;
-    return (this.data.leads || []).find(l => l.submissionId && l.submissionId === submissionId);
+    return (this.data.leads || []).find((l) => l.submissionId && l.submissionId === submissionId);
   }
 
   public createLead(
@@ -1125,11 +1269,10 @@ export class AdminStore {
     options?: { deferPersist?: boolean }
   ): Lead {
     if (!this.data.leads) this.data.leads = [];
-    const existingNums = this.data.leads
-      .map(l => {
-        const m = l.id.match(/(\d+)$/);
-        return m ? parseInt(m[1], 10) : 0;
-      });
+    const existingNums = this.data.leads.map((l) => {
+      const m = l.id.match(/(\d+)$/);
+      return m ? parseInt(m[1], 10) : 0;
+    });
     const nextNum = Math.max(this.data.leads.length, ...existingNums) + 1;
     const id = `LEAD-${new Date().getFullYear()}-${String(nextNum).padStart(3, '0')}`;
     const now = new Date().toISOString();
@@ -1139,6 +1282,7 @@ export class AdminStore {
         ? Boolean(payload.communicationConsent)
         : payload.consentGiven !== false;
     const marketingConsent = Boolean(payload.marketingConsent);
+    const resolvedSourcePage = (payload.sourcePage || payload.landingPage || '').trim();
 
     const lead: Lead = {
       id,
@@ -1156,9 +1300,11 @@ export class AdminStore {
       timeline: (payload.timeline || '').trim(),
       followUpPreference: (payload.followUpPreference || '').trim(),
       source: (payload.source as LeadSourceCategory) || 'Direct Traffic',
+      sourcePage: resolvedSourcePage,
+      formType: (payload.formType as LeadFormType) || undefined,
       interestSource: (payload.interestSource || '').trim(),
       utm: payload.utm || {},
-      landingPage: (payload.landingPage || '').trim(),
+      landingPage: (payload.landingPage || resolvedSourcePage || '').trim(),
       referrer: (payload.referrer || '').trim(),
       status: (payload.status as LeadStatus) || 'New Lead',
       assignedMarketing: payload.assignedMarketing || 'Belum Ditugaskan',
@@ -1167,11 +1313,15 @@ export class AdminStore {
       notes: payload.notes || [],
       activities: [
         {
+          id: this.generateLeadActivityId(),
+          leadId: id,
+          activityType: 'created',
+          channel: 'Website',
           date: now,
           user: actor,
           action: 'New Lead Masuk',
-          note: `Lead diterima dari sumber "${payload.source || 'Direct Traffic'}"${payload.serviceInterest ? ` • Layanan: ${payload.serviceInterest}` : ''}${payload.interestSource ? ` • Ketertarikan: ${payload.interestSource}` : ''}`
-        }
+          note: `Lead diterima dari sumber "${payload.source || 'Direct Traffic'}"${resolvedSourcePage ? ` (${resolvedSourcePage})` : ''}${payload.serviceInterest ? ` • Layanan: ${payload.serviceInterest}` : ''}${payload.interestSource ? ` • Ketertarikan: ${payload.interestSource}` : ''}`,
+        },
       ],
       followUpHistory: payload.followUpHistory || [],
       consentGiven: communicationConsent,
@@ -1192,7 +1342,7 @@ export class AdminStore {
       accessStatus: payload.accessStatus,
       demoAccessHistory: payload.demoAccessHistory,
       createdAt: now,
-      updatedAt: now
+      updatedAt: now,
     };
 
     this.data.leads.unshift(lead);
@@ -1205,7 +1355,7 @@ export class AdminStore {
       leadId: lead.id,
       leadName: lead.name,
       serviceInterest: lead.serviceInterest || 'Umum',
-      leadSource: lead.source
+      leadSource: lead.source,
     });
 
     const actLog: ActivityLog = {
@@ -1214,7 +1364,7 @@ export class AdminStore {
       user: actor,
       module: 'Lead',
       action: 'New Lead Masuk',
-      details: `${lead.id} - ${lead.name}${lead.company ? ` (${lead.company})` : ''} • Layanan: ${lead.serviceInterest || '-'} • Sumber: ${lead.source}`
+      details: `${lead.id} - ${lead.name}${lead.company ? ` (${lead.company})` : ''} • Layanan: ${lead.serviceInterest || '-'} • Sumber: ${lead.source}`,
     };
     this.data.activityLogs.unshift(actLog);
     if (this.data.activityLogs.length > 200) {
@@ -1245,49 +1395,102 @@ export class AdminStore {
     const prevStatus = lead.status;
     const prevMarketing = lead.assignedMarketing;
     const prevFollowUp = lead.nextFollowUpDate;
+    const trackedFields: Array<{ key: keyof Lead; label: string }> = [
+      { key: 'name', label: 'Nama' },
+      { key: 'email', label: 'Email' },
+      { key: 'whatsapp', label: 'WhatsApp' },
+      { key: 'phone', label: 'Telepon' },
+      { key: 'company', label: 'Perusahaan' },
+      { key: 'industry', label: 'Kategori Bisnis' },
+      { key: 'serviceInterest', label: 'Layanan' },
+      { key: 'requestType', label: 'Jenis Permintaan' },
+      { key: 'budget', label: 'Anggaran' },
+      { key: 'timeline', label: 'Timeline' },
+      { key: 'source', label: 'Sumber' },
+      { key: 'sourcePage', label: 'Halaman Asal' },
+      { key: 'description', label: 'Kebutuhan/Pesan' },
+    ];
+    const changedFieldLabels: string[] = [];
+    for (const f of trackedFields) {
+      if (payload[f.key] !== undefined && String(payload[f.key] ?? '').trim() !== String(lead[f.key] ?? '').trim()) {
+        changedFieldLabels.push(f.label);
+      }
+    }
+
     const now = new Date().toISOString();
 
     // Prevent arbitrary overwrite of immutable identifiers or consent audit logs
     const safeUpdates: Partial<Lead> = { ...payload };
     delete (safeUpdates as any).id;
     delete (safeUpdates as any).createdAt;
+    delete (safeUpdates as any).activities;
+    delete (safeUpdates as any).notes;
+    delete (safeUpdates as any).followUpHistory;
 
     Object.assign(lead, {
       ...safeUpdates,
-      updatedAt: now
+      updatedAt: now,
     });
 
     if (payload.status && payload.status !== prevStatus) {
       lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'status_change',
         date: now,
         user: actor,
         action: 'Perubahan Status',
-        note: `Status diubah dari "${prevStatus}" menjadi "${payload.status}"`
+        note: `Status diubah dari "${prevStatus}" menjadi "${payload.status}"`,
       });
       this.logActivity(actor, 'Lead', 'Perubahan Status Lead', `${lead.id} (${lead.name}): ${prevStatus} -> ${payload.status}`);
     }
 
     if (payload.assignedMarketing && payload.assignedMarketing !== prevMarketing) {
       lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'update',
         date: now,
         user: actor,
         action: 'Penugasan PIC',
-        note: `PIC dialihkan ke ${payload.assignedMarketing}`
+        note: `PIC dialihkan ke ${payload.assignedMarketing}`,
       });
       this.logActivity(actor, 'Lead', 'Penugasan PIC Lead', `${lead.id} (${lead.name}): Ditugaskan ke ${payload.assignedMarketing}`);
     }
 
-    if (payload.nextFollowUpDate && payload.nextFollowUpDate !== prevFollowUp) {
+    if (payload.nextFollowUpDate !== undefined && payload.nextFollowUpDate !== prevFollowUp) {
       lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'follow_up',
+        channel: 'Schedule',
         date: now,
         user: actor,
         action: 'Jadwal Follow-up',
-        note: `Dijadwalkan follow-up pada ${payload.nextFollowUpDate}${payload.nextFollowUpTime ? ` pukul ${payload.nextFollowUpTime}` : ''}`
+        note: payload.nextFollowUpDate
+          ? `Dijadwalkan follow-up pada ${payload.nextFollowUpDate}${payload.nextFollowUpTime ? ` pukul ${payload.nextFollowUpTime}` : ''}`
+          : 'Jadwal follow-up dihapus',
       });
-      this.logActivity(actor, 'Lead', 'Jadwal Follow-up', `${lead.id} (${lead.name}): ${payload.nextFollowUpDate}`);
+      this.logActivity(actor, 'Lead', 'Jadwal Follow-up', `${lead.id} (${lead.name}): ${payload.nextFollowUpDate || 'Dihapus'}`);
+    }
+
+    if (changedFieldLabels.length > 0) {
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'update',
+        date: now,
+        user: actor,
+        action: 'Pembaruan Informasi Lead',
+        note: `Informasi diperbarui: ${changedFieldLabels.join(', ')}`,
+      });
+      this.logActivity(actor, 'Lead', 'Edit Informasi Lead', `${lead.id} (${lead.name}): ${changedFieldLabels.join(', ')}`);
     }
 
     this.saveData();
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
     return lead;
   }
 
@@ -1301,7 +1504,7 @@ export class AdminStore {
       date: now,
       author: notePayload.author || 'Marketing',
       type: notePayload.type || 'Catatan',
-      content: notePayload.content.trim()
+      content: notePayload.content.trim(),
     };
 
     if (!lead.notes) lead.notes = [];
@@ -1309,15 +1512,58 @@ export class AdminStore {
     lead.updatedAt = now;
 
     lead.activities.unshift({
+      id: this.generateLeadActivityId(),
+      leadId: lead.id,
+      activityType: 'note',
+      channel: noteItem.type,
       date: now,
-      user: notePayload.author || 'Marketing',
-      action: `Catatan Follow-up (${notePayload.type})`,
-      note: notePayload.content.slice(0, 120) + (notePayload.content.length > 120 ? '...' : '')
+      user: noteItem.author,
+      action: `Catatan Follow-up (${noteItem.type})`,
+      note: noteItem.content.slice(0, 240) + (noteItem.content.length > 240 ? '...' : ''),
     });
 
     this.saveData();
-    this.logActivity(notePayload.author || 'Marketing', 'Lead', `Catatan ${notePayload.type}`, `${lead.id} (${lead.name}): ${notePayload.content.slice(0, 60)}`);
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
+    this.logActivity(noteItem.author, 'Lead', `Catatan ${noteItem.type}`, `${lead.id} (${lead.name}): ${noteItem.content.slice(0, 60)}`);
     return noteItem;
+  }
+
+  public addLeadActivity(
+    id: string,
+    payload: {
+      user: string;
+      action: string;
+      note?: string;
+      activityType?: LeadActivity['activityType'];
+      channel?: string;
+      metadata?: Record<string, unknown>;
+    }
+  ): LeadActivity | undefined {
+    const lead = this.getLeadById(id);
+    if (!lead) return undefined;
+    const now = new Date().toISOString();
+    const entry: LeadActivity = {
+      id: this.generateLeadActivityId(),
+      leadId: lead.id,
+      activityType: payload.activityType || 'activity',
+      channel: payload.channel,
+      date: now,
+      user: payload.user || 'Admin',
+      action: payload.action.trim(),
+      note: payload.note?.trim() || undefined,
+      metadata: payload.metadata,
+    };
+    if (!Array.isArray(lead.activities)) lead.activities = [];
+    lead.activities.unshift(entry);
+    lead.updatedAt = now;
+    this.saveData();
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
+    this.logActivity(entry.user, 'Lead', entry.action, `${lead.id} (${lead.name})${entry.note ? `: ${entry.note.slice(0, 80)}` : ''}`);
+    return entry;
   }
 
   public addLeadFollowUp(id: string, record: LeadFollowUpRecord, autoMarkContacted = false): LeadFollowUpRecord | undefined {
@@ -1333,23 +1579,34 @@ export class AdminStore {
       const prevStatus = lead.status;
       lead.status = 'Contacted';
       lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'status_change',
+        channel: record.channel,
         date: now,
         user: record.author,
         action: 'Perubahan Status Otomatis',
-        note: `Status diubah dari "${prevStatus}" menjadi "Contacted" setelah follow-up ${record.channel}`
+        note: `Status diubah dari "${prevStatus}" menjadi "Contacted" setelah follow-up ${record.channel}`,
       });
     }
 
     lead.activities.unshift({
+      id: this.generateLeadActivityId(),
+      leadId: lead.id,
+      activityType: 'follow_up',
+      channel: record.channel,
       date: now,
       user: record.author,
       action: `Follow-up ${record.channel} (${record.status})`,
       note: record.subject
         ? `${record.subject} -> ${record.recipient}`
-        : `${record.recipient}: ${record.message.slice(0, 90)}${record.message.length > 90 ? '...' : ''}`
+        : `${record.recipient}: ${record.message.slice(0, 90)}${record.message.length > 90 ? '...' : ''}`,
     });
 
     this.saveData();
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
     this.logActivity(record.author, 'Lead', `Follow-up ${record.channel}`, `${lead.id} (${lead.name}) -> ${record.recipient} [${record.status}]`);
     return record;
   }
@@ -1383,7 +1640,7 @@ export class AdminStore {
         : `Lead dikonversi dari CRM Leads (${lead.source}). Alamat/Domisili: ${lead.address || '-'}. No WA: ${lead.whatsapp}`,
       priority: 'Tinggi',
       status: 'Baru Masuk',
-      assignedTo: lead.assignedMarketing && lead.assignedMarketing !== 'Belum Ditugaskan' ? lead.assignedMarketing : 'Aditya Pratama (Technical Lead)'
+      assignedTo: lead.assignedMarketing && lead.assignedMarketing !== 'Belum Ditugaskan' ? lead.assignedMarketing : 'Aditya Pratama (Technical Lead)',
     }, actor);
 
     const legacyStatuses = new Set(['Baru', 'Belum Dihubungi', 'Sudah Dihubungi', 'Tertarik', 'Follow-up Lagi', 'Tidak Tertarik', 'Menjadi Klien']);
@@ -1391,24 +1648,33 @@ export class AdminStore {
     lead.status = legacyStatuses.has(lead.status) ? 'Tertarik' : 'Consultation Scheduled';
     lead.updatedAt = new Date().toISOString();
     lead.activities.unshift({
+      id: this.generateLeadActivityId(),
+      leadId: lead.id,
+      activityType: 'conversion',
       date: new Date().toISOString(),
       user: actor,
       action: 'Konversi ke Konsultasi',
-      note: `Berhasil diteruskan ke alur konsultasi resmi: ${consultation.id}`
+      note: `Berhasil diteruskan ke alur konsultasi resmi: ${consultation.id}`,
     });
 
     this.saveData();
+    if (pool) {
+      upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
+    }
     this.logActivity(actor, 'Lead', 'Konversi Lead ke Konsultasi', `${lead.name} diteruskan ke Konsultasi ${consultation.id}`);
     return { lead, consultation, alreadyConverted: false };
   }
 
   public deleteLead(id: string, actor = 'Admin'): boolean {
     if (!this.data.leads) return false;
-    const idx = this.data.leads.findIndex(l => l.id === id);
+    const idx = this.data.leads.findIndex((l) => l.id === id);
     if (idx === -1) return false;
 
     const removed = this.data.leads.splice(idx, 1)[0];
     this.saveData();
+    if (pool) {
+      deleteLeadInPostgres(id).catch(() => {});
+    }
     this.logActivity(actor, 'Lead', 'Hapus Data Lead', `Lead ${removed.name} (${removed.id}) dihapus`);
     return true;
   }
@@ -5515,6 +5781,8 @@ export class AdminStore {
     selectedService: string;
     demo: ManagedDemo;
     demoUrl: string;
+    sourcePage?: string;
+    referrer?: string;
     visitorKey: string;
     submittedAtMs?: number;
   }): {
@@ -5578,6 +5846,9 @@ export class AdminStore {
       lead.registrationDate = registrationDate;
       lead.registrationTime = registrationTime;
       lead.accessStatus = 'Not Granted';
+      if (!lead.sourcePage && (params.sourcePage || params.demoUrl)) {
+        lead.sourcePage = params.sourcePage || params.demoUrl;
+      }
       if (!lead.company && params.businessName.trim()) {
         lead.company = params.businessName.trim();
       }
@@ -5592,6 +5863,10 @@ export class AdminStore {
       }
       lead.updatedAt = nowIso;
       lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'demo',
+        channel: 'Private Demo Gate',
         date: nowIso,
         user: 'Demo Access Gate',
         action: 'Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)',
@@ -5624,8 +5899,11 @@ export class AdminStore {
           requestType: `Pengajuan Demo: ${params.demo.name}`,
           description: `Pengajuan akses demo "${params.demo.name}" (${params.demo.id} · ${params.demoUrl}). Status: Pending Approval. Kebutuhan: ${params.selectedService}.`,
           source: 'Website Demo Registration',
+          sourcePage: params.sourcePage || params.demoUrl,
+          formType: 'private_demo_registration',
           interestSource: `${params.demo.id}: ${params.demo.name} (${params.demo.slug})`,
-          landingPage: params.demoUrl,
+          landingPage: params.sourcePage || params.demoUrl,
+          referrer: params.referrer || '',
           status: 'New Demo Request',
           consentGiven: true,
           communicationConsent: true,

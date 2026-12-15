@@ -15,6 +15,7 @@ interface LeadsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
   id?: string;
   preset?: 'all' | 'new' | 'followup';
+  basePath?: '/admin/crm-leads' | '/admin/leads';
   onNavigate: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
@@ -28,27 +29,45 @@ const MARKETING_TEAM = [
   'Dimas Wicaksono',
 ];
 
-export const CRM_LEAD_STATUSES: LeadStatus[] = [
+export const PRIMARY_CRM_STATUSES: LeadStatus[] = [
   'New Lead',
-  'Uncontacted',
   'Contacted',
+  'Follow-up',
+  'Negotiation',
+  'Won',
+  'Lost',
+];
+
+export const EXTENDED_CRM_STATUSES: LeadStatus[] = [
+  'Uncontacted',
   'Waiting for Response',
   'Consultation Scheduled',
   'Consultation Completed',
   'Proposal Sent',
-  'Negotiation',
-  'Won',
-  'Lost',
   'Not Qualified',
+  'New Demo Request',
+  'Demo Access Granted',
+  'Demo Viewed',
+  'Follow-up Required',
+];
+
+export const CRM_LEAD_STATUSES: LeadStatus[] = [
+  ...PRIMARY_CRM_STATUSES,
+  ...EXTENDED_CRM_STATUSES,
 ];
 
 const LEAD_SOURCE_OPTIONS: LeadSourceCategory[] = [
+  'Website Demo Request',
+  'Website Demo Registration',
+  'Consultation',
+  'Quote Request',
+  'Contact Form',
+  'Digital Marketing & SEO',
   'Homepage',
   'Services',
   'Pricing',
   'Portfolio',
   'Demo Showcase',
-  'Consultation',
   'Google Ads',
   'Organic Search',
   'Direct Traffic',
@@ -59,6 +78,7 @@ const LEAD_SOURCE_OPTIONS: LeadSourceCategory[] = [
 const getStatusBadgeClass = (status: LeadStatus) => {
   switch (status) {
     case 'New Lead':
+    case 'New Demo Request':
     case 'Baru':
       return 'bg-blue-100 text-blue-800 border-blue-200';
     case 'Uncontacted':
@@ -67,10 +87,14 @@ const getStatusBadgeClass = (status: LeadStatus) => {
     case 'Contacted':
     case 'Sudah Dihubungi':
       return 'bg-purple-100 text-purple-800 border-purple-200';
+    case 'Follow-up':
+    case 'Follow-up Required':
     case 'Waiting for Response':
     case 'Follow-up Lagi':
       return 'bg-sky-100 text-sky-800 border-sky-200';
     case 'Consultation Scheduled':
+    case 'Demo Access Granted':
+    case 'Demo Viewed':
       return 'bg-indigo-100 text-indigo-800 border-indigo-200';
     case 'Consultation Completed':
     case 'Tertarik':
@@ -80,9 +104,11 @@ const getStatusBadgeClass = (status: LeadStatus) => {
     case 'Negotiation':
       return 'bg-orange-100 text-orange-800 border-orange-200';
     case 'Won':
+    case 'Converted / Won':
     case 'Menjadi Klien':
       return 'bg-emerald-100 text-emerald-800 border-emerald-200';
     case 'Lost':
+    case 'Lost / Not Interested':
       return 'bg-red-100 text-red-700 border-red-200';
     case 'Not Qualified':
     case 'Tidak Tertarik':
@@ -124,6 +150,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   mode,
   id,
   preset = 'all',
+  basePath = '/admin/leads',
   onNavigate,
   onToast,
 }) => {
@@ -137,6 +164,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [marketingFilter, setMarketingFilter] = useState('Semua');
   const [sourceFilter, setSourceFilter] = useState('Semua');
   const [serviceFilter, setServiceFilter] = useState('Semua');
+  const [dateFrom, setDateFrom] = useState('');
+  const [dateTo, setDateTo] = useState('');
+  const [dynamicSources, setDynamicSources] = useState<string[]>([]);
+  const [dynamicServices, setDynamicServices] = useState<string[]>([]);
+  const [exportingCsv, setExportingCsv] = useState(false);
 
   // Digital Follow-up Tabs in Detail View
   const [followUpTab, setFollowUpTab] = useState<'whatsapp' | 'email' | 'schedule' | 'note'>('whatsapp');
@@ -167,6 +199,29 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [savingDetailChanges, setSavingDetailChanges] = useState(false);
   const [convertingToConsultation, setConvertingToConsultation] = useState(false);
 
+  // Edit Lead Info Form State
+  const [editLeadData, setEditLeadData] = useState({
+    name: '',
+    company: '',
+    industry: '',
+    serviceInterest: '',
+    requestType: '',
+    description: '',
+    whatsapp: '',
+    phone: '',
+    email: '',
+    budget: '',
+    timeline: '',
+    followUpPreference: 'WhatsApp',
+    address: '',
+    source: 'Other' as LeadSourceCategory,
+    sourcePage: '',
+    assignedMarketing: 'Belum Ditugaskan',
+    status: 'New Lead' as LeadStatus,
+    nextFollowUpDate: '',
+  });
+  const [savingEditLead, setSavingEditLead] = useState(false);
+
   // New Lead Form State
   const [newLeadData, setNewLeadData] = useState({
     name: '',
@@ -189,20 +244,32 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   });
   const [submittingNewLead, setSubmittingNewLead] = useState(false);
 
+  const buildFilterQueryParams = () => {
+    const params = new URLSearchParams();
+    if (searchQuery.trim()) params.append('search', searchQuery.trim());
+    if (statusFilter !== 'Semua') params.append('status', statusFilter);
+    if (marketingFilter !== 'Semua') params.append('marketing', marketingFilter);
+    if (sourceFilter !== 'Semua') params.append('source', sourceFilter);
+    if (serviceFilter !== 'Semua') params.append('service', serviceFilter);
+    if (dateFrom) params.append('dateFrom', dateFrom);
+    if (dateTo) params.append('dateTo', dateTo);
+    return params;
+  };
+
   const fetchLeads = async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams();
-      if (searchQuery) params.append('search', searchQuery);
-      if (statusFilter !== 'Semua') params.append('status', statusFilter);
-      if (marketingFilter !== 'Semua') params.append('marketing', marketingFilter);
-      if (sourceFilter !== 'Semua') params.append('source', sourceFilter);
-      if (serviceFilter !== 'Semua') params.append('service', serviceFilter);
-
+      const params = buildFilterQueryParams();
       const res = await adminFetch(`/api/admin/leads?${params.toString()}`);
       const data = await res.json();
       if (data.success) {
         setLeads(data.data || []);
+        if (data.filters?.sources && Array.isArray(data.filters.sources)) {
+          setDynamicSources(data.filters.sources);
+        }
+        if (data.filters?.services && Array.isArray(data.filters.services)) {
+          setDynamicServices(data.filters.services);
+        }
       }
     } catch {
       onToast('Error', 'Gagal memuat daftar leads', 'error');
@@ -222,13 +289,33 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         setDetailStatus(lead.status);
         setDetailMarketing(lead.assignedMarketing || 'Belum Ditugaskan');
         setDetailNextFollowUp(lead.nextFollowUpDate || '');
+        setEditLeadData({
+          name: lead.name || '',
+          company: lead.company || '',
+          industry: lead.industry || '',
+          serviceInterest: lead.serviceInterest || '',
+          requestType: lead.requestType || '',
+          description: lead.description || '',
+          whatsapp: lead.whatsapp || '',
+          phone: lead.phone || '',
+          email: lead.email || '',
+          budget: lead.budget || '',
+          timeline: lead.timeline || '',
+          followUpPreference: lead.followUpPreference || 'WhatsApp',
+          address: lead.address || '',
+          source: (lead.source || 'Other') as LeadSourceCategory,
+          sourcePage: lead.sourcePage || lead.landingPage || '',
+          assignedMarketing: lead.assignedMarketing || 'Belum Ditugaskan',
+          status: lead.status,
+          nextFollowUpDate: lead.nextFollowUpDate || '',
+        });
         setWaMessage(buildDefaultWhatsAppTemplate(lead));
         setEmailSubject(buildDefaultEmailSubject(lead));
         setEmailBody(buildDefaultEmailBody(lead));
         setPreparedWaLink(null);
       } else {
         onToast('Error', 'Data lead tidak ditemukan', 'error');
-        onNavigate('/admin/leads');
+        onNavigate(basePath);
       }
     } catch {
       onToast('Error', 'Gagal memuat detail lead', 'error');
@@ -245,11 +332,93 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     } else {
       setLoading(false);
     }
-  }, [mode, id, statusFilter, marketingFilter, sourceFilter, serviceFilter]);
+  }, [mode, id, statusFilter, marketingFilter, sourceFilter, serviceFilter, dateFrom, dateTo]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     fetchLeads();
+  };
+
+  const handleResetFilters = () => {
+    setSearchQuery('');
+    setStatusFilter('Semua');
+    setMarketingFilter('Semua');
+    setSourceFilter('Semua');
+    setServiceFilter('Semua');
+    setDateFrom('');
+    setDateTo('');
+  };
+
+  const handleExportCsv = async () => {
+    if (exportingCsv) return;
+    setExportingCsv(true);
+    try {
+      const params = buildFilterQueryParams();
+      const res = await adminFetch(`/api/admin/leads/export?${params.toString()}`);
+      if (!res.ok) {
+        onToast('Gagal Ekspor CSV', 'Tidak dapat mengunduh data leads saat ini.', 'error');
+        return;
+      }
+      const csvText = await res.text();
+      const blob = new Blob([csvText], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      const stamp = new Date().toISOString().slice(0, 10);
+      link.href = url;
+      link.download = `smarttech-crm-leads-${stamp}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      URL.revokeObjectURL(url);
+      onToast('Ekspor CSV Berhasil', 'File CSV data CRM Leads berhasil diunduh.');
+    } catch {
+      onToast('Error', 'Terjadi kendala saat mengekspor data CSV.', 'error');
+    } finally {
+      setExportingCsv(false);
+    }
+  };
+
+  const handleSaveEditedLead = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!id || !editLeadData.name.trim() || savingEditLead) return;
+    setSavingEditLead(true);
+    try {
+      const res = await adminFetch(`/api/admin/leads/${id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: editLeadData.name.trim(),
+          company: editLeadData.company.trim(),
+          industry: editLeadData.industry.trim(),
+          serviceInterest: editLeadData.serviceInterest.trim(),
+          requestType: editLeadData.requestType.trim(),
+          description: editLeadData.description.trim(),
+          whatsapp: editLeadData.whatsapp.trim(),
+          phone: editLeadData.phone.trim(),
+          email: editLeadData.email.trim(),
+          budget: editLeadData.budget.trim(),
+          timeline: editLeadData.timeline.trim(),
+          followUpPreference: editLeadData.followUpPreference.trim(),
+          address: editLeadData.address.trim(),
+          source: editLeadData.source,
+          sourcePage: editLeadData.sourcePage.trim(),
+          assignedMarketing: editLeadData.assignedMarketing,
+          status: editLeadData.status,
+          nextFollowUpDate: editLeadData.nextFollowUpDate,
+        }),
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        onToast('Berhasil', 'Informasi lead berhasil diperbarui dan dicatat di riwayat aktivitas.');
+        onNavigate(`${basePath}/${id}`);
+      } else {
+        onToast('Peringatan', data.error || 'Gagal memperbarui informasi lead', 'error');
+      }
+    } catch {
+      onToast('Error', 'Gagal menghubungi server', 'error');
+    } finally {
+      setSavingEditLead(false);
+    }
   };
 
   // Digital Follow-up: WhatsApp
@@ -488,7 +657,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         onToast('Berhasil', 'Lead baru berhasil ditambahkan ke CRM');
-        onNavigate('/admin/leads');
+        onNavigate(basePath);
       } else {
         onToast('Peringatan', data.error || 'Gagal membuat lead baru', 'error');
       }
@@ -516,7 +685,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </div>
           <button
             type="button"
-            onClick={() => onNavigate('/admin/leads')}
+            onClick={() => onNavigate(basePath)}
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -690,9 +859,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 onChange={(e) => setNewLeadData({ ...newLeadData, status: e.target.value as LeadStatus })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
-                {CRM_LEAD_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
+                <optgroup label="Status Utama CRM">
+                  {PRIMARY_CRM_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Status Lanjutan">
+                  {EXTENDED_CRM_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </optgroup>
               </select>
             </div>
           </div>
@@ -711,7 +887,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <div className="pt-3 border-t border-neutral-border flex items-center justify-end gap-3">
             <button
               type="button"
-              onClick={() => onNavigate('/admin/leads')}
+              onClick={() => onNavigate(basePath)}
               className="px-4 py-2 rounded-lg border border-neutral-border text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
               Batal
@@ -723,6 +899,264 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             >
               <span className="material-symbols-outlined text-sm">person_add</span>
               <span>{submittingNewLead ? 'Menyimpan...' : 'Simpan Data Lead'}</span>
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
+  // ==========================================================================
+  // VIEW: EDIT LEAD INFORMATION & STATUS (Full Page Route)
+  // ==========================================================================
+  if (mode === 'edit') {
+    if (loading && !selectedLead) {
+      return (
+        <div className="bg-white rounded-xl border border-neutral-border p-10 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
+          <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+          <span>Memuat data lead untuk diedit...</span>
+        </div>
+      );
+    }
+
+    return (
+      <div className="space-y-6">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-border">
+          <div>
+            <h2 className="font-heading font-bold text-2xl text-navy">
+              Edit Informasi Lead {selectedLead ? `— ${selectedLead.name}` : ''}
+            </h2>
+            <p className="text-neutral-muted text-xs">
+              Perbarui data kontak, layanan diminati, kategori bisnis, sumber, dan status follow-up calon pelanggan
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigate(id ? `${basePath}/${id}` : basePath)}
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer self-start"
+          >
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+            <span>Kembali ke Detail</span>
+          </button>
+        </div>
+
+        <form onSubmit={handleSaveEditedLead} className="bg-white rounded-xl border border-neutral-border p-6 shadow-xs max-w-4xl space-y-5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Nama Lengkap <span className="text-red-500">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                value={editLeadData.name}
+                onChange={(e) => setEditLeadData({ ...editLeadData, name: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                Nama Perusahaan / Bisnis
+              </label>
+              <input
+                type="text"
+                value={editLeadData.company}
+                onChange={(e) => setEditLeadData({ ...editLeadData, company: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Email</label>
+              <input
+                type="email"
+                value={editLeadData.email}
+                onChange={(e) => setEditLeadData({ ...editLeadData, email: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Nomor WhatsApp</label>
+              <input
+                type="tel"
+                value={editLeadData.whatsapp}
+                onChange={(e) => setEditLeadData({ ...editLeadData, whatsapp: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Telepon Alternatif</label>
+              <input
+                type="tel"
+                value={editLeadData.phone}
+                onChange={(e) => setEditLeadData({ ...editLeadData, phone: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Kategori Bisnis</label>
+              <input
+                type="text"
+                list="crm-industry-options"
+                value={editLeadData.industry}
+                onChange={(e) => setEditLeadData({ ...editLeadData, industry: e.target.value })}
+                placeholder="Contoh: Retail / E-commerce"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              />
+              <datalist id="crm-industry-options">
+                {INDUSTRY_OPTIONS.map((i) => (
+                  <option key={i} value={i} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Layanan Diminati</label>
+              <input
+                type="text"
+                list="crm-service-options"
+                value={editLeadData.serviceInterest}
+                onChange={(e) => setEditLeadData({ ...editLeadData, serviceInterest: e.target.value })}
+                placeholder="Contoh: Website Company Profile"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              />
+              <datalist id="crm-service-options">
+                {SERVICE_INTEREST_OPTIONS.map((s) => (
+                  <option key={s} value={s} />
+                ))}
+              </datalist>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Jenis Permintaan</label>
+              <input
+                type="text"
+                list="crm-request-type-options"
+                value={editLeadData.requestType}
+                onChange={(e) => setEditLeadData({ ...editLeadData, requestType: e.target.value })}
+                placeholder="Contoh: Minta Demo"
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              />
+              <datalist id="crm-request-type-options">
+                {REQUEST_TYPE_OPTIONS.map((r) => (
+                  <option key={r} value={r} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Status Follow-up CRM</label>
+              <select
+                value={editLeadData.status}
+                onChange={(e) => setEditLeadData({ ...editLeadData, status: e.target.value as LeadStatus })}
+                className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              >
+                <optgroup label="Status Utama CRM">
+                  {PRIMARY_CRM_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </optgroup>
+                <optgroup label="Status Lanjutan / Demo">
+                  {EXTENDED_CRM_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </optgroup>
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">PIC Marketing</label>
+              <select
+                value={editLeadData.assignedMarketing}
+                onChange={(e) => setEditLeadData({ ...editLeadData, assignedMarketing: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              >
+                {MARKETING_TEAM.map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Tanggal Follow-up Berikutnya</label>
+              <input
+                type="date"
+                value={editLeadData.nextFollowUpDate}
+                onChange={(e) => setEditLeadData({ ...editLeadData, nextFollowUpDate: e.target.value })}
+                className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
+              />
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Sumber Lead</label>
+              <select
+                value={editLeadData.source}
+                onChange={(e) => setEditLeadData({ ...editLeadData, source: e.target.value as LeadSourceCategory })}
+                className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+              >
+                {LEAD_SOURCE_OPTIONS.map((src) => (
+                  <option key={src} value={src}>{src}</option>
+                ))}
+              </select>
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Halaman Asal</label>
+              <input
+                type="text"
+                value={editLeadData.sourcePage}
+                onChange={(e) => setEditLeadData({ ...editLeadData, sourcePage: e.target.value })}
+                placeholder="/konsultasi atau /demo/..."
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs font-mono text-navy focus:outline-none focus:border-blue"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1.5">Estimasi Anggaran</label>
+              <input
+                type="text"
+                list="crm-budget-options"
+                value={editLeadData.budget}
+                onChange={(e) => setEditLeadData({ ...editLeadData, budget: e.target.value })}
+                className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy focus:outline-none focus:border-blue"
+              />
+              <datalist id="crm-budget-options">
+                {BUDGET_OPTIONS.map((b) => (
+                  <option key={b} value={b} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div>
+            <label className="block text-xs font-semibold text-navy mb-1.5">Pesan / Kebutuhan Pelanggan</label>
+            <textarea
+              rows={4}
+              value={editLeadData.description}
+              onChange={(e) => setEditLeadData({ ...editLeadData, description: e.target.value })}
+              placeholder="Detail kebutuhan, catatan proyek, atau pertanyaan pelanggan..."
+              className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
+            />
+          </div>
+
+          <div className="pt-3 border-t border-neutral-border flex items-center justify-end gap-3">
+            <button
+              type="button"
+              onClick={() => onNavigate(id ? `${basePath}/${id}` : basePath)}
+              className="px-4 py-2 rounded-lg border border-neutral-border text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
+            >
+              Batal
+            </button>
+            <button
+              type="submit"
+              disabled={savingEditLead}
+              className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-sm">save</span>
+              <span>{savingEditLead ? 'Menyimpan...' : 'Simpan Perubahan Lead'}</span>
             </button>
           </div>
         </form>
@@ -745,7 +1179,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-border">
           <div className="flex items-center gap-3">
             <button
-              onClick={() => onNavigate('/admin/leads')}
+              onClick={() => onNavigate(basePath)}
               className="p-1.5 rounded-lg border border-neutral-border bg-white text-slate-600 hover:text-navy hover:bg-slate-50 transition-colors cursor-pointer"
               title="Kembali ke Daftar Leads"
             >
@@ -779,6 +1213,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onNavigate(`${basePath}/${selectedLead.id}/edit`)}
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-sm">edit</span>
+              <span>Edit Informasi Lead</span>
+            </button>
             {selectedLead.consultationId ? (
               <button
                 type="button"
@@ -858,6 +1300,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <span className="text-neutral-muted">Sumber Lead</span>
                   <span className="font-mono text-navy font-semibold text-right">{selectedLead.source}</span>
                 </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-neutral-muted shrink-0">Halaman Asal</span>
+                  <span className="font-mono text-slate-700 text-right break-all">
+                    {selectedLead.sourcePage || selectedLead.landingPage || '-'}
+                  </span>
+                </div>
                 {selectedLead.interestSource && (
                   <div className="py-2 flex justify-between gap-2">
                     <span className="text-neutral-muted shrink-0">Demo / Konteks Dilihat</span>
@@ -921,16 +1369,23 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    Status Pipeline CRM (11 Tahap)
+                    Status Pipeline CRM
                   </label>
                   <select
                     value={detailStatus}
                     onChange={(e) => setDetailStatus(e.target.value as LeadStatus)}
                     className="w-full px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy focus:outline-none focus:border-blue text-xs"
                   >
-                    {CRM_LEAD_STATUSES.map((s) => (
-                      <option key={s} value={s}>{s}</option>
-                    ))}
+                    <optgroup label="Status Utama CRM">
+                      {PRIMARY_CRM_STATUSES.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </optgroup>
+                    <optgroup label="Status Lanjutan / Demo">
+                      {EXTENDED_CRM_STATUSES.map((s) => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </optgroup>
                   </select>
                 </div>
 
@@ -1242,6 +1697,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           <option value="WhatsApp">WhatsApp Chat</option>
                           <option value="Email">Email</option>
                           <option value="Telepon">Panggilan Telepon</option>
+                          <option value="Meeting">Meeting / Presentasi</option>
                           <option value="Catatan">Catatan Internal</option>
                         </select>
                       </div>
@@ -1377,28 +1833,45 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
             {/* Activity History Timeline */}
             <div className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-3">
-              <h3 className="font-heading font-bold text-sm text-navy">
-                Riwayat Aktivitas &amp; Audit Log
-              </h3>
-              <div className="space-y-2 border-l-2 border-slate-200 ml-2 pl-3 text-xs">
-                {selectedLead.activities?.map((act, idx) => (
-                  <div key={idx} className="relative py-1">
-                    <div className="absolute -left-[19px] top-2.5 w-2.5 h-2.5 rounded-full bg-blue border-2 border-white"></div>
-                    <div className="flex items-center justify-between text-[11px] text-neutral-muted">
-                      <span className="font-medium text-navy">{act.action} — {act.user}</span>
-                      <span className="font-mono">
-                        {new Date(act.date).toLocaleDateString('id-ID', {
-                          day: 'numeric',
-                          month: 'short',
-                          hour: '2-digit',
-                          minute: '2-digit',
-                        })}
-                      </span>
-                    </div>
-                    {act.note && <p className="text-slate-600 mt-0.5">{act.note}</p>}
-                  </div>
-                ))}
+              <div className="flex items-center justify-between">
+                <h3 className="font-heading font-bold text-sm text-navy">
+                  Riwayat Aktivitas &amp; Komunikasi ({selectedLead.activities?.length || 0})
+                </h3>
               </div>
+              {!selectedLead.activities || selectedLead.activities.length === 0 ? (
+                <div className="py-4 text-center text-xs text-neutral-muted">
+                  Belum ada riwayat aktivitas tercatat.
+                </div>
+              ) : (
+                <div className="space-y-2.5 border-l-2 border-slate-200 ml-2 pl-3.5 text-xs">
+                  {selectedLead.activities.map((act, idx) => (
+                    <div key={act.id || idx} className="relative py-1">
+                      <div className="absolute -left-[21px] top-2.5 w-2.5 h-2.5 rounded-full bg-blue border-2 border-white"></div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-neutral-muted">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {act.channel && (
+                            <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue font-mono text-[10px] font-semibold">
+                              {act.channel}
+                            </span>
+                          )}
+                          <span className="font-semibold text-navy">{act.action}</span>
+                          <span className="text-slate-500">— {act.user}</span>
+                        </div>
+                        <span className="font-mono">
+                          {new Date(act.date).toLocaleDateString('id-ID', {
+                            day: 'numeric',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
+                        </span>
+                      </div>
+                      {act.note && <p className="text-slate-600 mt-0.5 leading-relaxed">{act.note}</p>}
+                    </div>
+                  ))}
+                </div>
+              )}
             </div>
           </div>
         </div>
@@ -1411,16 +1884,25 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // ==========================================================================
   const totalLeads = leads.length;
   const uncontactedLeads = leads.filter(
-    (l) => l.status === 'New Lead' || l.status === 'Uncontacted' || l.status === 'Baru' || l.status === 'Belum Dihubungi'
+    (l) =>
+      l.status === 'New Lead' ||
+      l.status === 'New Demo Request' ||
+      l.status === 'Uncontacted' ||
+      l.status === 'Baru' ||
+      l.status === 'Belum Dihubungi'
   ).length;
   const inProgressLeads = leads.filter((l) =>
     [
       'Contacted',
+      'Follow-up',
+      'Follow-up Required',
       'Waiting for Response',
       'Consultation Scheduled',
       'Consultation Completed',
       'Proposal Sent',
       'Negotiation',
+      'Demo Access Granted',
+      'Demo Viewed',
       'Sudah Dihubungi',
       'Tertarik',
       'Follow-up Lagi',
@@ -1428,27 +1910,53 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   ).length;
   const wonLeads = leads.filter((l) => l.status === 'Won' || l.status === 'Menjadi Klien').length;
 
+  const mergedSourceOptions = Array.from(
+    new Set([...LEAD_SOURCE_OPTIONS, ...dynamicSources].filter(Boolean))
+  );
+  const mergedServiceOptions = Array.from(
+    new Set([...SERVICE_INTEREST_OPTIONS, ...dynamicServices].filter(Boolean))
+  );
+  const hasActiveFilters =
+    Boolean(searchQuery.trim()) ||
+    statusFilter !== 'Semua' ||
+    marketingFilter !== 'Semua' ||
+    sourceFilter !== 'Semua' ||
+    serviceFilter !== 'Semua' ||
+    Boolean(dateFrom) ||
+    Boolean(dateTo);
+
   return (
     <div className="space-y-6">
       {/* Page Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-border">
         <div>
           <h2 className="font-heading font-bold text-2xl text-navy">
-            CRM Leads &amp; Follow-up Digital
+            {basePath === '/admin/crm-leads' ? 'CRM & Leads' : 'CRM Leads & Follow-up Digital'}
           </h2>
           <p className="text-neutral-muted text-xs">
-            Kelola leads terkualifikasi dari formulir 2 tahap, lacak sumber trafik, dan lakukan follow-up WhatsApp &amp; Email secara terstruktur
+            Kelola seluruh calon pelanggan dari demo, konsultasi, penawaran harga, kontak, hingga layanan digital marketing secara terpusat
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => onNavigate('/admin/leads/new')}
-          className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-sm">person_add</span>
-          <span>Tambah Lead Manual</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleExportCsv}
+            disabled={exportingCsv}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+          >
+            <span className="material-symbols-outlined text-sm">download</span>
+            <span>{exportingCsv ? 'Mengekspor...' : 'Ekspor CSV'}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => onNavigate(`${basePath}/new`)}
+            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-sm">person_add</span>
+            <span>Tambah Lead Manual</span>
+          </button>
+        </div>
       </div>
 
       {/* KPI Metric Cards */}
@@ -1462,7 +1970,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <span className="font-heading font-bold text-2xl text-amber-600">{uncontactedLeads}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-blue-border/80 bg-blue-soft/30 shadow-xs">
-          <span className="text-blue text-[11px] font-mono block mb-1">PIPELINE AKTIF</span>
+          <span className="text-blue text-[11px] font-mono block mb-1">FOLLOW-UP &amp; NEGOSIASI</span>
           <span className="font-heading font-bold text-2xl text-blue">{inProgressLeads}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/20 shadow-xs">
@@ -1483,75 +1991,117 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama, perusahaan, layanan, email, WhatsApp, atau ID lead..."
+                placeholder="Cari nama, email, nomor WhatsApp, perusahaan, layanan, atau halaman asal..."
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-neutral-border text-xs text-navy focus:outline-none focus:border-blue"
               />
             </div>
-            <button
-              type="submit"
-              className="px-5 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
-            >
-              Cari Leads
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="submit"
+                className="px-5 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+              >
+                Cari Leads
+              </button>
+              {hasActiveFilters && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  Reset
+                </button>
+              )}
+            </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             <select
+              aria-label="Filter Status CRM"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Status (11 Tahap)</option>
-              {CRM_LEAD_STATUSES.map((s) => (
-                <option key={s} value={s}>{s}</option>
-              ))}
+              <option value="Semua">Semua Status</option>
+              <optgroup label="Status Utama CRM">
+                {PRIMARY_CRM_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </optgroup>
+              <optgroup label="Status Lanjutan / Demo">
+                {EXTENDED_CRM_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </optgroup>
             </select>
 
             <select
+              aria-label="Filter Sumber Lead"
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Sumber Lead</option>
-              {LEAD_SOURCE_OPTIONS.map((src) => (
+              <option value="Semua">Semua Sumber</option>
+              {mergedSourceOptions.map((src) => (
                 <option key={src} value={src}>{src}</option>
               ))}
             </select>
 
             <select
+              aria-label="Filter Layanan"
               value={serviceFilter}
               onChange={(e) => setServiceFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Layanan Diminati</option>
-              {SERVICE_INTEREST_OPTIONS.map((srv) => (
+              <option value="Semua">Semua Layanan</option>
+              {mergedServiceOptions.map((srv) => (
                 <option key={srv} value={srv}>{srv}</option>
               ))}
             </select>
 
             <select
+              aria-label="Filter PIC Marketing"
               value={marketingFilter}
               onChange={(e) => setMarketingFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua PIC Marketing</option>
+              <option value="Semua">Semua PIC</option>
               {MARKETING_TEAM.map((m) => (
                 <option key={m} value={m}>{m}</option>
               ))}
             </select>
+
+            <input
+              type="date"
+              aria-label="Filter Dari Tanggal"
+              title="Dari tanggal"
+              value={dateFrom}
+              onChange={(e) => setDateFrom(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
+            />
+
+            <input
+              type="date"
+              aria-label="Filter Sampai Tanggal"
+              title="Sampai tanggal"
+              value={dateTo}
+              onChange={(e) => setDateTo(e.target.value)}
+              className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
+            />
           </div>
         </form>
       </div>
 
       {/* Table / Mobile Card List View */}
       {(() => {
-        const newStatuses = new Set(['New Lead', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
+        const newStatuses = new Set(['New Lead', 'New Demo Request', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
         const followUpStatuses = new Set([
           'New Lead',
+          'New Demo Request',
           'New',
           'Uncontacted',
           'Baru',
           'Belum Dihubungi',
+          'Follow-up',
           'Follow-up Required',
           'Waiting for Response',
           'Follow-up Lagi',
@@ -1581,9 +2131,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     ? 'Tidak ada lead baru yang belum dihubungi saat ini.'
                     : preset === 'followup'
                     ? 'Tidak ada lead yang menunggu follow-up saat ini.'
-                    : searchQuery || statusFilter !== 'Semua' || marketingFilter !== 'Semua' || sourceFilter !== 'Semua' || serviceFilter !== 'Semua'
+                    : hasActiveFilters
                     ? 'Tidak ada data lead yang cocok dengan filter pencarian Anda.'
-                    : 'Belum ada prospek lead yang terdaftar. Permintaan dari formulir 2 tahap website akan masuk ke sini secara otomatis.'}
+                    : 'Belum ada prospek lead yang terdaftar. Permintaan dari seluruh formulir website akan masuk ke sini secara otomatis.'}
                 </p>
               </div>
             ) : (
@@ -1624,17 +2174,24 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               href={`https://wa.me/${waDigits}?text=${encodeURIComponent(buildDefaultWhatsAppTemplate(lead))}`}
                               target="_blank"
                               rel="noopener noreferrer"
-                              className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"
+                              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"
                             >
                               <span>WhatsApp</span>
                             </a>
                           )}
                           <button
                             type="button"
-                            onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                            onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
+                            className="min-h-[42px] inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold cursor-pointer"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`${basePath}/${lead.id}`)}
                             className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
                           >
-                            <span>Detail &amp; Follow-up</span>
+                            <span>Detail</span>
                           </button>
                         </div>
                       </div>
@@ -1700,9 +2257,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             <div className="font-semibold text-navy text-[11px]">
                               {lead.source}
                             </div>
-                            {lead.interestSource && (
-                              <div className="text-[10px] text-blue truncate max-w-[160px]" title={lead.interestSource}>
-                                {lead.interestSource}
+                            {(lead.sourcePage || lead.interestSource) && (
+                              <div
+                                className="text-[10px] text-blue truncate max-w-[160px] font-mono"
+                                title={lead.sourcePage || lead.interestSource}
+                              >
+                                {lead.sourcePage || lead.interestSource}
                               </div>
                             )}
                             <div className="font-mono tabular-nums text-[10px] text-slate-400 mt-0.5">
@@ -1729,14 +2289,25 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             )}
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
-                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
-                            >
-                              <span>Detail &amp; Follow-up</span>
-                              <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                            </button>
+                            <div className="inline-flex items-center gap-1.5">
+                              <button
+                                type="button"
+                                onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold transition-colors cursor-pointer"
+                                title="Edit Informasi Lead"
+                              >
+                                <span className="material-symbols-outlined text-sm">edit</span>
+                                <span>Edit</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => onNavigate(`${basePath}/${lead.id}`)}
+                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
+                              >
+                                <span>Detail</span>
+                                <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                              </button>
+                            </div>
                           </td>
                         </tr>
                       ))}

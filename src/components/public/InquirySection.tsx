@@ -546,15 +546,32 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
 
     try {
       const attribution = getLeadAttribution();
+      const currentSourcePage =
+        typeof window !== 'undefined'
+          ? `${window.location.pathname}${window.location.search}`
+          : attribution.landingPage || '/';
       const resolvedLeadSource = prefillLeadSource || attribution.leadSource;
       const resolvedInterestSource =
         prefillInterestSource || attribution.interestSource || prefillMessage || undefined;
+
+      const reqTypeLower = (formData.requestType || '').toLowerCase();
+      const serviceLower = `${formData.serviceLine || ''} ${formData.serviceInterest || ''}`.toLowerCase();
+      const derivedFormType = reqTypeLower.includes('demo')
+        ? 'demo_request'
+        : reqTypeLower.includes('penawaran') || reqTypeLower.includes('harga') || Boolean(formData.selectedPackage)
+        ? 'quote_request'
+        : serviceLower.includes('digital marketing') || serviceLower.includes('seo') || serviceLower.includes('google ads')
+        ? 'digital_marketing_seo'
+        : currentSourcePage.startsWith('/kontak') || reqTypeLower.includes('informasi')
+        ? 'contact'
+        : 'consultation';
 
       const res = await fetch('/api/leads', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           formVersion: 'v2',
+          formType: derivedFormType,
           submissionId: submissionIdRef.current,
           formLoadedAt: formLoadedAtRef.current,
           website_url: formData.website_url,
@@ -597,6 +614,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           demoInterest: prefillMessage || undefined,
           utm: attribution.utm,
           landingPage: attribution.landingPage,
+          sourcePage: currentSourcePage,
           referrer: attribution.referrer,
         }),
       });
