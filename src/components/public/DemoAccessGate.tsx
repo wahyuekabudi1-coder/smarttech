@@ -73,9 +73,51 @@ interface DemoAccessGateProps {
   slugOrAlias: string;
   demoToken: string | null;
   onTokenIssued: (token: string) => void;
+  onTokenCleared?: () => void;
+  onPrefetchDemo?: (demo: PublicDemoPreview) => void;
   onNavigate: (path: string) => void;
   logoVersion?: number;
   children: (resolvedDemo: PublicDemoPreview) => React.ReactNode;
+}
+
+// Strictly in-memory session cache for active browser tab (never persisted to storage)
+// Eliminates redundant /verify calls when navigating sub-pages inside the same unlocked demo
+interface CachedDemoGrant {
+  demo: PublicDemoPreview;
+  grant: DemoGrantMetadata | null;
+  mode: 'registered' | 'admin_preview';
+  approvedMessage?: string;
+  cachedAtMs: number;
+  expiresAtMs: number | null;
+}
+const VERIFIED_CACHE_TTL_MS = 5 * 60 * 1000;
+const verifiedDemoCache = new Map<string, CachedDemoGrant>();
+
+function getCachedDemoGrant(slugOrAlias: string): CachedDemoGrant | null {
+  const key = slugOrAlias.trim().toLowerCase();
+  const entry = verifiedDemoCache.get(key);
+  if (!entry) return null;
+  const now = Date.now();
+  if (now - entry.cachedAtMs > VERIFIED_CACHE_TTL_MS) {
+    verifiedDemoCache.delete(key);
+    return null;
+  }
+  if (entry.expiresAtMs !== null && entry.expiresAtMs <= now) {
+    verifiedDemoCache.delete(key);
+    return null;
+  }
+  return entry;
+}
+
+function setCachedDemoGrant(slugOrAlias: string, entry: CachedDemoGrant): void {
+  const aliasKey = slugOrAlias.trim().toLowerCase();
+  const canonicalKey = entry.demo.slug.trim().toLowerCase();
+  verifiedDemoCache.set(aliasKey, entry);
+  verifiedDemoCache.set(canonicalKey, entry);
+}
+
+function clearAllCachedDemoGrants(): void {
+  verifiedDemoCache.clear();
 }
 
 const SERVICE_OPTIONS = [
@@ -345,11 +387,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   slugOrAlias,
   demoToken,
   onTokenIssued,
+  onTokenCleared,
+  onPrefetchDemo,
   onNavigate,
   logoVersion = 1,
   children,
 }) => {
   const { lang, isId, bi } = useLanguage();
+  const initialCached = getCachedDemoGrant(slugOrAlias);
   const [status, setStatus] = useState<
     | 'verifying'
     | 'gated'
@@ -363,16 +408,28 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     | 'not_found'
     | 'inactive'
     | 'error'
-  >('verifying');
-  const [gateTab, setGateTab] = useState<'register' | 'redeem'>('register');
-  const [demoInfo, setDemoInfo] = useState<PublicDemoPreview | null>(null);
-  const [accessMode, setAccessMode] = useState<'registered' | 'admin_preview' | null>(null);
-  const [grantInfo, setGrantInfo] = useState<DemoGrantMetadata | null>(null);
+  >(initialCached ? 'granted' : 'verifying');
+  const [gateTab, setGateTab] = useState<'register' | 'redeem'>('redeem');
+  const [demoInfo, setDemoInfo] = useState<PublicDemoPreview | null>(initialCached?.demo || null);
+  const [accessMode, setAccessMode] = useState<'registered' | 'admin_preview' | null>(
+    initialCached?.mode || null
+  );
+  const [grantInfo, setGrantInfo] = useState<DemoGrantMetadata | null>(initialCached?.grant || null);
   const [requestInfo, setRequestInfo] = useState<DemoRequestStatusInfo | null>(null);
   const [expiredInfo, setExpiredInfo] = useState<ExpiredGrantInfo | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
-  const [approvedNoticeText, setApprovedNoticeText] = useState(APPROVED_MESSAGE);
+  const [approvedNoticeText, setApprovedNoticeText] = useState(
+    initialCached?.approvedMessage || APPROVED_MESSAGE
+  );
   const [hidePreviewBar, setHidePreviewBar] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
+
+  // Inline customer identity fields when redeeming Path 1 (DEMO SDI XXX) without prior Request Demo
+  const [showInlineIdentity, setShowInlineIdentity] = useState(false);
+  const [inlineFullName, setInlineFullName] = useState('');
+  const [inlineEmail, setInlineEmail] = useState('');
+  const [inlineWhatsapp, setInlineWhatsapp] = useState('');
+  const [inlineBusinessName, setInlineBusinessName] = useState('');
 
   // Registration Form states
   const [fullName, setFullName] = useState('');
@@ -431,6 +488,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   const visitorKeyRef = useRef<string>(getOrCreateTabVisitorKey());
   const demoTokenRef = useRef<string | null>(demoToken);
   demoTokenRef.current = demoToken;
+  const onPrefetchDemoRef = useRef<((demo: PublicDemoPreview) => void) | undefined>(onPrefetchDemo);
+  onPrefetchDemoRef.current = onPrefetchDemo;
   const lastIssuedTokenRef = useRef<string | null>(null);
   const prevExternalTokenRef = useRef<string | null>(demoToken);
   const verifyAbortRef = useRef<AbortController | null>(null);
@@ -554,74 +613,30 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }
 
         if (json.granted) {
-          // Confirm server-side content authorization endpoint as well
-          const {
-            res: contentRes,
-            data: cJson,
-            isJson: contentIsJson,
-          } = await fetchJsonWithTimeout(
-            `/api/demo-access/content/${encodeURIComponent(resolved.slug)}`,
-            {
-              method: 'GET',
-              credentials: 'include',
-              headers,
-              externalSignal: controller.signal,
-              timeoutMs: DEMO_API_TIMEOUT_MS,
-            }
-          );
+          const resolvedMode: 'registered' | 'admin_preview' = json.mode || 'registered';
+          const resolvedGrant: DemoGrantMetadata | null = json.grant || null;
+          const resolvedMsg = json.approvedMessage || APPROVED_MESSAGE;
 
-          if (seq !== verifySeqRef.current) return;
-
-          if (!contentRes.ok) {
-            if (!contentIsJson || contentRes.status >= 500) {
-              setStatus('error');
-              setStatusMessage(
-                cJson?.error || 'Gagal memuat konten demo dari server. Silakan coba lagi.'
-              );
-              return;
-            }
-            if (cJson?.accessState === 'Awaiting Redemption') {
-              setStatus('awaiting_redemption');
-              return;
-            }
-            if (cJson?.accessState === 'Pending Approval') {
-              setStatus('pending_approval');
-              return;
-            }
-            if (cJson?.accessState === 'Under Review') {
-              setStatus('under_review');
-              return;
-            }
-            if (cJson?.accessState === 'Rejected') {
-              setStatus('rejected');
-              return;
-            }
-            if (cJson?.accessState === 'Expired') {
-              setStatus('expired');
-              return;
-            }
-            if (cJson?.accessState === 'Revoked') {
-              setStatus('revoked');
-              return;
-            }
-            setStatus('gated');
-            return;
+          // Prefetch the actual lazy demo bundle immediately in parallel with state commit
+          if (onPrefetchDemoRef.current) {
+            onPrefetchDemoRef.current(resolved);
           }
 
-          if (!contentIsJson || !cJson?.success) {
-            setStatus('error');
-            setStatusMessage(
-              cJson?.error || 'Respons konten demo dari server tidak valid. Silakan coba lagi.'
-            );
-            return;
-          }
+          setCachedDemoGrant(slugOrAlias, {
+            demo: resolved,
+            grant: resolvedGrant,
+            mode: resolvedMode,
+            approvedMessage: resolvedMsg,
+            cachedAtMs: Date.now(),
+            expiresAtMs: resolvedGrant?.expiresAt ? Date.parse(resolvedGrant.expiresAt) : null,
+          });
 
-          setAccessMode(json.mode || 'registered');
-          setGrantInfo(json.grant || null);
+          setAccessMode(resolvedMode);
+          setGrantInfo(resolvedGrant);
           if (json.approvedMessage) {
             setApprovedNoticeText(json.approvedMessage);
           }
-          if (silent && json.mode === 'registered') {
+          if (silent && resolvedMode === 'registered') {
             setJustGrantedBanner(true);
             window.setTimeout(() => setJustGrantedBanner(false), 7000);
           }
@@ -692,13 +707,28 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   );
 
   useEffect(() => {
+    const cached = getCachedDemoGrant(slugOrAlias);
+    if (cached) {
+      setDemoInfo(cached.demo);
+      setAccessMode(cached.mode);
+      setGrantInfo(cached.grant);
+      setStatus('granted');
+      if (onPrefetchDemoRef.current) {
+        onPrefetchDemoRef.current(cached.demo);
+      }
+      // Revalidate silently in background only if cache is older than 2 minutes
+      if (Date.now() - cached.cachedAtMs > 2 * 60 * 1000) {
+        verifyAccess(undefined, true);
+      }
+      return;
+    }
     verifyAccess();
     return () => {
       if (verifyAbortRef.current) {
         verifyAbortRef.current.abort();
       }
     };
-  }, [verifyAccess]);
+  }, [slugOrAlias, verifyAccess]);
 
   // Trigger re-verification ONLY if demoToken changes externally (never for tokens issued inline by submit/redeem/lookup)
   useEffect(() => {
@@ -710,7 +740,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     verifyAccess(demoToken);
   }, [demoToken, verifyAccess]);
 
-  // Periodic server-clock re-check while viewing an active demo
+  // Periodic server-clock re-check while viewing an active demo (every 3 minutes)
   useEffect(() => {
     if (status !== 'granted' || accessMode !== 'registered' || !demoInfo) return;
     const timer = window.setInterval(async () => {
@@ -722,6 +752,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           { method: 'GET', credentials: 'include', headers, timeoutMs: 8000 }
         );
         if (!res.ok && isJson && json) {
+          clearAllCachedDemoGrants();
           if (json.accessState === 'Expired') setStatus('expired');
           else if (json.accessState === 'Revoked') setStatus('revoked');
           else if (json.accessState === 'Awaiting Redemption') setStatus('awaiting_redemption');
@@ -734,9 +765,42 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       } catch {
         // ignore transient network glitches
       }
-    }, 60 * 1000);
+    }, 3 * 60 * 1000);
     return () => window.clearInterval(timer);
   }, [status, accessMode, demoInfo]);
+
+  const handleLogoutDemo = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SmartTechDemoGate',
+      };
+      if (demoTokenRef.current) headers['X-Demo-Token'] = demoTokenRef.current;
+      await fetchJsonWithTimeout('/api/demo-access/logout', {
+        method: 'POST',
+        credentials: 'include',
+        headers,
+        timeoutMs: 8000,
+        body: JSON.stringify({ slug: demoInfo?.slug || slugOrAlias }),
+      });
+    } catch {
+      // Clear local session state regardless of network failure
+    } finally {
+      clearAllCachedDemoGrants();
+      lastIssuedTokenRef.current = null;
+      demoTokenRef.current = null;
+      if (onTokenCleared) onTokenCleared();
+      setGrantInfo(null);
+      setAccessMode(null);
+      setJustGrantedBanner(false);
+      setShowInlineIdentity(false);
+      setGateTab('redeem');
+      setStatus('gated');
+      setLoggingOut(false);
+    }
+  };
 
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
@@ -926,16 +990,34 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       };
       if (demoTokenRef.current) headers['X-Demo-Token'] = demoTokenRef.current;
 
+      const redeemBody: Record<string, any> = {
+        slug: demoInfo.slug,
+        code: cleanedCode,
+        requestId: requestInfo?.requestId || undefined,
+      };
+      if (
+        showInlineIdentity &&
+        inlineFullName.trim().length >= 2 &&
+        inlineEmail.trim().includes('@') &&
+        inlineWhatsapp.replace(/\D/g, '').length >= 9 &&
+        inlineBusinessName.trim().length >= 2
+      ) {
+        redeemBody.customerInfo = {
+          fullName: inlineFullName.trim(),
+          email: inlineEmail.trim().toLowerCase(),
+          whatsapp: inlineWhatsapp.trim(),
+          businessName: inlineBusinessName.trim(),
+          businessCategory: demoInfo.category,
+          selectedService,
+        };
+      }
+
       const { res, data: rawJson, isJson } = await fetchJsonWithTimeout('/api/demo-access/redeem', {
         method: 'POST',
         credentials: 'include',
         headers,
         timeoutMs: DEMO_API_TIMEOUT_MS,
-        body: JSON.stringify({
-          slug: demoInfo.slug,
-          code: cleanedCode,
-          requestId: requestInfo?.requestId || undefined,
-        }),
+        body: JSON.stringify(redeemBody),
       });
 
       const json = isJson && rawJson ? rawJson : {};
@@ -955,6 +1037,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }
         const errCode = String(json.errorCode || 'invalid');
         const errReason = typeof json.reason === 'string' ? json.reason : undefined;
+        if (errCode === 'request_demo_required') {
+          setShowInlineIdentity(true);
+        }
         const presentation = getRedeemErrorPresentation(
           errCode,
           json.error || '',
@@ -970,13 +1055,29 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         demoTokenRef.current = json.token;
         onTokenIssued(json.token);
       }
+      const resolvedDemo: PublicDemoPreview = json.demo || demoInfo;
       if (json.demo) {
         setDemoInfo(json.demo);
       }
+      if (onPrefetchDemo) {
+        onPrefetchDemo(resolvedDemo);
+      }
+      const resolvedGrant: DemoGrantMetadata | null = json.grant || null;
+      const resolvedNotice = isId ? json.message || APPROVED_MESSAGE : APPROVED_MESSAGE_EN;
+      setCachedDemoGrant(slugOrAlias, {
+        demo: resolvedDemo,
+        grant: resolvedGrant,
+        mode: 'registered',
+        approvedMessage: resolvedNotice,
+        cachedAtMs: Date.now(),
+        expiresAtMs: resolvedGrant?.expiresAt ? Date.parse(resolvedGrant.expiresAt) : null,
+      });
+
       setAccessMode('registered');
-      setGrantInfo(json.grant || null);
-      setApprovedNoticeText(isId ? json.message || APPROVED_MESSAGE : APPROVED_MESSAGE_EN);
+      setGrantInfo(resolvedGrant);
+      setApprovedNoticeText(resolvedNotice);
       setAccessCodeInput('');
+      setShowInlineIdentity(false);
       setJustGrantedBanner(true);
       setStatus('granted');
       window.setTimeout(() => setJustGrantedBanner(false), 8000);
@@ -1142,15 +1243,15 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       <div className="bg-[#171E24] text-white p-5 sm:p-7">
         <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#00D2D3] mb-2">
           <span className="material-symbols-outlined text-base">vpn_key</span>
-          <span>{bi('Verifikasi Akses Privat', 'Private Access Verification')}</span>
+          <span>{bi('Private Demo Access', 'Your Private Demo Access')}</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
-          {bi('Akses Private Demo Anda', 'Your Private Demo Access')}
+          {bi('Private Demo Access', 'Your Private Demo Access')}
         </h2>
         <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
           {bi(
-            'Masukkan kode akses yang diberikan oleh tim Smart Tech untuk mulai menggunakan demo.',
-            'Enter the private access code provided by the Smart Tech team to launch this demo.'
+            'Masukkan kode akses demo yang diberikan oleh SmartTech Digital Indonesia.',
+            'Enter the demo access code provided by SmartTech Digital Indonesia.'
           )}
         </p>
       </div>
@@ -1214,7 +1315,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-sm">edit_document</span>
-                  <span>{bi('Isi Formulir Request Demo Sekarang', 'Fill Request Demo Form Now')}</span>
+                  <span>{bi('Isi Formulir Request Demo Lengkap', 'Open Full Request Demo Form')}</span>
                 </button>
               )}
             </div>
@@ -1242,16 +1343,61 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 setAccessCodeInput(e.target.value.toUpperCase());
                 if (redeemError) setRedeemError(null);
               }}
-              placeholder="ST-XXXX-XXXX-XXXX / DEMO SDI 123"
+              placeholder="DEMO SDI 123 / ST-XXXX-XXXX-XXXX"
               className="w-full min-h-[52px] rounded-xl border-2 border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 px-4 py-3 text-base sm:text-lg font-mono font-bold tracking-[0.14em] text-center uppercase text-[#171E24] placeholder:text-slate-400 placeholder:font-normal placeholder:tracking-normal outline-none transition"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
               {bi(
-                'Kode bersifat unik untuk demo ini, hanya berlaku satu kali aktivasi, dan memulai durasi penggunaan 7 × 24 jam (168 jam) saat berhasil diaktifkan.',
-                'This code is unique to this demo, valid for single activation, and starts your 7 × 24-hour (168-hour) access window once redeemed.'
+                'Mendukung kode resmi DEMO SDI XXX dan kode persetujuan ST-XXXX-XXXX-XXXX. Berlaku satu kali aktivasi untuk sesi privat 7 × 24 jam.',
+                'Supports official DEMO SDI XXX and approved ST-XXXX-XXXX-XXXX codes. Valid for single activation with a 7 × 24-hour private session.'
               )}
             </p>
           </div>
+
+          {showInlineIdentity && (
+            <div className="rounded-xl bg-[#F0F7FF] border border-blue-200 p-4 space-y-3">
+              <div className="text-xs font-bold text-[#171E24]">
+                {bi(
+                  'Lengkapi Identitas Singkat untuk Aktivasi Langsung',
+                  'Complete Quick Identity to Activate Immediately'
+                )}
+              </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <input
+                  type="text"
+                  required
+                  value={inlineFullName}
+                  onChange={(e) => setInlineFullName(e.target.value)}
+                  placeholder={bi('Nama Lengkap *', 'Full Name *')}
+                  className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none focus:border-[#2F70F2]"
+                />
+                <input
+                  type="email"
+                  required
+                  value={inlineEmail}
+                  onChange={(e) => setInlineEmail(e.target.value)}
+                  placeholder={bi('Email Aktif *', 'Active Email *')}
+                  className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none focus:border-[#2F70F2]"
+                />
+                <input
+                  type="tel"
+                  required
+                  value={inlineWhatsapp}
+                  onChange={(e) => setInlineWhatsapp(e.target.value)}
+                  placeholder={bi('Nomor WhatsApp *', 'WhatsApp Number *')}
+                  className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none focus:border-[#2F70F2]"
+                />
+                <input
+                  type="text"
+                  required
+                  value={inlineBusinessName}
+                  onChange={(e) => setInlineBusinessName(e.target.value)}
+                  placeholder={bi('Nama Bisnis / Perusahaan *', 'Business / Company Name *')}
+                  className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none focus:border-[#2F70F2]"
+                />
+              </div>
+            </div>
+          )}
 
           <button
             type="submit"
@@ -1266,7 +1412,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             ) : (
               <>
                 <span className="material-symbols-outlined text-lg shrink-0">lock_open</span>
-                <span>{bi('Aktifkan Demo', 'Activate Demo')}</span>
+                <span>{bi('Masuk Demo', 'Activate Demo')}</span>
               </>
             )}
           </button>
@@ -1393,6 +1539,15 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 className="text-[#00D2D3] hover:underline font-semibold min-h-[32px] inline-flex items-center cursor-pointer"
               >
                 {bi('Konsultasi & Penawaran', 'Consultation & Quote')}
+              </button>
+              <button
+                type="button"
+                onClick={handleLogoutDemo}
+                disabled={loggingOut}
+                className="px-2.5 py-1 rounded-lg bg-white/10 hover:bg-rose-600/80 text-white text-[11px] font-semibold min-h-[32px] inline-flex items-center gap-1 transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <span className="material-symbols-outlined text-sm block">logout</span>
+                <span>{loggingOut ? bi('Keluar...', 'Exiting...') : bi('Keluar Demo', 'Exit Demo')}</span>
               </button>
               <button
                 type="button"
@@ -2051,29 +2206,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               <button
                 type="button"
                 role="tab"
-                aria-selected={gateTab === 'register'}
-                onClick={() => {
-                  setGateTab('register');
-                  setRedeemError(null);
-                }}
-                className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
-                  gateTab === 'register'
-                    ? 'bg-[#2F70F2] text-white shadow-sm'
-                    : 'text-slate-600 hover:bg-slate-50'
-                }`}
-              >
-                <span className="material-symbols-outlined text-base shrink-0">edit_document</span>
-                <span className="truncate">{bi('Ajukan Akses Demo', 'Request Demo Access')}</span>
-              </button>
-              <button
-                type="button"
-                role="tab"
                 aria-selected={gateTab === 'redeem'}
                 onClick={() => {
                   setGateTab('redeem');
                   setSubmitError('');
                 }}
-                className={`min-h-[46px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                className={`min-h-[48px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
                   gateTab === 'redeem'
                     ? 'bg-[#171E24] text-white shadow-sm'
                     : 'text-slate-600 hover:bg-slate-50'
@@ -2081,6 +2219,23 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               >
                 <span className="material-symbols-outlined text-base shrink-0">vpn_key</span>
                 <span className="truncate">{bi('Masukkan Kode Akses', 'Enter Access Code')}</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={gateTab === 'register'}
+                onClick={() => {
+                  setGateTab('register');
+                  setRedeemError(null);
+                }}
+                className={`min-h-[48px] px-3 py-2.5 rounded-xl text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  gateTab === 'register'
+                    ? 'bg-[#2F70F2] text-white shadow-sm'
+                    : 'text-slate-600 hover:bg-slate-50'
+                }`}
+              >
+                <span className="material-symbols-outlined text-base shrink-0">edit_document</span>
+                <span className="truncate">{bi('Ajukan Akses Demo', 'Request Demo Access')}</span>
               </button>
             </div>
 

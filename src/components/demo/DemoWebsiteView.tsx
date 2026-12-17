@@ -1,6 +1,10 @@
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from '../../data/demoWebsites';
-import { getDemoFullProfile } from '../../data/demoFullWebsiteData';
+import type { DemoFullWebsiteProfile } from '../../data/demoFullWebsiteTypes';
+import {
+  getCachedDemoFullProfile,
+  loadDemoFullProfile,
+} from '../../data/demoFullProfileLoader';
 import { buildScopedBrandCssVars, getIndustryBrand } from '../../data/industryBrandConfig';
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
 import {
@@ -10,13 +14,19 @@ import {
   type SimulationSummary,
 } from './shared/DemoPrimitives';
 import { DemoExperienceComposer } from './layouts/DemoExperienceComposer';
-import { DemoCheckoutFlow } from './shared/checkout/DemoCheckoutFlow';
-import { TransactionHistory } from './shared/checkout/TransactionHistory';
 import {
   clearDemoTransactions,
   loadDemoTransactions,
 } from './transactions/transactionStore';
 import type { DemoTransaction } from './transactions/transactionTypes';
+
+// Lazy-load Checkout & History flows only when user opens checkout or transaction history
+const DemoCheckoutFlow = lazy(() =>
+  import('./shared/checkout/DemoCheckoutFlow').then((m) => ({ default: m.DemoCheckoutFlow }))
+);
+const TransactionHistory = lazy(() =>
+  import('./shared/checkout/TransactionHistory').then((m) => ({ default: m.TransactionHistory }))
+);
 
 // Lazy-loaded industry-specific demo modules (10 categories / 24 bespoke business web apps)
 const FashionDemo = lazy(() =>
@@ -142,9 +152,26 @@ export const DemoWebsiteView: React.FC<DemoWebsiteViewProps> = ({
   onConsultFullStack,
 }) => {
   const config: DemoWebsiteConfig = DEMO_WEBSITES[slug] || DEMO_WEBSITES['toko-baju'];
-  const fullProfile = getDemoFullProfile(config.slug);
+  const [fullProfile, setFullProfile] = useState<DemoFullWebsiteProfile | null>(() =>
+    getCachedDemoFullProfile(config.slug)
+  );
   const brand = getIndustryBrand(config.slug);
   const ActiveDemoComponent = DEMO_COMPONENT_MAP[config.slug] || FashionDemo;
+
+  useEffect(() => {
+    let cancelled = false;
+    const cached = getCachedDemoFullProfile(config.slug);
+    if (cached) {
+      setFullProfile(cached);
+      return;
+    }
+    loadDemoFullProfile(config.slug).then((loaded) => {
+      if (!cancelled) setFullProfile(loaded);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [config.slug]);
 
   // Full-page view states (zero blocking modal backdrops)
   const [viewStep, setViewStep] = useState<'catalog' | 'checkout' | 'upselling' | 'history'>(
@@ -249,33 +276,41 @@ export const DemoWebsiteView: React.FC<DemoWebsiteViewProps> = ({
             backgroundColor: brand.palette.isDarkCanvas ? '#F8FAFC' : brand.palette.surfaceAlt,
           }}
         >
-          <TransactionHistory
-            demoSlug={config.slug}
-            businessName={config.businessName}
-            categoryTitle={config.categoryTitle}
-            transactions={historyList}
-            onViewInvoice={(tx) => {
-              setSelectedTx(tx);
-              setCheckoutInitialMode('invoice');
-              setViewStep('upselling');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onResumeTransaction={(tx) => {
-              setSelectedTx(tx);
-              setCheckoutInitialMode('checkout');
-              setViewStep('checkout');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-            onClearHistory={() => {
-              clearDemoTransactions(config.slug);
-              setHistoryList([]);
-              showNotification(`Riwayat transaksi simulasi ${config.businessName} dibersihkan.`);
-            }}
-            onBackToDemo={() => {
-              setViewStep('catalog');
-              window.scrollTo({ top: 0, behavior: 'smooth' });
-            }}
-          />
+          <Suspense
+            fallback={
+              <div className="max-w-3xl mx-auto py-16 text-center text-sm text-slate-500">
+                Memuat riwayat transaksi...
+              </div>
+            }
+          >
+            <TransactionHistory
+              demoSlug={config.slug}
+              businessName={config.businessName}
+              categoryTitle={config.categoryTitle}
+              transactions={historyList}
+              onViewInvoice={(tx) => {
+                setSelectedTx(tx);
+                setCheckoutInitialMode('invoice');
+                setViewStep('upselling');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onResumeTransaction={(tx) => {
+                setSelectedTx(tx);
+                setCheckoutInitialMode('checkout');
+                setViewStep('checkout');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+              onClearHistory={() => {
+                clearDemoTransactions(config.slug);
+                setHistoryList([]);
+                showNotification(`Riwayat transaksi simulasi ${config.businessName} dibersihkan.`);
+              }}
+              onBackToDemo={() => {
+                setViewStep('catalog');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              }}
+            />
+          </Suspense>
 
           <div className="max-w-5xl mx-auto rounded-2xl bg-navy text-white p-6 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
             <p className="text-xs sm:text-sm text-slate-200 max-w-2xl leading-relaxed">
@@ -300,29 +335,48 @@ export const DemoWebsiteView: React.FC<DemoWebsiteViewProps> = ({
           </div>
         </main>
       ) : viewStep === 'checkout' || viewStep === 'upselling' ? (
-        <DemoCheckoutFlow
-          key={`${config.slug}-${selectedTx?.id || 'new'}-${checkoutInitialMode}`}
-          config={config}
-          draftSummary={draftSummary}
-          initialTransaction={selectedTx}
-          initialViewMode={
-            viewStep === 'upselling'
-              ? checkoutInitialMode === 'invoice'
-                ? 'invoice'
-                : 'result'
-              : 'checkout'
+        <Suspense
+          fallback={
+            <div className="flex-1 flex flex-col items-center justify-center py-24 px-4 text-center space-y-3">
+              <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-blue animate-spin" />
+              <div className="text-sm font-bold">Memuat Halaman Checkout...</div>
+            </div>
           }
-          historyCount={historyList.length}
-          onBackToDemo={() => {
-            setViewStep('catalog');
-            window.scrollTo({ top: 0, behavior: 'smooth' });
-          }}
-          onOpenHistory={handleOpenHistory}
-          onTransactionRecorded={handleTransactionRecorded}
-          onPaidReached={handlePaidReached}
-          onConsult={handleConsult}
-          onNotify={showNotification}
-        />
+        >
+          <DemoCheckoutFlow
+            key={`${config.slug}-${selectedTx?.id || 'new'}-${checkoutInitialMode}`}
+            config={config}
+            draftSummary={draftSummary}
+            initialTransaction={selectedTx}
+            initialViewMode={
+              viewStep === 'upselling'
+                ? checkoutInitialMode === 'invoice'
+                  ? 'invoice'
+                  : 'result'
+                : 'checkout'
+            }
+            historyCount={historyList.length}
+            onBackToDemo={() => {
+              setViewStep('catalog');
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            onOpenHistory={handleOpenHistory}
+            onTransactionRecorded={handleTransactionRecorded}
+            onPaidReached={handlePaidReached}
+            onConsult={handleConsult}
+            onNotify={showNotification}
+          />
+        </Suspense>
+      ) : !fullProfile ? (
+        <div className="flex-1 flex flex-col items-center justify-center py-24 px-4 text-center space-y-3">
+          <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-blue animate-spin" />
+          <div className="text-sm font-bold">
+            Menyiapkan Pengalaman {config.businessName}...
+          </div>
+          <div className="text-xs opacity-70">
+            {config.categoryTitle} · {config.industryLabel}
+          </div>
+        </div>
       ) : (
         /* 24 Unique Industry-Specific Website Experiences: Bespoke Header -> Bespoke Hero -> Custom IA Section Order (with live interactive workspace) -> Bespoke Reviews -> Bespoke Footer */
         <DemoExperienceComposer

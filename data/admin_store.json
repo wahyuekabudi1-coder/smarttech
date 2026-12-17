@@ -20351,6 +20351,174 @@
   ],
   "activityLogs": [
     {
+      "id": "LOG-mxrqjmal-ivmy",
+      "timestamp": "2026-12-17T15:49:59.325Z",
+      "user": "Hendra Gunawan",
+      "module": "Demo",
+      "action": "Aktivasi Demo Instan via Kode Pemilik",
+      "details": "DREQ-2026-0019 (TumpangGo — Local Business Super App): kode DEMO SDI 286 digunakan oleh Hendra Gunawan (hendra@gunawanbistro.id). Sesi DSESS-MXRQJM9U-BBAD741D aktif hingga 24 Des 2026, 22.49 WIB."
+    },
+    {
+      "id": "LOG-mxrqjm6d-tu8z",
+      "timestamp": "2026-12-17T15:49:59.173Z",
+      "user": "Rina Kusuma",
+      "module": "Demo",
+      "action": "Aktivasi Demo Instan via Kode Pemilik",
+      "details": "DREQ-2026-0016 (TumpangGo — Local Business Super App): kode DEMO SDI 381 digunakan oleh Rina Kusuma (rina@kusumabutik.co.id). Sesi DSESS-MXRQJM50-BB6BE885 aktif hingga 24 Des 2026, 22.49 WIB."
+    },
+    {
+      "id": "LOG-mxrqjm2q-t7ai",
+      "timestamp": "2026-12-17T15:49:59.042Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 602"
+    },
+    {
+      "id": "LOG-mxrqjm1f-0pbj",
+      "timestamp": "2026-12-17T15:49:58.995Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 271"
+    },
+    {
+      "id": "LOG-mxrqjm0d-k5nd",
+      "timestamp": "2026-12-17T15:49:58.957Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 796"
+    },
+    {
+      "id": "LOG-mxrqjlz5-ggvf",
+      "timestamp": "2026-12-17T15:49:58.913Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 776"
+    },
+    {
+      "id": "LOG-mxrqjlxo-cjks",
+      "timestamp": "2026-12-17T15:49:58.860Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 431"
+    },
+    {
+      "id": "LOG-mxrqjlwk-zlit",
+      "timestamp": "2026-12-17T15:49:58.820Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 190"
+    },
+    {
+      "id": "LOG-mxrqjlvd-dkh1",
+      "timestamp": "2026-12-17T15:49:58.777Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 351"
+    },
+    {
+      "id": "LOG-mxrqjltz-mzcy",
+      "timestamp": "2026-12-17T15:49:58.727Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 285"
+    },
+    {
+      "id": "LOG-mxrqjlsy-8kue",
+      "timestamp": "2026-12-17T15:49:58.690Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 286"
+    },
+    {
+      "id": "LOG-mxrqjlrw-ylfy",
+      "timestamp": "2026-12-17T15:49:58.652Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 381"
+    },
+    {
+      "id": "LOG-mxrqi62e-t2xs",
+      "timestamp": "2026-12-17T15:48:51.637Z",
+      "user": "Demo Access Gate",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-126 - Dewi Anggraini (Atelier Dewi) • Layanan: Website Development • Sumber: Website Demo Registration"
+    },
+    {
+      "id": "LOG-mxrqi61i-0np7",
+      "timestamp": "2026-12-17T15:48:51.606Z",
+      "user": "Race Customer 1",
+      "module": "Demo",
+      "action": "Aktivasi Demo Instan via Kode Pemilik",
+      "details": "DREQ-2026-0014 (TumpangGo — Local Business Super App): kode DEMO SDI 156 digunakan oleh Race Customer 1 (race1@example.com). Sesi DSESS-MXRQI606-70834600 aktif hingga 24 Des 2026, 22.48 WIB."
+    },
+    {
+      "id": "LOG-mxrqi606-a1pu",
+      "timestamp": "2026-12-17T15:48:51.558Z",
+      "user": "Demo Access Gate",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-125 - Race Customer 1 (PT Race Satu) • Layanan: Demo Aplikasi · Local Super App • Sumber: Website Demo Registration"
+    },
+    {
+      "id": "LOG-mxrqi5ys-8hfa",
+      "timestamp": "2026-12-17T15:48:51.508Z",
+      "user": "Rina Wijaya",
+      "module": "Demo",
+      "action": "Aktivasi Demo Instan via Kode Pemilik",
+      "details": "DREQ-2026-0013 (Fashion & Clothing Store — AURA Atelier): kode DEMO SDI 864 digunakan oleh Rina Wijaya (rina.strict@example.com). Sesi DSESS-MXRQI5WK-740A92EC aktif hingga 24 Des 2026, 22.48 WIB."
+    },
+    {
+      "id": "LOG-mxrqi5wo-n5h0",
+      "timestamp": "2026-12-17T15:48:51.431Z",
+      "user": "Demo Access Gate",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-124 - Rina Wijaya (PT Busana Nusantara) • Layanan: Retail & E-commerce • Sumber: Website Demo Registration"
+    },
+    {
+      "id": "LOG-mxrqi5ve-w4er",
+      "timestamp": "2026-12-17T15:48:51.386Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 156"
+    },
+    {
+      "id": "LOG-mxrqi5u6-vxq4",
+      "timestamp": "2026-12-17T15:48:51.343Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 625"
+    },
+    {
+      "id": "LOG-mxrqi5t3-fvaf",
+      "timestamp": "2026-12-17T15:48:51.303Z",
+      "user": "Administrator Smart Tech",
+      "module": "Demo",
+      "action": "Generate Kode Demo Cepat",
+      "details": "Membuat kode demo cepat sekali pakai: DEMO SDI 864"
+    },
+    {
+      "id": "LOG-mxrpufws-gjg6",
+      "timestamp": "2026-12-17T15:30:24.651Z",
+      "user": "Demo Access Gate",
+      "module": "Lead",
+      "action": "New Lead Masuk",
+      "details": "LEAD-2026-123 - Bench User (PT Bench) • Layanan: Website Development • Sumber: Website Demo Registration"
+    },
+    {
       "id": "LOG-mxrnao8z-6t1t",
       "timestamp": "2026-12-17T14:19:03.107Z",
       "user": "Siti Rahma",
@@ -21781,174 +21949,6 @@
       "module": "Consultation",
       "action": "Buat Konsultasi Baru",
       "details": "CNS-2026-117: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxor43tw-yadc",
-      "timestamp": "2026-12-15T13:42:36.644Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxor43sz-6lxv",
-      "timestamp": "2026-12-15T13:42:36.611Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxor43sp-5b3s",
-      "timestamp": "2026-12-15T13:42:36.601Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxor43sf-jld8",
-      "timestamp": "2026-12-15T13:42:36.591Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-099 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
-    },
-    {
-      "id": "LOG-mxor43s3-pfix",
-      "timestamp": "2026-12-15T13:42:36.579Z",
-      "user": "Website Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-099 - Ir. Rahmat Hidayat • Layanan: - • Sumber: Website"
-    },
-    {
-      "id": "LOG-mxor43oa-sj3l",
-      "timestamp": "2026-12-15T13:42:36.442Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-61: Hospital Information & Telemedicine Platform (Selesai)"
-    },
-    {
-      "id": "LOG-mxor43np-ommt",
-      "timestamp": "2026-12-15T13:42:36.421Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Update Tagihan",
-      "details": "INV-2026-122: Status Lunas"
-    },
-    {
-      "id": "LOG-mxor43n1-vf9h",
-      "timestamp": "2026-12-15T13:42:36.397Z",
-      "user": "Admin",
-      "module": "Invoice",
-      "action": "Buat Tagihan Baru",
-      "details": "INV-2026-122: Pelunasan Akhir (50%) & BAST Serah Terima (Rp 25.000.000)"
-    },
-    {
-      "id": "LOG-mxor43ma-irsa",
-      "timestamp": "2026-12-15T13:42:36.370Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Update Proyek",
-      "details": "PRJ-2026-61: Hospital Information & Telemedicine Platform (Pengerjaan)"
-    },
-    {
-      "id": "LOG-mxor43lf-5ytl",
-      "timestamp": "2026-12-15T13:42:36.339Z",
-      "user": "Admin",
-      "module": "Project",
-      "action": "Proyek Dibuat dari Proposal",
-      "details": "Proposal PROP-2026-063 -> Proyek PRJ-2026-61 & Invoice INV-2026-121"
-    },
-    {
-      "id": "LOG-mxor43ko-agq1",
-      "timestamp": "2026-12-15T13:42:36.312Z",
-      "user": "Admin",
-      "module": "Proposal",
-      "action": "Buat Proposal Baru",
-      "details": "PROP-2026-063: Hospital Information & Telemedicine Platform (Rp 50.000.000)"
-    },
-    {
-      "id": "LOG-mxor43j9-f03h",
-      "timestamp": "2026-12-15T13:42:36.261Z",
-      "user": "Admin",
-      "module": "Client",
-      "action": "Tambah Klien Baru",
-      "details": "CLI-062: Dr. Hendra Gunawan (PT Medika Inovasi Digital)"
-    },
-    {
-      "id": "LOG-mxor43ip-vede",
-      "timestamp": "2026-12-15T13:42:36.241Z",
-      "user": "Website Visitor",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-116: Dr. Hendra Gunawan (Aplikasi Bisnis / Internal Tool)"
-    },
-    {
-      "id": "LOG-mxolgbaa-z0ae",
-      "timestamp": "2026-12-15T11:04:08.482Z",
-      "user": "Smart Tech System",
-      "module": "Lead",
-      "action": "Follow-up ConfirmationEmail",
-      "details": "LEAD-2026-098 (Smoke Test Client) -> smoke@test.id [queued_local]"
-    },
-    {
-      "id": "LOG-mxolgb9t-zkf4",
-      "timestamp": "2026-12-15T11:04:08.465Z",
-      "user": "Website Lead Form",
-      "module": "Lead",
-      "action": "New Lead Masuk",
-      "details": "LEAD-2026-098 - Smoke Test Client • Layanan: - • Sumber: Demo Showcase"
-    },
-    {
-      "id": "LOG-mxolg9mo-7v58",
-      "timestamp": "2026-12-15T11:04:06.336Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Konversi Lead ke Konsultasi",
-      "details": "Ir. Rahmat Hidayat diteruskan ke Konsultasi CNS-2026-115"
-    },
-    {
-      "id": "LOG-mxolg9lv-ozl4",
-      "timestamp": "2026-12-15T11:04:06.307Z",
-      "user": "Sarah Wijaya",
-      "module": "Consultation",
-      "action": "Buat Konsultasi Baru",
-      "details": "CNS-2026-115: Ir. Rahmat Hidayat (Aplikasi Bisnis & Rekayasa Sistem)"
-    },
-    {
-      "id": "LOG-mxolg9lj-rpc0",
-      "timestamp": "2026-12-15T11:04:06.295Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Catatan WhatsApp",
-      "details": "LEAD-2026-097 (Ir. Rahmat Hidayat): Calon pelanggan berminat membuat sistem logistik terpadu dan"
-    },
-    {
-      "id": "LOG-mxolg9ky-0efl",
-      "timestamp": "2026-12-15T11:04:06.274Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Jadwal Follow-up",
-      "details": "LEAD-2026-097 (Ir. Rahmat Hidayat): 2026-10-25"
-    },
-    {
-      "id": "LOG-mxolg9kr-cs1s",
-      "timestamp": "2026-12-15T11:04:06.267Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Penugasan PIC Lead",
-      "details": "LEAD-2026-097 (Ir. Rahmat Hidayat): Ditugaskan ke Sarah Wijaya"
-    },
-    {
-      "id": "LOG-mxolg9kk-apjm",
-      "timestamp": "2026-12-15T11:04:06.260Z",
-      "user": "Sarah Wijaya",
-      "module": "Lead",
-      "action": "Perubahan Status Lead",
-      "details": "LEAD-2026-097 (Ir. Rahmat Hidayat): Baru -> Sudah Dihubungi"
     }
   ],
   "settings": {
@@ -22010,12 +22010,32 @@
       "utm": {},
       "landingPage": "/demo/tumpanggo",
       "referrer": "",
-      "status": "New Demo Request",
+      "status": "Demo Viewed",
       "assignedMarketing": "Belum Ditugaskan",
       "nextFollowUpDate": "",
       "nextFollowUpTime": "",
       "notes": [],
       "activities": [
+        {
+          "id": "LACT-mxrqjm9v-f5e30fe8",
+          "leadId": "LEAD-2026-122",
+          "activityType": "demo",
+          "channel": "Owner Quick Demo Code",
+          "date": "2026-12-17T15:49:59.298Z",
+          "user": "Owner Quick Demo Gate",
+          "action": "Akses Demo Instan Diaktifkan (DEMO SDI 286)",
+          "note": "Kode: DEMO SDI 286 | Pelanggan: Hendra Gunawan (hendra@gunawanbistro.id, WA: 081333334444, Bisnis: Gunawan Bistro) | Demo: \"TumpangGo — Local Business Super App\" (DREQ-2026-0019) | Waktu pakai: 17 Des 2026, 22.49 WIB | Status akses: Active (berlaku hingga 24 Des 2026, 22.49 WIB)."
+        },
+        {
+          "id": "LACT-mxrqjm95-df2b98f4",
+          "leadId": "LEAD-2026-122",
+          "activityType": "demo",
+          "channel": "Private Demo Gate",
+          "date": "2026-12-17T15:49:59.273Z",
+          "user": "Demo Access Gate",
+          "action": "Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)",
+          "note": "Prospek terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0019). Status: Pending Approval."
+        },
         {
           "id": "LACT-mxrnao7r-700bb738",
           "leadId": "LEAD-2026-122",
@@ -22035,11 +22055,22 @@
       "demoId": "DEMO026",
       "demoName": "TumpangGo — Local Business Super App",
       "demoSlug": "tumpanggo",
-      "demoUrl": "http://127.0.0.1:25195/demo/tumpanggo",
+      "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
-      "registrationTime": "14:19:03",
-      "accessStatus": "Not Granted",
+      "registrationTime": "15:49:59",
+      "accessStatus": "Active",
       "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0019",
+          "demoId": "DEMO026",
+          "demoName": "TumpangGo — Local Business Super App",
+          "demoSlug": "tumpanggo",
+          "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
+          "registeredAt": "2026-12-17T15:49:59.273Z",
+          "selectedService": "Website Development",
+          "grantedAt": "2026-12-17T15:49:59.298Z",
+          "expiresAt": "2026-12-24T15:49:59.298Z"
+        },
         {
           "registrationId": "DREQ-2026-0011",
           "demoId": "DEMO026",
@@ -22051,7 +22082,7 @@
         }
       ],
       "createdAt": "2026-12-17T14:19:03.063Z",
-      "updatedAt": "2026-12-17T14:19:03.063Z"
+      "updatedAt": "2026-12-17T15:49:59.298Z"
     },
     {
       "id": "LEAD-2026-121",
@@ -22082,6 +22113,16 @@
       "notes": [],
       "activities": [
         {
+          "id": "LACT-mxrqjm8f-610dabb9",
+          "leadId": "LEAD-2026-121",
+          "activityType": "demo",
+          "channel": "Private Demo Gate",
+          "date": "2026-12-17T15:49:59.247Z",
+          "user": "Demo Access Gate",
+          "action": "Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)",
+          "note": "Prospek terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0018). Status: Pending Approval."
+        },
+        {
           "id": "LACT-mxrnao8d-17fd06d0",
           "leadId": "LEAD-2026-121",
           "activityType": "demo",
@@ -22110,11 +22151,20 @@
       "demoId": "DEMO026",
       "demoName": "TumpangGo — Local Business Super App",
       "demoSlug": "tumpanggo",
-      "demoUrl": "http://127.0.0.1:25195/demo/tumpanggo",
+      "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
-      "registrationTime": "14:19:03",
-      "accessStatus": "Active",
+      "registrationTime": "15:49:59",
+      "accessStatus": "Not Granted",
       "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0018",
+          "demoId": "DEMO026",
+          "demoName": "TumpangGo — Local Business Super App",
+          "demoSlug": "tumpanggo",
+          "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
+          "registeredAt": "2026-12-17T15:49:59.247Z",
+          "selectedService": "Website Development"
+        },
         {
           "registrationId": "DREQ-2026-0010",
           "demoId": "DEMO026",
@@ -22128,7 +22178,7 @@
         }
       ],
       "createdAt": "2026-12-17T14:19:03.040Z",
-      "updatedAt": "2026-12-17T14:19:03.084Z"
+      "updatedAt": "2026-12-17T15:49:59.247Z"
     },
     {
       "id": "LEAD-2026-120",
@@ -22159,6 +22209,26 @@
       "notes": [],
       "activities": [
         {
+          "id": "LACT-mxrqjm5g-1889027c",
+          "leadId": "LEAD-2026-120",
+          "activityType": "demo",
+          "channel": "Owner Quick Demo Code",
+          "date": "2026-12-17T15:49:59.124Z",
+          "user": "Owner Quick Demo Gate",
+          "action": "Akses Demo Instan Diaktifkan (DEMO SDI 381)",
+          "note": "Kode: DEMO SDI 381 | Pelanggan: Rina Kusuma (rina@kusumabutik.co.id, WA: 081277700011, Bisnis: Kusuma Boutique) | Demo: \"TumpangGo — Local Business Super App\" (DREQ-2026-0016) | Waktu pakai: 17 Des 2026, 22.49 WIB | Status akses: Active (berlaku hingga 24 Des 2026, 22.49 WIB)."
+        },
+        {
+          "id": "LACT-mxrqjm3x-ed5c9dce",
+          "leadId": "LEAD-2026-120",
+          "activityType": "demo",
+          "channel": "Private Demo Gate",
+          "date": "2026-12-17T15:49:59.084Z",
+          "user": "Demo Access Gate",
+          "action": "Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)",
+          "note": "Prospek terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0016). Status: Pending Approval."
+        },
+        {
           "id": "LACT-mxrnao56-5fd9cd11",
           "leadId": "LEAD-2026-120",
           "activityType": "demo",
@@ -22187,11 +22257,22 @@
       "demoId": "DEMO026",
       "demoName": "TumpangGo — Local Business Super App",
       "demoSlug": "tumpanggo",
-      "demoUrl": "http://127.0.0.1:25195/demo/tumpanggo",
+      "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
-      "registrationTime": "14:19:02",
+      "registrationTime": "15:49:59",
       "accessStatus": "Active",
       "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0016",
+          "demoId": "DEMO026",
+          "demoName": "TumpangGo — Local Business Super App",
+          "demoSlug": "tumpanggo",
+          "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
+          "registeredAt": "2026-12-17T15:49:59.084Z",
+          "selectedService": "Mobile Application Development",
+          "grantedAt": "2026-12-17T15:49:59.124Z",
+          "expiresAt": "2026-12-24T15:49:59.124Z"
+        },
         {
           "registrationId": "DREQ-2026-0008",
           "demoId": "DEMO026",
@@ -22205,7 +22286,7 @@
         }
       ],
       "createdAt": "2026-12-17T14:19:02.918Z",
-      "updatedAt": "2026-12-17T14:19:02.954Z"
+      "updatedAt": "2026-12-17T15:49:59.124Z"
     },
     {
       "id": "LEAD-2026-119",
@@ -22235,6 +22316,16 @@
       "nextFollowUpTime": "",
       "notes": [],
       "activities": [
+        {
+          "id": "LACT-mxrqjm7c-479570c1",
+          "leadId": "LEAD-2026-119",
+          "activityType": "demo",
+          "channel": "Private Demo Gate",
+          "date": "2026-12-17T15:49:59.208Z",
+          "user": "Demo Access Gate",
+          "action": "Pengajuan Akses Demo Baru (Menunggu Persetujuan Admin)",
+          "note": "Prospek terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0017). Status: Pending Approval."
+        },
         {
           "id": "LACT-mxrnao6g-6f3e6151",
           "leadId": "LEAD-2026-119",
@@ -22274,11 +22365,20 @@
       "demoId": "DEMO026",
       "demoName": "TumpangGo — Local Business Super App",
       "demoSlug": "tumpanggo",
-      "demoUrl": "http://127.0.0.1:25195/demo/tumpanggo",
+      "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
-      "registrationTime": "14:19:03",
+      "registrationTime": "15:49:59",
       "accessStatus": "Not Granted",
       "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0017",
+          "demoId": "DEMO026",
+          "demoName": "TumpangGo — Local Business Super App",
+          "demoSlug": "tumpanggo",
+          "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
+          "registeredAt": "2026-12-17T15:49:59.208Z",
+          "selectedService": "Website Development"
+        },
         {
           "registrationId": "DREQ-2026-0009",
           "demoId": "DEMO026",
@@ -22308,7 +22408,7 @@
         }
       ],
       "createdAt": "2026-12-17T14:17:56.141Z",
-      "updatedAt": "2026-12-17T14:19:03.016Z"
+      "updatedAt": "2026-12-17T15:49:59.208Z"
     },
     {
       "id": "LEAD-2026-118",
@@ -31196,6 +31296,250 @@
   ],
   "notifications": [
     {
+      "id": "NTF-mxrqjm9v-xh7f",
+      "type": "demo_accessed",
+      "title": "Demo Instan Diaktifkan (DEMO SDI 286): Hendra Gunawan",
+      "message": "Hendra Gunawan (Gunawan Bistro) mengaktifkan demo \"TumpangGo — Local Business Super App\" langsung dengan kode pemilik DEMO SDI 286. Berlaku hingga 24 Des 2026, 22.49 WIB.",
+      "leadId": "LEAD-2026-122",
+      "leadName": "Hendra Gunawan",
+      "requestId": "DREQ-2026-0019",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081333334444",
+      "expiresAt": "2026-12-24T15:49:59.298Z",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.299Z"
+    },
+    {
+      "id": "NTF-mxrqjm95-yyaq",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Hendra Gunawan",
+      "message": "Kontak terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0019). Silakan tinjau & setujui melalui Demo Approval Requests.",
+      "leadId": "LEAD-2026-122",
+      "leadName": "Hendra Gunawan",
+      "requestId": "DREQ-2026-0019",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081333334444",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.273Z"
+    },
+    {
+      "id": "NTF-mxrqjm8f-hgbt",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Siti Rahma",
+      "message": "Kontak terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0018). Silakan tinjau & setujui melalui Demo Approval Requests.",
+      "leadId": "LEAD-2026-121",
+      "leadName": "Siti Rahma",
+      "requestId": "DREQ-2026-0018",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081311112222",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.247Z"
+    },
+    {
+      "id": "NTF-mxrqjm7c-164t",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Budi Wijaya",
+      "message": "Kontak terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0017). Silakan tinjau & setujui melalui Demo Approval Requests.",
+      "leadId": "LEAD-2026-119",
+      "leadName": "Budi Wijaya",
+      "requestId": "DREQ-2026-0017",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081298765432",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.208Z"
+    },
+    {
+      "id": "NTF-mxrqjm5g-511i",
+      "type": "demo_accessed",
+      "title": "Demo Instan Diaktifkan (DEMO SDI 381): Rina Kusuma",
+      "message": "Rina Kusuma (Kusuma Boutique) mengaktifkan demo \"TumpangGo — Local Business Super App\" langsung dengan kode pemilik DEMO SDI 381. Berlaku hingga 24 Des 2026, 22.49 WIB.",
+      "leadId": "LEAD-2026-120",
+      "leadName": "Rina Kusuma",
+      "requestId": "DREQ-2026-0016",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081277700011",
+      "expiresAt": "2026-12-24T15:49:59.124Z",
+      "serviceInterest": "Mobile Application Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.140Z"
+    },
+    {
+      "id": "NTF-mxrqjm3x-vkfs",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Rina Kusuma",
+      "message": "Kontak terdaftar mengajukan demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0016). Silakan tinjau & setujui melalui Demo Approval Requests.",
+      "leadId": "LEAD-2026-120",
+      "leadName": "Rina Kusuma",
+      "requestId": "DREQ-2026-0016",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081277700011",
+      "serviceInterest": "Mobile Application Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:49:59.085Z"
+    },
+    {
+      "id": "NTF-mxrqi62e-v28g",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Dewi Anggraini",
+      "message": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DREQ-2026-0015) dari Atelier Dewi menunggu persetujuan admin.",
+      "leadId": "LEAD-2026-126",
+      "leadName": "Dewi Anggraini",
+      "requestId": "DREQ-2026-0015",
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "whatsapp": "081355556666",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.638Z"
+    },
+    {
+      "id": "NTF-mxrqi62d-u8yw",
+      "type": "new_lead",
+      "title": "New Lead: Dewi Anggraini (Atelier Dewi)",
+      "message": "Pengajuan Demo: Fashion Rental & Boutique (ÉLANE BOUTIQUE) untuk Website Development via Website Demo Registration.",
+      "leadId": "LEAD-2026-126",
+      "leadName": "Dewi Anggraini",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.638Z"
+    },
+    {
+      "id": "NTF-mxrqi60u-8n4x",
+      "type": "demo_accessed",
+      "title": "Demo Instan Diaktifkan (DEMO SDI 156): Race Customer 1",
+      "message": "Race Customer 1 (PT Race Satu) mengaktifkan demo \"TumpangGo — Local Business Super App\" langsung dengan kode pemilik DEMO SDI 156. Berlaku hingga 24 Des 2026, 22.48 WIB.",
+      "leadId": "LEAD-2026-125",
+      "leadName": "Race Customer 1",
+      "requestId": "DREQ-2026-0014",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081211112222",
+      "expiresAt": "2026-12-24T15:48:51.558Z",
+      "serviceInterest": "Demo Aplikasi · Local Super App",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.582Z"
+    },
+    {
+      "id": "NTF-mxrqi606-tdiz",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Race Customer 1",
+      "message": "Pengajuan akses demo \"TumpangGo — Local Business Super App\" (DREQ-2026-0014) dari PT Race Satu menunggu persetujuan admin.",
+      "leadId": "LEAD-2026-125",
+      "leadName": "Race Customer 1",
+      "requestId": "DREQ-2026-0014",
+      "demoId": "DEMO026",
+      "demoName": "TumpangGo — Local Business Super App",
+      "whatsapp": "081211112222",
+      "serviceInterest": "Demo Aplikasi · Local Super App",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.558Z"
+    },
+    {
+      "id": "NTF-mxrqi606-kf4h",
+      "type": "new_lead",
+      "title": "New Lead: Race Customer 1 (PT Race Satu)",
+      "message": "Pengajuan Demo: TumpangGo — Local Business Super App untuk Demo Aplikasi · Local Super App via Website Demo Registration.",
+      "leadId": "LEAD-2026-125",
+      "leadName": "Race Customer 1",
+      "serviceInterest": "Demo Aplikasi · Local Super App",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.558Z"
+    },
+    {
+      "id": "NTF-mxrqi5y5-0144",
+      "type": "demo_accessed",
+      "title": "Demo Instan Diaktifkan (DEMO SDI 864): Rina Wijaya",
+      "message": "Rina Wijaya (PT Busana Nusantara) mengaktifkan demo \"Fashion & Clothing Store — AURA Atelier\" langsung dengan kode pemilik DEMO SDI 864. Berlaku hingga 24 Des 2026, 22.48 WIB.",
+      "leadId": "LEAD-2026-124",
+      "leadName": "Rina Wijaya",
+      "requestId": "DREQ-2026-0013",
+      "demoId": "DEMO002",
+      "demoName": "Fashion & Clothing Store — AURA Atelier",
+      "whatsapp": "081234567891",
+      "expiresAt": "2026-12-24T15:48:51.428Z",
+      "serviceInterest": "Retail & E-commerce",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.485Z"
+    },
+    {
+      "id": "NTF-mxrqi5wo-z0c3",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Rina Wijaya",
+      "message": "Pengajuan akses demo \"Fashion & Clothing Store — AURA Atelier\" (DREQ-2026-0013) dari PT Busana Nusantara menunggu persetujuan admin.",
+      "leadId": "LEAD-2026-124",
+      "leadName": "Rina Wijaya",
+      "requestId": "DREQ-2026-0013",
+      "demoId": "DEMO002",
+      "demoName": "Fashion & Clothing Store — AURA Atelier",
+      "whatsapp": "081234567891",
+      "serviceInterest": "Retail & E-commerce",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.432Z"
+    },
+    {
+      "id": "NTF-mxrqi5wo-numf",
+      "type": "new_lead",
+      "title": "New Lead: Rina Wijaya (PT Busana Nusantara)",
+      "message": "Pengajuan Demo: Fashion & Clothing Store — AURA Atelier untuk Retail & E-commerce via Website Demo Registration.",
+      "leadId": "LEAD-2026-124",
+      "leadName": "Rina Wijaya",
+      "serviceInterest": "Retail & E-commerce",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:48:51.432Z"
+    },
+    {
+      "id": "NTF-mxrpufws-ydap",
+      "type": "demo_pending_approval",
+      "title": "Persetujuan Demo Dibutuhkan: Bench User",
+      "message": "Pengajuan akses demo \"Fashion & Clothing Store — AURA Atelier\" (DREQ-2026-0012) dari PT Bench menunggu persetujuan admin.",
+      "leadId": "LEAD-2026-123",
+      "leadName": "Bench User",
+      "requestId": "DREQ-2026-0012",
+      "demoId": "DEMO002",
+      "demoName": "Fashion & Clothing Store — AURA Atelier",
+      "whatsapp": "081999000111",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:30:24.652Z"
+    },
+    {
+      "id": "NTF-mxrpufws-7ml0",
+      "type": "new_lead",
+      "title": "New Lead: Bench User (PT Bench)",
+      "message": "Pengajuan Demo: Fashion & Clothing Store — AURA Atelier untuk Website Development via Website Demo Registration.",
+      "leadId": "LEAD-2026-123",
+      "leadName": "Bench User",
+      "serviceInterest": "Website Development",
+      "leadSource": "Website Demo Registration",
+      "read": false,
+      "createdAt": "2026-12-17T15:30:24.652Z"
+    },
+    {
       "id": "NTF-mxrnao8d-1skr",
       "type": "demo_accessed",
       "title": "Demo Instan Diaktifkan (DEMO SDI 179): Siti Rahma",
@@ -32262,207 +32606,6 @@
       "leadSource": "Demo Showcase",
       "read": false,
       "createdAt": "2026-12-13T04:09:03.181Z"
-    },
-    {
-      "id": "NTF-mxlbpgtg-m0x6",
-      "type": "new_lead",
-      "title": "New Lead: Siti Rahmawati (PT Sentosa Kuliner)",
-      "message": "Minta Demo untuk Custom Website / Web Application via Demo Showcase.",
-      "leadId": "LEAD-2026-059",
-      "leadName": "Siti Rahmawati",
-      "serviceInterest": "Custom Website / Web Application",
-      "leadSource": "Demo Showcase",
-      "read": false,
-      "createdAt": "2026-12-13T04:08:00.868Z"
-    },
-    {
-      "id": "NTF-mxlbj7q6-678i",
-      "type": "demo_approved",
-      "title": "Demo Disetujui: Tumpang Go",
-      "message": "Pengajuan demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" telah disetujui oleh Administrator Smart Tech. Berlaku 168 jam hingga 20 Des 2026, 11.03 WIB. Tim Sales dapat mulai follow-up.",
-      "leadId": "LEAD-2026-058",
-      "leadName": "Tumpang Go",
-      "requestId": "DREQ-2026-0001",
-      "demoId": "DEMO001",
-      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
-      "whatsapp": "08524539855",
-      "expiresAt": "2026-12-20T04:03:09.149Z",
-      "serviceInterest": "Website Development",
-      "leadSource": "Website Demo Registration",
-      "read": false,
-      "createdAt": "2026-12-13T04:03:09.150Z"
-    },
-    {
-      "id": "NTF-mxlbhzx4-8rgj",
-      "type": "demo_pending_approval",
-      "title": "Persetujuan Demo Dibutuhkan: Tumpang Go",
-      "message": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DREQ-2026-0001) dari wewe menunggu persetujuan admin.",
-      "leadId": "LEAD-2026-058",
-      "leadName": "Tumpang Go",
-      "requestId": "DREQ-2026-0001",
-      "demoId": "DEMO001",
-      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
-      "whatsapp": "08524539855",
-      "serviceInterest": "Website Development",
-      "leadSource": "Website Demo Registration",
-      "read": false,
-      "createdAt": "2026-12-13T04:02:12.376Z"
-    },
-    {
-      "id": "NTF-mxlbhzwx-sxof",
-      "type": "new_lead",
-      "title": "New Lead: Tumpang Go (wewe)",
-      "message": "Pengajuan Demo: Fashion Rental & Boutique (ÉLANE BOUTIQUE) untuk Website Development via Website Demo Registration.",
-      "leadId": "LEAD-2026-058",
-      "leadName": "Tumpang Go",
-      "serviceInterest": "Website Development",
-      "leadSource": "Website Demo Registration",
-      "read": false,
-      "createdAt": "2026-12-13T04:02:12.369Z"
-    },
-    {
-      "id": "NTF-mxl7u59j-ce55",
-      "type": "new_lead",
-      "title": "New Lead: Siti Rahmawati (PT Sentosa Kuliner)",
-      "message": "Minta Demo untuk Custom Website / Web Application via Demo Showcase.",
-      "leadId": "LEAD-2026-057",
-      "leadName": "Siti Rahmawati",
-      "serviceInterest": "Custom Website / Web Application",
-      "leadSource": "Demo Showcase",
-      "read": false,
-      "createdAt": "2026-12-13T02:19:40.711Z"
-    },
-    {
-      "id": "NTF-mxl7tymv-r73w",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-056",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-13T02:19:32.119Z"
-    },
-    {
-      "id": "NTF-mxl7tc5m-boyl",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-055",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-13T02:19:02.986Z"
-    },
-    {
-      "id": "NTF-mxjyvmk8-xdfq",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-054",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T05:21:07.064Z"
-    },
-    {
-      "id": "NTF-mxjy3lg0-38g0",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-053",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T04:59:19.248Z"
-    },
-    {
-      "id": "NTF-mxjxdomn-ba14",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-052",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T04:39:10.319Z"
-    },
-    {
-      "id": "NTF-mxjwfoqb-53qh",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-051",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T04:12:44.147Z"
-    },
-    {
-      "id": "NTF-mxjvqoeb-1phk",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-050",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T03:53:17.315Z"
-    },
-    {
-      "id": "NTF-mxjvntct-jzuj",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-049",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T03:51:03.773Z"
-    },
-    {
-      "id": "NTF-mxjv45yg-fuaa",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-048",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T03:35:46.984Z"
-    },
-    {
-      "id": "NTF-mxjur6k0-26js",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-047",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T03:25:41.232Z"
-    },
-    {
-      "id": "NTF-mxjua5uf-a1yb",
-      "type": "new_lead",
-      "title": "New Lead: Ir. Rahmat Hidayat",
-      "message": "Permintaan baru untuk Solusi Digital via Website.",
-      "leadId": "LEAD-2026-046",
-      "leadName": "Ir. Rahmat Hidayat",
-      "serviceInterest": "Umum",
-      "leadSource": "Website",
-      "read": false,
-      "createdAt": "2026-12-12T03:12:27.159Z"
     }
   ],
   "pricingPackages": [
@@ -34384,6 +34527,166 @@
   ],
   "demoAnalyticsEvents": [
     {
+      "id": "DEVT-mxrqjma6-kcyv",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQJM9U-BBAD741D",
+      "leadId": "LEAD-2026-122",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.310Z"
+    },
+    {
+      "id": "DEVT-mxrqjm9v-5w74",
+      "eventType": "demo_access_granted",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQJM9U-BBAD741D",
+      "leadId": "LEAD-2026-122",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.299Z"
+    },
+    {
+      "id": "DEVT-mxrqjm95-199y",
+      "eventType": "registration_completed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "vis_pin_race_b",
+      "leadId": "LEAD-2026-122",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.273Z"
+    },
+    {
+      "id": "DEVT-mxrqjm8f-oish",
+      "eventType": "registration_completed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "vis_pin_race_a",
+      "leadId": "LEAD-2026-121",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.247Z"
+    },
+    {
+      "id": "DEVT-mxrqjm7d-divb",
+      "eventType": "registration_completed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "vis_pin_test_2",
+      "leadId": "LEAD-2026-119",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.209Z"
+    },
+    {
+      "id": "DEVT-mxrqjm5z-seue",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQJM50-BB6BE885",
+      "leadId": "LEAD-2026-120",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.159Z"
+    },
+    {
+      "id": "DEVT-mxrqjm5g-0jiw",
+      "eventType": "demo_access_granted",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQJM50-BB6BE885",
+      "leadId": "LEAD-2026-120",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.140Z"
+    },
+    {
+      "id": "DEVT-mxrqjm3x-whzj",
+      "eventType": "registration_completed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "vis_pin_test_1",
+      "leadId": "LEAD-2026-120",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:49:59.085Z"
+    },
+    {
+      "id": "DEVT-mxrqi62e-skbl",
+      "eventType": "registration_completed",
+      "demoId": "DEMO001",
+      "demoSlug": "fashion-boutique",
+      "visitorKey": "vis-mxrqi62d",
+      "leadId": "LEAD-2026-126",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.638Z"
+    },
+    {
+      "id": "DEVT-mxrqi617-pw10",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQI606-70834600",
+      "leadId": "LEAD-2026-125",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.595Z"
+    },
+    {
+      "id": "DEVT-mxrqi60u-rkvq",
+      "eventType": "demo_access_granted",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "DSESS-MXRQI606-70834600",
+      "leadId": "LEAD-2026-125",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.582Z"
+    },
+    {
+      "id": "DEVT-mxrqi606-skhy",
+      "eventType": "registration_completed",
+      "demoId": "DEMO026",
+      "demoSlug": "tumpanggo",
+      "visitorKey": "odc-mxrqi606",
+      "leadId": "LEAD-2026-125",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.558Z"
+    },
+    {
+      "id": "DEVT-mxrqi5yi-ag0o",
+      "eventType": "demo_accessed",
+      "demoId": "DEMO002",
+      "demoSlug": "toko-baju",
+      "visitorKey": "DSESS-MXRQI5WK-740A92EC",
+      "leadId": "LEAD-2026-124",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.498Z"
+    },
+    {
+      "id": "DEVT-mxrqi5y5-ui4d",
+      "eventType": "demo_access_granted",
+      "demoId": "DEMO002",
+      "demoSlug": "toko-baju",
+      "visitorKey": "DSESS-MXRQI5WK-740A92EC",
+      "leadId": "LEAD-2026-124",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.485Z"
+    },
+    {
+      "id": "DEVT-mxrqi5wo-036c",
+      "eventType": "registration_completed",
+      "demoId": "DEMO002",
+      "demoSlug": "toko-baju",
+      "visitorKey": "odc-mxrqi5wk",
+      "leadId": "LEAD-2026-124",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:48:51.432Z"
+    },
+    {
+      "id": "DEVT-mxrpufws-b2u6",
+      "eventType": "registration_completed",
+      "demoId": "DEMO002",
+      "demoSlug": "toko-baju",
+      "visitorKey": "vis-mxrpufwp",
+      "leadId": "LEAD-2026-123",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T15:30:24.652Z"
+    },
+    {
       "id": "DEVT-mxrnao8q-ks3b",
       "eventType": "demo_accessed",
       "demoId": "DEMO026",
@@ -34964,6 +35267,114 @@
   "adminCredentialVersion": 1,
   "adminSessions": [
     {
+      "id": "adm_sess_1113baae1fc6f7072e62a185fdbea53a",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Smart Tech QA Lead",
+      "role": "SUPER_ADMIN",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "clients.impersonate",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "support.view",
+        "support.manage",
+        "finance.view",
+        "finance.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view",
+        "system_health.view",
+        "users_roles.manage",
+        "audit_logs.view",
+        "settings.manage"
+      ],
+      "tokenHash": "b2bba190b716d3a63952f5a2fece973f68d3e1de9814651e76e73899ef6009f4",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-17T15:51:09.871Z",
+      "expiresAt": "2026-12-18T03:51:09.871Z",
+      "lastActivityAt": "2026-12-17T15:51:09.871Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_2d00cc204cc39468fea19f27877ab1b7",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Owner",
+      "role": "SUPER_ADMIN",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "clients.impersonate",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "support.view",
+        "support.manage",
+        "finance.view",
+        "finance.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view",
+        "system_health.view",
+        "users_roles.manage",
+        "audit_logs.view",
+        "settings.manage"
+      ],
+      "tokenHash": "c32c206a25653dc1857fb6116043f52540c17f6d3539505ad5fbc068a1e3a3a3",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-17T15:49:58.568Z",
+      "expiresAt": "2026-12-18T03:49:58.568Z",
+      "lastActivityAt": "2026-12-17T15:49:58.568Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
+      "id": "adm_sess_a66cd7f3b045eddbefdc143a1a0f93b8",
+      "adminEmail": "admin@smarttech.id",
+      "adminName": "Smart Tech Owner QA",
+      "role": "SUPER_ADMIN",
+      "permissions": [
+        "command.overview",
+        "clients.view",
+        "clients.manage",
+        "clients.impersonate",
+        "projects.view",
+        "projects.manage",
+        "crm.view",
+        "crm.manage",
+        "demo.view",
+        "demo.manage",
+        "support.view",
+        "support.manage",
+        "finance.view",
+        "finance.manage",
+        "team.view",
+        "activity.view",
+        "notifications.view",
+        "system_health.view",
+        "users_roles.manage",
+        "audit_logs.view",
+        "settings.manage"
+      ],
+      "tokenHash": "4ee4eb20d30f6f476805dbefed79941322bee79182194aa45334405ebd2b7339",
+      "credentialVersion": 1,
+      "createdAt": "2026-12-17T15:48:51.254Z",
+      "expiresAt": "2026-12-18T03:48:51.254Z",
+      "lastActivityAt": "2026-12-17T15:48:51.254Z",
+      "revokedAt": null,
+      "revokeReason": null
+    },
+    {
       "id": "adm_sess_de454a96be5828fa80753edbea91695d",
       "adminEmail": "admin@smarttech.id",
       "adminName": "Owner",
@@ -35351,6 +35762,159 @@
     "createdAt": "2026-12-16T00:00:14.416Z"
   },
   "ownerDemoCodes": [
+    {
+      "id": "ODC-MXRQJM2Q-0E9C548A",
+      "code": "DEMO SDI 602",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:59.042Z"
+    },
+    {
+      "id": "ODC-MXRQJM1F-9CF40738",
+      "code": "DEMO SDI 271",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.995Z"
+    },
+    {
+      "id": "ODC-MXRQJM0D-A4CF535A",
+      "code": "DEMO SDI 796",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.957Z"
+    },
+    {
+      "id": "ODC-MXRQJLZ5-439CF2DE",
+      "code": "DEMO SDI 776",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.913Z"
+    },
+    {
+      "id": "ODC-MXRQJLXO-C900DEC8",
+      "code": "DEMO SDI 431",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.860Z"
+    },
+    {
+      "id": "ODC-MXRQJLWK-567AD725",
+      "code": "DEMO SDI 190",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.820Z"
+    },
+    {
+      "id": "ODC-MXRQJLVD-D3D63D61",
+      "code": "DEMO SDI 351",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.777Z"
+    },
+    {
+      "id": "ODC-MXRQJLTY-D828F019",
+      "code": "DEMO SDI 285",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.726Z"
+    },
+    {
+      "id": "ODC-MXRQJLSX-639054E0",
+      "code": "DEMO SDI 286",
+      "status": "USED",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.689Z",
+      "usedAt": "2026-12-17T15:49:59.298Z",
+      "usedByName": "Hendra Gunawan",
+      "usedByEmail": "hendra@gunawanbistro.id",
+      "usedByWhatsapp": "081333334444",
+      "usedByBusiness": "Gunawan Bistro",
+      "usedDemoId": "DEMO026",
+      "usedDemoSlug": "tumpanggo",
+      "usedDemoName": "TumpangGo — Local Business Super App",
+      "usedRequestId": "DREQ-2026-0019",
+      "usedLeadId": "LEAD-2026-122",
+      "usedSessionId": "DSESS-MXRQJM9U-BBAD741D",
+      "demoAccessStatus": "Active"
+    },
+    {
+      "id": "ODC-MXRQJLRV-3567835C",
+      "code": "DEMO SDI 381",
+      "status": "USED",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:49:58.651Z",
+      "usedAt": "2026-12-17T15:49:59.124Z",
+      "usedByName": "Rina Kusuma",
+      "usedByEmail": "rina@kusumabutik.co.id",
+      "usedByWhatsapp": "081277700011",
+      "usedByBusiness": "Kusuma Boutique",
+      "usedDemoId": "DEMO026",
+      "usedDemoSlug": "tumpanggo",
+      "usedDemoName": "TumpangGo — Local Business Super App",
+      "usedRequestId": "DREQ-2026-0016",
+      "usedLeadId": "LEAD-2026-120",
+      "usedSessionId": "DSESS-MXRQJM50-BB6BE885",
+      "demoAccessStatus": "Active"
+    },
+    {
+      "id": "ODC-MXRQI5VE-F748A58F",
+      "code": "DEMO SDI 156",
+      "status": "USED",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:48:51.386Z",
+      "usedAt": "2026-12-17T15:48:51.558Z",
+      "usedByName": "Race Customer 1",
+      "usedByEmail": "race1@example.com",
+      "usedByWhatsapp": "081211112222",
+      "usedByBusiness": "PT Race Satu",
+      "usedDemoId": "DEMO026",
+      "usedDemoSlug": "tumpanggo",
+      "usedDemoName": "TumpangGo — Local Business Super App",
+      "usedRequestId": "DREQ-2026-0014",
+      "usedLeadId": "LEAD-2026-125",
+      "usedSessionId": "DSESS-MXRQI606-70834600",
+      "demoAccessStatus": "Active"
+    },
+    {
+      "id": "ODC-MXRQI5U6-B2B465C7",
+      "code": "DEMO SDI 625",
+      "status": "ACTIVE",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:48:51.342Z",
+      "expiresAt": "2026-12-17T14:48:51.551Z"
+    },
+    {
+      "id": "ODC-MXRQI5T2-65E994AF",
+      "code": "DEMO SDI 864",
+      "status": "USED",
+      "createdByEmail": "admin@smarttech.id",
+      "createdByName": "Administrator Smart Tech",
+      "createdAt": "2026-12-17T15:48:51.302Z",
+      "usedAt": "2026-12-17T15:48:51.428Z",
+      "usedByName": "Rina Wijaya",
+      "usedByEmail": "rina.strict@example.com",
+      "usedByWhatsapp": "081234567891",
+      "usedByBusiness": "PT Busana Nusantara",
+      "usedDemoId": "DEMO002",
+      "usedDemoSlug": "toko-baju",
+      "usedDemoName": "Fashion & Clothing Store — AURA Atelier",
+      "usedRequestId": "DREQ-2026-0013",
+      "usedLeadId": "LEAD-2026-124",
+      "usedSessionId": "DSESS-MXRQI5WK-740A92EC",
+      "demoAccessStatus": "Active"
+    },
     {
       "id": "ODC-MXRNAO2M-9AAFA1B4",
       "code": "DEMO SDI 235",
@@ -35799,5 +36363,6 @@
       "createdByName": "Administrator Smart Tech",
       "createdAt": "2026-12-17T14:16:27.389Z"
     }
-  ]
+  ],
+  "demoAccessAuditLogs": []
 }

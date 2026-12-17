@@ -95,7 +95,7 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
-const DB_SCHEMA_VERSION = '2026-12-owner-demo-codes-v1';
+const DB_SCHEMA_VERSION = '2026-12-demo-perf-strict-v2';
 
 export async function initializeDatabaseSchema(): Promise<boolean> {
   if (!pool) return false;
@@ -110,6 +110,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
           to_regclass('public.demo_access_codes') AS codes_tbl,
           to_regclass('public.demo_access_sessions') AS sessions_tbl,
           to_regclass('public.owner_demo_codes') AS owner_demo_codes_tbl,
+          to_regclass('public.demo_access_audit_logs') AS audit_logs_tbl,
           to_regclass('public.admin_sessions') AS admin_sessions_tbl,
           to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
           to_regclass('public.admin_users') AS admin_users_tbl,
@@ -123,6 +124,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         row.codes_tbl &&
         row.sessions_tbl &&
         row.owner_demo_codes_tbl &&
+        row.audit_logs_tbl &&
         row.admin_sessions_tbl &&
         row.mkt_comm_tbl &&
         row.admin_users_tbl &&
@@ -499,6 +501,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_lead_id ON demo_access_requests (lead_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_demo_slug ON demo_access_requests (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_registered_at ON demo_access_requests (registered_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_id_slug ON demo_access_requests (id, demo_slug);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_email_slug ON demo_access_requests (LOWER(email), demo_slug);`);
 
     // Idempotent column additions for Private Demo Access Code lifecycle
     const demoReqAlterStatements = [
@@ -540,6 +544,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_request_id ON demo_access_codes (request_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_demo_slug ON demo_access_codes (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_status ON demo_access_codes (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_slug_status_expires ON demo_access_codes (demo_slug, status, expires_at);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_codes_req_status ON demo_access_codes (request_id, status);`);
 
     // Normalized Private Demo Access Sessions table (Activated ONLY upon valid code redemption)
     await client.query(`
@@ -562,8 +568,10 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_request_id ON demo_access_sessions (request_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_demo_slug ON demo_access_sessions (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_status ON demo_access_sessions (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_id_status_expires ON demo_access_sessions (id, status, expires_at);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_req_slug_status ON demo_access_sessions (request_id, demo_slug, status);`);
 
-    // Owner Quick Demo Codes table (Strictly OWNER / SUPER_ADMIN generated, single-use "DEMO SDI XXX")
+    // Owner Quick Demo Codes table (Strictly generated single-use "DEMO SDI XXX")
     await client.query(`
       CREATE TABLE IF NOT EXISTS owner_demo_codes (
         id VARCHAR(64) PRIMARY KEY,
@@ -572,6 +580,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         created_by_email VARCHAR(255) NOT NULL,
         created_by_name VARCHAR(255) NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ,
         used_at TIMESTAMPTZ,
         used_by_name VARCHAR(255),
         used_by_email VARCHAR(255),
@@ -587,8 +596,34 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
+
+    // Structured Audit Log for all Private Demo Access verification, grants, denials, and logouts
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS demo_access_audit_logs (
+        id VARCHAR(64) PRIMARY KEY,
+        code_ref VARCHAR(64),
+        access_path VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN',
+        customer_name VARCHAR(255),
+        customer_email VARCHAR(255),
+        lead_id VARCHAR(64),
+        request_id VARCHAR(64),
+        demo_id VARCHAR(64),
+        demo_slug VARCHAR(128) NOT NULL,
+        verification_status VARCHAR(32) NOT NULL,
+        reason VARCHAR(128),
+        session_id VARCHAR(64),
+        session_expires_at TIMESTAMPTZ,
+        accessed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_accessed_at ON demo_access_audit_logs (accessed_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_slug_accessed ON demo_access_audit_logs (demo_slug, accessed_at DESC);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_lead_id ON demo_access_audit_logs (lead_id);`);
 
     // Admin Dashboard persistent sessions table (shared across all serverless instances)
     await client.query(`
@@ -1927,6 +1962,7 @@ export interface PgOwnerDemoCodeRow {
   createdByEmail: string;
   createdByName: string;
   createdAt: string;
+  expiresAt?: string;
   usedAt?: string;
   usedByName?: string;
   usedByEmail?: string;
@@ -1954,6 +1990,7 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     createdByEmail: String(r.created_by_email || ''),
     createdByName: String(r.created_by_name || ''),
     createdAt: toIso(r.created_at) || new Date().toISOString(),
+    expiresAt: toIso(r.expires_at),
     usedAt: toIso(r.used_at),
     usedByName: r.used_by_name || undefined,
     usedByEmail: r.used_by_email || undefined,
@@ -2087,9 +2124,22 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
       try {
         // 1. Lock-free read-only existence check (~5-15ms, zero DDL locks)
         const checkRes = await pool!.query(
-          `SELECT to_regclass('public.owner_demo_codes') AS tbl`
+          `SELECT to_regclass('public.owner_demo_codes') AS tbl,
+                  EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'expires_at'
+                  ) AS has_expires_at`
         );
         if (checkRes.rows[0]?.tbl) {
+          if (!checkRes.rows[0]?.has_expires_at) {
+            try {
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
+              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
+              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
+            } catch {
+              // Non-fatal if role lacks ALTER privilege
+            }
+          }
           return true;
         }
 
@@ -2102,6 +2152,7 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
             created_by_email VARCHAR(255) NOT NULL,
             created_by_name VARCHAR(255) NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ,
             used_at TIMESTAMPTZ,
             used_by_name VARCHAR(255),
             used_by_email VARCHAR(255),
@@ -2123,6 +2174,12 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
           );
           await pool!.query(
             `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`
+          );
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`
+          );
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`
           );
         } catch (idxErr: any) {
           console.warn(
@@ -2149,7 +2206,7 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
   try {
     await ensureOwnerDemoCodesTable();
     const res = await pool.query(
-      `SELECT id, code, status, created_by_email, created_by_name, created_at,
+      `SELECT id, code, status, created_by_email, created_by_name, created_at, expires_at,
               used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
               used_demo_id, used_demo_slug, used_demo_name,
               used_request_id, used_lead_id, used_session_id, demo_access_status
@@ -2179,7 +2236,7 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
   if (!pool) return null;
   await ensureOwnerDemoCodesTable();
   const res = await pool.query(
-    `SELECT id, code, status, created_by_email, created_by_name, created_at,
+    `SELECT id, code, status, created_by_email, created_by_name, created_at, expires_at,
             used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
             used_demo_id, used_demo_slug, used_demo_name,
             used_request_id, used_lead_id, used_session_id, demo_access_status
@@ -2200,9 +2257,16 @@ export async function insertOwnerDemoCodeInPostgres(
   try {
     await pool.query(
       `INSERT INTO owner_demo_codes (
-         id, code, status, created_by_email, created_by_name, created_at, updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, NOW())`,
-      [record.id, record.code, record.createdByEmail, record.createdByName, record.createdAt]
+         id, code, status, created_by_email, created_by_name, created_at, expires_at, updated_at
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, NOW())`,
+      [
+        record.id,
+        record.code,
+        record.createdByEmail,
+        record.createdByName,
+        record.createdAt,
+        record.expiresAt || null,
+      ]
     );
     return { inserted: true, duplicate: false };
   } catch (err: any) {
@@ -2216,7 +2280,7 @@ export async function insertOwnerDemoCodeInPostgres(
 /**
  * Atomically transitions an owner quick demo code from ACTIVE -> USED in PostgreSQL.
  * Guarantees that even concurrent requests across multiple server instances can NEVER
- * consume the same code twice.
+ * consume the same code twice and rejects expired codes atomically.
  */
 export async function claimOwnerDemoCodeInPostgres(params: {
   code: string;
@@ -2232,7 +2296,7 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   usedLeadId: string;
   usedSessionId: string;
   demoAccessStatus: string;
-}): Promise<{ outcome: 'claimed' | 'not_found' | 'already_used' | 'no_db'; record?: PgOwnerDemoCodeRow }> {
+}): Promise<{ outcome: 'claimed' | 'not_found' | 'already_used' | 'expired' | 'no_db'; record?: PgOwnerDemoCodeRow }> {
   if (!pool) return { outcome: 'no_db' };
   await ensureOwnerDemoCodesTable();
   const updateRes = await pool.query(
@@ -2251,8 +2315,10 @@ export async function claimOwnerDemoCodeInPostgres(params: {
          used_session_id = $12,
          demo_access_status = $13,
          updated_at = NOW()
-     WHERE code = $1 AND status = 'ACTIVE'
-     RETURNING id, code, status, created_by_email, created_by_name, created_at,
+     WHERE code = $1
+       AND status = 'ACTIVE'
+       AND (expires_at IS NULL OR expires_at > $2::timestamptz)
+     RETURNING id, code, status, created_by_email, created_by_name, created_at, expires_at,
                used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
                used_demo_id, used_demo_slug, used_demo_name,
                used_request_id, used_lead_id, used_session_id, demo_access_status`,
@@ -2278,11 +2344,19 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   }
 
   const checkRes = await pool.query(
-    `SELECT status FROM owner_demo_codes WHERE code = $1 LIMIT 1`,
+    `SELECT status, expires_at FROM owner_demo_codes WHERE code = $1 LIMIT 1`,
     [params.code]
   );
   if (checkRes.rows.length === 0) {
     return { outcome: 'not_found' };
+  }
+  const row = checkRes.rows[0];
+  if (
+    row.status === 'ACTIVE' &&
+    row.expires_at &&
+    new Date(row.expires_at).getTime() <= Date.parse(params.usedAt)
+  ) {
+    return { outcome: 'expired' };
   }
   return { outcome: 'already_used' };
 }
@@ -2924,4 +2998,557 @@ export async function fetchLeadsAndActivitiesFromPostgres(): Promise<{
     return null;
   }
 }
+
+// ============================================================================
+// FAST INDEXED SINGLE-ROW DEMO ACCESS & AUDIT LOG HELPERS
+// Replaces heavy 19-table syncFromPostgresIfStale(true) & flushToStorage()
+// on hot Private Demo Access verification, redemption, revocation & audit routes.
+// ============================================================================
+
+let ensureDemoAuditTablePromise: Promise<boolean> | null = null;
+
+export async function ensureDemoAuditTable(): Promise<boolean> {
+  if (!pool) return false;
+  if (!ensureDemoAuditTablePromise) {
+    ensureDemoAuditTablePromise = (async () => {
+      try {
+        const chk = await pool!.query(
+          `SELECT to_regclass('public.demo_access_audit_logs') AS tbl`
+        );
+        if (chk.rows[0]?.tbl) return true;
+        await pool!.query(`
+          CREATE TABLE IF NOT EXISTS demo_access_audit_logs (
+            id VARCHAR(64) PRIMARY KEY,
+            code_ref VARCHAR(64),
+            access_path VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN',
+            customer_name VARCHAR(255),
+            customer_email VARCHAR(255),
+            lead_id VARCHAR(64),
+            request_id VARCHAR(64),
+            demo_id VARCHAR(64),
+            demo_slug VARCHAR(128) NOT NULL,
+            verification_status VARCHAR(32) NOT NULL,
+            reason VARCHAR(128),
+            session_id VARCHAR(64),
+            session_expires_at TIMESTAMPTZ,
+            accessed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_accessed_at ON demo_access_audit_logs (accessed_at DESC);`).catch(() => {});
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_slug_accessed ON demo_access_audit_logs (demo_slug, accessed_at DESC);`).catch(() => {});
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_lead_id ON demo_access_audit_logs (lead_id);`).catch(() => {});
+        return true;
+      } catch (err) {
+        ensureDemoAuditTablePromise = null;
+        return false;
+      }
+    })();
+  }
+  return ensureDemoAuditTablePromise;
+}
+
+function toIsoOpt(val: any): string | undefined {
+  if (!val) return undefined;
+  const d = val instanceof Date ? val : new Date(val);
+  return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+}
+
+export async function fetchDemoRequestByIdFromPostgres(requestId: string): Promise<any | null> {
+  if (!pool || !requestId) return null;
+  try {
+    const res = await pool.query(
+      `SELECT id, lead_id, full_name, email, whatsapp, business_name, business_category,
+              business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
+              approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
+              registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
+              rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
+              revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
+              total_access_count, admin_notes, approval_history, extensions, customer_notification,
+              code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
+              demo_access_started_at, demo_duration_hours, active_session_id
+       FROM demo_access_requests
+       WHERE id = $1
+       LIMIT 1`,
+      [requestId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      leadId: r.lead_id,
+      fullName: r.full_name,
+      email: r.email,
+      whatsapp: r.whatsapp,
+      businessName: r.business_name,
+      businessCategory: r.business_category || undefined,
+      businessWebsite: r.business_website || undefined,
+      selectedService: r.selected_service,
+      demoId: r.demo_id,
+      demoName: r.demo_name,
+      demoSlug: r.demo_slug,
+      demoUrl: r.demo_url || undefined,
+      approvalStatus: r.approval_status,
+      accessStatus: r.access_status,
+      pipelineStatus: r.pipeline_status,
+      salesPic: r.sales_pic || undefined,
+      accessGrantTokenHash: r.access_grant_token_hash || undefined,
+      registeredAt: toIsoOpt(r.registered_at) || new Date().toISOString(),
+      reviewedAt: toIsoOpt(r.reviewed_at),
+      reviewedBy: r.reviewed_by || undefined,
+      approvedAt: toIsoOpt(r.approved_at),
+      approvedBy: r.approved_by || undefined,
+      rejectedAt: toIsoOpt(r.rejected_at),
+      rejectedBy: r.rejected_by || undefined,
+      rejectionReason: r.rejection_reason || undefined,
+      grantedAt: toIsoOpt(r.granted_at),
+      expiresAt: toIsoOpt(r.expires_at),
+      revokedAt: toIsoOpt(r.revoked_at),
+      revokedBy: r.revoked_by || undefined,
+      revokeReason: r.revoke_reason || undefined,
+      firstAccessedAt: toIsoOpt(r.first_accessed_at),
+      lastAccessedAt: toIsoOpt(r.last_accessed_at),
+      totalAccessCount: Number(r.total_access_count || 0),
+      adminNotes: Array.isArray(r.admin_notes) ? r.admin_notes : [],
+      approvalHistory: Array.isArray(r.approval_history) ? r.approval_history : [],
+      extensions: Array.isArray(r.extensions) ? r.extensions : [],
+      customerNotification:
+        r.customer_notification && typeof r.customer_notification === 'object'
+          ? r.customer_notification
+          : undefined,
+      codeStatus: r.code_status || 'Not Issued',
+      activeCodeId: r.active_code_id || undefined,
+      codeIssuedAt: toIsoOpt(r.code_issued_at),
+      codeExpiresAt: toIsoOpt(r.code_expires_at),
+      codeRedeemedAt: toIsoOpt(r.code_redeemed_at),
+      demoAccessStartedAt: toIsoOpt(r.demo_access_started_at),
+      demoDurationHours: Number(r.demo_duration_hours || 168),
+      activeSessionId: r.active_session_id || undefined,
+      sessionId: r.active_session_id || undefined,
+    };
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoRequestByIdFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function fetchDemoSessionByIdFromPostgres(sessionId: string): Promise<{
+  id: string;
+  requestId: string;
+  leadId: string;
+  codeId: string;
+  demoId: string;
+  demoSlug: string;
+  status: string;
+  startedAt: string;
+  expiresAt: string;
+  lastAccessedAt?: string;
+  revokedAt?: string;
+  accessCount: number;
+} | null> {
+  if (!pool || !sessionId) return null;
+  try {
+    const res = await pool.query(
+      `SELECT id, request_id, lead_id, code_id, demo_id, demo_slug,
+              status, started_at, expires_at, last_accessed_at, revoked_at, access_count
+       FROM demo_access_sessions
+       WHERE id = $1
+       LIMIT 1`,
+      [sessionId]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: r.id,
+      requestId: r.request_id,
+      leadId: r.lead_id,
+      codeId: r.code_id,
+      demoId: r.demo_id,
+      demoSlug: r.demo_slug,
+      status: r.status,
+      startedAt: toIsoOpt(r.started_at) || new Date().toISOString(),
+      expiresAt: toIsoOpt(r.expires_at) || new Date().toISOString(),
+      lastAccessedAt: toIsoOpt(r.last_accessed_at),
+      revokedAt: toIsoOpt(r.revoked_at),
+      accessCount: Number(r.access_count || 0),
+    };
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoSessionByIdFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function fetchDemoCodesBySlugFromPostgres(demoSlug: string): Promise<
+  Array<{
+    id: string;
+    requestId: string;
+    leadId: string;
+    demoId: string;
+    demoSlug: string;
+    email: string;
+    codeHash: string;
+    codeSalt: string;
+    status: string;
+    issuedBy: string;
+    issuedAt: string;
+    expiresAt?: string;
+    redeemedAt?: string;
+    revokedAt?: string;
+    note?: string;
+  }> | null
+> {
+  if (!pool) return null;
+  try {
+    // Indexed lookup prioritizing requested slug first, limited to recent codes so latency stays <15ms
+    const res = await pool.query(
+      `SELECT id, request_id, lead_id, demo_id, demo_slug, email,
+              code_hash, code_salt, status, issued_by, issued_at,
+              expires_at, redeemed_at, revoked_at, note
+       FROM demo_access_codes
+       WHERE demo_slug = $1
+       ORDER BY issued_at DESC
+       LIMIT 250`,
+      [demoSlug]
+    );
+    return res.rows.map((r: any) => ({
+      id: r.id,
+      requestId: r.request_id,
+      leadId: r.lead_id,
+      demoId: r.demo_id,
+      demoSlug: r.demo_slug,
+      email: r.email,
+      codeHash: r.code_hash,
+      codeSalt: r.code_salt,
+      status: r.status,
+      issuedBy: r.issued_by,
+      issuedAt: toIsoOpt(r.issued_at) || new Date().toISOString(),
+      expiresAt: toIsoOpt(r.expires_at),
+      redeemedAt: toIsoOpt(r.redeemed_at),
+      revokedAt: toIsoOpt(r.revoked_at),
+      note: r.note || undefined,
+    }));
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoCodesBySlugFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function claimDemoAccessCodeInPostgres(
+  codeId: string,
+  redeemedAtIso: string
+): Promise<'claimed' | 'already_used_or_inactive' | 'no_db'> {
+  if (!pool) return 'no_db';
+  try {
+    const res = await pool.query(
+      `UPDATE demo_access_codes
+       SET status = 'Redeemed', redeemed_at = $2, updated_at = NOW()
+       WHERE id = $1
+         AND status = 'Active'
+         AND (expires_at IS NULL OR expires_at > $2::timestamptz)
+       RETURNING id`,
+      [codeId, redeemedAtIso]
+    );
+    return res.rowCount && res.rowCount > 0 ? 'claimed' : 'already_used_or_inactive';
+  } catch (err: any) {
+    console.warn('[PostgreSQL] claimDemoAccessCodeInPostgres warning:', err?.message);
+    return 'no_db';
+  }
+}
+
+export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
+  if (!pool || !reg?.id) return false;
+  try {
+    await pool.query(
+      `INSERT INTO demo_access_requests (
+         id, lead_id, full_name, email, whatsapp, business_name, business_category,
+         business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
+         approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
+         registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
+         rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
+         revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
+         total_access_count, admin_notes, approval_history, extensions, customer_notification,
+         code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
+         demo_access_started_at, demo_duration_hours, active_session_id, updated_at
+       ) VALUES (
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
+         $19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
+         $35::jsonb,$36::jsonb,$37::jsonb,$38::jsonb,$39,$40,$41,$42,$43,$44,$45,$46,NOW()
+       )
+       ON CONFLICT (id) DO UPDATE SET
+         approval_status = EXCLUDED.approval_status,
+         access_status = EXCLUDED.access_status,
+         pipeline_status = EXCLUDED.pipeline_status,
+         sales_pic = EXCLUDED.sales_pic,
+         approved_at = EXCLUDED.approved_at,
+         approved_by = EXCLUDED.approved_by,
+         rejected_at = EXCLUDED.rejected_at,
+         rejected_by = EXCLUDED.rejected_by,
+         rejection_reason = EXCLUDED.rejection_reason,
+         granted_at = EXCLUDED.granted_at,
+         expires_at = EXCLUDED.expires_at,
+         revoked_at = EXCLUDED.revoked_at,
+         revoked_by = EXCLUDED.revoked_by,
+         revoke_reason = EXCLUDED.revoke_reason,
+         first_accessed_at = EXCLUDED.first_accessed_at,
+         last_accessed_at = EXCLUDED.last_accessed_at,
+         total_access_count = EXCLUDED.total_access_count,
+         admin_notes = EXCLUDED.admin_notes,
+         approval_history = EXCLUDED.approval_history,
+         extensions = EXCLUDED.extensions,
+         customer_notification = EXCLUDED.customer_notification,
+         code_status = EXCLUDED.code_status,
+         active_code_id = EXCLUDED.active_code_id,
+         code_issued_at = EXCLUDED.code_issued_at,
+         code_expires_at = EXCLUDED.code_expires_at,
+         code_redeemed_at = EXCLUDED.code_redeemed_at,
+         demo_access_started_at = EXCLUDED.demo_access_started_at,
+         demo_duration_hours = EXCLUDED.demo_duration_hours,
+         active_session_id = EXCLUDED.active_session_id,
+         updated_at = NOW()`,
+      [
+        reg.id,
+        reg.leadId || '',
+        reg.fullName || '',
+        reg.email || '',
+        reg.whatsapp || '',
+        reg.businessName || '',
+        reg.businessCategory || null,
+        reg.businessWebsite || null,
+        reg.selectedService || 'Website',
+        reg.demoId || '',
+        reg.demoName || '',
+        reg.demoSlug || '',
+        reg.demoUrl || null,
+        reg.approvalStatus || 'Pending Approval',
+        reg.accessStatus || 'Not Granted',
+        reg.pipelineStatus || 'New Demo Request',
+        reg.salesPic || null,
+        reg.accessGrantTokenHash || null,
+        reg.registeredAt || new Date().toISOString(),
+        reg.reviewedAt || null,
+        reg.reviewedBy || null,
+        reg.approvedAt || null,
+        reg.approvedBy || null,
+        reg.rejectedAt || null,
+        reg.rejectedBy || null,
+        reg.rejectionReason || null,
+        reg.grantedAt || null,
+        reg.expiresAt || null,
+        reg.revokedAt || null,
+        reg.revokedBy || null,
+        reg.revokeReason || null,
+        reg.firstAccessedAt || null,
+        reg.lastAccessedAt || null,
+        Number(reg.totalAccessCount || 0),
+        JSON.stringify(reg.adminNotes || []),
+        JSON.stringify(reg.approvalHistory || []),
+        JSON.stringify(reg.extensions || []),
+        JSON.stringify(reg.customerNotification || {}),
+        reg.codeStatus || 'Not Issued',
+        reg.activeCodeId || null,
+        reg.codeIssuedAt || null,
+        reg.codeExpiresAt || null,
+        reg.codeRedeemedAt || null,
+        reg.demoAccessStartedAt || null,
+        Number(reg.demoDurationHours || 168),
+        reg.activeSessionId || reg.sessionId || null,
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] upsertDemoRequestInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function upsertDemoSessionInPostgres(sess: {
+  id: string;
+  requestId: string;
+  leadId: string;
+  codeId: string;
+  demoId: string;
+  demoSlug: string;
+  status: string;
+  startedAt: string;
+  expiresAt: string;
+  lastAccessedAt?: string;
+  revokedAt?: string;
+  accessCount: number;
+}): Promise<boolean> {
+  if (!pool || !sess?.id) return false;
+  try {
+    await pool.query(
+      `INSERT INTO demo_access_sessions (
+         id, request_id, lead_id, code_id, demo_id, demo_slug,
+         status, started_at, expires_at, last_accessed_at, revoked_at, access_count, updated_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,NOW())
+       ON CONFLICT (id) DO UPDATE SET
+         status = EXCLUDED.status,
+         expires_at = EXCLUDED.expires_at,
+         last_accessed_at = EXCLUDED.last_accessed_at,
+         revoked_at = EXCLUDED.revoked_at,
+         access_count = EXCLUDED.access_count,
+         updated_at = NOW()`,
+      [
+        sess.id,
+        sess.requestId,
+        sess.leadId,
+        sess.codeId,
+        sess.demoId,
+        sess.demoSlug,
+        sess.status,
+        sess.startedAt,
+        sess.expiresAt,
+        sess.lastAccessedAt || null,
+        sess.revokedAt || null,
+        Number(sess.accessCount || 0),
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] upsertDemoSessionInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function recordDemoVisitInPostgres(
+  requestId: string,
+  sessionId: string | undefined,
+  accessedAtIso: string
+): Promise<void> {
+  if (!pool) return;
+  try {
+    const ops: Promise<any>[] = [
+      pool.query(
+        `UPDATE demo_access_requests
+         SET total_access_count = COALESCE(total_access_count, 0) + 1,
+             first_accessed_at = COALESCE(first_accessed_at, $2::timestamptz),
+             last_accessed_at = $2::timestamptz,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [requestId, accessedAtIso]
+      ),
+    ];
+    if (sessionId) {
+      ops.push(
+        pool.query(
+          `UPDATE demo_access_sessions
+           SET access_count = COALESCE(access_count, 0) + 1,
+               last_accessed_at = $2::timestamptz,
+               updated_at = NOW()
+           WHERE id = $1`,
+          [sessionId, accessedAtIso]
+        )
+      );
+    }
+    await Promise.all(ops);
+  } catch (err: any) {
+    console.warn('[PostgreSQL] recordDemoVisitInPostgres warning:', err?.message);
+  }
+}
+
+export async function revokeDemoSessionInPostgres(
+  sessionId: string,
+  revokedAtIso: string
+): Promise<boolean> {
+  if (!pool || !sessionId) return false;
+  try {
+    await pool.query(
+      `UPDATE demo_access_sessions
+       SET status = 'Revoked', revoked_at = $2::timestamptz, updated_at = NOW()
+       WHERE id = $1`,
+      [sessionId, revokedAtIso]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] revokeDemoSessionInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function insertDemoAccessAuditLogInPostgres(entry: {
+  id: string;
+  codeRef?: string;
+  accessPath: string;
+  customerName?: string;
+  customerEmail?: string;
+  leadId?: string;
+  requestId?: string;
+  demoId?: string;
+  demoSlug: string;
+  verificationStatus: string;
+  reason?: string;
+  sessionId?: string;
+  sessionExpiresAt?: string;
+  accessedAt: string;
+}): Promise<boolean> {
+  if (!pool) return false;
+  try {
+    await ensureDemoAuditTable();
+    await pool.query(
+      `INSERT INTO demo_access_audit_logs (
+         id, code_ref, access_path, customer_name, customer_email, lead_id,
+         request_id, demo_id, demo_slug, verification_status, reason,
+         session_id, session_expires_at, accessed_at
+       ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)
+       ON CONFLICT (id) DO NOTHING`,
+      [
+        entry.id,
+        entry.codeRef || null,
+        entry.accessPath || 'UNKNOWN',
+        entry.customerName || null,
+        entry.customerEmail || null,
+        entry.leadId || null,
+        entry.requestId || null,
+        entry.demoId || null,
+        entry.demoSlug || '',
+        entry.verificationStatus,
+        entry.reason || null,
+        entry.sessionId || null,
+        entry.sessionExpiresAt || null,
+        entry.accessedAt,
+      ]
+    );
+    return true;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] insertDemoAccessAuditLogInPostgres warning:', err?.message);
+    return false;
+  }
+}
+
+export async function fetchDemoAccessAuditLogsFromPostgres(limit = 100): Promise<any[] | null> {
+  if (!pool) return null;
+  try {
+    await ensureDemoAuditTable();
+    const safeLimit = Math.min(500, Math.max(1, Number(limit) || 100));
+    const res = await pool.query(
+      `SELECT id, code_ref, access_path, customer_name, customer_email, lead_id,
+              request_id, demo_id, demo_slug, verification_status, reason,
+              session_id, session_expires_at, accessed_at
+       FROM demo_access_audit_logs
+       ORDER BY accessed_at DESC
+       LIMIT $1`,
+      [safeLimit]
+    );
+    return res.rows.map((r: any) => ({
+      id: r.id,
+      codeRef: r.code_ref || undefined,
+      accessPath: r.access_path,
+      customerName: r.customer_name || undefined,
+      customerEmail: r.customer_email || undefined,
+      leadId: r.lead_id || undefined,
+      requestId: r.request_id || undefined,
+      demoId: r.demo_id || undefined,
+      demoSlug: r.demo_slug,
+      verificationStatus: r.verification_status,
+      reason: r.reason || undefined,
+      sessionId: r.session_id || undefined,
+      sessionExpiresAt: toIsoOpt(r.session_expires_at),
+      accessedAt: toIsoOpt(r.accessed_at) || new Date().toISOString(),
+    }));
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoAccessAuditLogsFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
 

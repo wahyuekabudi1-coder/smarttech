@@ -19,33 +19,33 @@ import { Header } from './components/public/Header';
 import { Hero } from './components/public/Hero';
 import { EngineeringBanner } from './components/public/EngineeringBanner';
 import { ServicesSection } from './components/public/ServicesSection';
-import { PortfolioSection } from './components/public/PortfolioSection';
 import { PricingSection, type SelectedPricingPayload } from './components/public/PricingSection';
-import {
-  DigitalMarketingPricingSection,
-  type SelectedDigitalMarketingPayload,
-} from './components/public/DigitalMarketingPricingSection';
-import {
-  MobileAppPricingSection,
-  type SelectedMobileAppPayload,
-} from './components/public/MobileAppPricingSection';
-import {
-  ServicesCategoryPage,
-  type SelectedServicePayload,
-} from './components/public/ServicesCategoryPage';
+import type { SelectedDigitalMarketingPayload } from './components/public/DigitalMarketingPricingSection';
+import type { SelectedMobileAppPayload } from './components/public/MobileAppPricingSection';
+import type { SelectedServicePayload } from './components/public/ServicesCategoryPage';
 import type { MobilePlatformOption } from './data/pricingPackages';
-import { AboutSection } from './components/public/AboutSection';
-import { InquirySection } from './components/public/InquirySection';
 import { Footer } from './components/public/Footer';
-import { ServiceDetailModal } from './components/public/ServiceDetailModal';
-import { PortfolioDetailModal } from './components/public/PortfolioDetailModal';
 import { DemoShowcaseSection } from './components/public/DemoShowcaseSection';
-import { DemoAccessGate } from './components/public/DemoAccessGate';
-import { PrivacyPolicyView } from './components/public/PrivacyPolicyView';
 import { FloatingCustomerSupport } from './components/public/FloatingCustomerSupport';
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from './data/demoWebsites';
+import type { MobileAppShowcaseItem } from './data/mobileDemos';
+import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
+import type { ActiveImpersonationBanner, AdminPrimarySection } from './components/admin/AdminLayout';
+import type { PortalImpersonationMeta } from './components/portal/PortalDashboard';
+import { Toast, type ToastData } from './components/common/Toast';
+import { PageBreadcrumb } from './components/common/PageBreadcrumb';
+import {
+  getInitialLogoVersion,
+  persistLogoVersion,
+  setActiveBrandLogoUrl,
+} from './lib/imageOptimization';
+import type { MarketingAccountPublic, PortfolioMediaOverride } from './types';
+import { loadDemoFullProfile } from './data/demoFullProfileLoader';
 
-// Private demo bundles are strictly lazy-loaded ONLY inside DemoAccessGate after server authorization
+// Lazy-loaded Private Demo Gate & Private Demo Bundles (never shipped eagerly on initial bundle)
+const DemoAccessGate = React.lazy(() =>
+  import('./components/public/DemoAccessGate').then((m) => ({ default: m.DemoAccessGate }))
+);
 const DemoWebsiteView = React.lazy(() =>
   import('./components/demo/DemoWebsiteView').then((m) => ({ default: m.DemoWebsiteView }))
 );
@@ -61,6 +61,149 @@ const MarketplaceApp = React.lazy(() =>
   import('./components/mobile-demos/MarketplaceApp').then((m) => ({ default: m.MarketplaceApp }))
 );
 
+// Lazy-loaded secondary public routes & modals
+const PortfolioSection = React.lazy(() =>
+  import('./components/public/PortfolioSection').then((m) => ({ default: m.PortfolioSection }))
+);
+const AboutSection = React.lazy(() =>
+  import('./components/public/AboutSection').then((m) => ({ default: m.AboutSection }))
+);
+const InquirySection = React.lazy(() =>
+  import('./components/public/InquirySection').then((m) => ({ default: m.InquirySection }))
+);
+const ServicesCategoryPage = React.lazy(() =>
+  import('./components/public/ServicesCategoryPage').then((m) => ({
+    default: m.ServicesCategoryPage,
+  }))
+);
+const DigitalMarketingPricingSection = React.lazy(() =>
+  import('./components/public/DigitalMarketingPricingSection').then((m) => ({
+    default: m.DigitalMarketingPricingSection,
+  }))
+);
+const MobileAppPricingSection = React.lazy(() =>
+  import('./components/public/MobileAppPricingSection').then((m) => ({
+    default: m.MobileAppPricingSection,
+  }))
+);
+const ServiceDetailModal = React.lazy(() =>
+  import('./components/public/ServiceDetailModal').then((m) => ({ default: m.ServiceDetailModal }))
+);
+const PortfolioDetailModal = React.lazy(() =>
+  import('./components/public/PortfolioDetailModal').then((m) => ({
+    default: m.PortfolioDetailModal,
+  }))
+);
+const PrivacyPolicyView = React.lazy(() =>
+  import('./components/public/PrivacyPolicyView').then((m) => ({ default: m.PrivacyPolicyView }))
+);
+
+// Lazy-loaded Admin Dashboard Workspace (24 views isolated from public & demo initial bundles)
+const AdminLogin = React.lazy(() =>
+  import('./components/admin/AdminLogin').then((m) => ({ default: m.AdminLogin }))
+);
+const AdminLayout = React.lazy(() =>
+  import('./components/admin/AdminLayout').then((m) => ({ default: m.AdminLayout }))
+);
+const DashboardView = React.lazy(() =>
+  import('./components/admin/DashboardView').then((m) => ({ default: m.DashboardView }))
+);
+const LeadsSalesHubView = React.lazy(() =>
+  import('./components/admin/LeadsSalesHubView').then((m) => ({ default: m.LeadsSalesHubView }))
+);
+const ProjectsHubView = React.lazy(() =>
+  import('./components/admin/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView }))
+);
+const FinanceHubView = React.lazy(() =>
+  import('./components/admin/FinanceHubView').then((m) => ({ default: m.FinanceHubView }))
+);
+const WebsiteDemoHubView = React.lazy(() =>
+  import('./components/admin/WebsiteDemoHubView').then((m) => ({ default: m.WebsiteDemoHubView }))
+);
+const LeadsView = React.lazy(() =>
+  import('./components/admin/LeadsView').then((m) => ({ default: m.LeadsView }))
+);
+const ConsultationsView = React.lazy(() =>
+  import('./components/admin/ConsultationsView').then((m) => ({ default: m.ConsultationsView }))
+);
+const ClientsView = React.lazy(() =>
+  import('./components/admin/ClientsView').then((m) => ({ default: m.ClientsView }))
+);
+const ProposalsView = React.lazy(() =>
+  import('./components/admin/ProposalsView').then((m) => ({ default: m.ProposalsView }))
+);
+const ProjectsView = React.lazy(() =>
+  import('./components/admin/ProjectsView').then((m) => ({ default: m.ProjectsView }))
+);
+const InvoicesView = React.lazy(() =>
+  import('./components/admin/InvoicesView').then((m) => ({ default: m.InvoicesView }))
+);
+const SettingsView = React.lazy(() =>
+  import('./components/admin/SettingsView').then((m) => ({ default: m.SettingsView }))
+);
+const MarketingHubView = React.lazy(() =>
+  import('./components/admin/MarketingHubView').then((m) => ({ default: m.MarketingHubView }))
+);
+const ProjectMonitorView = React.lazy(() =>
+  import('./components/admin/ProjectMonitorView').then((m) => ({ default: m.ProjectMonitorView }))
+);
+const SupportCenterView = React.lazy(() =>
+  import('./components/admin/SupportCenterView').then((m) => ({ default: m.SupportCenterView }))
+);
+const TeamManagementView = React.lazy(() =>
+  import('./components/admin/TeamManagementView').then((m) => ({ default: m.TeamManagementView }))
+);
+const ActivityMonitorView = React.lazy(() =>
+  import('./components/admin/ActivityMonitorView').then((m) => ({ default: m.ActivityMonitorView }))
+);
+const NotificationCenterView = React.lazy(() =>
+  import('./components/admin/NotificationCenterView').then((m) => ({
+    default: m.NotificationCenterView,
+  }))
+);
+const SystemHealthView = React.lazy(() =>
+  import('./components/admin/SystemHealthView').then((m) => ({ default: m.SystemHealthView }))
+);
+const UsersRolesView = React.lazy(() =>
+  import('./components/admin/UsersRolesView').then((m) => ({ default: m.UsersRolesView }))
+);
+const AuditLogsView = React.lazy(() =>
+  import('./components/admin/AuditLogsView').then((m) => ({ default: m.AuditLogsView }))
+);
+
+// Lazy-loaded Client Portal & Marketing Portal
+const PortalLogin = React.lazy(() =>
+  import('./components/portal/PortalLogin').then((m) => ({ default: m.PortalLogin }))
+);
+const PortalDashboard = React.lazy(() =>
+  import('./components/portal/PortalDashboard').then((m) => ({ default: m.PortalDashboard }))
+);
+const MarketingLogin = React.lazy(() =>
+  import('./components/marketing/MarketingLogin').then((m) => ({ default: m.MarketingLogin }))
+);
+const MarketingDashboard = React.lazy(() =>
+  import('./components/marketing/MarketingDashboard').then((m) => ({
+    default: m.MarketingDashboard,
+  }))
+);
+
+function prefetchDemoBundle(demo: { slug: string; targetRoute: string }): void {
+  if (demo.targetRoute === '/elane-boutique') {
+    void import('./components/elane-boutique/ElaneBoutiqueApp');
+    return;
+  }
+  if (demo.targetRoute === '/app-demo/tumpanggo') {
+    void import('./components/mobile-demos/TumpangGoApp');
+    return;
+  }
+  if (demo.targetRoute === '/app-demo/marketplace') {
+    void import('./components/mobile-demos/MarketplaceApp');
+    return;
+  }
+  void import('./components/demo/DemoWebsiteView');
+  void loadDemoFullProfile(demo.slug);
+}
+
 const DemoBundleLoadingFallback: React.FC = () => {
   const { bi } = useLanguage();
   return (
@@ -74,50 +217,12 @@ const DemoBundleLoadingFallback: React.FC = () => {
     </div>
   );
 };
-import type { MobileAppShowcaseItem } from './data/mobileDemos';
-import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
 
-import { AdminLogin } from './components/admin/AdminLogin';
-import {
-  AdminLayout,
-  type ActiveImpersonationBanner,
-  type AdminPrimarySection,
-} from './components/admin/AdminLayout';
-import { DashboardView } from './components/admin/DashboardView';
-import { LeadsSalesHubView } from './components/admin/LeadsSalesHubView';
-import { ProjectsHubView } from './components/admin/ProjectsHubView';
-import { FinanceHubView } from './components/admin/FinanceHubView';
-import { WebsiteDemoHubView } from './components/admin/WebsiteDemoHubView';
-import { LeadsView } from './components/admin/LeadsView';
-import { ConsultationsView } from './components/admin/ConsultationsView';
-import { ClientsView } from './components/admin/ClientsView';
-import { ProposalsView } from './components/admin/ProposalsView';
-import { ProjectsView } from './components/admin/ProjectsView';
-import { InvoicesView } from './components/admin/InvoicesView';
-import { SettingsView } from './components/admin/SettingsView';
-import { MarketingHubView } from './components/admin/MarketingHubView';
-import { ProjectMonitorView } from './components/admin/ProjectMonitorView';
-import { SupportCenterView } from './components/admin/SupportCenterView';
-import { TeamManagementView } from './components/admin/TeamManagementView';
-import { ActivityMonitorView } from './components/admin/ActivityMonitorView';
-import { NotificationCenterView } from './components/admin/NotificationCenterView';
-import { SystemHealthView } from './components/admin/SystemHealthView';
-import { UsersRolesView } from './components/admin/UsersRolesView';
-import { AuditLogsView } from './components/admin/AuditLogsView';
-
-import { PortalLogin } from './components/portal/PortalLogin';
-import { PortalDashboard, type PortalImpersonationMeta } from './components/portal/PortalDashboard';
-import { MarketingLogin } from './components/marketing/MarketingLogin';
-import { MarketingDashboard } from './components/marketing/MarketingDashboard';
-
-import { Toast, type ToastData } from './components/common/Toast';
-import { PageBreadcrumb } from './components/common/PageBreadcrumb';
-import {
-  getInitialLogoVersion,
-  persistLogoVersion,
-  setActiveBrandLogoUrl,
-} from './lib/imageOptimization';
-import type { MarketingAccountPublic, PortfolioMediaOverride } from './types';
+const RouteLoadingFallback: React.FC = () => (
+  <div className="min-h-[60vh] bg-[#F0F7FF] flex items-center justify-center p-6 font-sans">
+    <div className="w-9 h-9 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin" />
+  </div>
+);
 
 const AppContent: React.FC = () => {
   const [currentPath, setCurrentPath] = useState(
@@ -128,7 +233,20 @@ const AppContent: React.FC = () => {
   const [portfolioImages, setPortfolioImages] = useState<Record<string, PortfolioMediaOverride>>({});
 
   // Hydrate permanent Supabase Storage / PostgreSQL media URLs non-blockingly with /public fallback
+  // Skipped on private demo entry routes to eliminate non-essential network traffic during demo startup
+  const mediaConfigLoadedRef = useRef<boolean>(false);
   useEffect(() => {
+    const p = currentPath.split('?')[0].split('#')[0].replace(/\/$/, '') || '/';
+    const isPrivateDemoRoute =
+      (p.startsWith('/demo') && p !== '/demos') ||
+      p === '/private-demo' ||
+      p.startsWith('/private-demo/') ||
+      p === '/elane-boutique' ||
+      p.startsWith('/elane-boutique/') ||
+      p.startsWith('/app-demo/');
+    if (isPrivateDemoRoute || mediaConfigLoadedRef.current) return;
+    mediaConfigLoadedRef.current = true;
+
     let cancelled = false;
     fetch('/api/public/media-config')
       .then((res) => (res.ok ? res.json() : null))
@@ -152,7 +270,7 @@ const AppContent: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [currentPath]);
 
   // Public Modals
   const [activeServiceKey, setActiveServiceKey] = useState<string | null>(null);
@@ -758,7 +876,9 @@ const AppContent: React.FC = () => {
   if (cleanPath === '/privacy' || cleanPath === '/privacy-policy') {
     return (
       <>
-        <PrivacyPolicyView onNavigate={navigate} logoVersion={logoVersion} />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <PrivacyPolicyView onNavigate={navigate} logoVersion={logoVersion} />
+        </Suspense>
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
@@ -769,22 +889,26 @@ const AppContent: React.FC = () => {
   if (cleanPath === '/elane-boutique' || cleanPath.startsWith('/elane-boutique/')) {
     return (
       <>
-        <DemoAccessGate
-          slugOrAlias="fashion-boutique"
-          demoToken={demoAccessToken}
-          onTokenIssued={setDemoAccessToken}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-        >
-          {() => (
-            <Suspense fallback={<DemoBundleLoadingFallback />}>
-              <ElaneBoutiqueApp
-                currentPath={currentPath}
-                onNavigate={navigate}
-              />
-            </Suspense>
-          )}
-        </DemoAccessGate>
+        <Suspense fallback={<DemoBundleLoadingFallback />}>
+          <DemoAccessGate
+            slugOrAlias="fashion-boutique"
+            demoToken={demoAccessToken}
+            onTokenIssued={setDemoAccessToken}
+            onTokenCleared={() => setDemoAccessToken(null)}
+            onPrefetchDemo={prefetchDemoBundle}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          >
+            {() => (
+              <Suspense fallback={<DemoBundleLoadingFallback />}>
+                <ElaneBoutiqueApp
+                  currentPath={currentPath}
+                  onNavigate={navigate}
+                />
+              </Suspense>
+            )}
+          </DemoAccessGate>
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -795,63 +919,67 @@ const AppContent: React.FC = () => {
     const appSlug = cleanPath === '/app-demo/tumpanggo' ? 'tumpanggo' : 'marketplace-app';
     return (
       <>
-        <DemoAccessGate
-          slugOrAlias={appSlug}
-          demoToken={demoAccessToken}
-          onTokenIssued={setDemoAccessToken}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-        >
-          {() => (
-            <Suspense fallback={<DemoBundleLoadingFallback />}>
-              {appSlug === 'tumpanggo' ? (
-                <TumpangGoApp
-                  onNavigate={navigate}
-                  onConsultMobileApp={(appName) => {
-                    recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
-                    setPrefillServiceLine('Mobile Application Development');
-                    setPrefillServiceSubcategory('Mobile Application Development');
-                    setPrefillSelectedPlatform('Android + iOS');
-                    setPrefillCategory('webapp');
-                    setPrefillServiceInterest('Mobile Application Development');
-                    setPrefillRequestType('Konsultasi Proyek');
-                    setPrefillLeadSource('Demo Showcase');
-                    setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
-                    setPrefillMessage(
-                      bi(
-                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`,
-                        `Interested in developing a mobile application similar to ${appName} (Android & iOS) for our business.`
-                      )
-                    );
-                    navigate('/konsultasi');
-                  }}
-                />
-              ) : (
-                <MarketplaceApp
-                  onNavigate={navigate}
-                  onConsultMobileApp={(appName) => {
-                    recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
-                    setPrefillServiceLine('Mobile Application Development');
-                    setPrefillServiceSubcategory('Mobile Application Development');
-                    setPrefillSelectedPlatform('Android + iOS');
-                    setPrefillCategory('webapp');
-                    setPrefillServiceInterest('Mobile Application Development');
-                    setPrefillRequestType('Konsultasi Proyek');
-                    setPrefillLeadSource('Demo Showcase');
-                    setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
-                    setPrefillMessage(
-                      bi(
-                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`,
-                        `Interested in developing a mobile application similar to ${appName} (Android & iOS) complete with Seller & Admin Dashboards.`
-                      )
-                    );
-                    navigate('/konsultasi');
-                  }}
-                />
-              )}
-            </Suspense>
-          )}
-        </DemoAccessGate>
+        <Suspense fallback={<DemoBundleLoadingFallback />}>
+          <DemoAccessGate
+            slugOrAlias={appSlug}
+            demoToken={demoAccessToken}
+            onTokenIssued={setDemoAccessToken}
+            onTokenCleared={() => setDemoAccessToken(null)}
+            onPrefetchDemo={prefetchDemoBundle}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          >
+            {() => (
+              <Suspense fallback={<DemoBundleLoadingFallback />}>
+                {appSlug === 'tumpanggo' ? (
+                  <TumpangGoApp
+                    onNavigate={navigate}
+                    onConsultMobileApp={(appName) => {
+                      recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                      setPrefillServiceLine('Mobile Application Development');
+                      setPrefillServiceSubcategory('Mobile Application Development');
+                      setPrefillSelectedPlatform('Android + iOS');
+                      setPrefillCategory('webapp');
+                      setPrefillServiceInterest('Mobile Application Development');
+                      setPrefillRequestType('Konsultasi Proyek');
+                      setPrefillLeadSource('Demo Showcase');
+                      setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                      setPrefillMessage(
+                        bi(
+                          `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`,
+                          `Interested in developing a mobile application similar to ${appName} (Android & iOS) for our business.`
+                        )
+                      );
+                      navigate('/konsultasi');
+                    }}
+                  />
+                ) : (
+                  <MarketplaceApp
+                    onNavigate={navigate}
+                    onConsultMobileApp={(appName) => {
+                      recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                      setPrefillServiceLine('Mobile Application Development');
+                      setPrefillServiceSubcategory('Mobile Application Development');
+                      setPrefillSelectedPlatform('Android + iOS');
+                      setPrefillCategory('webapp');
+                      setPrefillServiceInterest('Mobile Application Development');
+                      setPrefillRequestType('Konsultasi Proyek');
+                      setPrefillLeadSource('Demo Showcase');
+                      setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                      setPrefillMessage(
+                        bi(
+                          `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`,
+                          `Interested in developing a mobile application similar to ${appName} (Android & iOS) complete with Seller & Admin Dashboards.`
+                        )
+                      );
+                      navigate('/konsultasi');
+                    }}
+                  />
+                )}
+              </Suspense>
+            )}
+          </DemoAccessGate>
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -877,67 +1005,71 @@ const AppContent: React.FC = () => {
     if (portalClient) {
       return (
         <>
-          <PortalDashboard
-            client={portalClient}
-            initialProject={portalProject}
-            projectsList={portalProjects}
-            initialInvoices={portalInvoices}
-            initialSupportTickets={portalTickets}
-            accessCode={portalAccessCode}
-            mode={portalMode}
-            impersonation={portalImpersonation}
-            onExitImpersonation={() => {
-              const targetClientId = portalClient?.id;
-              setActiveAdminImpersonation(null);
-              setPortalClient(null);
-              setPortalProject(null);
-              setPortalProjects([]);
-              setPortalInvoices([]);
-              setPortalTickets([]);
-              setPortalAccessCode('');
-              setPortalMode('client');
-              setPortalImpersonation(undefined);
-              navigate(targetClientId ? `/admin/clients/${targetClientId}` : '/admin/clients');
-            }}
-            onLogout={() => {
-              setPortalClient(null);
-              setPortalProject(null);
-              setPortalProjects([]);
-              setPortalInvoices([]);
-              setPortalTickets([]);
-              setPortalAccessCode('');
-              setPortalMode('client');
-              setPortalImpersonation(undefined);
-              navigate('/portal');
-            }}
-            onNavigate={navigate}
-            onToast={addToast}
-            logoVersion={logoVersion}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <PortalDashboard
+              client={portalClient}
+              initialProject={portalProject}
+              projectsList={portalProjects}
+              initialInvoices={portalInvoices}
+              initialSupportTickets={portalTickets}
+              accessCode={portalAccessCode}
+              mode={portalMode}
+              impersonation={portalImpersonation}
+              onExitImpersonation={() => {
+                const targetClientId = portalClient?.id;
+                setActiveAdminImpersonation(null);
+                setPortalClient(null);
+                setPortalProject(null);
+                setPortalProjects([]);
+                setPortalInvoices([]);
+                setPortalTickets([]);
+                setPortalAccessCode('');
+                setPortalMode('client');
+                setPortalImpersonation(undefined);
+                navigate(targetClientId ? `/admin/clients/${targetClientId}` : '/admin/clients');
+              }}
+              onLogout={() => {
+                setPortalClient(null);
+                setPortalProject(null);
+                setPortalProjects([]);
+                setPortalInvoices([]);
+                setPortalTickets([]);
+                setPortalAccessCode('');
+                setPortalMode('client');
+                setPortalImpersonation(undefined);
+                navigate('/portal');
+              }}
+              onNavigate={navigate}
+              onToast={addToast}
+              logoVersion={logoVersion}
+            />
+          </Suspense>
           <Toast toasts={toasts} onDismiss={dismissToast} />
         </>
       );
     }
     return (
       <>
-        <PortalLogin
-          onLoginSuccess={(client, activeProj, code, extra) => {
-            setPortalClient(client);
-            setPortalProject(activeProj);
-            setPortalProjects(extra?.projects || (activeProj ? [activeProj] : []));
-            setPortalInvoices(extra?.invoices || []);
-            setPortalTickets(extra?.supportTickets || []);
-            setPortalAccessCode(code);
-            setPortalMode('client');
-            setPortalImpersonation(undefined);
-            addToast(
-              bi('Berhasil Masuk', 'Sign In Successful'),
-              bi(`Selamat datang, ${client.name || client.company}!`, `Welcome, ${client.name || client.company}!`)
-            );
-          }}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-        />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <PortalLogin
+            onLoginSuccess={(client, activeProj, code, extra) => {
+              setPortalClient(client);
+              setPortalProject(activeProj);
+              setPortalProjects(extra?.projects || (activeProj ? [activeProj] : []));
+              setPortalInvoices(extra?.invoices || []);
+              setPortalTickets(extra?.supportTickets || []);
+              setPortalAccessCode(code);
+              setPortalMode('client');
+              setPortalImpersonation(undefined);
+              addToast(
+                bi('Berhasil Masuk', 'Sign In Successful'),
+                bi(`Selamat datang, ${client.name || client.company}!`, `Welcome, ${client.name || client.company}!`)
+              );
+            }}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          />
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -948,73 +1080,84 @@ const AppContent: React.FC = () => {
     if (marketingToken && marketingUser) {
       return (
         <>
-          <MarketingDashboard
-            token={marketingToken}
-            user={marketingUser}
-            onLogout={() => {
-              setMarketingToken(null);
-              setMarketingUser(null);
-              navigate('/marketing/login');
-            }}
-            onNavigate={navigate}
-            onToast={addToast}
-            logoVersion={logoVersion}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <MarketingDashboard
+              token={marketingToken}
+              user={marketingUser}
+              onLogout={() => {
+                setMarketingToken(null);
+                setMarketingUser(null);
+                navigate('/marketing/login');
+              }}
+              onNavigate={navigate}
+              onToast={addToast}
+              logoVersion={logoVersion}
+            />
+          </Suspense>
           <Toast toasts={toasts} onDismiss={dismissToast} />
         </>
       );
     }
     return (
       <>
-        <MarketingLogin
-          onLoginSuccess={(token, user) => {
-            setMarketingToken(token);
-            setMarketingUser(user);
-            addToast(
-              bi('Berhasil Masuk', 'Sign In Successful'),
-              bi(`Selamat datang, ${user.name}!`, `Welcome, ${user.name}!`)
-            );
-            navigate('/marketing');
-          }}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-        />
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <MarketingLogin
+            onLoginSuccess={(token, user) => {
+              setMarketingToken(token);
+              setMarketingUser(user);
+              addToast(
+                bi('Berhasil Masuk', 'Sign In Successful'),
+                bi(`Selamat datang, ${user.name}!`, `Welcome, ${user.name}!`)
+              );
+              navigate('/marketing');
+            }}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          />
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
   }
 
-  // 1.5 Interactive Business Demo Websites (Mandatory Server-Verified Registration Gate)
-  if (cleanPath.startsWith('/demo') && cleanPath !== '/demos') {
-    const parts = cleanPath.split('/').filter(Boolean); // e.g. ['demo', 'fashion-boutique', 'wedding-collection']
+  // 1.5 Interactive Business Demo Websites (/demo/* and /private-demo/* — Mandatory Server-Verified Access Gate)
+  const isPrivateDemoRoute =
+    (cleanPath.startsWith('/demo') && cleanPath !== '/demos') ||
+    cleanPath === '/private-demo' ||
+    cleanPath.startsWith('/private-demo/');
+  if (isPrivateDemoRoute) {
+    const parts = cleanPath.split('/').filter(Boolean); // e.g. ['demo', 'fashion-boutique', 'wedding-collection'] or ['private-demo', 'toko-baju']
     const slug = parts[1] || 'toko-baju';
     const subView = parts[2] || '';
     const querySuffix = currentPath.includes('?') ? `?${currentPath.split('?')[1]}` : '';
 
     return (
       <>
-        <DemoAccessGate
-          slugOrAlias={slug}
-          demoToken={demoAccessToken}
-          onTokenIssued={setDemoAccessToken}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-        >
-          {(resolvedDemo) => {
-            if (resolvedDemo.targetRoute === '/elane-boutique') {
-              const restSegments = parts.slice(2).join('/');
-              const mappedElanePath = restSegments
-                ? `/elane-boutique/${restSegments}${querySuffix}`
-                : `/elane-boutique${querySuffix}`;
-              return (
-                <Suspense fallback={<DemoBundleLoadingFallback />}>
-                  <ElaneBoutiqueApp
-                    currentPath={mappedElanePath}
-                    onNavigate={navigate}
-                  />
-                </Suspense>
-              );
-            }
+        <Suspense fallback={<DemoBundleLoadingFallback />}>
+          <DemoAccessGate
+            slugOrAlias={slug}
+            demoToken={demoAccessToken}
+            onTokenIssued={setDemoAccessToken}
+            onTokenCleared={() => setDemoAccessToken(null)}
+            onPrefetchDemo={prefetchDemoBundle}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          >
+            {(resolvedDemo) => {
+              if (resolvedDemo.targetRoute === '/elane-boutique') {
+                const restSegments = parts.slice(2).join('/');
+                const mappedElanePath = restSegments
+                  ? `/elane-boutique/${restSegments}${querySuffix}`
+                  : `/elane-boutique${querySuffix}`;
+                return (
+                  <Suspense fallback={<DemoBundleLoadingFallback />}>
+                    <ElaneBoutiqueApp
+                      currentPath={mappedElanePath}
+                      onNavigate={navigate}
+                    />
+                  </Suspense>
+                );
+              }
 
             if (resolvedDemo.targetRoute === '/app-demo/tumpanggo') {
               return (
@@ -1106,7 +1249,8 @@ const AppContent: React.FC = () => {
               </Suspense>
             );
           }}
-        </DemoAccessGate>
+          </DemoAccessGate>
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -1185,22 +1329,24 @@ const AppContent: React.FC = () => {
     if (!adminUser) {
       return (
         <>
-          <AdminLogin
-            onAuthenticated={(user) => {
-              adminAuthenticatedRef.current = true;
-              setAdminUser(user);
-              setAdminAuthState('authenticated');
-              setAdminSessionNotice('');
-              setAdminSessionError('');
-              addToast(
-                bi('Berhasil Masuk', 'Sign In Successful'),
-                bi(`Selamat datang di Smart Tech CRM, ${user.name}.`, `Welcome to Smart Tech CRM, ${user.name}.`)
-              );
-            }}
-            onNavigate={navigate}
-            logoVersion={logoVersion}
-            sessionNotice={adminSessionNotice}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <AdminLogin
+              onAuthenticated={(user) => {
+                adminAuthenticatedRef.current = true;
+                setAdminUser(user);
+                setAdminAuthState('authenticated');
+                setAdminSessionNotice('');
+                setAdminSessionError('');
+                addToast(
+                  bi('Berhasil Masuk', 'Sign In Successful'),
+                  bi(`Selamat datang di Smart Tech CRM, ${user.name}.`, `Welcome to Smart Tech CRM, ${user.name}.`)
+                );
+              }}
+              onNavigate={navigate}
+              logoVersion={logoVersion}
+              sessionNotice={adminSessionNotice}
+            />
+          </Suspense>
           <Toast toasts={toasts} onDismiss={dismissToast} />
         </>
       );
@@ -1772,24 +1918,26 @@ const AppContent: React.FC = () => {
 
     return (
       <>
-        <AdminLayout
-          currentView={adminView}
-          breadcrumbs={breadcrumbs}
-          onNavigate={navigate}
-          logoVersion={logoVersion}
-          adminUser={adminUser}
-          onLogout={handleAdminLogout}
-          onLockout={handleAdminLockout}
-          notifications={adminNotifications}
-          unreadCount={adminUnreadCount}
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
-          onMarkAllRead={handleMarkAllNotificationsRead}
-          onNotificationClick={handleNotificationClick}
-          activeImpersonation={activeAdminImpersonation}
-          onExitImpersonation={handleExitAdminImpersonation}
-        >
-          {subContent}
-        </AdminLayout>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <AdminLayout
+            currentView={adminView}
+            breadcrumbs={breadcrumbs}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+            adminUser={adminUser}
+            onLogout={handleAdminLogout}
+            onLockout={handleAdminLockout}
+            notifications={adminNotifications}
+            unreadCount={adminUnreadCount}
+            pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+            onMarkAllRead={handleMarkAllNotificationsRead}
+            onNotificationClick={handleNotificationClick}
+            activeImpersonation={activeAdminImpersonation}
+            onExitImpersonation={handleExitAdminImpersonation}
+          >
+            <Suspense fallback={<RouteLoadingFallback />}>{subContent}</Suspense>
+          </AdminLayout>
+        </Suspense>
         <Toast toasts={toasts} onDismiss={dismissToast} />
       </>
     );
@@ -1816,12 +1964,14 @@ const AppContent: React.FC = () => {
               onNavigate={navigate}
             />
           </div>
-          <PortfolioSection
-            currentLang={currentLang}
-            onOpenProject={(key) => setActiveProjectKey(key)}
-            portfolioImages={portfolioImages}
-            asPage={true}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <PortfolioSection
+              currentLang={currentLang}
+              onOpenProject={(key) => setActiveProjectKey(key)}
+              portfolioImages={portfolioImages}
+              asPage={true}
+            />
+          </Suspense>
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-12">
             <div className="bg-navy rounded-3xl p-8 sm:p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
               <div>
@@ -1877,26 +2027,28 @@ const AppContent: React.FC = () => {
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
 
-        <PortfolioDetailModal
-          projectKey={activeProjectKey}
-          onClose={() => setActiveProjectKey(null)}
-          onDiscussArchitecture={(projectTitle, projectCategory) => {
-            const label = projectTitle ? `Portfolio: ${projectTitle} (${projectCategory})` : 'Portfolio Smart Tech';
-            recordLeadTouchpoint('Portfolio', label);
-            setActiveProjectKey(null);
-            setPrefillCategory('webapp');
-            setPrefillRequestType('Konsultasi Proyek');
-            setPrefillLeadSource('Portfolio');
-            setPrefillInterestSource(label);
-            setPrefillMessage(
-              bi(
-                `Tertarik mendiskusikan implementasi sistem serupa dengan ${label}.`,
-                `Interested in discussing a similar system implementation to ${label}.`
-              )
-            );
-            navigate('/konsultasi');
-          }}
-        />
+        <Suspense fallback={null}>
+          <PortfolioDetailModal
+            projectKey={activeProjectKey}
+            onClose={() => setActiveProjectKey(null)}
+            onDiscussArchitecture={(projectTitle, projectCategory) => {
+              const label = projectTitle ? `Portfolio: ${projectTitle} (${projectCategory})` : 'Portfolio Smart Tech';
+              recordLeadTouchpoint('Portfolio', label);
+              setActiveProjectKey(null);
+              setPrefillCategory('webapp');
+              setPrefillRequestType('Konsultasi Proyek');
+              setPrefillLeadSource('Portfolio');
+              setPrefillInterestSource(label);
+              setPrefillMessage(
+                bi(
+                  `Tertarik mendiskusikan implementasi sistem serupa dengan ${label}.`,
+                  `Interested in discussing a similar system implementation to ${label}.`
+                )
+              );
+              navigate('/konsultasi');
+            }}
+          />
+        </Suspense>
 
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />
@@ -1916,32 +2068,34 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main className="pt-16">
-          <AboutSection
-            currentLang={currentLang}
-            onNavigate={navigate}
-            onConsult={(requestType = 'Konsultasi Proyek', interestContext = 'Halaman About Us') => {
-              recordLeadTouchpoint('Consultation', interestContext);
-              setPrefillServiceLine('Website Development');
-              setPrefillServiceSubcategory('');
-              setPrefillCampaignQuota('');
-              setPrefillSelectedPlatform('');
-              setPrefillPackageName('');
-              setPrefillPackagePrice('');
-              setPrefillBudget('');
-              setPrefillIsEnterprise(false);
-              setPrefillCategory('website');
-              setPrefillRequestType(requestType);
-              setPrefillLeadSource('Consultation');
-              setPrefillInterestSource(interestContext);
-              setPrefillMessage(
-                bi(
-                  'Saya ingin berdiskusi dengan tim Smart Tech Digital Indonesia mengenai kebutuhan solusi digital bisnis kami.',
-                  'I would like to discuss our business digital solution needs with the Smart Tech Digital Indonesia team.'
-                )
-              );
-              navigate('/konsultasi');
-            }}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <AboutSection
+              currentLang={currentLang}
+              onNavigate={navigate}
+              onConsult={(requestType = 'Konsultasi Proyek', interestContext = 'Halaman About Us') => {
+                recordLeadTouchpoint('Consultation', interestContext);
+                setPrefillServiceLine('Website Development');
+                setPrefillServiceSubcategory('');
+                setPrefillCampaignQuota('');
+                setPrefillSelectedPlatform('');
+                setPrefillPackageName('');
+                setPrefillPackagePrice('');
+                setPrefillBudget('');
+                setPrefillIsEnterprise(false);
+                setPrefillCategory('website');
+                setPrefillRequestType(requestType);
+                setPrefillLeadSource('Consultation');
+                setPrefillInterestSource(interestContext);
+                setPrefillMessage(
+                  bi(
+                    'Saya ingin berdiskusi dengan tim Smart Tech Digital Indonesia mengenai kebutuhan solusi digital bisnis kami.',
+                    'I would like to discuss our business digital solution needs with the Smart Tech Digital Indonesia team.'
+                  )
+                );
+                navigate('/konsultasi');
+              }}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -1962,12 +2116,14 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main>
-          <ServicesCategoryPage
-            category="website-development"
-            currentLang={currentLang}
-            onSelectService={handleSelectServiceItem}
-            onNavigate={navigate}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <ServicesCategoryPage
+              category="website-development"
+              currentLang={currentLang}
+              onSelectService={handleSelectServiceItem}
+              onNavigate={navigate}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -1987,12 +2143,14 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main>
-          <ServicesCategoryPage
-            category="mobile-application"
-            currentLang={currentLang}
-            onSelectService={handleSelectServiceItem}
-            onNavigate={navigate}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <ServicesCategoryPage
+              category="mobile-application"
+              currentLang={currentLang}
+              onSelectService={handleSelectServiceItem}
+              onNavigate={navigate}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -2012,12 +2170,14 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main>
-          <ServicesCategoryPage
-            category="digital-marketing"
-            currentLang={currentLang}
-            onSelectService={handleSelectServiceItem}
-            onNavigate={navigate}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <ServicesCategoryPage
+              category="digital-marketing"
+              currentLang={currentLang}
+              onSelectService={handleSelectServiceItem}
+              onNavigate={navigate}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -2067,12 +2227,14 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main className="pt-16">
-          <MobileAppPricingSection
-            currentLang={currentLang}
-            onNavigate={navigate}
-            onSelectPackage={handleSelectMobileAppPackage}
-            asPage={true}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <MobileAppPricingSection
+              currentLang={currentLang}
+              onNavigate={navigate}
+              onSelectPackage={handleSelectMobileAppPackage}
+              asPage={true}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -2092,12 +2254,14 @@ const AppContent: React.FC = () => {
           currentPath={cleanPath}
         />
         <main className="pt-16">
-          <DigitalMarketingPricingSection
-            currentLang={currentLang}
-            onNavigate={navigate}
-            onSelectPackage={handleSelectDigitalMarketingPackage}
-            asPage={true}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <DigitalMarketingPricingSection
+              currentLang={currentLang}
+              onNavigate={navigate}
+              onSelectPackage={handleSelectDigitalMarketingPackage}
+              asPage={true}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -2127,25 +2291,27 @@ const AppContent: React.FC = () => {
               onNavigate={navigate}
             />
           </div>
-          <InquirySection
-            currentLang={currentLang}
-            prefillCategory={prefillCategory}
-            prefillIndustry={prefillIndustry}
-            prefillServiceInterest={prefillServiceInterest}
-            prefillMessage={prefillMessage}
-            prefillRequestType={prefillRequestType}
-            prefillLeadSource={prefillLeadSource}
-            prefillInterestSource={prefillInterestSource}
-            prefillPackageName={prefillPackageName}
-            prefillPackagePrice={prefillPackagePrice}
-            prefillBudget={prefillBudget}
-            prefillIsEnterprise={prefillIsEnterprise}
-            prefillServiceLine={prefillServiceLine}
-            prefillServiceSubcategory={prefillServiceSubcategory}
-            prefillCampaignQuota={prefillCampaignQuota}
-            prefillSelectedPlatform={prefillSelectedPlatform}
-            onSuccessToast={addToast}
-          />
+          <Suspense fallback={<RouteLoadingFallback />}>
+            <InquirySection
+              currentLang={currentLang}
+              prefillCategory={prefillCategory}
+              prefillIndustry={prefillIndustry}
+              prefillServiceInterest={prefillServiceInterest}
+              prefillMessage={prefillMessage}
+              prefillRequestType={prefillRequestType}
+              prefillLeadSource={prefillLeadSource}
+              prefillInterestSource={prefillInterestSource}
+              prefillPackageName={prefillPackageName}
+              prefillPackagePrice={prefillPackagePrice}
+              prefillBudget={prefillBudget}
+              prefillIsEnterprise={prefillIsEnterprise}
+              prefillServiceLine={prefillServiceLine}
+              prefillServiceSubcategory={prefillServiceSubcategory}
+              prefillCampaignQuota={prefillCampaignQuota}
+              prefillSelectedPlatform={prefillSelectedPlatform}
+              onSuccessToast={addToast}
+            />
+          </Suspense>
         </main>
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
@@ -2288,13 +2454,17 @@ const AppContent: React.FC = () => {
         <Footer onNavigate={navigate} logoVersion={logoVersion} />
 
         {/* Service Detail Modal */}
-        <ServiceDetailModal
-          serviceKey={activeServiceKey}
-          onClose={() => setActiveServiceKey(null)}
-          onSelectService={(title, cat) =>
-            handleSelectPackage(title, cat, 'Services', 'Konsultasi Proyek')
-          }
-        />
+        {activeServiceKey && (
+          <Suspense fallback={null}>
+            <ServiceDetailModal
+              serviceKey={activeServiceKey}
+              onClose={() => setActiveServiceKey(null)}
+              onSelectService={(title, cat) =>
+                handleSelectPackage(title, cat, 'Services', 'Konsultasi Proyek')
+              }
+            />
+          </Suspense>
+        )}
 
         <FloatingCustomerSupport currentPath={cleanPath} onSuccessToast={addToast} />
         <Toast toasts={toasts} onDismiss={dismissToast} />

@@ -15,6 +15,7 @@ export interface DemoSessionGrantRef {
   requestId: string;
   demoSlug: string;
   sessionId?: string;
+  accessPath?: 'GENERATED' | 'REQUEST_APPROVED';
 }
 
 export interface DemoAccessSessionPayload {
@@ -230,6 +231,7 @@ export function issueDemoAccessSession(params: {
   existingToken?: string | null;
   expiresAtMs?: number;
   sessionId?: string;
+  accessPath?: 'GENERATED' | 'REQUEST_APPROVED';
 }): { token: string; session: DemoAccessSessionPayload } {
   const now = Date.now();
   const tokenExp =
@@ -237,19 +239,37 @@ export function issueDemoAccessSession(params: {
       ? Math.max(params.expiresAtMs, now + 30 * 24 * 60 * 60 * 1000)
       : now + 30 * 24 * 60 * 60 * 1000;
 
-  // Preserve previously granted demo request refs for the same visitor session
+  // Preserve previously granted demo request refs ONLY for the exact same customer tenant (leadId)
   const existing = params.existingToken ? verifyDemoAccessToken(params.existingToken) : null;
-  const grantMap = new Map<string, { requestId: string; sessionId?: string }>();
-  if (existing && Array.isArray(existing.grants)) {
+  const grantMap = new Map<
+    string,
+    { requestId: string; sessionId?: string; accessPath?: 'GENERATED' | 'REQUEST_APPROVED' }
+  >();
+  if (existing && existing.leadId === params.leadId && Array.isArray(existing.grants)) {
     for (const g of existing.grants) {
-      grantMap.set(g.demoSlug, { requestId: g.requestId, sessionId: g.sessionId });
+      if (!g.sessionId || !isDemoSessionRevoked(g.sessionId)) {
+        grantMap.set(g.demoSlug, {
+          requestId: g.requestId,
+          sessionId: g.sessionId,
+          accessPath: g.accessPath,
+        });
+      }
     }
   }
   const activeSid = params.sessionId || crypto.randomBytes(16).toString('hex');
-  grantMap.set(params.demoSlug, { requestId: params.registrationId, sessionId: activeSid });
+  grantMap.set(params.demoSlug, {
+    requestId: params.registrationId,
+    sessionId: activeSid,
+    accessPath: params.accessPath,
+  });
 
   const grants: DemoSessionGrantRef[] = Array.from(grantMap.entries()).map(
-    ([demoSlug, ref]) => ({ demoSlug, requestId: ref.requestId, sessionId: ref.sessionId })
+    ([demoSlug, ref]) => ({
+      demoSlug,
+      requestId: ref.requestId,
+      sessionId: ref.sessionId,
+      accessPath: ref.accessPath,
+    })
   );
   const allowedSlugs = Array.from(grantMap.keys());
 
@@ -384,6 +404,32 @@ export function setDemoAccessCookie(req: Request, res: Response, token: string):
     res.append(
       'Set-Cookie',
       `${DEMO_SESSION_COOKIE_NAME}=${encodeURIComponent(token)}; Path=/; Max-Age=${COOKIE_MAX_AGE_SEC}; HttpOnly; SameSite=Lax`
+    );
+  }
+}
+
+export function clearDemoAccessCookie(req: Request, res: Response): void {
+  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').toLowerCase();
+  const isHttps = proto.includes('https') || req.secure;
+  const fetchSite = String(req.headers['sec-fetch-site'] || '').toLowerCase();
+  const isCrossSiteEmbed = fetchSite === 'cross-site';
+
+  if (isHttps) {
+    if (isCrossSiteEmbed) {
+      res.append(
+        'Set-Cookie',
+        `${DEMO_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=None; Partitioned`
+      );
+    } else {
+      res.append(
+        'Set-Cookie',
+        `${DEMO_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; Secure; SameSite=Lax`
+      );
+    }
+  } else {
+    res.append(
+      'Set-Cookie',
+      `${DEMO_SESSION_COOKIE_NAME}=; Path=/; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; HttpOnly; SameSite=Lax`
     );
   }
 }

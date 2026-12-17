@@ -23,6 +23,16 @@ import {
   upsertLeadAndActivitiesInPostgres,
   deleteLeadInPostgres,
   fetchLeadsAndActivitiesFromPostgres,
+  fetchDemoRequestByIdFromPostgres,
+  fetchDemoSessionByIdFromPostgres,
+  fetchDemoCodesBySlugFromPostgres,
+  claimDemoAccessCodeInPostgres,
+  upsertDemoRequestInPostgres,
+  upsertDemoSessionInPostgres,
+  recordDemoVisitInPostgres,
+  revokeDemoSessionInPostgres,
+  insertDemoAccessAuditLogInPostgres,
+  fetchDemoAccessAuditLogsFromPostgres,
 } from './db.ts';
 import type {
   LeadStatus,
@@ -42,6 +52,8 @@ import type {
   DemoAccessCodeRecord,
   DemoAccessSessionRecord,
   OwnerDemoCodeRecord,
+  DemoAccessPath,
+  DemoAccessAuditLogRecord,
   DemoSalesPipelineStatus,
   DemoAccessExtensionRecord,
   DemoApprovalAuditEntry,
@@ -492,6 +504,7 @@ export interface AdminStoreData {
   demoAccessCodes?: DemoAccessCodeRecord[];
   demoAccessSessions?: DemoAccessSessionRecord[];
   ownerDemoCodes?: OwnerDemoCodeRecord[];
+  demoAccessAuditLogs?: DemoAccessAuditLogRecord[];
   demoAnalyticsEvents?: DemoAnalyticsEvent[];
   dataDeletionRequests?: DataDeletionRequest[];
   mediaAssets?: MediaAssetRecord[];
@@ -4519,6 +4532,9 @@ export class AdminStore {
     if (!Array.isArray(this.data.ownerDemoCodes)) {
       this.data.ownerDemoCodes = [];
     }
+    if (!Array.isArray(this.data.demoAccessAuditLogs)) {
+      this.data.demoAccessAuditLogs = [];
+    }
     if (!Array.isArray(this.data.demoAnalyticsEvents)) {
       this.data.demoAnalyticsEvents = [];
     }
@@ -5136,6 +5152,385 @@ export class AdminStore {
       codeRemainingMs: evalRes.codeRemainingMs,
       registration: reg,
     };
+  }
+
+  /**
+   * High-performance authoritative verification for Private Demo Access.
+   * Uses ONLY 2 indexed single-row PostgreSQL primary-key lookups (request + session) in parallel
+   * instead of full 19-table syncFromPostgresIfStale(true).
+   * Enforces strict tenant isolation (expectedLeadId + canonicalSlug + expectedSessionId).
+   */
+  public async verifyDemoGrantAccessFast(params: {
+    requestId: string;
+    canonicalSlug: string;
+    expectedSessionId?: string;
+    expectedLeadId?: string;
+    nowMs?: number;
+  }): Promise<{
+    allowed: boolean;
+    tenantMismatch?: boolean;
+    approvalStatus: DemoApprovalStatus | 'NotFound';
+    codeStatus: DemoAccessCodeStatus | 'NotFound';
+    accessStatus: DemoAccessStatus | 'NotFound';
+    remainingMs: number;
+    codeRemainingMs: number;
+    registration?: DemoRegistrationRecord;
+    session?: DemoAccessSessionRecord;
+  }> {
+    this.ensureDemoCollections();
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const { requestId, canonicalSlug, expectedSessionId, expectedLeadId } = params;
+
+    if (pool && requestId) {
+      try {
+        const [pgReg, pgSess] = await Promise.all([
+          fetchDemoRequestByIdFromPostgres(requestId),
+          expectedSessionId ? fetchDemoSessionByIdFromPostgres(expectedSessionId) : Promise.resolve(null),
+        ]);
+        if (pgReg) {
+          const idx = this.data.demoRegistrations!.findIndex((r) => r.id === pgReg.id);
+          if (idx >= 0) this.data.demoRegistrations![idx] = pgReg;
+          else this.data.demoRegistrations!.unshift(pgReg);
+        }
+        if (pgSess) {
+          const sIdx = this.data.demoAccessSessions!.findIndex((s) => s.id === pgSess.id);
+          if (sIdx >= 0) this.data.demoAccessSessions![sIdx] = pgSess as DemoAccessSessionRecord;
+          else this.data.demoAccessSessions!.unshift(pgSess as DemoAccessSessionRecord);
+        }
+      } catch {
+        // Fallback cleanly to local memory cache on transient DB read glitch
+      }
+    }
+
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) {
+      return {
+        allowed: false,
+        approvalStatus: 'NotFound',
+        codeStatus: 'NotFound',
+        accessStatus: 'NotFound',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+      };
+    }
+
+    // Strict tenant & demo slug isolation
+    if (reg.demoSlug !== canonicalSlug || (expectedLeadId && reg.leadId !== expectedLeadId)) {
+      return {
+        allowed: false,
+        tenantMismatch: true,
+        approvalStatus: reg.approvalStatus || 'Pending Approval',
+        codeStatus: reg.codeStatus || 'Not Issued',
+        accessStatus: 'Revoked',
+        remainingMs: 0,
+        codeRemainingMs: 0,
+        registration: reg,
+      };
+    }
+
+    const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
+    const activeSid = expectedSessionId || reg.activeSessionId || reg.sessionId;
+    const sess = activeSid
+      ? (this.data.demoAccessSessions || []).find((s) => s.id === activeSid)
+      : undefined;
+
+    let sessionValid = true;
+    if (
+      (expectedSessionId && isDemoSessionRevoked(expectedSessionId)) ||
+      (reg.activeSessionId && isDemoSessionRevoked(reg.activeSessionId))
+    ) {
+      sessionValid = false;
+    }
+    if (sess) {
+      const sessExpMs = Date.parse(sess.expiresAt);
+      if (
+        sess.status !== 'Active' ||
+        Boolean(sess.revokedAt) ||
+        sess.demoSlug !== canonicalSlug ||
+        (expectedLeadId && sess.leadId !== expectedLeadId) ||
+        (Number.isFinite(sessExpMs) && nowMs >= sessExpMs)
+      ) {
+        sessionValid = false;
+      }
+    }
+    if (
+      expectedSessionId &&
+      reg.activeSessionId &&
+      reg.activeSessionId !== expectedSessionId &&
+      reg.sessionId !== expectedSessionId
+    ) {
+      sessionValid = false;
+    }
+
+    const effectiveAccessStatus: DemoAccessStatus = !sessionValid
+      ? 'Revoked'
+      : evalRes.accessStatus;
+
+    const allowed =
+      sessionValid &&
+      evalRes.approvalStatus === 'Approved' &&
+      (evalRes.accessStatus === 'Active' ||
+        evalRes.accessStatus === 'Expiring Soon' ||
+        evalRes.accessStatus === 'Extended');
+
+    return {
+      allowed,
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
+      accessStatus: effectiveAccessStatus,
+      remainingMs: allowed ? evalRes.remainingMs : 0,
+      codeRemainingMs: evalRes.codeRemainingMs,
+      registration: reg,
+      session: sess,
+    };
+  }
+
+  /**
+   * Lightweight non-blocking visit recorder for granted demo sessions.
+   * Updates memory counters and fires a targeted single-row SQL UPDATE (never flushes 19 tables).
+   */
+  public recordDemoGrantVisitFast(
+    requestId: string,
+    sessionId?: string,
+    nowMs = Date.now()
+  ): DemoRegistrationRecord | null {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg || reg.approvalStatus !== 'Approved' || !reg.demoAccessStartedAt) return null;
+
+    const nowIso = new Date(nowMs).toISOString();
+    reg.totalAccessCount = (reg.totalAccessCount || 0) + 1;
+    reg.lastAccessedAt = nowIso;
+    if (!reg.firstAccessedAt) {
+      reg.firstAccessedAt = nowIso;
+    }
+
+    const sid = sessionId || reg.activeSessionId;
+    if (sid) {
+      const sess = this.data.demoAccessSessions!.find((s) => s.id === sid);
+      if (sess) {
+        sess.accessCount = (sess.accessCount || 0) + 1;
+        sess.lastAccessedAt = nowIso;
+      }
+    }
+
+    if (pool) {
+      recordDemoVisitInPostgres(reg.id, sid, nowIso).catch(() => undefined);
+    }
+    return reg;
+  }
+
+  /**
+   * Immediately revokes a demo session upon explicit customer logout across memory & PostgreSQL.
+   */
+  public async logoutDemoSession(params: {
+    sessionId?: string;
+    requestId?: string;
+    demoSlug?: string;
+    leadId?: string;
+  }): Promise<{ revoked: boolean; sessionId?: string }> {
+    this.ensureDemoCollections();
+    const nowIso = new Date().toISOString();
+    const targetSid = params.sessionId;
+    let reg = params.requestId ? this.getDemoRegistrationById(params.requestId) : undefined;
+
+    if (targetSid) {
+      revokeDemoSession(targetSid);
+      const sess = this.data.demoAccessSessions!.find((s) => s.id === targetSid);
+      if (sess) {
+        sess.status = 'Revoked';
+        sess.revokedAt = nowIso;
+        if (!reg) reg = this.getDemoRegistrationById(sess.requestId);
+      }
+      if (pool) {
+        await revokeDemoSessionInPostgres(targetSid, nowIso);
+      }
+    }
+
+    if (reg) {
+      if (reg.activeSessionId) {
+        revokeDemoSession(reg.activeSessionId);
+        if (pool && reg.activeSessionId !== targetSid) {
+          await revokeDemoSessionInPostgres(reg.activeSessionId, nowIso);
+        }
+      }
+      if (reg.sessionId) {
+        revokeDemoSession(reg.sessionId);
+      }
+      reg.activeSessionId = undefined;
+      reg.sessionId = undefined;
+    }
+
+    this.recordDemoAccessAuditLog({
+      accessPath: 'SESSION',
+      customerName: reg?.fullName,
+      customerEmail: reg?.email,
+      leadId: params.leadId || reg?.leadId,
+      requestId: params.requestId || reg?.id,
+      demoId: reg?.demoId,
+      demoSlug: params.demoSlug || reg?.demoSlug || 'unknown',
+      verificationStatus: 'LOGGED_OUT',
+      reason: 'user_logout',
+      sessionId: targetSid,
+      accessedAt: nowIso,
+    });
+
+    if (!pool) {
+      this.saveData(undefined, { skipNormalizedSync: true });
+    }
+    return { revoked: true, sessionId: targetSid };
+  }
+
+  /**
+   * Records a structured audit log entry for every Private Demo Access event
+   * (never stores raw PINs, raw session tokens, or unhashed secrets).
+   */
+  public recordDemoAccessAuditLog(
+    entry: Omit<DemoAccessAuditLogRecord, 'id' | 'accessedAt'> & { accessedAt?: string }
+  ): DemoAccessAuditLogRecord {
+    this.ensureDemoCollections();
+    const record: DemoAccessAuditLogRecord = {
+      id: `DAUD-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`,
+      codeRef: entry.codeRef,
+      accessPath: entry.accessPath || 'UNKNOWN',
+      customerName: entry.customerName,
+      customerEmail: entry.customerEmail,
+      leadId: entry.leadId,
+      requestId: entry.requestId,
+      demoId: entry.demoId,
+      demoSlug: entry.demoSlug || 'unknown',
+      verificationStatus: entry.verificationStatus,
+      reason: entry.reason,
+      sessionId: entry.sessionId,
+      sessionExpiresAt: entry.sessionExpiresAt,
+      accessedAt: entry.accessedAt || new Date().toISOString(),
+    };
+    this.data.demoAccessAuditLogs!.unshift(record);
+    if (this.data.demoAccessAuditLogs!.length > 500) {
+      this.data.demoAccessAuditLogs = this.data.demoAccessAuditLogs!.slice(0, 500);
+    }
+    if (pool) {
+      insertDemoAccessAuditLogInPostgres(record).catch(() => undefined);
+    }
+    return record;
+  }
+
+  public async listDemoAccessAuditLogs(limit = 100): Promise<DemoAccessAuditLogRecord[]> {
+    this.ensureDemoCollections();
+    if (pool) {
+      const pgRows = await fetchDemoAccessAuditLogsFromPostgres(limit);
+      if (Array.isArray(pgRows)) {
+        return pgRows as DemoAccessAuditLogRecord[];
+      }
+    }
+    return (this.data.demoAccessAuditLogs || []).slice(0, limit);
+  }
+
+  /**
+   * Fast Path 2 (REQUEST_APPROVED) code redemption using indexed PostgreSQL queries
+   * and atomic conditional UPDATE (eliminating 19-table sync/flush on hot redemption path).
+   */
+  public async redeemDemoAccessCodeFast(params: {
+    code: string;
+    canonicalSlug: string;
+    demoId?: string;
+    nowMs?: number;
+  }): Promise<{
+    success: boolean;
+    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    statusCode?: number;
+    error?: string;
+    registration?: DemoRegistrationRecord;
+    session?: DemoAccessSessionRecord;
+    codeId?: string;
+  }> {
+    this.ensureDemoCollections();
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    // Hydrate ONLY codes for this slug from PostgreSQL (fast indexed lookup) if pool is active
+    if (pool) {
+      const pgCodes = await fetchDemoCodesBySlugFromPostgres(params.canonicalSlug);
+      if (Array.isArray(pgCodes) && pgCodes.length > 0) {
+        const byId = new Map((this.data.demoAccessCodes || []).map((c) => [c.id, c]));
+        for (const c of pgCodes) {
+          byId.set(c.id, c as DemoAccessCodeRecord);
+        }
+        this.data.demoAccessCodes = Array.from(byId.values());
+      }
+    }
+
+    const normalized = normalizeAccessCodeInput(params.code);
+    if (normalized && normalized.length >= 8 && pool) {
+      let matchedCandidate = this.data.demoAccessCodes!.find((c) =>
+        verifyDemoAccessCodeHash(normalized, c.codeSalt, c.codeHash)
+      );
+      // If not found under target slug, hydrate request/codes from normalized tables once so wrong_demo is accurately detected
+      if (!matchedCandidate) {
+        const tables = await fetchDemoAccessTablesFromPostgres();
+        if (tables?.codes) {
+          const byId = new Map((this.data.demoAccessCodes || []).map((c) => [c.id, c]));
+          for (const c of tables.codes) {
+            byId.set(c.id, c as DemoAccessCodeRecord);
+          }
+          this.data.demoAccessCodes = Array.from(byId.values());
+          matchedCandidate = this.data.demoAccessCodes!.find((c) =>
+            verifyDemoAccessCodeHash(normalized, c.codeSalt, c.codeHash)
+          );
+        }
+      }
+      if (matchedCandidate) {
+        const pgReg = await fetchDemoRequestByIdFromPostgres(matchedCandidate.requestId);
+        if (pgReg) {
+          const idx = this.data.demoRegistrations!.findIndex((r) => r.id === pgReg.id);
+          if (idx >= 0) this.data.demoRegistrations![idx] = pgReg;
+          else this.data.demoRegistrations!.unshift(pgReg);
+        }
+        if (matchedCandidate.status === 'Active') {
+          const claimRes = await claimDemoAccessCodeInPostgres(matchedCandidate.id, nowIso);
+          if (claimRes === 'already_used_or_inactive') {
+            matchedCandidate.status = 'Redeemed';
+          }
+        }
+      }
+    }
+
+    const result = this.redeemDemoAccessCode(params);
+    const codeId = result.session?.codeId || result.registration?.activeCodeId;
+
+    this.recordDemoAccessAuditLog({
+      codeRef: codeId || 'ST-REDACTED',
+      accessPath: 'REQUEST_APPROVED',
+      customerName: result.registration?.fullName,
+      customerEmail: result.registration?.email,
+      leadId: result.registration?.leadId,
+      requestId: result.registration?.id,
+      demoId: result.registration?.demoId || params.demoId,
+      demoSlug: params.canonicalSlug,
+      verificationStatus: result.success
+        ? 'GRANTED'
+        : result.errorCode === 'expired'
+          ? 'EXPIRED'
+          : result.errorCode === 'revoked'
+            ? 'REVOKED'
+            : 'DENIED',
+      reason: result.success ? 'code_redeemed' : result.reason || result.errorCode,
+      sessionId: result.session?.id,
+      sessionExpiresAt: result.session?.expiresAt,
+      accessedAt: nowIso,
+    });
+
+    if (result.success && pool && result.registration && result.session) {
+      const lead = this.getLeadById(result.registration.leadId);
+      await Promise.all([
+        upsertDemoRequestInPostgres(result.registration),
+        upsertDemoSessionInPostgres(result.session),
+        lead ? upsertLeadAndActivitiesInPostgres(lead) : Promise.resolve(false),
+      ]).catch(() => undefined);
+    }
+
+    return { ...result, codeId };
   }
 
   public markDemoRequestUnderReview(
@@ -5971,21 +6366,49 @@ export class AdminStore {
   }
 
   /**
-   * Atomically redeems an Owner Quick Demo Code ("DEMO SDI XXX") for a customer who has
-   * ALREADY submitted a Request Demo form. Enforces single-use concurrency protection,
-   * auto-approves the customer's demo request immediately, starts the 168-hour session,
-   * and records code usage + customer identity + timestamp + access status in DB & CRM Lead.
+   * Optional admin/test helper to configure an explicit expiration timestamp on a generated DEMO SDI XXX code.
+   */
+  public setOwnerDemoCodeExpiration(code: string, expiresAtIso: string | undefined): boolean {
+    this.ensureDemoCollections();
+    const canonical = AdminStore.normalizeOwnerDemoCodeInput(code);
+    if (!canonical) return false;
+    const rec = (this.data.ownerDemoCodes || []).find((c) => c.code === canonical);
+    if (!rec) return false;
+    rec.expiresAt = expiresAtIso;
+    if (pool) {
+      pool
+        .query(`UPDATE owner_demo_codes SET expires_at = $2, updated_at = NOW() WHERE code = $1`, [
+          canonical,
+          expiresAtIso || null,
+        ])
+        .catch(() => undefined);
+    }
+    return true;
+  }
+
+  /**
+   * Atomically redeems a Generated Quick Demo Code ("DEMO SDI XXX") from `owner_demo_codes`.
+   * - Supports existing Request Demo (`registrationId`) OR complete inline `customerInfo` (auto-creates CRM Lead & Request).
+   * - Rejects missing customer identity (blocks bare redemption without Request Demo or full identity).
+   * - Enforces ACTIVE status, optional expiration (`expiresAt`), and single-use concurrency protection (`ACTIVE` -> `USED`).
+   * - Uses fast indexed single-row PostgreSQL operations (zero 19-table sync/flush on hot path) and records audit log.
    */
   public async redeemOwnerDemoCode(params: {
     code: string;
     canonicalSlug: string;
     demoId?: string;
     registrationId?: string;
+    customerInfo?: {
+      fullName: string;
+      email: string;
+      whatsapp: string;
+      businessName: string;
+    };
     nowMs?: number;
   }): Promise<{
     success: boolean;
-    errorCode?: 'invalid' | 'already_used' | 'request_demo_required' | 'wrong_demo' | 'revoked';
-    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'request_demo_required' | 'wrong_demo' | 'revoked';
+    errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked';
+    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked';
     statusCode?: number;
     error?: string;
     ownerCode?: OwnerDemoCodeRecord;
@@ -5993,8 +6416,19 @@ export class AdminStore {
     session?: DemoAccessSessionRecord;
   }> {
     this.ensureDemoCollections();
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
     const canonicalCode = AdminStore.normalizeOwnerDemoCodeInput(params.code);
     if (!canonicalCode) {
+      this.recordDemoAccessAuditLog({
+        codeRef: 'DEMO-INVALID',
+        accessPath: 'GENERATED',
+        demoId: params.demoId,
+        demoSlug: params.canonicalSlug,
+        verificationStatus: 'DENIED',
+        reason: 'invalid_format',
+        accessedAt: nowIso,
+      });
       return {
         success: false,
         errorCode: 'invalid',
@@ -6004,17 +6438,43 @@ export class AdminStore {
       };
     }
 
-    // 1. Mandatory Request Demo check BEFORE touching or consuming the code
-    const reg = params.registrationId
+    // 1. Resolve customer identity (existing Request Demo OR complete inline customerInfo) BEFORE touching the code
+    let reg = params.registrationId
       ? this.getDemoRegistrationById(params.registrationId)
       : undefined;
-    if (!reg) {
+
+    if (!reg && params.registrationId && pool) {
+      const pgReg = await fetchDemoRequestByIdFromPostgres(params.registrationId);
+      if (pgReg) {
+        this.data.demoRegistrations!.unshift(pgReg);
+        reg = pgReg;
+      }
+    }
+
+    const hasInlineIdentity = Boolean(
+      params.customerInfo &&
+        params.customerInfo.fullName?.trim().length >= 2 &&
+        params.customerInfo.email?.trim().includes('@') &&
+        params.customerInfo.whatsapp?.trim().replace(/\D/g, '').length >= 8 &&
+        params.customerInfo.businessName?.trim().length >= 2
+    );
+
+    if (!reg && !hasInlineIdentity) {
+      this.recordDemoAccessAuditLog({
+        codeRef: canonicalCode,
+        accessPath: 'GENERATED',
+        demoId: params.demoId,
+        demoSlug: params.canonicalSlug,
+        verificationStatus: 'DENIED',
+        reason: 'request_demo_required',
+        accessedAt: nowIso,
+      });
       return {
         success: false,
         errorCode: 'request_demo_required',
         reason: 'request_demo_required',
         statusCode: 400,
-        error: 'Anda wajib mengisi formulir Request Demo terlebih dahulu sebelum menggunakan kode demo khusus ini.',
+        error: 'Anda wajib mengisi formulir Request Demo atau identitas lengkap terlebih dahulu sebelum menggunakan kode demo khusus ini.',
       };
     }
 
@@ -6023,27 +6483,56 @@ export class AdminStore {
       (params.demoId
         ? (this.data.demoRegistry || []).find((d) => d.id.toUpperCase() === params.demoId!.toUpperCase())
         : undefined);
-    const regDemoMatch =
-      reg.demoSlug === params.canonicalSlug ||
-      Boolean(targetDemo && (reg.demoSlug === targetDemo.slug || reg.demoId.toUpperCase() === targetDemo.id.toUpperCase()));
-    if (!regDemoMatch) {
-      return {
-        success: false,
-        errorCode: 'request_demo_required',
-        reason: 'request_demo_required',
-        statusCode: 400,
-        error: 'Anda wajib mengajukan Request Demo untuk demo ini terlebih dahulu sebelum mengaktifkan kode demo khusus.',
-      };
-    }
 
-    if (reg.revokedAt) {
-      return {
-        success: false,
-        errorCode: 'revoked',
-        reason: 'revoked',
-        statusCode: 403,
-        error: 'Pengajuan demo ini telah dinonaktifkan oleh administrator.',
-      };
+    if (reg) {
+      const regDemoMatch =
+        reg.demoSlug === params.canonicalSlug ||
+        Boolean(targetDemo && (reg.demoSlug === targetDemo.slug || reg.demoId.toUpperCase() === targetDemo.id.toUpperCase()));
+      if (!regDemoMatch) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg.fullName,
+          customerEmail: reg.email,
+          leadId: reg.leadId,
+          requestId: reg.id,
+          demoId: params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'wrong_demo',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'request_demo_required',
+          reason: 'request_demo_required',
+          statusCode: 400,
+          error: 'Anda wajib mengajukan Request Demo untuk demo ini terlebih dahulu sebelum mengaktifkan kode demo khusus.',
+        };
+      }
+
+      if (reg.revokedAt) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg.fullName,
+          customerEmail: reg.email,
+          leadId: reg.leadId,
+          requestId: reg.id,
+          demoId: reg.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'REVOKED',
+          reason: 'revoked',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'revoked',
+          reason: 'revoked',
+          statusCode: 403,
+          error: 'Pengajuan demo ini telah dinonaktifkan oleh administrator.',
+        };
+      }
     }
 
     // 2. Synchronous in-memory mutex prevents concurrent same-instance double redemption
@@ -6059,10 +6548,6 @@ export class AdminStore {
     this.inFlightOwnerCodeRedemptions.add(canonicalCode);
 
     try {
-      await this.syncFromPostgresIfStale(true);
-      this.ensureDemoCollections();
-
-      const freshReg = this.getDemoRegistrationById(reg.id) || reg;
       let existingRecord = (this.data.ownerDemoCodes || []).find((c) => c.code === canonicalCode);
       if (pool) {
         const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonicalCode);
@@ -6075,17 +6560,44 @@ export class AdminStore {
           existingRecord = typedRow;
         }
       }
+
       if (!existingRecord) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg?.fullName || params.customerInfo?.fullName,
+          customerEmail: reg?.email || params.customerInfo?.email,
+          leadId: reg?.leadId,
+          requestId: reg?.id,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'not_found',
+          accessedAt: nowIso,
+        });
         return {
           success: false,
           errorCode: 'invalid',
           reason: 'not_found',
           statusCode: 401,
-          error: 'Kode demo tidak ditemukan di sistem. Periksa kembali kode yang diberikan pemilik Smart Tech.',
+          error: 'Kode demo tidak ditemukan di sistem. Periksa kembali kode yang diberikan oleh SmartTech Digital Indonesia.',
         };
       }
 
       if (existingRecord.status === 'USED') {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg?.fullName || params.customerInfo?.fullName,
+          customerEmail: reg?.email || params.customerInfo?.email,
+          leadId: reg?.leadId,
+          requestId: reg?.id,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'already_used',
+          accessedAt: nowIso,
+        });
         return {
           success: false,
           errorCode: 'already_used',
@@ -6095,13 +6607,54 @@ export class AdminStore {
         };
       }
 
-      const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
-      const nowIso = new Date(nowMs).toISOString();
+      // Check expiration BEFORE consuming the code
+      const codeExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : NaN;
+      if (Number.isFinite(codeExpiresMs) && nowMs >= codeExpiresMs) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg?.fullName || params.customerInfo?.fullName,
+          customerEmail: reg?.email || params.customerInfo?.email,
+          leadId: reg?.leadId,
+          requestId: reg?.id,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'EXPIRED',
+          reason: 'expired',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'expired',
+          reason: 'expired',
+          statusCode: 410,
+          error: 'Kode demo telah kedaluwarsa. Silakan hubungi tim SmartTech Digital Indonesia untuk mendapatkan kode baru.',
+        };
+      }
+
+      // If no prior Request Demo existed, create CRM Lead + Demo Request record now from validated inline customerInfo
+      if (!reg && hasInlineIdentity && params.customerInfo && targetDemo) {
+        const created = this.registerDemoAccess({
+          fullName: params.customerInfo.fullName.trim(),
+          email: params.customerInfo.email.trim(),
+          whatsapp: params.customerInfo.whatsapp.trim(),
+          businessName: params.customerInfo.businessName.trim(),
+          businessCategory: targetDemo.category || 'Website',
+          selectedService: targetDemo.category || 'Website',
+          demo: targetDemo,
+          demoUrl: targetDemo.targetRoute || `/demo/${targetDemo.slug}`,
+          visitorKey: `odc-${nowMs.toString(36)}`,
+          submittedAtMs: nowMs,
+        });
+        reg = created.registration;
+      }
+
+      const freshReg = this.getDemoRegistrationById(reg!.id) || reg!;
       const durationHours = freshReg.demoDurationHours || DEMO_ACCESS_DURATION_HOURS;
       const demoExpiresAtIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
       const sessionId = `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
-      // 3. Atomic PostgreSQL row-level conditional claim (WHERE code = $1 AND status = 'ACTIVE')
+      // 3. Atomic PostgreSQL row-level conditional claim (WHERE code = $1 AND status = 'ACTIVE' AND not expired)
       if (pool) {
         const pgClaim = await claimOwnerDemoCodeInPostgres({
           code: canonicalCode,
@@ -6126,6 +6679,15 @@ export class AdminStore {
             reason: 'not_found',
             statusCode: 401,
             error: 'Kode demo tidak ditemukan di database.',
+          };
+        }
+        if (pgClaim.outcome === 'expired') {
+          return {
+            success: false,
+            errorCode: 'expired',
+            reason: 'expired',
+            statusCode: 410,
+            error: 'Kode demo telah kedaluwarsa. Silakan hubungi tim SmartTech Digital Indonesia untuk kode baru.',
           };
         }
         if (pgClaim.outcome === 'already_used') {
@@ -6275,11 +6837,36 @@ export class AdminStore {
         freshReg.fullName,
         'Demo',
         'Aktivasi Demo Instan via Kode Pemilik',
-        `${freshReg.id} (${freshReg.demoName}): kode ${canonicalCode} digunakan oleh ${freshReg.fullName} (${freshReg.email}). Sesi ${sessionRecord.id} aktif hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`
+        `${freshReg.id} (${freshReg.demoName}): kode ${canonicalCode} digunakan oleh ${freshReg.fullName} (${freshReg.email}). Sesi ${sessionRecord.id} aktif hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+        { skipNormalizedSync: true }
       );
 
-      this.saveData();
-      await this.flushToStorage();
+      this.recordDemoAccessAuditLog({
+        codeRef: canonicalCode,
+        accessPath: 'GENERATED',
+        customerName: freshReg.fullName,
+        customerEmail: freshReg.email,
+        leadId: freshReg.leadId,
+        requestId: freshReg.id,
+        demoId: freshReg.demoId,
+        demoSlug: freshReg.demoSlug,
+        verificationStatus: 'GRANTED',
+        reason: 'owner_code_redeemed',
+        sessionId: sessionRecord.id,
+        sessionExpiresAt: demoExpiresAtIso,
+        accessedAt: nowIso,
+      });
+
+      // Fast targeted PostgreSQL persistence (only affected rows — zero 19-table flush!)
+      if (pool) {
+        await Promise.all([
+          upsertDemoRequestInPostgres(freshReg),
+          upsertDemoSessionInPostgres(sessionRecord),
+          lead ? upsertLeadAndActivitiesInPostgres(lead) : Promise.resolve(false),
+        ]).catch(() => undefined);
+      } else {
+        this.saveData(undefined, { skipNormalizedSync: true });
+      }
 
       return {
         success: true,
@@ -6690,10 +7277,16 @@ export class AdminStore {
         s.status = 'Revoked';
         s.revokedAt = nowIso;
         revokeDemoSession(s.id);
+        if (pool) {
+          revokeDemoSessionInPostgres(s.id, nowIso).catch(() => undefined);
+        }
       }
     }
     if (reg.sessionId) {
       revokeDemoSession(reg.sessionId);
+      if (pool) {
+        revokeDemoSessionInPostgres(reg.sessionId, nowIso).catch(() => undefined);
+      }
     }
 
     if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
@@ -6717,12 +7310,30 @@ export class AdminStore {
       });
     }
 
+    this.recordDemoAccessAuditLog({
+      codeRef: reg.activeCodeId,
+      accessPath: 'SESSION',
+      customerName: reg.fullName,
+      customerEmail: reg.email,
+      leadId: reg.leadId,
+      requestId: reg.id,
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      verificationStatus: 'REVOKED',
+      reason: `admin_revoked:${cleanReason.slice(0, 80)}`,
+      sessionId: reg.activeSessionId || reg.sessionId,
+      accessedAt: nowIso,
+    });
+
     this.logActivity(
       actor,
       'Demo',
       'Cabut Akses Demo',
       `${reg.id} (${reg.fullName} — ${reg.demoName}) dicabut. Alasan: ${cleanReason}`
     );
+    if (pool) {
+      upsertDemoRequestInPostgres(reg).catch(() => undefined);
+    }
     this.saveData();
     return { success: true, registration: reg };
   }

@@ -605,6 +605,7 @@ export interface OwnerDemoCodeRecord {
   createdByEmail: string;
   createdByName: string;
   createdAt: string; // UTC ISO
+  expiresAt?: string; // Optional UTC ISO expiration for generated code
   usedAt?: string; // UTC ISO
   usedByName?: string;
   usedByEmail?: string;
@@ -617,6 +618,25 @@ export interface OwnerDemoCodeRecord {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: DemoAccessStatus;
+}
+
+export type DemoAccessPath = 'GENERATED' | 'REQUEST_APPROVED' | 'SESSION' | 'UNKNOWN';
+
+export interface DemoAccessAuditLogRecord {
+  id: string;
+  codeRef?: string; // Safe code identifier (e.g. "DEMO SDI 123" or "DCODE-..."), never raw PIN/tokens
+  accessPath: DemoAccessPath;
+  customerName?: string;
+  customerEmail?: string;
+  leadId?: string;
+  requestId?: string;
+  demoId?: string;
+  demoSlug: string;
+  verificationStatus: 'GRANTED' | 'DENIED' | 'REVOKED' | 'EXPIRED' | 'LOGGED_OUT';
+  reason?: string;
+  sessionId?: string;
+  sessionExpiresAt?: string;
+  accessedAt: string; // UTC ISO
 }
 
 export interface DemoCustomerNotificationRecord {
