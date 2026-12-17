@@ -62,11 +62,12 @@ if (isPostgresConfigured) {
     pool = new Pool({
       connectionString: databaseUrl,
       ssl: shouldUseSsl(databaseUrl),
-      max: isServerlessRuntime() ? 4 : 10,
-      idleTimeoutMillis: 30000,
+      max: isServerlessRuntime() ? 6 : 10,
+      idleTimeoutMillis: isServerlessRuntime() ? 10000 : 30000,
       connectionTimeoutMillis: 5000,
       statement_timeout: 8000,
       query_timeout: 9000,
+      allowExitOnIdle: isServerlessRuntime(),
     });
 
     pool.on('error', (err) => {
@@ -1968,9 +1969,150 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
   };
 }
 
-export async function fetchOwnerDemoCodesFromPostgres(): Promise<PgOwnerDemoCodeRow[] | null> {
+export interface ClassifiedPostgresError {
+  errorCode: 'DB_TIMEOUT' | 'DB_UNAVAILABLE' | 'DB_SAVE_ERROR' | 'SERVER_ERROR';
+  httpStatus: 503 | 504;
+  publicMessage: string;
+  pgCode: string | null;
+  technicalDetail: string;
+}
+
+/**
+ * Classifies PostgreSQL & network errors into safe user-facing Indonesian messages
+ * plus structured server-side diagnostics (never exposes SQL, credentials, or stack traces to clients).
+ */
+export function classifyPostgresError(err: any): ClassifiedPostgresError {
+  const pgCode = typeof err?.code === 'string' ? err.code : null;
+  const rawMessage = typeof err?.message === 'string' ? err.message : String(err || 'Unknown error');
+  const lower = rawMessage.toLowerCase();
+  const technicalDetail = pgCode ? `[${pgCode}] ${rawMessage}` : rawMessage;
+
+  if (
+    pgCode === '57014' ||
+    pgCode === 'ETIMEDOUT' ||
+    lower.includes('timeout') ||
+    lower.includes('timed out') ||
+    lower.includes('canceling statement due to statement timeout') ||
+    lower.includes('query read timeout')
+  ) {
+    return {
+      errorCode: 'DB_TIMEOUT',
+      httpStatus: 504,
+      publicMessage: 'Permintaan memakan waktu terlalu lama. Silakan coba lagi.',
+      pgCode,
+      technicalDetail,
+    };
+  }
+
+  if (
+    pgCode === 'ECONNREFUSED' ||
+    pgCode === 'ENOTFOUND' ||
+    pgCode === 'ECONNRESET' ||
+    pgCode === 'EHOSTUNREACH' ||
+    pgCode === '53300' ||
+    pgCode === '57P01' ||
+    pgCode === '57P02' ||
+    pgCode === '57P03' ||
+    (pgCode !== null && pgCode.startsWith('08')) ||
+    lower.includes('connection terminated') ||
+    lower.includes('connect econnrefused') ||
+    lower.includes('too many clients') ||
+    lower.includes('cannot acquire')
+  ) {
+    return {
+      errorCode: 'DB_UNAVAILABLE',
+      httpStatus: 503,
+      publicMessage: 'Koneksi database sedang terganggu. Silakan coba lagi dalam beberapa saat.',
+      pgCode,
+      technicalDetail,
+    };
+  }
+
+  if (
+    pgCode === '42P01' ||
+    pgCode === '42703' ||
+    pgCode === '23502' ||
+    pgCode === '23503' ||
+    pgCode === '23514' ||
+    pgCode === '22P02' ||
+    (pgCode !== null && /^[0-9A-Z]{5}$/.test(pgCode))
+  ) {
+    return {
+      errorCode: 'DB_SAVE_ERROR',
+      httpStatus: 503,
+      publicMessage: 'Gagal menyimpan kode demo ke database. Silakan coba lagi.',
+      pgCode,
+      technicalDetail,
+    };
+  }
+
+  return {
+    errorCode: 'SERVER_ERROR',
+    httpStatus: 503,
+    publicMessage: 'Terjadi gangguan pada server saat menghasilkan kode demo. Silakan coba lagi.',
+    pgCode,
+    technicalDetail,
+  };
+}
+
+let ensureOwnerDemoCodesTablePromise: Promise<boolean> | null = null;
+
+/**
+ * Lightweight, single-flight, self-healing DDL bootstrap exclusively for `owner_demo_codes`.
+ * Prevents 42P01 ("relation owner_demo_codes does not exist") on Vercel serverless cold starts
+ * without waiting on the full 25+ table schema transaction.
+ */
+export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
+  if (!pool) return false;
+  if (!ensureOwnerDemoCodesTablePromise) {
+    ensureOwnerDemoCodesTablePromise = (async () => {
+      try {
+        await pool!.query(`
+          CREATE TABLE IF NOT EXISTS owner_demo_codes (
+            id VARCHAR(64) PRIMARY KEY,
+            code VARCHAR(32) UNIQUE NOT NULL,
+            status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+            created_by_email VARCHAR(255) NOT NULL,
+            created_by_name VARCHAR(255) NOT NULL,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            used_at TIMESTAMPTZ,
+            used_by_name VARCHAR(255),
+            used_by_email VARCHAR(255),
+            used_by_whatsapp VARCHAR(64),
+            used_by_business VARCHAR(255),
+            used_demo_id VARCHAR(64),
+            used_demo_slug VARCHAR(128),
+            used_demo_name VARCHAR(255),
+            used_request_id VARCHAR(64),
+            used_lead_id VARCHAR(64),
+            used_session_id VARCHAR(64),
+            demo_access_status VARCHAR(32),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+          );
+        `);
+        await pool!.query(
+          `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`
+        );
+        await pool!.query(
+          `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`
+        );
+        return true;
+      } catch (err) {
+        // Reset cached promise on failure so subsequent requests retry cleanly
+        ensureOwnerDemoCodesTablePromise = null;
+        throw err;
+      }
+    })();
+  }
+  return ensureOwnerDemoCodesTablePromise;
+}
+
+export async function fetchOwnerDemoCodesFromPostgres(options?: {
+  throwOnError?: boolean;
+}): Promise<PgOwnerDemoCodeRow[] | null> {
   if (!pool) return null;
   try {
+    await ensureOwnerDemoCodesTable();
     const res = await pool.query(
       `SELECT id, code, status, created_by_email, created_by_name, created_at,
               used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
@@ -1981,15 +2123,45 @@ export async function fetchOwnerDemoCodesFromPostgres(): Promise<PgOwnerDemoCode
     );
     return res.rows.map(mapPgOwnerDemoCodeRow);
   } catch (err: any) {
-    console.warn('[PostgreSQL] fetchOwnerDemoCodesFromPostgres warning:', err?.message);
+    console.warn('[PostgreSQL] fetchOwnerDemoCodesFromPostgres warning:', err?.code || '', err?.message);
+    if (options?.throwOnError) {
+      throw err;
+    }
     return null;
   }
+}
+
+export async function fetchOwnerDemoCodeStringsFromPostgres(): Promise<string[]> {
+  if (!pool) return [];
+  await ensureOwnerDemoCodesTable();
+  const res = await pool.query(`SELECT code FROM owner_demo_codes`);
+  return res.rows.map((r: any) => String(r.code || '').toUpperCase()).filter(Boolean);
+}
+
+export async function fetchOwnerDemoCodeByCodeFromPostgres(
+  code: string
+): Promise<PgOwnerDemoCodeRow | null> {
+  if (!pool) return null;
+  await ensureOwnerDemoCodesTable();
+  const res = await pool.query(
+    `SELECT id, code, status, created_by_email, created_by_name, created_at,
+            used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
+            used_demo_id, used_demo_slug, used_demo_name,
+            used_request_id, used_lead_id, used_session_id, demo_access_status
+     FROM owner_demo_codes
+     WHERE code = $1
+     LIMIT 1`,
+    [code]
+  );
+  if (!res.rows[0]) return null;
+  return mapPgOwnerDemoCodeRow(res.rows[0]);
 }
 
 export async function insertOwnerDemoCodeInPostgres(
   record: PgOwnerDemoCodeRow
 ): Promise<{ inserted: boolean; duplicate: boolean }> {
   if (!pool) return { inserted: false, duplicate: false };
+  await ensureOwnerDemoCodesTable();
   try {
     await pool.query(
       `INSERT INTO owner_demo_codes (
@@ -2027,6 +2199,7 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   demoAccessStatus: string;
 }): Promise<{ outcome: 'claimed' | 'not_found' | 'already_used' | 'no_db'; record?: PgOwnerDemoCodeRow }> {
   if (!pool) return { outcome: 'no_db' };
+  await ensureOwnerDemoCodesTable();
   const updateRes = await pool.query(
     `UPDATE owner_demo_codes
      SET status = 'USED',

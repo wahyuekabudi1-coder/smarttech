@@ -284,7 +284,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                         setQuickPanelOpen(false);
                         setOwnerDemoModalOpen(true);
                       }}
-                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors cursor-pointer touch-manipulation"
                     >
                       <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                       <span>Generate Demo</span>
@@ -333,7 +333,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
             type="button"
             id="copyright-trigger"
             onClick={handleCopyrightClick}
-            className="hover:text-slate-300 transition-colors text-left select-none cursor-default focus:outline-hidden font-mono"
+            className="hover:text-slate-300 transition-colors text-left select-none cursor-default focus:outline-hidden font-mono touch-manipulation"
             aria-label="Copyright PT. Smarttech Digital Indonesia"
           >
             © {new Date().getFullYear()}{' '}

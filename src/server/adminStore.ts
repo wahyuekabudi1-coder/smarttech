@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import {
   pool,
   isPostgresConfigured,
+  isServerlessRuntime,
   initializeDatabaseSchema,
   seedPostgresFromJson,
   syncNormalizedTables,
@@ -12,6 +13,8 @@ import {
   persistAdminStoreSnapshot,
   fetchDemoAccessTablesFromPostgres,
   fetchOwnerDemoCodesFromPostgres,
+  fetchOwnerDemoCodeStringsFromPostgres,
+  fetchOwnerDemoCodeByCodeFromPostgres,
   insertOwnerDemoCodeInPostgres,
   claimOwnerDemoCodeInPostgres,
   upsertMediaAssetInPostgres,
@@ -5795,6 +5798,24 @@ export class AdminStore {
     );
   }
 
+  /**
+   * Serverless-fast authoritative list query directly against PostgreSQL `owner_demo_codes`,
+   * bypassing full `app_state` hydration & 19-table sync.
+   */
+  public async listOwnerDemoCodesAsync(): Promise<OwnerDemoCodeRecord[]> {
+    this.ensureDemoCollections();
+    if (pool) {
+      const pgRows = await fetchOwnerDemoCodesFromPostgres({ throwOnError: true });
+      if (Array.isArray(pgRows)) {
+        this.data.ownerDemoCodes = pgRows as OwnerDemoCodeRecord[];
+        return [...this.data.ownerDemoCodes].sort(
+          (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+        );
+      }
+    }
+    return this.listOwnerDemoCodes();
+  }
+
   public getOwnerDemoCodeByCode(rawCode: string): OwnerDemoCodeRecord | undefined {
     this.ensureDemoCollections();
     const canonical = AdminStore.normalizeOwnerDemoCodeInput(rawCode);
@@ -5809,18 +5830,29 @@ export class AdminStore {
   }): Promise<{
     success: boolean;
     statusCode?: number;
+    errorCode?: string;
     error?: string;
     record?: OwnerDemoCodeRecord;
   }> {
-    await this.syncFromPostgresIfStale(true);
     this.ensureDemoCollections();
 
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
-    const existingCodes = new Set<string>(
-      (this.data.ownerDemoCodes || []).map((c) => c.code.toUpperCase())
-    );
+    // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly
+    // instead of blocking on full `app_state` hydration or 19-table normalized sync.
+    const existingCodes = new Set<string>();
+    if (pool) {
+      const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
+      for (const c of pgCodes) {
+        existingCodes.add(c.toUpperCase());
+      }
+    } else {
+      for (const c of this.data.ownerDemoCodes || []) {
+        existingCodes.add(c.code.toUpperCase());
+      }
+    }
+
     const availableDigits: string[] = [];
     for (let i = 0; i < 1000; i++) {
       const digits = String(i).padStart(3, '0');
@@ -5834,6 +5866,7 @@ export class AdminStore {
       return {
         success: false,
         statusCode: 409,
+        errorCode: 'CODE_POOL_EXHAUSTED',
         error: 'Seluruh 1.000 kombinasi kode DEMO SDI (000–999) telah digunakan.',
       };
     }
@@ -5857,17 +5890,52 @@ export class AdminStore {
         if (pgRes.duplicate) {
           continue;
         }
-      }
+        // Row is durably committed in PostgreSQL `owner_demo_codes`.
+        // Update in-memory cache and write lightweight single-row audit entry asynchronously
+        // without triggering full 19-table syncNormalizedTables() or app_state snapshot flush.
+        this.data.ownerDemoCodes = [
+          record,
+          ...(this.data.ownerDemoCodes || []).filter((item) => item.id !== record.id && item.code !== record.code),
+        ];
+        const logEntry: ActivityLog = {
+          id: `LOG-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
+          timestamp: nowIso,
+          user: params.ownerName || params.ownerEmail,
+          module: 'Demo',
+          action: 'Generate Kode Demo Cepat',
+          details: `Membuat kode demo cepat sekali pakai: ${code}`,
+        };
+        this.data.activityLogs.unshift(logEntry);
+        if (this.data.activityLogs.length > 200) {
+          this.data.activityLogs = this.data.activityLogs.slice(0, 200);
+        }
+        pool
+          .query(
+            `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
+             VALUES ($1, $2, $3, $4, $5, $6)
+             ON CONFLICT (id) DO NOTHING`,
+            [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
+          )
+          .catch(() => undefined);
 
-      this.data.ownerDemoCodes!.unshift(record);
-      this.logActivity(
-        params.ownerName || params.ownerEmail,
-        'Demo',
-        'Generate Kode Demo Cepat',
-        `Membuat kode demo cepat sekali pakai: ${code}`
-      );
-      this.saveData();
-      await this.flushToStorage();
+        if (!isServerlessRuntime()) {
+          try {
+            fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf-8');
+          } catch {
+            // Non-fatal local cache write
+          }
+        }
+      } else {
+        this.data.ownerDemoCodes!.unshift(record);
+        this.logActivity(
+          params.ownerName || params.ownerEmail,
+          'Demo',
+          'Generate Kode Demo Cepat',
+          `Membuat kode demo cepat sekali pakai: ${code}`,
+          { skipNormalizedSync: true }
+        );
+        this.saveData(undefined, { skipNormalizedSync: true });
+      }
 
       return {
         success: true,
@@ -5879,6 +5947,7 @@ export class AdminStore {
     return {
       success: false,
       statusCode: 409,
+      errorCode: 'CODE_COLLISION_RETRY',
       error: 'Gagal menghasilkan kode unik karena bentrok bersamaan. Silakan coba lagi.',
     };
   }
@@ -5976,7 +6045,18 @@ export class AdminStore {
       this.ensureDemoCollections();
 
       const freshReg = this.getDemoRegistrationById(reg.id) || reg;
-      const existingRecord = (this.data.ownerDemoCodes || []).find((c) => c.code === canonicalCode);
+      let existingRecord = (this.data.ownerDemoCodes || []).find((c) => c.code === canonicalCode);
+      if (pool) {
+        const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonicalCode);
+        if (pgRow) {
+          const typedRow = pgRow as OwnerDemoCodeRecord;
+          this.data.ownerDemoCodes = [
+            typedRow,
+            ...(this.data.ownerDemoCodes || []).filter((c) => c.code !== typedRow.code && c.id !== typedRow.id),
+          ];
+          existingRecord = typedRow;
+        }
+      }
       if (!existingRecord) {
         return {
           success: false,

@@ -32,6 +32,63 @@ async function runTests() {
     footerSrc.includes('if (copyrightClicks !== 13)'),
     'Clicks less than 13 (or reset at 14) must reset ownerDemoAuthorized to false'
   );
+  assert.ok(
+    footerSrc.includes('touch-manipulation'),
+    'Footer copyright trigger and Generate Demo button must include touch-manipulation for mobile taps'
+  );
+
+  // 1b. Static UI & serverless hardening checks
+  const modalSrc = fs.readFileSync(
+    path.resolve('src/components/public/OwnerQuickDemoModal.tsx'),
+    'utf8'
+  );
+  assert.ok(
+    modalSrc.includes('Sedang membuat kode demo...'),
+    'Modal must show clear Indonesian loading copy during generation'
+  );
+  assert.ok(
+    modalSrc.includes('AbortController') && modalSrc.includes('GENERATE_TIMEOUT_MS'),
+    'Modal must enforce request timeout via AbortController to prevent infinite loading'
+  );
+  assert.ok(
+    modalSrc.includes('Coba Lagi') && modalSrc.includes('btn-retry-owner-demo-code'),
+    'Modal must render a dedicated Coba Lagi retry action on error'
+  );
+  assert.ok(
+    modalSrc.includes('generateInFlightRef') && modalSrc.includes('touch-manipulation'),
+    'Modal must block duplicate in-flight requests and support smooth mobile taps'
+  );
+  assert.ok(
+    modalSrc.includes('setSelectionRange(0, 99999)'),
+    'Modal clipboard fallback must support iPhone Safari selection range'
+  );
+  assert.ok(
+    !modalSrc.includes('Math.random') && !modalSrc.includes('DEMO SDI ${'),
+    'Frontend must NEVER fabricate fallback demo codes on the client'
+  );
+
+  const dbSrc = fs.readFileSync(path.resolve('src/server/db.ts'), 'utf8');
+  assert.ok(
+    dbSrc.includes('export async function ensureOwnerDemoCodesTable') &&
+      dbSrc.includes('allowExitOnIdle: isServerlessRuntime()'),
+    'db.ts must bootstrap owner_demo_codes on-demand and tune pool for serverless'
+  );
+
+  const { classifyPostgresError } = await import('../src/server/db.ts');
+  const timeoutErr = classifyPostgresError({ code: '57014', message: 'canceling statement due to statement timeout' });
+  assert.equal(timeoutErr.errorCode, 'DB_TIMEOUT');
+  assert.equal(timeoutErr.httpStatus, 504);
+  assert.ok(!timeoutErr.publicMessage.toLowerCase().includes('sql'), 'Timeout error must not expose SQL');
+
+  const connErr = classifyPostgresError({ code: '08006', message: 'connection failure on host 10.0.0.5' });
+  assert.equal(connErr.errorCode, 'DB_UNAVAILABLE');
+  assert.equal(connErr.httpStatus, 503);
+  assert.ok(!connErr.publicMessage.includes('10.0.0.5'), 'Connection error must not expose internal host');
+
+  const schemaErr = classifyPostgresError({ code: '42P01', message: 'relation "owner_demo_codes" does not exist' });
+  assert.equal(schemaErr.errorCode, 'DB_SAVE_ERROR');
+  assert.equal(schemaErr.httpStatus, 503);
+  assert.ok(!schemaErr.publicMessage.includes('owner_demo_codes'), 'Save error must not leak table name');
 
   const { app } = await import('../server.ts');
   const { AdminStore, adminStore } = await import('../src/server/adminStore.ts');

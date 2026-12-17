@@ -6,7 +6,12 @@ import multer from 'multer';
 import { PaymentGateway } from './src/lib/paymentGateway.ts';
 import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
 import { AdminStore, adminStore } from './src/server/adminStore.ts';
-import { isPostgresConfigured, isServerlessRuntime, pool } from './src/server/db.ts';
+import {
+  classifyPostgresError,
+  isPostgresConfigured,
+  isServerlessRuntime,
+  pool,
+} from './src/server/db.ts';
 import {
   getSupabaseStorageStatus,
   parseDataUrlImage,
@@ -3962,10 +3967,10 @@ app.get(
   requireAdminAuth,
   requireSuperAdmin,
   async (_req: Request, res: Response) => {
+    const startedAt = Date.now();
     try {
       res.setHeader('Cache-Control', 'no-store');
-      await adminStore.syncFromPostgresIfStale(true);
-      const codes = adminStore.listOwnerDemoCodes();
+      const codes = await adminStore.listOwnerDemoCodesAsync();
       return res.status(200).json({
         success: true,
         data: {
@@ -3975,10 +3980,26 @@ app.get(
         },
       });
     } catch (err: any) {
-      console.error('[OwnerDemoCodes GET] Error:', err?.message || err);
-      return res.status(503).json({
+      const classified = classifyPostgresError(err);
+      console.error('[OwnerDemoCodes GET] Failure:', {
+        phase: 'list_owner_demo_codes',
+        errorCode: classified.errorCode,
+        httpStatus: classified.httpStatus,
+        pgCode: classified.pgCode,
+        durationMs: Date.now() - startedAt,
+        isServerless: isServerlessRuntime(),
+        isPostgresConfigured,
+        detail: classified.technicalDetail,
+      });
+      return res.status(classified.httpStatus).json({
         success: false,
-        error: 'Gagal memuat daftar kode demo pemilik.',
+        code: classified.errorCode,
+        error:
+          classified.errorCode === 'DB_TIMEOUT'
+            ? 'Permintaan memuat daftar kode demo terlalu lama. Silakan coba lagi.'
+            : classified.errorCode === 'DB_UNAVAILABLE'
+              ? 'Koneksi database sedang terganggu saat memuat daftar kode demo. Silakan coba lagi.'
+              : 'Gagal memuat daftar kode demo pemilik. Silakan coba lagi.',
       });
     }
   }
@@ -3989,6 +4010,7 @@ app.post(
   requireAdminAuth,
   requireSuperAdmin,
   async (req: Request, res: Response) => {
+    const startedAt = Date.now();
     try {
       res.setHeader('Cache-Control', 'no-store');
       if (!verifySameOriginCsrf(req)) {
@@ -4015,6 +4037,7 @@ app.post(
       if (!result.success || !result.record) {
         return res.status(result.statusCode || 409).json({
           success: false,
+          code: result.errorCode || 'GENERATE_FAILED',
           error: result.error || 'Gagal menghasilkan kode demo baru.',
         });
       }
@@ -4024,10 +4047,21 @@ app.post(
         data: result.record,
       });
     } catch (err: any) {
-      console.error('[OwnerDemoCodes POST /generate] Error:', err?.message || err);
-      return res.status(503).json({
+      const classified = classifyPostgresError(err);
+      console.error('[OwnerDemoCodes POST /generate] Failure:', {
+        phase: 'generate_owner_demo_code',
+        errorCode: classified.errorCode,
+        httpStatus: classified.httpStatus,
+        pgCode: classified.pgCode,
+        durationMs: Date.now() - startedAt,
+        isServerless: isServerlessRuntime(),
+        isPostgresConfigured,
+        detail: classified.technicalDetail,
+      });
+      return res.status(classified.httpStatus).json({
         success: false,
-        error: 'Terjadi gangguan pada server saat menghasilkan kode demo.',
+        code: classified.errorCode,
+        error: classified.publicMessage,
       });
     }
   }
