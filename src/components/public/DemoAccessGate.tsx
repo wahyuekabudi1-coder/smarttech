@@ -930,7 +930,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     if (!demoInfo || redeeming) return;
     setRedeemError(null);
 
-    const cleanedCode = accessCodeInput.trim();
+    const cleanedCode = accessCodeInput
+      .replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .replace(/^[\s\u00A0\u3000]+|[\s\u00A0\u3000]+$/g, '');
     if (!cleanedCode) {
       setRedeemError({
         code: 'invalid',
@@ -1285,7 +1287,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               spellCheck={false}
               value={accessCodeInput}
               onChange={(e) => {
-                setAccessCodeInput(e.target.value.toUpperCase());
+                setAccessCodeInput(
+                  e.target.value
+                    .replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+                    .toUpperCase()
+                );
                 if (redeemError) setRedeemError(null);
               }}
               placeholder={bi('Masukkan kode demo', 'Enter demo code')}

@@ -9,6 +9,7 @@ import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
 import { AdminStore, adminStore } from './src/server/adminStore.ts';
 import {
   classifyPostgresError,
+  getDatabaseIdentityDiagnostics,
   getPoolDiagnostics,
   isPostgresConfigured,
   isServerlessRuntime,
@@ -3886,6 +3887,9 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
 
 // Private Demo Access Code Redemption Endpoint (Single-Use, Demo-Bound, CSPRNG Hash-Verified, Rate-Limited)
 app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
+  const startedAt = Date.now();
+  const redeemRequestId = `RDM-${startedAt.toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const slugForLog = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
   try {
   if (!verifySameOriginCsrf(req)) {
     return res.status(403).json({
@@ -3907,7 +3911,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 
-  const slugRaw = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
+  const slugRaw = slugForLog;
   const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
 
   if (!slugRaw) {
@@ -3949,8 +3953,9 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 
-  // PATH 1: Generated Quick Demo Code ("DEMO SDI XXX") — atomic single-use claim from owner_demo_codes
+  // PATH 1: Generated Quick Demo Code ("DEMOSDI###") — atomic single-use claim from owner_demo_codes
   if (AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
+    const normalizedOwnerCode = AdminStore.normalizeOwnerDemoCodeInput(codeRaw);
     const existingToken = extractDemoAccessToken(req);
     const existingSession = verifyDemoAccessToken(existingToken);
     const grantRef = getGrantRefForSlug(existingSession, demo.slug);
@@ -3999,11 +4004,40 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
 
     if (!ownerRedemption.success || !ownerRedemption.registration || !ownerRedemption.session) {
+      const reason = ownerRedemption.reason || ownerRedemption.errorCode || 'invalid';
+      const lookupFound =
+        reason !== 'not_found' &&
+        reason !== 'invalid_format' &&
+        reason !== 'db_not_configured';
+      console.warn('[OwnerDemoCode REDEEM] Denied:', {
+        timestamp: new Date().toISOString(),
+        operation: 'OWNER_DEMO_CODE_REDEEM',
+        requestId: redeemRequestId,
+        codeRef: normalizedOwnerCode || 'INVALID_FORMAT',
+        dbLookupFound: lookupFound,
+        codeStatus:
+          reason === 'already_used'
+            ? 'USED'
+            : reason === 'revoked'
+              ? 'REVOKED'
+              : reason === 'expired'
+                ? 'EXPIRED'
+                : reason === 'not_found'
+                  ? 'NOT_FOUND'
+                  : reason === 'invalid_format'
+                    ? 'INVALID_FORMAT'
+                    : 'ACTIVE',
+        targetDemoSlug: demo.slug,
+        httpStatus: ownerRedemption.statusCode || 401,
+        failureReason: reason,
+        durationMs: Date.now() - startedAt,
+        storage: getDatabaseIdentityDiagnostics(),
+      });
       return res.status(ownerRedemption.statusCode || 401).json({
         success: false,
         granted: false,
         errorCode: ownerRedemption.errorCode || 'invalid',
-        reason: ownerRedemption.reason || ownerRedemption.errorCode || 'invalid',
+        reason,
         error: ownerRedemption.error || 'Kode demo tidak valid.',
       });
     }
@@ -4022,6 +4056,21 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
 
     setDemoAccessCookie(req, res, token);
+
+    console.info('[OwnerDemoCode REDEEM] Granted:', {
+      timestamp: new Date().toISOString(),
+      operation: 'OWNER_DEMO_CODE_REDEEM',
+      requestId: redeemRequestId,
+      codeRef: ownerRedemption.ownerCode?.code || normalizedOwnerCode,
+      dbLookupFound: true,
+      codeStatus: ownerRedemption.ownerCode?.status || 'USED',
+      demoCategory: ownerRedemption.ownerCode?.demoCategory || null,
+      targetDemoSlug: demo.slug,
+      httpStatus: 200,
+      failureReason: null,
+      durationMs: Date.now() - startedAt,
+      storage: getDatabaseIdentityDiagnostics(),
+    });
 
     return res.status(200).json({
       success: true,
@@ -4115,12 +4164,30 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     },
   });
   } catch (err: any) {
-    console.error('[DemoAccessAPI /redeem] Error:', err?.message || err);
-    return res.status(503).json({
+    const classified = classifyPostgresError(err);
+    console.error('[OwnerDemoCode REDEEM] Server/DB Error:', {
+      timestamp: new Date().toISOString(),
+      operation: 'OWNER_DEMO_CODE_REDEEM',
+      requestId: redeemRequestId,
+      targetDemoSlug: slugForLog || null,
+      dbLookupFound: false,
+      httpStatus: classified.httpStatus,
+      errorCode: classified.errorCode,
+      pgCode: classified.pgCode,
+      failureReason: classified.errorCode,
+      durationMs: Date.now() - startedAt,
+      storage: getDatabaseIdentityDiagnostics(),
+      poolStats: getPoolDiagnostics(),
+    });
+    return res.status(classified.httpStatus).json({
       success: false,
       granted: false,
       errorCode: 'server_error',
-      error: 'Terjadi gangguan pada server saat memvalidasi kode akses demo. Silakan coba lagi.',
+      reason: classified.errorCode.toLowerCase(),
+      error:
+        classified.errorCode === 'DB_TIMEOUT'
+          ? 'Permintaan validasi kode memakan waktu terlalu lama. Silakan coba lagi.'
+          : 'Terjadi gangguan pada server saat memvalidasi kode akses demo. Silakan coba lagi.',
     });
   }
 });
@@ -4461,12 +4528,17 @@ app.post(
       });
 
       if (!result.success || !result.record) {
-        console.warn('[OwnerDemoCodes POST /generate] Business rejection:', {
+        console.warn('[OwnerDemoCode GENERATE] Rejected:', {
+          timestamp: new Date().toISOString(),
+          operation: 'OWNER_DEMO_CODE_GENERATE',
           requestId,
-          stage: 'generate_business_rule',
-          statusCode: result.statusCode || 409,
-          errorCode: result.errorCode || 'GENERATE_FAILED',
+          dbSaveSuccess: false,
+          codeStatus: null,
+          demoCategory: demoCategory || null,
+          httpStatus: result.statusCode || 409,
+          failureReason: result.errorCode || 'GENERATE_FAILED',
           durationMs: Date.now() - startedAt,
+          storage: getDatabaseIdentityDiagnostics(),
         });
         return res.status(result.statusCode || 409).json({
           success: false,
@@ -4477,6 +4549,19 @@ app.post(
       }
 
       const durationMs = Date.now() - startedAt;
+      console.info('[OwnerDemoCode GENERATE] Saved:', {
+        timestamp: new Date().toISOString(),
+        operation: 'OWNER_DEMO_CODE_GENERATE',
+        requestId,
+        codeRef: result.record.code,
+        dbSaveSuccess: true,
+        codeStatus: result.record.status,
+        demoCategory: result.record.demoCategory || null,
+        httpStatus: 201,
+        failureReason: null,
+        durationMs,
+        storage: getDatabaseIdentityDiagnostics(),
+      });
       if (durationMs > 2000) {
         console.warn('[OwnerDemoCodes POST /generate] Slow execution:', {
           requestId,
@@ -4492,9 +4577,12 @@ app.post(
       });
     } catch (err: any) {
       const classified = classifyPostgresError(err);
-      console.error('[OwnerDemoCodes POST /generate] Failure:', {
+      console.error('[OwnerDemoCode GENERATE] Failure:', {
+        timestamp: new Date().toISOString(),
+        operation: 'OWNER_DEMO_CODE_GENERATE',
         requestId,
         stage: err?.ownerDemoStage || 'generate_owner_demo_code',
+        dbSaveSuccess: false,
         errorCode: classified.errorCode,
         httpStatus: classified.httpStatus,
         pgCode: classified.pgCode,
@@ -4502,9 +4590,9 @@ app.post(
         pgTable: err?.table || null,
         pgConstraint: err?.constraint || null,
         errName: err?.name || null,
+        failureReason: classified.errorCode,
         durationMs: Date.now() - startedAt,
-        isServerless: isServerlessRuntime(),
-        isPostgresConfigured,
+        storage: getDatabaseIdentityDiagnostics(),
         poolStats: getPoolDiagnostics(),
         detail: classified.technicalDetail,
       });

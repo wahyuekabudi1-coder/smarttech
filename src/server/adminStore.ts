@@ -6,6 +6,7 @@ import {
   pool,
   isPostgresConfigured,
   isServerlessRuntime,
+  getDatabaseIdentityDiagnostics,
   initializeDatabaseSchema,
   seedPostgresFromJson,
   syncNormalizedTables,
@@ -720,10 +721,32 @@ export class AdminStore {
               const pgData = res.rows[0].value;
               if (pgData && Array.isArray(pgData.consultations)) {
                 const preservedSessions = this.data.adminSessions;
+                const preservedOwnerDemoCodes = Array.isArray(this.data.ownerDemoCodes)
+                  ? [...this.data.ownerDemoCodes]
+                  : [];
                 this.data = pgData;
                 const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
                 if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
                   this.data.adminSessions = preservedSessions;
+                }
+                if (preservedOwnerDemoCodes.length > 0) {
+                  const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
+                  for (const pgOdc of this.data.ownerDemoCodes || []) {
+                    const key = String(pgOdc.code || '').trim().toUpperCase();
+                    if (key) mergedOwnerCodes.set(key, pgOdc);
+                  }
+                  const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
+                  for (const localOdc of preservedOwnerDemoCodes) {
+                    const key = String(localOdc.code || '').trim().toUpperCase();
+                    if (!key) continue;
+                    const existing = mergedOwnerCodes.get(key);
+                    if (!existing || statusRank(localOdc.status) > statusRank(existing.status)) {
+                      mergedOwnerCodes.set(key, localOdc);
+                    }
+                  }
+                  this.data.ownerDemoCodes = Array.from(mergedOwnerCodes.values()).sort(
+                    (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+                  );
                 }
                 if (force) {
                   await this.reconcileDemoAccessTablesFromPostgres();
@@ -6217,26 +6240,63 @@ export class AdminStore {
     };
   }
 
-  public static isOwnerDemoCodeCandidate(raw: string): boolean {
-    const cleaned = String(raw || '')
-      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
-      .trim()
+  private static sanitizeInvisibleDemoCodeChars(raw: string): string {
+    return String(raw || '')
+      .replace(/[\u00AD\u180E\u200B-\u200F\u202A-\u202E\u2060-\u2069\uFEFF]/g, '')
+      .replace(/^[\s\u00A0\u3000]+|[\s\u00A0\u3000]+$/g, '')
       .toUpperCase();
+  }
+
+  public static isOwnerDemoCodeCandidate(raw: string): boolean {
+    const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
     return /^DEMO[\s\-_]*SDI/.test(cleaned);
   }
 
   /**
    * Strict Sales/Owner Demo Code format: DEMOSDI followed immediately by exactly 3 digits (000–999).
-   * Example: DEMOSDI482. Rejects spaces, hyphens, or extra characters.
+   * Example: DEMOSDI482. Trims surrounding whitespace & strips invisible copy-paste marks,
+   * while rejecting internal spaces, hyphens, or extra characters.
    */
   public static normalizeOwnerDemoCodeInput(raw: string): string | null {
-    const cleaned = String(raw || '')
-      .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
-      .trim()
-      .toUpperCase();
+    const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
     const match = cleaned.match(/^DEMOSDI(\d{3})$/);
     if (!match) return null;
     return `DEMOSDI${match[1]}`;
+  }
+
+  /**
+   * In non-serverless local JSON file mode (when PostgreSQL is not configured),
+   * refreshes `ownerDemoCodes` from `STORE_FILE` on disk so separate local instances/processes
+   * always read the same persisted codes.
+   */
+  private reloadOwnerDemoCodesFromDiskIfLocal(): void {
+    if (pool || isServerlessRuntime()) return;
+    try {
+      if (!fs.existsSync(STORE_FILE)) return;
+      const raw = fs.readFileSync(STORE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.ownerDemoCodes)) {
+        const merged = new Map<string, OwnerDemoCodeRecord>();
+        for (const item of this.data.ownerDemoCodes || []) {
+          const key = String(item.code || '').trim().toUpperCase();
+          if (key) merged.set(key, item);
+        }
+        const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
+        for (const diskItem of parsed.ownerDemoCodes as OwnerDemoCodeRecord[]) {
+          const key = String(diskItem.code || '').trim().toUpperCase();
+          if (!key) continue;
+          const existing = merged.get(key);
+          if (!existing || statusRank(diskItem.status) >= statusRank(existing.status)) {
+            merged.set(key, diskItem);
+          }
+        }
+        this.data.ownerDemoCodes = Array.from(merged.values()).sort(
+          (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+        );
+      }
+    } catch {
+      // Non-fatal local cache read
+    }
   }
 
   public listOwnerDemoCodes(): OwnerDemoCodeRecord[] {
@@ -6252,6 +6312,14 @@ export class AdminStore {
    */
   public async listOwnerDemoCodesAsync(): Promise<OwnerDemoCodeRecord[]> {
     this.ensureDemoCollections();
+    if (isServerlessRuntime() && !pool) {
+      const dbErr: any = new Error(
+        'PostgreSQL pool is unavailable in serverless runtime for owner_demo_codes.'
+      );
+      dbErr.code = 'ECONNREFUSED';
+      dbErr.ownerDemoStage = 'database_not_configured';
+      throw dbErr;
+    }
     if (pool) {
       const pgRows = await fetchOwnerDemoCodesFromPostgres({ throwOnError: true });
       if (Array.isArray(pgRows)) {
@@ -6261,6 +6329,7 @@ export class AdminStore {
         );
       }
     }
+    this.reloadOwnerDemoCodesFromDiskIfLocal();
     return this.listOwnerDemoCodes();
   }
 
@@ -6268,7 +6337,9 @@ export class AdminStore {
     this.ensureDemoCollections();
     const canonical = AdminStore.normalizeOwnerDemoCodeInput(rawCode);
     if (!canonical) return undefined;
-    return (this.data.ownerDemoCodes || []).find((c) => c.code === canonical);
+    return (this.data.ownerDemoCodes || []).find(
+      (c) => String(c.code || '').trim().toUpperCase() === canonical
+    );
   }
 
   /**
@@ -6361,13 +6432,34 @@ export class AdminStore {
     const expiresInDays = Math.min(30, Math.max(1, rawDays));
     const expiresAtIso = new Date(nowMs + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
 
+    // CRITICAL SERVERLESS GUARD: Never issue ephemeral RAM-only codes in serverless runtimes
+    // (e.g. Vercel) when PostgreSQL is unavailable — otherwise Instance A returns 201 while
+    // Instance B rejects the code with "Kode akses tidak ditemukan di sistem."
+    if (isServerlessRuntime() && !pool) {
+      console.error('[OwnerDemoCode GENERATE] Blocked ephemeral RAM fallback on serverless without PostgreSQL:', {
+        timestamp: nowIso,
+        operation: 'OWNER_DEMO_CODE_GENERATE',
+        dbSaveSuccess: false,
+        demoCategory: categoryOption.key,
+        storage: getDatabaseIdentityDiagnostics(),
+        failureReason: 'DB_NOT_CONFIGURED_IN_SERVERLESS',
+      });
+      return {
+        success: false,
+        statusCode: 503,
+        errorCode: 'DB_NOT_CONFIGURED',
+        error:
+          'Koneksi database PostgreSQL belum aktif di server sehingga kode demo tidak dapat disimpan secara permanen. Hubungi administrator sistem.',
+      };
+    }
+
     // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly
     const existingCodes = new Set<string>();
     if (pool) {
       try {
         const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
         for (const c of pgCodes) {
-          existingCodes.add(c.toUpperCase());
+          existingCodes.add(c.trim().toUpperCase());
         }
       } catch (err: any) {
         if (err && typeof err === 'object') {
@@ -6376,8 +6468,9 @@ export class AdminStore {
         throw err;
       }
     } else {
+      this.reloadOwnerDemoCodesFromDiskIfLocal();
       for (const c of this.data.ownerDemoCodes || []) {
-        existingCodes.add(c.code.toUpperCase());
+        existingCodes.add(String(c.code || '').trim().toUpperCase());
       }
     }
 
@@ -6504,8 +6597,10 @@ export class AdminStore {
         demoAccessStatus: 'Not Granted',
       };
 
+      let persistedRecord: OwnerDemoCodeRecord = record;
+
       if (pool) {
-        let pgRes: { inserted: boolean; duplicate: boolean };
+        let pgRes: Awaited<ReturnType<typeof insertOwnerDemoCodeInPostgres>>;
         try {
           pgRes = await insertOwnerDemoCodeInPostgres(record);
         } catch (err: any) {
@@ -6517,9 +6612,21 @@ export class AdminStore {
         if (pgRes.duplicate) {
           continue;
         }
+        if (!pgRes.inserted || !pgRes.record) {
+          const persistErr: any = new Error('PostgreSQL did not confirm insertion of owner_demo_codes row.');
+          persistErr.ownerDemoStage = 'verify_insert_owner_demo_code';
+          throw persistErr;
+        }
+        persistedRecord = {
+          ...record,
+          ...pgRes.record,
+          demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
+        };
         this.data.ownerDemoCodes = [
-          record,
-          ...(this.data.ownerDemoCodes || []).filter((item) => item.id !== record.id && item.code !== record.code),
+          persistedRecord,
+          ...(this.data.ownerDemoCodes || []).filter(
+            (item) => item.id !== persistedRecord.id && String(item.code || '').trim().toUpperCase() !== persistedRecord.code
+          ),
         ];
         const logEntry: ActivityLog = {
           id: `LOG-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
@@ -6551,7 +6658,7 @@ export class AdminStore {
           }
         }
       } else {
-        this.data.ownerDemoCodes!.unshift(record);
+        this.data.ownerDemoCodes!.unshift(persistedRecord);
         this.logActivity(
           safeOwnerName,
           'Demo',
@@ -6564,7 +6671,7 @@ export class AdminStore {
 
       // Structured audit log (NEVER logs PIN, secret, or auth token)
       this.recordDemoAccessAuditLog({
-        codeRef: code,
+        codeRef: persistedRecord.code,
         accessPath: 'GENERATED',
         customerName: cleanName,
         customerEmail: cleanEmail,
@@ -6578,7 +6685,7 @@ export class AdminStore {
       return {
         success: true,
         statusCode: 201,
-        record,
+        record: persistedRecord,
       };
     }
 
@@ -6775,8 +6882,8 @@ export class AdminStore {
     nowMs?: number;
   }): Promise<{
     success: boolean;
-    errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked';
-    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked';
+    errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'server_error';
+    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'db_not_configured';
     statusCode?: number;
     error?: string;
     ownerCode?: OwnerDemoCodeRecord;
@@ -6806,6 +6913,27 @@ export class AdminStore {
       };
     }
 
+    // CRITICAL SERVERLESS GUARD: Never misclassify missing PostgreSQL connection in serverless
+    // as "Kode akses tidak ditemukan di sistem."
+    if (isServerlessRuntime() && !pool) {
+      console.error('[OwnerDemoCode REDEEM] PostgreSQL pool unavailable in serverless runtime:', {
+        timestamp: nowIso,
+        operation: 'OWNER_DEMO_CODE_REDEEM',
+        codeRef: canonicalCode,
+        targetDemoSlug: params.canonicalSlug,
+        dbLookupFound: false,
+        storage: getDatabaseIdentityDiagnostics(),
+        failureReason: 'DB_NOT_CONFIGURED_IN_SERVERLESS',
+      });
+      return {
+        success: false,
+        errorCode: 'server_error',
+        reason: 'db_not_configured',
+        statusCode: 503,
+        error: 'Koneksi database PostgreSQL sedang tidak tersedia saat memverifikasi kode demo. Silakan coba lagi.',
+      };
+    }
+
     const targetDemo =
       this.resolveDemoBySlug(params.canonicalSlug) ||
       (params.demoId
@@ -6825,16 +6953,34 @@ export class AdminStore {
     this.inFlightOwnerCodeRedemptions.add(canonicalCode);
 
     try {
-      let existingRecord = (this.data.ownerDemoCodes || []).find((c) => c.code === canonicalCode);
+      let existingRecord: OwnerDemoCodeRecord | undefined;
       if (pool) {
+        // PostgreSQL `owner_demo_codes` is the SINGLE authoritative source of truth.
+        // Any PostgreSQL query/connection error propagates cleanly to HTTP 503/504 (never masked as not_found).
         const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonicalCode);
         if (pgRow) {
-          const typedRow = pgRow as OwnerDemoCodeRecord;
+          const typedRow = {
+            ...pgRow,
+            code: String(pgRow.code || canonicalCode).trim().toUpperCase(),
+            demoAccessStatus: pgRow.demoAccessStatus as DemoAccessStatus | undefined,
+          } as OwnerDemoCodeRecord;
           this.data.ownerDemoCodes = [
             typedRow,
-            ...(this.data.ownerDemoCodes || []).filter((c) => c.code !== typedRow.code && c.id !== typedRow.id),
+            ...(this.data.ownerDemoCodes || []).filter(
+              (c) => String(c.code || '').trim().toUpperCase() !== typedRow.code && c.id !== typedRow.id
+            ),
           ];
           existingRecord = typedRow;
+        }
+      } else {
+        existingRecord = (this.data.ownerDemoCodes || []).find(
+          (c) => String(c.code || '').trim().toUpperCase() === canonicalCode
+        );
+        if (!existingRecord) {
+          this.reloadOwnerDemoCodesFromDiskIfLocal();
+          existingRecord = (this.data.ownerDemoCodes || []).find(
+            (c) => String(c.code || '').trim().toUpperCase() === canonicalCode
+          );
         }
       }
 
@@ -7287,7 +7433,16 @@ export class AdminStore {
           upsertDemoRequestInPostgres(freshReg),
           upsertDemoSessionInPostgres(sessionRecord),
           lead ? upsertLeadAndActivitiesInPostgres(lead) : Promise.resolve(false),
-        ]).catch(() => undefined);
+        ]).catch((persistErr: any) => {
+          console.error('[OwnerDemoCode REDEEM] Secondary PostgreSQL session/request persistence warning:', {
+            timestamp: nowIso,
+            codeRef: canonicalCode,
+            requestId: freshReg.id,
+            sessionId: sessionRecord.id,
+            pgCode: persistErr?.code || null,
+            detail: persistErr?.message || String(persistErr),
+          });
+        });
       } else {
         this.saveData(undefined, { skipNormalizedSync: true });
       }

@@ -10,15 +10,44 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const DATA_DIR = path.resolve(__dirname, '../../data');
 
-function isValidPostgresUrl(urlStr: string): boolean {
-  if (!urlStr || typeof urlStr !== 'string' || !urlStr.trim()) return false;
-  const trimmed = urlStr.trim();
-  if (trimmed.includes('[') || trimmed.includes(']') || trimmed.includes('<') || trimmed.includes('>')) {
+function stripWrappingQuotes(raw: string): string {
+  const trimmed = raw.trim();
+  if (
+    (trimmed.startsWith('"') && trimmed.endsWith('"') && trimmed.length >= 2) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'") && trimmed.length >= 2)
+  ) {
+    return trimmed.slice(1, -1).trim();
+  }
+  return trimmed;
+}
+
+const PLACEHOLDER_URL_PATTERNS = [
+  /\[your[-_ ]?password\]/i,
+  /\[password\]/i,
+  /\[user(?:name)?\]/i,
+  /\[host\]/i,
+  /\[db(?:name)?\]/i,
+  /<your[-_ ]?password>/i,
+  /<password>/i,
+  /<user(?:name)?>/i,
+  /<host>/i,
+  /<db(?:name)?>/i,
+  /YOUR_PASSWORD/i,
+];
+
+export function isValidPostgresUrl(urlStr: string): boolean {
+  if (!urlStr || typeof urlStr !== 'string') return false;
+  const trimmed = stripWrappingQuotes(urlStr);
+  if (!trimmed) return false;
+  if (PLACEHOLDER_URL_PATTERNS.some((pattern) => pattern.test(trimmed))) {
     return false;
   }
   try {
     const parsed = new URL(trimmed);
-    return parsed.protocol === 'postgres:' || parsed.protocol === 'postgresql:';
+    if (parsed.protocol !== 'postgres:' && parsed.protocol !== 'postgresql:') {
+      return false;
+    }
+    return Boolean(parsed.hostname);
   } catch {
     return false;
   }
@@ -34,13 +63,30 @@ export function isServerlessRuntime(): boolean {
   );
 }
 
-export const databaseUrl = (
-  process.env.DATABASE_URL ||
-  process.env.POSTGRES_URL ||
-  process.env.POSTGRES_PRISMA_URL ||
-  process.env.DATABASE_URL_UNPOOLED ||
-  ''
-).trim();
+const DATABASE_ENV_CANDIDATES = [
+  'DATABASE_URL',
+  'POSTGRES_URL',
+  'POSTGRES_PRISMA_URL',
+  'DATABASE_URL_UNPOOLED',
+  'POSTGRES_URL_NON_POOLING',
+  'SUPABASE_DB_URL',
+] as const;
+
+let resolvedDatabaseEnvSource: string | null = null;
+let resolvedDatabaseUrl = '';
+
+for (const key of DATABASE_ENV_CANDIDATES) {
+  const candidate = stripWrappingQuotes(String(process.env[key] || ''));
+  if (candidate) {
+    resolvedDatabaseEnvSource = key;
+    resolvedDatabaseUrl = candidate;
+    if (isValidPostgresUrl(candidate)) {
+      break;
+    }
+  }
+}
+
+export const databaseUrl = resolvedDatabaseUrl;
 
 export const isPostgresConfigured = isValidPostgresUrl(databaseUrl);
 
@@ -56,6 +102,7 @@ function shouldUseSsl(urlStr: string): false | { rejectUnauthorized: boolean } {
   return { rejectUnauthorized: false };
 }
 
+let poolInitWarning: string | null = null;
 let pool: pg.Pool | null = null;
 if (isPostgresConfigured) {
   try {
@@ -74,9 +121,65 @@ if (isPostgresConfigured) {
       console.warn('[PostgreSQL] Unexpected pool error on idle client:', err.message);
     });
   } catch (err: any) {
-    console.warn('[PostgreSQL] Failed to initialize Pool, fallback to in-memory store:', err.message);
+    poolInitWarning = err?.message || 'Pool initialization error';
+    console.warn('[PostgreSQL] Failed to initialize Pool, fallback to local store:', poolInitWarning);
     pool = null;
   }
+} else if (databaseUrl) {
+  poolInitWarning = `Configured ${resolvedDatabaseEnvSource || 'DATABASE_URL'} failed PostgreSQL URL validation`;
+  console.warn('[PostgreSQL]', poolInitWarning);
+}
+
+export interface DatabaseIdentityDiagnostics {
+  storageMode: 'postgres' | 'local_file';
+  poolActive: boolean;
+  isPostgresConfigured: boolean;
+  isServerless: boolean;
+  environment: string;
+  envVarSource: string | null;
+  hostMasked: string | null;
+  dbName: string | null;
+  port: string | null;
+  initWarning: string | null;
+}
+
+/**
+ * Returns non-secret database & runtime environment identity for safe diagnostic logging.
+ * NEVER exposes credentials, passwords, usernames, tokens, or full DATABASE_URL strings.
+ */
+export function getDatabaseIdentityDiagnostics(): DatabaseIdentityDiagnostics {
+  let hostMasked: string | null = null;
+  let dbName: string | null = null;
+  let port: string | null = null;
+
+  if (databaseUrl && isPostgresConfigured) {
+    try {
+      const parsed = new URL(databaseUrl);
+      const rawHost = parsed.hostname || '';
+      if (rawHost.length > 8) {
+        hostMasked = `${rawHost.slice(0, 4)}***${rawHost.slice(-6)}`;
+      } else if (rawHost) {
+        hostMasked = `${rawHost.slice(0, 2)}***`;
+      }
+      dbName = parsed.pathname.replace(/^\/+/, '') || 'postgres';
+      port = parsed.port || '5432';
+    } catch {
+      hostMasked = null;
+    }
+  }
+
+  return {
+    storageMode: pool ? 'postgres' : 'local_file',
+    poolActive: Boolean(pool),
+    isPostgresConfigured,
+    isServerless: isServerlessRuntime(),
+    environment: String(process.env.VERCEL_ENV || process.env.APP_ENV || process.env.NODE_ENV || 'development'),
+    envVarSource: resolvedDatabaseEnvSource,
+    hostMasked,
+    dbName,
+    port,
+    initWarning: poolInitWarning,
+  };
 }
 
 export { pool };
@@ -2188,39 +2291,47 @@ export function getPoolDiagnostics(): {
 
 let ensureOwnerDemoCodesTablePromise: Promise<boolean> | null = null;
 
+const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
+  'expires_at',
+  'demo_category',
+  'demo_category_label',
+  'customer_name',
+  'customer_email',
+  'customer_whatsapp',
+  'customer_business',
+  'lead_id',
+  'revoked_at',
+  'revoked_by',
+  'revoked_reason',
+] as const;
+
 /**
  * Lightweight, single-flight, self-healing DDL bootstrap exclusively for `owner_demo_codes`.
- * Runs a lock-free read-only `to_regclass` check first so warm/existing tables never acquire
- * DDL locks (avoiding contention with initializeDatabaseSchema) and never require CREATE
- * privileges when the table already exists.
+ * Runs a lock-free read-only `to_regclass` + column completeness check first so warm/existing
+ * tables never acquire DDL locks, while still migrating any missing column from older schemas.
  */
-export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
+export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): Promise<boolean> {
   if (!pool) return false;
+  if (options?.force) {
+    ensureOwnerDemoCodesTablePromise = null;
+  }
   if (!ensureOwnerDemoCodesTablePromise) {
     ensureOwnerDemoCodesTablePromise = (async () => {
       try {
-        // 1. Lock-free read-only existence check (~5-15ms, zero DDL locks)
+        // 1. Lock-free read-only existence & required column check (~5-15ms, zero DDL locks)
         const checkRes = await pool!.query(
           `SELECT to_regclass('public.owner_demo_codes') AS tbl,
-                  EXISTS (
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'expires_at'
-                  ) AS has_expires_at,
-                  EXISTS (
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'demo_category'
-                  ) AS has_demo_category,
-                  EXISTS (
-                    SELECT 1 FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'revoked_at'
-                  ) AS has_revoked_at`
+                  (
+                    SELECT COUNT(*)::int FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'owner_demo_codes'
+                      AND column_name = ANY($1::text[])
+                  ) AS matched_columns`,
+          [OWNER_DEMO_CODES_REQUIRED_COLUMNS]
         );
         if (checkRes.rows[0]?.tbl) {
-          if (
-            !checkRes.rows[0]?.has_expires_at ||
-            !checkRes.rows[0]?.has_demo_category ||
-            !checkRes.rows[0]?.has_revoked_at
-          ) {
+          const matchedCount = Number(checkRes.rows[0]?.matched_columns || 0);
+          if (matchedCount < OWNER_DEMO_CODES_REQUIRED_COLUMNS.length) {
             try {
               await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
               await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`);
@@ -2237,8 +2348,15 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
               await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
               await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
               await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
-            } catch {
-              // Non-fatal if role lacks ALTER privilege
+            } catch (alterErr: any) {
+              // Do NOT cache a failed migration promise forever; allow next request to retry cleanly
+              ensureOwnerDemoCodesTablePromise = null;
+              console.warn(
+                '[PostgreSQL] Migration warning on owner_demo_codes:',
+                alterErr?.code || '',
+                alterErr?.message
+              );
+              throw alterErr;
             }
           }
           return true;
@@ -2316,6 +2434,10 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
   return ensureOwnerDemoCodesTablePromise;
 }
 
+function isOwnerDemoSchemaMissingError(err: any): boolean {
+  return err?.code === '42703' || err?.code === '42P01';
+}
+
 const OWNER_DEMO_CODE_SELECT_COLS = `
   id, code, status, created_by_email, created_by_name, created_at, expires_at,
   demo_category, demo_category_label,
@@ -2332,11 +2454,25 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
   if (!pool) return null;
   try {
     await ensureOwnerDemoCodesTable();
-    const res = await pool.query(
-      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
-       FROM owner_demo_codes
-       ORDER BY created_at DESC`
-    );
+    let res;
+    try {
+      res = await pool.query(
+        `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+         FROM owner_demo_codes
+         ORDER BY created_at DESC`
+      );
+    } catch (queryErr: any) {
+      if (isOwnerDemoSchemaMissingError(queryErr)) {
+        await ensureOwnerDemoCodesTable({ force: true });
+        res = await pool.query(
+          `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+           FROM owner_demo_codes
+           ORDER BY created_at DESC`
+        );
+      } else {
+        throw queryErr;
+      }
+    }
     return res.rows.map(mapPgOwnerDemoCodeRow);
   } catch (err: any) {
     console.warn('[PostgreSQL] fetchOwnerDemoCodesFromPostgres warning:', err?.code || '', err?.message);
@@ -2350,42 +2486,80 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
 export async function fetchOwnerDemoCodeStringsFromPostgres(): Promise<string[]> {
   if (!pool) return [];
   await ensureOwnerDemoCodesTable();
-  const res = await pool.query(`SELECT code FROM owner_demo_codes`);
-  return res.rows.map((r: any) => String(r.code || '').toUpperCase()).filter(Boolean);
+  try {
+    const res = await pool.query(`SELECT code FROM owner_demo_codes`);
+    return res.rows.map((r: any) => String(r.code || '').trim().toUpperCase()).filter(Boolean);
+  } catch (queryErr: any) {
+    if (isOwnerDemoSchemaMissingError(queryErr)) {
+      await ensureOwnerDemoCodesTable({ force: true });
+      const res = await pool.query(`SELECT code FROM owner_demo_codes`);
+      return res.rows.map((r: any) => String(r.code || '').trim().toUpperCase()).filter(Boolean);
+    }
+    throw queryErr;
+  }
 }
 
 export async function fetchOwnerDemoCodeByCodeFromPostgres(
   code: string
 ): Promise<PgOwnerDemoCodeRow | null> {
   if (!pool) return null;
+  const canonical = String(code || '').trim().toUpperCase();
+  if (!canonical) return null;
+
+  const runLookup = async () => {
+    // 1. Primary fast indexed exact match on UNIQUE(code)
+    const exactRes = await pool!.query(
+      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+       FROM owner_demo_codes
+       WHERE code = $1
+       LIMIT 1`,
+      [canonical]
+    );
+    if (exactRes.rows[0]) {
+      return mapPgOwnerDemoCodeRow(exactRes.rows[0]);
+    }
+    // 2. Resilient normalized fallback in case any legacy/manual row has whitespace or mixed casing
+    const normalizedRes = await pool!.query(
+      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+       FROM owner_demo_codes
+       WHERE UPPER(BTRIM(code)) = $1
+       LIMIT 1`,
+      [canonical]
+    );
+    if (!normalizedRes.rows[0]) return null;
+    return mapPgOwnerDemoCodeRow(normalizedRes.rows[0]);
+  };
+
   await ensureOwnerDemoCodesTable();
-  const res = await pool.query(
-    `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
-     FROM owner_demo_codes
-     WHERE code = $1
-     LIMIT 1`,
-    [code]
-  );
-  if (!res.rows[0]) return null;
-  return mapPgOwnerDemoCodeRow(res.rows[0]);
+  try {
+    return await runLookup();
+  } catch (queryErr: any) {
+    if (isOwnerDemoSchemaMissingError(queryErr)) {
+      await ensureOwnerDemoCodesTable({ force: true });
+      return await runLookup();
+    }
+    throw queryErr;
+  }
 }
 
 export async function insertOwnerDemoCodeInPostgres(
   record: PgOwnerDemoCodeRow
-): Promise<{ inserted: boolean; duplicate: boolean }> {
+): Promise<{ inserted: boolean; duplicate: boolean; record?: PgOwnerDemoCodeRow }> {
   if (!pool) return { inserted: false, duplicate: false };
-  await ensureOwnerDemoCodesTable();
-  try {
-    await pool.query(
+  const canonicalCode = String(record.code || '').trim().toUpperCase();
+
+  const runInsert = async () => {
+    const res = await pool!.query(
       `INSERT INTO owner_demo_codes (
          id, code, status, created_by_email, created_by_name, created_at, expires_at,
          demo_category, demo_category_label,
          customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
          updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())
+       RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
       [
         record.id,
-        record.code,
+        canonicalCode,
         record.createdByEmail,
         record.createdByName,
         record.createdAt,
@@ -2399,10 +2573,33 @@ export async function insertOwnerDemoCodeInPostgres(
         record.leadId || null,
       ]
     );
-    return { inserted: true, duplicate: false };
+    if (!res.rows[0] || String(res.rows[0].code || '').trim().toUpperCase() !== canonicalCode) {
+      throw new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
+    }
+    return {
+      inserted: true,
+      duplicate: false,
+      record: mapPgOwnerDemoCodeRow(res.rows[0]),
+    };
+  };
+
+  await ensureOwnerDemoCodesTable();
+  try {
+    return await runInsert();
   } catch (err: any) {
     if (err?.code === '23505') {
       return { inserted: false, duplicate: true };
+    }
+    if (isOwnerDemoSchemaMissingError(err)) {
+      await ensureOwnerDemoCodesTable({ force: true });
+      try {
+        return await runInsert();
+      } catch (retryErr: any) {
+        if (retryErr?.code === '23505') {
+          return { inserted: false, duplicate: true };
+        }
+        throw retryErr;
+      }
     }
     throw err;
   }
@@ -2415,6 +2612,7 @@ export async function revokeOwnerDemoCodeInPostgres(params: {
   revokedReason?: string;
 }): Promise<{ revoked: boolean; record?: PgOwnerDemoCodeRow }> {
   if (!pool) return { revoked: false };
+  const canonical = String(params.code || '').trim().toUpperCase();
   await ensureOwnerDemoCodesTable();
   const res = await pool.query(
     `UPDATE owner_demo_codes
@@ -2424,9 +2622,9 @@ export async function revokeOwnerDemoCodeInPostgres(params: {
          revoked_reason = $4,
          demo_access_status = 'Revoked',
          updated_at = NOW()
-     WHERE code = $1
+     WHERE code = $1 OR UPPER(BTRIM(code)) = $1
      RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
-    [params.code, params.revokedAt, params.revokedBy, params.revokedReason || null]
+    [canonical, params.revokedAt, params.revokedBy, params.revokedReason || null]
   );
   if (res.rowCount && res.rows[0]) {
     return { revoked: true, record: mapPgOwnerDemoCodeRow(res.rows[0]) };
@@ -2458,67 +2656,92 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   record?: PgOwnerDemoCodeRow;
 }> {
   if (!pool) return { outcome: 'no_db' };
+  const canonical = String(params.code || '').trim().toUpperCase();
+
+  const runClaim = async () => {
+    const updateRes = await pool!.query(
+      `UPDATE owner_demo_codes
+       SET status = 'USED',
+           used_at = $2,
+           used_by_name = $3,
+           used_by_email = $4,
+           used_by_whatsapp = $5,
+           used_by_business = $6,
+           used_demo_id = $7,
+           used_demo_slug = $8,
+           used_demo_name = $9,
+           used_request_id = $10,
+           used_lead_id = $11,
+           used_session_id = $12,
+           demo_access_status = $13,
+           updated_at = NOW()
+       WHERE (code = $1 OR UPPER(BTRIM(code)) = $1)
+         AND status = 'ACTIVE'
+         AND (expires_at IS NULL OR expires_at > $2::timestamptz)
+       RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
+      [
+        canonical,
+        params.usedAt,
+        params.usedByName,
+        params.usedByEmail,
+        params.usedByWhatsapp,
+        params.usedByBusiness,
+        params.usedDemoId,
+        params.usedDemoSlug,
+        params.usedDemoName,
+        params.usedRequestId,
+        params.usedLeadId,
+        params.usedSessionId,
+        params.demoAccessStatus,
+      ]
+    );
+
+    if (updateRes.rowCount && updateRes.rows[0]) {
+      return { outcome: 'claimed' as const, record: mapPgOwnerDemoCodeRow(updateRes.rows[0]) };
+    }
+
+    const checkRes = await pool!.query(
+      `SELECT status, expires_at FROM owner_demo_codes WHERE code = $1 OR UPPER(BTRIM(code)) = $1 LIMIT 1`,
+      [canonical]
+    );
+    if (checkRes.rows.length === 0) {
+      return { outcome: 'not_found' as const };
+    }
+    const row = checkRes.rows[0];
+    if (row.status === 'REVOKED') {
+      return { outcome: 'revoked' as const };
+    }
+    if (
+      row.status === 'ACTIVE' &&
+      row.expires_at &&
+      new Date(row.expires_at).getTime() <= Date.parse(params.usedAt)
+    ) {
+      return { outcome: 'expired' as const };
+    }
+    return { outcome: 'already_used' as const };
+  };
+
   await ensureOwnerDemoCodesTable();
-  const updateRes = await pool.query(
-    `UPDATE owner_demo_codes
-     SET status = 'USED',
-         used_at = $2,
-         used_by_name = $3,
-         used_by_email = $4,
-         used_by_whatsapp = $5,
-         used_by_business = $6,
-         used_demo_id = $7,
-         used_demo_slug = $8,
-         used_demo_name = $9,
-         used_request_id = $10,
-         used_lead_id = $11,
-         used_session_id = $12,
-         demo_access_status = $13,
-         updated_at = NOW()
-     WHERE code = $1
-       AND status = 'ACTIVE'
-       AND (expires_at IS NULL OR expires_at > $2::timestamptz)
-     RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
-    [
-      params.code,
-      params.usedAt,
-      params.usedByName,
-      params.usedByEmail,
-      params.usedByWhatsapp,
-      params.usedByBusiness,
-      params.usedDemoId,
-      params.usedDemoSlug,
-      params.usedDemoName,
-      params.usedRequestId,
-      params.usedLeadId,
-      params.usedSessionId,
-      params.demoAccessStatus,
-    ]
-  );
+  try {
+    return await runClaim();
+  } catch (err: any) {
+    if (isOwnerDemoSchemaMissingError(err)) {
+      await ensureOwnerDemoCodesTable({ force: true });
+      return await runClaim();
+    }
+    throw err;
+  }
+}
 
-  if (updateRes.rowCount && updateRes.rows[0]) {
-    return { outcome: 'claimed', record: mapPgOwnerDemoCodeRow(updateRes.rows[0]) };
-  }
-
-  const checkRes = await pool.query(
-    `SELECT status, expires_at FROM owner_demo_codes WHERE code = $1 LIMIT 1`,
-    [params.code]
-  );
-  if (checkRes.rows.length === 0) {
-    return { outcome: 'not_found' };
-  }
-  const row = checkRes.rows[0];
-  if (row.status === 'REVOKED') {
-    return { outcome: 'revoked' };
-  }
-  if (
-    row.status === 'ACTIVE' &&
-    row.expires_at &&
-    new Date(row.expires_at).getTime() <= Date.parse(params.usedAt)
-  ) {
-    return { outcome: 'expired' };
-  }
-  return { outcome: 'already_used' };
+/**
+ * Test-only hook allowing automated regression tests to inject a simulated PostgreSQL pool
+ * to verify real multi-instance serverless persistence, self-healing schema retries, and DB failures.
+ */
+export function __setTestPoolOverride(overridePool: pg.Pool | null): void {
+  if (process.env.NODE_ENV !== 'test') return;
+  pool = overridePool;
+  ensureOwnerDemoCodesTablePromise = null;
+  ensureDemoGeneratorSessionTablePromise = null;
 }
 
 // ============================================================================
