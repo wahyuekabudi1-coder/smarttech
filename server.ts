@@ -69,13 +69,13 @@ import {
   createFollowUpRecord,
 } from './src/server/emailService.ts';
 import {
-  requestDemoGeneratorOtp,
-  verifyDemoGeneratorOtp,
+  verifyDemoGeneratorCredentials,
   verifyDemoGeneratorSessionRequest,
   revokeDemoGeneratorSessionRequest,
   requireDemoGeneratorSession,
+  checkDemoGeneratorEndpointRateLimit,
   type DemoGeneratorSessionUser,
-} from './src/server/demoGeneratorOtpAuth.ts';
+} from './src/server/demoGeneratorPinAuth.ts';
 import {
   getAdminPortalAccessInfo,
   getClientPortalAccessInfo,
@@ -3977,6 +3977,23 @@ app.get(
   async (req: Request, res: Response) => {
     const requestId = String((req as any).ownerDemoRequestId || '');
     try {
+      res.setHeader('Cache-Control', 'no-store');
+      const rate = checkDemoGeneratorEndpointRateLimit(
+        req,
+        'session',
+        process.env.NODE_ENV === 'test' ? 120 : 60
+      );
+      if (!rate.allowed) {
+        return res.status(429).json({
+          success: false,
+          requestId,
+          verified: false,
+          code: 'RATE_LIMITED',
+          retryAfterSec: rate.retryAfterSec,
+          error: `Terlalu banyak permintaan pemeriksaan sesi. Coba lagi dalam ${rate.retryAfterSec} detik.`,
+        });
+      }
+
       const check = await verifyDemoGeneratorSessionRequest(req);
       if (!check.valid || !check.session) {
         return res.status(200).json({
@@ -4018,11 +4035,12 @@ app.get(
 );
 
 app.post(
-  '/api/owner-demo-codes/request-otp',
+  '/api/owner-demo-codes/verify',
   attachOwnerDemoRequestId,
   async (req: Request, res: Response) => {
     const startedAt = Date.now();
     const requestId = String((req as any).ownerDemoRequestId || '');
+    res.setHeader('Cache-Control', 'no-store');
     try {
       if (!verifySameOriginCsrf(req)) {
         return res.status(403).json({
@@ -4033,75 +4051,38 @@ app.post(
         });
       }
 
-      const email = typeof req.body?.email === 'string' ? req.body.email : '';
-      const result = await requestDemoGeneratorOtp({ email, req });
-
-      if (!result.success) {
-        return res.status(result.statusCode).json({
+      const burstLimit = checkDemoGeneratorEndpointRateLimit(
+        req,
+        'verify',
+        process.env.NODE_ENV === 'test' ? 60 : 25
+      );
+      if (!burstLimit.allowed) {
+        return res.status(429).json({
           success: false,
           requestId,
-          code: result.code || 'OTP_REQUEST_FAILED',
-          resendCooldownSec: result.resendCooldownSec,
-          error: result.error || 'Gagal mengirim kode OTP verifikasi.',
-        });
-      }
-
-      return res.status(200).json({
-        success: true,
-        requestId,
-        message: result.message,
-        resendCooldownSec: result.resendCooldownSec,
-        otpExpiresInSec: result.otpExpiresInSec,
-      });
-    } catch (err: any) {
-      const classified = classifyPostgresError(err);
-      console.error('[DemoGenOTP POST /request-otp] Failure:', {
-        requestId,
-        stage: 'request_otp',
-        errorCode: classified.errorCode,
-        httpStatus: classified.httpStatus,
-        pgCode: classified.pgCode,
-        durationMs: Date.now() - startedAt,
-        poolStats: getPoolDiagnostics(),
-        detail: classified.technicalDetail,
-      });
-      return res.status(classified.httpStatus).json({
-        success: false,
-        requestId,
-        code: classified.errorCode,
-        error: 'Terjadi gangguan pada server saat memproses permintaan OTP. Silakan coba lagi.',
-      });
-    }
-  }
-);
-
-app.post(
-  '/api/owner-demo-codes/verify-otp',
-  attachOwnerDemoRequestId,
-  async (req: Request, res: Response) => {
-    const startedAt = Date.now();
-    const requestId = String((req as any).ownerDemoRequestId || '');
-    try {
-      if (!verifySameOriginCsrf(req)) {
-        return res.status(403).json({
-          success: false,
-          requestId,
-          code: 'CSRF_REJECTED',
-          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+          code: 'VERIFY_RATE_LIMITED',
+          retryAfterSec: burstLimit.retryAfterSec,
+          error: `Terlalu banyak permintaan verifikasi. Silakan coba lagi dalam ${burstLimit.retryAfterSec} detik.`,
         });
       }
 
       const email = typeof req.body?.email === 'string' ? req.body.email : '';
-      const otp = typeof req.body?.otp === 'string' ? req.body.otp : '';
-      const result = await verifyDemoGeneratorOtp({ email, otp, req, res });
+      const pin = typeof req.body?.pin === 'string' ? req.body.pin : '';
+      const result = await verifyDemoGeneratorCredentials({
+        email,
+        pin,
+        req,
+        res,
+        requestId,
+      });
 
       if (!result.success || !result.session) {
         return res.status(result.statusCode).json({
           success: false,
           requestId,
-          code: result.code || 'OTP_VERIFY_FAILED',
-          remainingAttempts: result.remainingAttempts,
-          error: result.error || 'Verifikasi OTP gagal.',
+          code: result.code || 'VERIFICATION_FAILED',
+          retryAfterSec: result.retryAfterSec,
+          error: result.error || 'Verifikasi gagal. Periksa kembali data yang Anda masukkan.',
         });
       }
 
@@ -4113,9 +4094,9 @@ app.post(
       });
     } catch (err: any) {
       const classified = classifyPostgresError(err);
-      console.error('[DemoGenOTP POST /verify-otp] Failure:', {
+      console.error('[DemoGenPIN POST /verify] Failure:', {
         requestId,
-        stage: 'verify_otp',
+        stage: 'verify_pin',
         errorCode: classified.errorCode,
         httpStatus: classified.httpStatus,
         pgCode: classified.pgCode,
@@ -4127,7 +4108,7 @@ app.post(
         success: false,
         requestId,
         code: classified.errorCode,
-        error: 'Terjadi gangguan pada server saat memverifikasi OTP. Silakan coba lagi.',
+        error: 'Terjadi gangguan pada server saat memverifikasi akses. Silakan coba lagi.',
       });
     }
   }
@@ -4138,6 +4119,7 @@ app.post(
   attachOwnerDemoRequestId,
   async (req: Request, res: Response) => {
     const requestId = String((req as any).ownerDemoRequestId || '');
+    res.setHeader('Cache-Control', 'no-store');
     try {
       if (!verifySameOriginCsrf(req)) {
         return res.status(403).json({
@@ -4147,6 +4129,22 @@ app.post(
           error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
         });
       }
+
+      const rate = checkDemoGeneratorEndpointRateLimit(
+        req,
+        'logout',
+        process.env.NODE_ENV === 'test' ? 60 : 30
+      );
+      if (!rate.allowed) {
+        return res.status(429).json({
+          success: false,
+          requestId,
+          code: 'RATE_LIMITED',
+          retryAfterSec: rate.retryAfterSec,
+          error: `Terlalu banyak permintaan logout. Coba lagi dalam ${rate.retryAfterSec} detik.`,
+        });
+      }
+
       await revokeDemoGeneratorSessionRequest(req, res);
       return res.status(200).json({
         success: true,
@@ -4169,6 +4167,21 @@ app.get(
       | { expiresAt?: string; remainingSec?: number }
       | undefined;
     try {
+      const rate = checkDemoGeneratorEndpointRateLimit(
+        req,
+        'list',
+        process.env.NODE_ENV === 'test' ? 120 : 60
+      );
+      if (!rate.allowed) {
+        return res.status(429).json({
+          success: false,
+          requestId,
+          code: 'RATE_LIMITED',
+          retryAfterSec: rate.retryAfterSec,
+          error: `Terlalu banyak permintaan memuat daftar kode. Coba lagi dalam ${rate.retryAfterSec} detik.`,
+        });
+      }
+
       const codes = await adminStore.listOwnerDemoCodesAsync();
       return res.status(200).json({
         success: true,
@@ -4221,13 +4234,28 @@ app.post(
     const startedAt = Date.now();
     const requestId = String((req as any).ownerDemoRequestId || '');
     try {
+      const rate = checkDemoGeneratorEndpointRateLimit(
+        req,
+        'generate',
+        process.env.NODE_ENV === 'test' ? 80 : 40
+      );
+      if (!rate.allowed) {
+        return res.status(429).json({
+          success: false,
+          requestId,
+          code: 'RATE_LIMITED',
+          retryAfterSec: rate.retryAfterSec,
+          error: `Terlalu banyak permintaan pembuatan kode. Coba lagi dalam ${rate.retryAfterSec} detik.`,
+        });
+      }
+
       const verifiedAdmin = (req as any).demoGenSession as DemoGeneratorSessionUser | undefined;
       if (!verifiedAdmin || !verifiedAdmin.email) {
         return res.status(401).json({
           success: false,
           requestId,
           code: 'DEMO_GEN_AUTH_REQUIRED',
-          error: 'Sesi verifikasi email OTP diperlukan untuk menghasilkan kode demo.',
+          error: 'Sesi verifikasi Admin dan PIN diperlukan untuk menghasilkan kode demo.',
         });
       }
 

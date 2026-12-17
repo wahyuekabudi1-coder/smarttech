@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
-  ArrowLeft,
   Check,
   Clock,
   Copy,
+  Eye,
+  EyeOff,
   KeyRound,
   Loader2,
+  Lock,
   LogOut,
   Mail,
   RefreshCw,
@@ -23,7 +25,7 @@ interface OwnerQuickDemoModalProps {
   onClose: () => void;
 }
 
-type ModalStep = 'checking' | 'email' | 'otp' | 'generator';
+type ModalStep = 'checking' | 'verify' | 'generator';
 
 interface VerifiedSessionInfo {
   email: string;
@@ -38,7 +40,7 @@ const RECOVERY_TIMEOUT_MS = 6000;
 
 let clientReqSeq = 0;
 
-function createClientRequestId(prefix: 'ODC-S' | 'ODC-R' | 'ODC-V' | 'ODC-L' | 'ODC-G'): string {
+function createClientRequestId(prefix: 'ODC-S' | 'ODC-V' | 'ODC-L' | 'ODC-G' | 'ODC-X'): string {
   clientReqSeq += 1;
   const ts = Date.now().toString(36).toUpperCase();
   try {
@@ -90,18 +92,16 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
   const [step, setStep] = useState<ModalStep>('checking');
   const [adminEmail, setAdminEmail] = useState('');
-  const [otpInput, setOtpInput] = useState('');
-  const [otpInfoMessage, setOtpInfoMessage] = useState('');
-  const [resendCooldownSec, setResendCooldownSec] = useState(0);
-  const [otpExpiresSec, setOtpExpiresSec] = useState(0);
+  const [secretPin, setSecretPin] = useState('');
+  const [showPin, setShowPin] = useState(false);
 
   const [verifiedSession, setVerifiedSession] = useState<VerifiedSessionInfo | null>(null);
   const [sessionRemainingSec, setSessionRemainingSec] = useState(0);
 
   const [latestCode, setLatestCode] = useState<OwnerDemoCodeRecord | null>(null);
   const [recentCodes, setRecentCodes] = useState<OwnerDemoCodeRecord[]>([]);
-  const [submittingEmail, setSubmittingEmail] = useState(false);
-  const [submittingOtp, setSubmittingOtp] = useState(false);
+  const [verifying, setVerifying] = useState(false);
+  const [loggingOut, setLoggingOut] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [generating, setGenerating] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
@@ -123,21 +123,21 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     };
   }, []);
 
-  // Countdown timers for resend cooldown, OTP expiry (5m), and active verified session (15m)
+  // Countdown timer for active 15-minute verified session
   useEffect(() => {
-    if (!isOpen) return;
+    if (!isOpen || step !== 'generator') return;
     const interval = window.setInterval(() => {
-      setResendCooldownSec((prev) => (prev > 0 ? prev - 1 : 0));
-      setOtpExpiresSec((prev) => (prev > 0 ? prev - 1 : 0));
       setSessionRemainingSec((prev) => {
         if (prev <= 0) return 0;
-        if (prev === 1 && step === 'generator') {
+        if (prev === 1) {
           setVerifiedSession(null);
-          setStep('email');
+          setSecretPin('');
+          setShowPin(false);
+          setStep('verify');
           setError(
             bi(
-              'Sesi verifikasi 15 menit telah berakhir. Silakan verifikasi email Admin kembali.',
-              'Your 15-minute verification session has expired. Please verify your Admin email again.'
+              'Sesi verifikasi 15 menit telah berakhir. Silakan masukkan email Admin dan PIN kembali.',
+              'Your 15-minute verification session has expired. Please enter your Admin email and PIN again.'
             )
           );
           setErrorRequestId(null);
@@ -153,13 +153,14 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     (msg?: string) => {
       setVerifiedSession(null);
       setSessionRemainingSec(0);
-      setStep('email');
-      setOtpInput('');
+      setSecretPin('');
+      setShowPin(false);
+      setStep('verify');
       setError(
         msg ||
           bi(
-            'Sesi verifikasi telah berakhir. Silakan verifikasi email Admin kembali.',
-            'Verification session has expired. Please verify your Admin email again.'
+            'Sesi verifikasi telah berakhir. Silakan masukkan email Admin dan PIN kembali.',
+            'Verification session has expired. Please enter your Admin email and PIN again.'
           )
       );
       setLastFailedAction(null);
@@ -261,7 +262,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     [bi, handleSessionExpired]
   );
 
-  // Check if a 15-minute verified temporary session is already active on modal open
+  // Always verify session status directly with backend on modal open (never trust client-side flags)
   const checkExistingSession = useCallback(async () => {
     setStep('checking');
     setError('');
@@ -303,10 +304,10 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
       setVerifiedSession(null);
       setSessionRemainingSec(0);
-      setStep('email');
+      setStep('verify');
     } catch {
       if (!isMountedRef.current) return;
-      setStep('email');
+      setStep('verify');
     } finally {
       window.clearTimeout(timeoutId);
       if (activeControllerRef.current === controller) {
@@ -318,9 +319,12 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   useEffect(() => {
     if (isOpen) {
       setCopiedCode(null);
-      setOtpInput('');
+      setSecretPin('');
+      setShowPin(false);
       checkExistingSession();
     } else {
+      setSecretPin('');
+      setShowPin(false);
       activeControllerRef.current?.abort();
       activeControllerRef.current = null;
     }
@@ -329,120 +333,35 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   useEffect(() => {
     if (!isOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !generating && !submittingEmail && !submittingOtp) {
+      if (e.key === 'Escape' && !generating && !verifying && !loggingOut) {
         onClose();
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, generating, submittingEmail, submittingOtp, onClose]);
+  }, [isOpen, generating, verifying, loggingOut, onClose]);
 
-  const handleRequestOtp = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (submittingEmail) return;
+  const handleVerifyAccess = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (verifying) return;
 
     const cleanEmail = adminEmail.trim().toLowerCase();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    const cleanPin = secretPin.trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !cleanPin) {
       setError(
-        bi('Masukkan alamat email Admin Dashboard yang valid.', 'Please enter a valid Admin email.')
+        bi(
+          'Masukkan email Admin dan PIN rahasia generator terlebih dahulu.',
+          'Please enter both the Admin email and the secret generator PIN.'
+        )
       );
       setErrorRequestId(null);
       return;
     }
 
-    setSubmittingEmail(true);
+    setVerifying(true);
     setError('');
     setErrorRequestId(null);
     setLastFailedAction(null);
-
-    const clientRequestId = createClientRequestId('ODC-R');
-    const controller = new AbortController();
-    activeControllerRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
-    try {
-      const res = await fetch('/api/owner-demo-codes/request-otp', {
-        method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/json',
-          'X-Requested-With': 'SmartTechDemoGenerator',
-          'X-Request-Id': clientRequestId,
-        },
-        body: JSON.stringify({ email: cleanEmail }),
-      });
-      const json = await parseSafeJson(res);
-      const respRequestId =
-        (typeof json?.requestId === 'string' && json.requestId) ||
-        res.headers.get('x-request-id') ||
-        clientRequestId;
-      if (!isMountedRef.current) return;
-
-      if (!res.ok || !json?.success) {
-        if (typeof json?.resendCooldownSec === 'number' && json.resendCooldownSec > 0) {
-          setResendCooldownSec(json.resendCooldownSec);
-        }
-        setError(
-          json?.error ||
-            bi(
-              'Gagal mengirim kode OTP ke email Admin. Silakan coba lagi.',
-              'Failed to send OTP to the Admin email. Please try again.'
-            )
-        );
-        setErrorRequestId(respRequestId);
-        return;
-      }
-
-      setAdminEmail(cleanEmail);
-      setOtpInput('');
-      setOtpInfoMessage(
-        json.message ||
-          bi(
-            'Jika email terdaftar sebagai akun Admin Dashboard, kode OTP 6 digit telah dikirim.',
-            'If the email is registered as an Admin Dashboard account, a 6-digit OTP has been sent.'
-          )
-      );
-      setResendCooldownSec(Number(json.resendCooldownSec || 60));
-      setOtpExpiresSec(Number(json.otpExpiresInSec || 300));
-      setStep('otp');
-    } catch (err: any) {
-      if (!isMountedRef.current) return;
-      setError(
-        err?.name === 'AbortError'
-          ? bi(
-              'Permintaan pengiriman OTP terlalu lama. Silakan coba lagi.',
-              'OTP request timed out. Please try again.'
-            )
-          : bi(
-              'Koneksi ke server terputus. Periksa jaringan internet Anda lalu coba lagi.',
-              'Unable to connect to the server. Please check your internet connection.'
-            )
-      );
-      setErrorRequestId(clientRequestId);
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (activeControllerRef.current === controller) activeControllerRef.current = null;
-      if (isMountedRef.current) setSubmittingEmail(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (submittingOtp) return;
-
-    const cleanOtp = otpInput.replace(/\D/g, '').slice(0, 6);
-    if (cleanOtp.length !== 6) {
-      setError(bi('Masukkan kode OTP 6 digit angka.', 'Please enter the 6-digit numeric OTP.'));
-      setErrorRequestId(null);
-      return;
-    }
-
-    setSubmittingOtp(true);
-    setError('');
-    setErrorRequestId(null);
 
     const clientRequestId = createClientRequestId('ODC-V');
     const controller = new AbortController();
@@ -450,7 +369,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
     try {
-      const res = await fetch('/api/owner-demo-codes/verify-otp', {
+      const res = await fetch('/api/owner-demo-codes/verify', {
         method: 'POST',
         credentials: 'same-origin',
         cache: 'no-store',
@@ -461,7 +380,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
           'X-Requested-With': 'SmartTechDemoGenerator',
           'X-Request-Id': clientRequestId,
         },
-        body: JSON.stringify({ email: adminEmail.trim().toLowerCase(), otp: cleanOtp }),
+        body: JSON.stringify({ email: cleanEmail, pin: cleanPin }),
       });
       const json = await parseSafeJson(res);
       const respRequestId =
@@ -471,14 +390,22 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       if (!isMountedRef.current) return;
 
       if (!res.ok || !json?.success || !json?.session) {
+        setSecretPin('');
+        setShowPin(false);
         setError(
           json?.error ||
-            bi('Kode OTP tidak valid atau telah kedaluwarsa.', 'Invalid or expired OTP code.')
+            bi(
+              'Verifikasi gagal. Periksa kembali data yang Anda masukkan.',
+              'Verification failed. Please check the details you entered.'
+            )
         );
         setErrorRequestId(respRequestId);
         return;
       }
 
+      // Immediately purge PIN from React state after backend verification succeeds
+      setSecretPin('');
+      setShowPin(false);
       setVerifiedSession({
         email: json.session.email,
         name: json.session.name,
@@ -486,18 +413,19 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
         expiresAt: json.session.expiresAt,
       });
       setSessionRemainingSec(Number(json.session.expiresInSec || 900));
-      setOtpInput('');
       setError('');
       setErrorRequestId(null);
       setStep('generator');
       loadCodes();
     } catch (err: any) {
       if (!isMountedRef.current) return;
+      setSecretPin('');
+      setShowPin(false);
       setError(
         err?.name === 'AbortError'
           ? bi(
-              'Verifikasi OTP terlalu lama. Silakan coba lagi.',
-              'OTP verification timed out. Please try again.'
+              'Verifikasi memakan waktu terlalu lama. Silakan coba lagi.',
+              'Verification timed out. Please try again.'
             )
           : bi(
               'Koneksi ke server terputus. Periksa jaringan internet Anda lalu coba lagi.',
@@ -508,7 +436,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     } finally {
       window.clearTimeout(timeoutId);
       if (activeControllerRef.current === controller) activeControllerRef.current = null;
-      if (isMountedRef.current) setSubmittingOtp(false);
+      if (isMountedRef.current) setVerifying(false);
     }
   };
 
@@ -624,26 +552,37 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   }, [bi, generating, handleSessionExpired, loadCodes]);
 
   const handleLogoutSession = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    const clientRequestId = createClientRequestId('ODC-X');
     try {
       await fetch('/api/owner-demo-codes/logout', {
         method: 'POST',
         credentials: 'same-origin',
+        cache: 'no-store',
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'SmartTechDemoGenerator',
+          'X-Request-Id': clientRequestId,
         },
         body: JSON.stringify({}),
       });
     } catch {
-      // Ignore network errors on logout
+      // Ignore network errors on logout and still clear UI session
+    } finally {
+      if (isMountedRef.current) {
+        setLoggingOut(false);
+        setVerifiedSession(null);
+        setSessionRemainingSec(0);
+        setRecentCodes([]);
+        setLatestCode(null);
+        setSecretPin('');
+        setShowPin(false);
+        setError('');
+        setErrorRequestId(null);
+        setStep('verify');
+      }
     }
-    setVerifiedSession(null);
-    setSessionRemainingSec(0);
-    setRecentCodes([]);
-    setLatestCode(null);
-    setError('');
-    setErrorRequestId(null);
-    setStep('email');
   };
 
   const handleCopy = async (codeValue: string) => {
@@ -693,7 +632,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       aria-modal="true"
       aria-labelledby="owner-quick-demo-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !generating && !submittingEmail && !submittingOtp) {
+        if (e.target === e.currentTarget && !generating && !verifying && !loggingOut) {
           onClose();
         }
       }}
@@ -714,8 +653,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               </h3>
               <p className="text-[11px] text-blue-100/80 mt-0.5 truncate">
                 {step === 'generator'
-                  ? bi('Sesi Terverifikasi Email OTP', 'Email OTP Verified Session')
-                  : bi('Verifikasi Email Admin Dashboard', 'Admin Dashboard Email Verification')}
+                  ? bi('Sesi Administrator Aktif', 'Active Administrator Session')
+                  : bi('PT. SmartTech Digital Indonesia', 'PT. SmartTech Digital Indonesia')}
               </p>
             </div>
           </div>
@@ -764,23 +703,23 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
             </div>
           )}
 
-          {/* STEP 0: Checking existing 15-min session */}
+          {/* STEP 0: Checking existing 15-min backend session */}
           {step === 'checking' && (
             <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-slate-500 text-xs">
               <Loader2 className="w-6 h-6 text-[#2F70F2] animate-spin" aria-hidden="true" />
-              <span>{bi('Memeriksa sesi verifikasi...', 'Checking verification session...')}</span>
+              <span>{bi('Memeriksa sesi administrator...', 'Checking administrator session...')}</span>
             </div>
           )}
 
-          {/* STEP 1: Enter Registered Admin Dashboard Email */}
-          {step === 'email' && (
-            <form onSubmit={handleRequestOtp} className="space-y-4">
-              <div className="rounded-xl bg-[#F0F7FF] border border-blue-100 p-3.5 text-xs text-slate-600 leading-relaxed flex items-start gap-2.5">
+          {/* STEP 1: Verify Admin Email + Secret Generator PIN */}
+          {step === 'verify' && (
+            <form onSubmit={handleVerifyAccess} className="space-y-4" autoComplete="off">
+              <div className="rounded-xl bg-[#F0F7FF] border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
                 <ShieldCheck className="w-4 h-4 text-[#2F70F2] shrink-0 mt-0.5" aria-hidden="true" />
                 <span>
                   {bi(
-                    'Masukkan alamat email yang terdaftar pada akun Admin Dashboard perusahaan. Kode OTP 6 digit akan dikirim ke email tersebut.',
-                    'Enter an email registered on the company Admin Dashboard. A 6-digit OTP will be sent to that email.'
+                    'Verifikasi akses administrator untuk membuat kode demo pelanggan.',
+                    'Verify administrator access to generate customer demo codes.'
                   )}
                 </span>
               </div>
@@ -790,7 +729,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   htmlFor="demo-gen-admin-email"
                   className="block text-xs font-semibold text-[#172554]"
                 >
-                  {bi('Masukkan Email Admin', 'Enter Admin Email')}
+                  {bi('Email Admin', 'Admin Email')}
                 </label>
                 <div className="relative">
                   <Mail
@@ -801,7 +740,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     id="demo-gen-admin-email"
                     type="email"
                     inputMode="email"
-                    autoComplete="email"
+                    autoComplete="username"
                     autoCapitalize="none"
                     autoCorrect="off"
                     spellCheck={false}
@@ -809,161 +748,109 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     value={adminEmail}
                     onChange={(e) => setAdminEmail(e.target.value)}
                     placeholder="admin@smarttech.id"
-                    disabled={submittingEmail}
+                    disabled={verifying}
                     className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none text-base text-[#171E24] placeholder:text-slate-400 bg-white transition-colors"
                   />
                 </div>
               </div>
 
-              <button
-                type="submit"
-                id="btn-verify-admin-email"
-                disabled={submittingEmail}
-                aria-busy={submittingEmail}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-65 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
-              >
-                {submittingEmail ? (
-                  <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>{bi('Mengirim OTP...', 'Sending OTP...')}</span>
-                  </>
-                ) : (
-                  <>
-                    <Mail className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{bi('Verifikasi Email', 'Verify Email')}</span>
-                  </>
-                )}
-              </button>
-            </form>
-          )}
-
-          {/* STEP 2: Enter 6-Digit Email OTP */}
-          {step === 'otp' && (
-            <form onSubmit={handleVerifyOtp} className="space-y-4">
-              <div className="rounded-xl bg-[#F0F7FF] border border-blue-200 p-3.5 space-y-2">
-                <p className="text-xs text-[#172554] leading-relaxed break-words">
-                  {otpInfoMessage}
-                </p>
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600 pt-1 border-t border-blue-200/70">
-                  <span className="font-mono font-semibold truncate max-w-[230px]">
-                    {adminEmail}
-                  </span>
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="demo-gen-secret-pin"
+                  className="block text-xs font-semibold text-[#172554]"
+                >
+                  {bi('PIN Rahasia Generator', 'Secret Generator PIN')}
+                </label>
+                <div className="relative">
+                  <Lock
+                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                    aria-hidden="true"
+                  />
+                  <input
+                    id="demo-gen-secret-pin"
+                    type={showPin ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    required
+                    value={secretPin}
+                    onChange={(e) => setSecretPin(e.target.value)}
+                    placeholder={bi('Masukkan PIN rahasia', 'Enter secret PIN')}
+                    disabled={verifying}
+                    className="w-full min-h-[48px] pl-10 pr-12 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none text-base text-[#171E24] placeholder:text-slate-400 bg-white transition-colors"
+                  />
                   <button
                     type="button"
-                    onClick={() => {
-                      setStep('email');
-                      setOtpInput('');
-                      setError('');
-                      setErrorRequestId(null);
-                    }}
-                    className="inline-flex items-center gap-1 font-semibold text-[#2F70F2] hover:underline cursor-pointer touch-manipulation"
+                    id="btn-toggle-demo-gen-pin"
+                    onClick={() => setShowPin((prev) => !prev)}
+                    aria-label={
+                      showPin
+                        ? bi('Sembunyikan PIN', 'Hide PIN')
+                        : bi('Tampilkan PIN', 'Show PIN')
+                    }
+                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-lg text-slate-500 hover:text-[#172554] inline-flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
                   >
-                    <ArrowLeft className="w-3 h-3" aria-hidden="true" />
-                    <span>{bi('Ganti Email', 'Change Email')}</span>
+                    {showPin ? (
+                      <EyeOff className="w-4 h-4" aria-hidden="true" />
+                    ) : (
+                      <Eye className="w-4 h-4" aria-hidden="true" />
+                    )}
                   </button>
                 </div>
               </div>
 
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <label
-                    htmlFor="demo-gen-otp-input"
-                    className="text-xs font-semibold text-[#172554]"
-                  >
-                    {bi('Kode OTP (6 Digit)', '6-Digit OTP Code')}
-                  </label>
-                  <span
-                    className={`inline-flex items-center gap-1 text-[11px] font-mono font-semibold ${
-                      otpExpiresSec > 0 ? 'text-slate-600' : 'text-rose-600'
-                    }`}
-                  >
-                    <Clock className="w-3 h-3" aria-hidden="true" />
-                    {otpExpiresSec > 0
-                      ? formatMmSs(otpExpiresSec)
-                      : bi('Kedaluwarsa', 'Expired')}
-                  </span>
-                </div>
-                <input
-                  id="demo-gen-otp-input"
-                  type="text"
-                  inputMode="numeric"
-                  pattern="[0-9]*"
-                  autoComplete="one-time-code"
-                  maxLength={6}
-                  required
-                  value={otpInput}
-                  onChange={(e) => setOtpInput(e.target.value.replace(/\D/g, '').slice(0, 6))}
-                  placeholder="••••••"
-                  disabled={submittingOtp}
-                  className="w-full min-h-[54px] px-4 py-3 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none text-center font-mono font-extrabold text-2xl tracking-[0.35em] text-[#172554] placeholder:text-slate-300 bg-white transition-colors"
-                />
-              </div>
-
               <button
                 type="submit"
-                id="btn-confirm-demo-otp"
-                disabled={submittingOtp || otpInput.length !== 6}
-                aria-busy={submittingOtp}
-                className="w-full min-h-[48px] px-4 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-60 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
+                id="btn-verify-admin-pin"
+                disabled={verifying}
+                aria-busy={verifying}
+                className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-65 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
               >
-                {submittingOtp ? (
+                {verifying ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>{bi('Memverifikasi OTP...', 'Verifying OTP...')}</span>
+                    <span>{bi('Memverifikasi...', 'Verifying...')}</span>
                   </>
                 ) : (
                   <>
                     <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{bi('Konfirmasi OTP', 'Verify OTP')}</span>
+                    <span>{bi('Verifikasi & Masuk', 'Verify & Enter')}</span>
                   </>
                 )}
               </button>
-
-              <div className="flex items-center justify-center pt-1">
-                <button
-                  type="button"
-                  id="btn-resend-demo-otp"
-                  onClick={() => handleRequestOtp()}
-                  disabled={submittingEmail || resendCooldownSec > 0}
-                  className="min-h-[40px] px-3 py-1.5 rounded-lg text-xs font-semibold text-[#172554] hover:bg-slate-100 disabled:text-slate-400 disabled:hover:bg-transparent transition-colors cursor-pointer touch-manipulation"
-                >
-                  {submittingEmail
-                    ? bi('Mengirim ulang OTP...', 'Resending OTP...')
-                    : resendCooldownSec > 0
-                      ? bi(
-                          `Kirim Ulang OTP (${resendCooldownSec}d)`,
-                          `Resend OTP (${resendCooldownSec}s)`
-                        )
-                      : bi('Kirim Ulang OTP', 'Resend OTP')}
-                </button>
-              </div>
             </form>
           )}
 
-          {/* STEP 3: Verified Generator Panel (Active 15-Min Session) */}
+          {/* STEP 2: Mini Generator Dashboard (Active 15-Min Session) */}
           {step === 'generator' && (
             <div className="space-y-4">
-              {/* Session Bar */}
+              {/* Active Session Status & Remaining Time + Logout */}
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px]">
                 <div className="min-w-0 flex items-center gap-2 text-emerald-900">
                   <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                  <span className="font-mono font-semibold truncate max-w-[180px]">
+                  <span className="font-mono font-semibold truncate max-w-[175px]">
                     {verifiedSession?.email || adminEmail}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="inline-flex items-center gap-1 font-mono font-bold text-emerald-800 bg-white/80 px-2 py-0.5 rounded-md border border-emerald-200">
+                  <span
+                    aria-label={bi('Sisa waktu sesi', 'Session remaining time')}
+                    className="inline-flex items-center gap-1 font-mono font-bold text-emerald-800 bg-white/85 px-2 py-0.5 rounded-md border border-emerald-200"
+                  >
                     <Clock className="w-3 h-3" aria-hidden="true" />
                     {formatMmSs(sessionRemainingSec)}
                   </span>
                   <button
                     type="button"
+                    id="btn-logout-demo-generator"
                     onClick={handleLogoutSession}
-                    title={bi('Akhiri sesi verifikasi', 'End verification session')}
-                    className="min-h-[30px] px-2 py-1 rounded-md text-slate-600 hover:text-rose-700 hover:bg-white transition-colors inline-flex items-center gap-1 cursor-pointer touch-manipulation"
+                    disabled={loggingOut}
+                    title={bi('Akhiri sesi generator', 'End generator session')}
+                    className="min-h-[32px] px-2.5 py-1 rounded-md text-slate-700 hover:text-rose-700 hover:bg-white transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer touch-manipulation"
                   >
                     <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{bi('Keluar', 'Exit')}</span>
+                    <span>Logout</span>
                   </button>
                 </div>
               </div>
@@ -985,15 +872,15 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   )}
                   <span className="truncate">
                     {generating
-                      ? bi('Sedang membuat kode demo...', 'Generating demo code...')
-                      : 'Generate Demo Code'}
+                      ? bi('Membuat kode baru...', 'Generating new code...')
+                      : 'Generate New Code'}
                   </span>
                 </button>
                 <button
                   type="button"
                   onClick={() => loadCodes()}
                   disabled={loadingList || generating}
-                  aria-label={bi('Muat ulang status kode', 'Refresh code status')}
+                  aria-label={bi('Muat ulang riwayat kode', 'Refresh code history')}
                   className="min-h-[50px] w-[50px] rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer touch-manipulation"
                 >
                   <RefreshCw
@@ -1056,7 +943,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
                   <div className="text-[11px] text-slate-600 space-y-1 leading-relaxed">
                     <div>
-                      {bi('Waktu buat:', 'Created:')} {formatWibDateTime(latestCode.createdAt, isId)}
+                      {bi('Waktu pembuatan:', 'Created:')}{' '}
+                      {formatWibDateTime(latestCode.createdAt, isId)}
                     </div>
                     {latestCode.status === 'USED' ? (
                       <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-[11px] space-y-0.5 break-words">
@@ -1076,8 +964,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     ) : (
                       <p className="text-slate-500">
                         {bi(
-                          'Berlaku 1× pakai. Pelanggan tetap wajib mengisi Request Demo terlebih dahulu lalu memasukkan kode ini untuk akses langsung.',
-                          'Single-use code. Customers must submit a Demo Request first, then enter this code for immediate access.'
+                          'Berlaku 1× pakai. Pelanggan tetap wajib mengisi Request Demo terlebih dahulu lalu memasukkan kode ini.',
+                          'Single-use code. Customers must submit a Demo Request first, then enter this code.'
                         )}
                       </p>
                     )}
@@ -1088,17 +976,17 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   {loadingList
                     ? bi('Memuat daftar kode...', 'Loading code list...')
                     : bi(
-                        'Tekan tombol Generate Demo Code untuk membuat kode acak baru (format: DEMO SDI 123).',
-                        'Tap Generate Demo Code to create a new single-use code (format: DEMO SDI 123).'
+                        'Tekan tombol Generate New Code untuk membuat kode acak baru (format: DEMO SDI 123).',
+                        'Tap Generate New Code to create a new single-use code (format: DEMO SDI 123).'
                       )}
                 </div>
               )}
 
-              {/* Recent Codes History & Usage Status */}
+              {/* Code History & Customer Usage */}
               {recentCodes.length > 0 && (
                 <div className="space-y-2">
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <span>{bi('Riwayat Kode Terbaru', 'Recent Codes')}</span>
+                    <span>{bi('Riwayat Kode', 'Code History')}</span>
                     <span>
                       {recentCodes.filter((c) => c.status === 'ACTIVE').length}{' '}
                       {bi('Aktif', 'Active')} ·{' '}
@@ -1106,8 +994,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                       {bi('Terpakai', 'Used')}
                     </span>
                   </div>
-                  <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {recentCodes.slice(0, 10).map((item) => (
+                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
+                    {recentCodes.slice(0, 15).map((item) => (
                       <div
                         key={item.id}
                         className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
@@ -1127,17 +1015,29 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                           </div>
                           <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {item.status === 'USED'
-                              ? `${item.usedByName || '-'} · ${item.usedDemoName || item.usedDemoSlug || '-'} · ${formatWibDateTime(item.usedAt, isId)}`
-                              : `${bi('Dibuat', 'Created')} ${formatWibDateTime(item.createdAt, isId)}`}
+                              ? `${item.usedByName || '-'}${item.usedByBusiness ? ` (${item.usedByBusiness})` : ''} · ${item.usedDemoName || item.usedDemoSlug || '-'}`
+                              : formatWibDateTime(item.createdAt, isId)}
                           </div>
+                          {item.status === 'USED' && item.usedAt && (
+                            <div className="text-[10px] text-slate-400 truncate">
+                              {item.usedByEmail ? `${item.usedByEmail} · ` : ''}
+                              {formatWibDateTime(item.usedAt, isId)}
+                            </div>
+                          )}
                         </div>
                         {item.status === 'ACTIVE' && (
                           <button
                             type="button"
                             onClick={() => handleCopy(item.code)}
-                            className="min-h-[38px] px-3 py-1 rounded-lg border border-slate-200 hover:bg-slate-50 text-[#172554] text-[11px] font-semibold shrink-0 cursor-pointer touch-manipulation"
+                            aria-label={`${bi('Salin', 'Copy')} ${item.code}`}
+                            className="min-w-[44px] min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#172554] inline-flex items-center justify-center gap-1 shrink-0 transition-colors cursor-pointer touch-manipulation"
                           >
-                            {copiedCode === item.code ? bi('Disalin', 'Copied') : bi('Salin', 'Copy')}
+                            {copiedCode === item.code ? (
+                              <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                            ) : (
+                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                            )}
+                            <span>{copiedCode === item.code ? bi('OK', 'OK') : bi('Salin', 'Copy')}</span>
                           </button>
                         )}
                       </div>
