@@ -43,8 +43,7 @@ async function run() {
     appSrc.includes("cleanPath.startsWith('/private-demo/')") &&
       appSrc.includes("cleanPath === '/private-demo'") &&
       appSrc.includes("cleanPath === '/elane-boutique'") &&
-      appSrc.includes("cleanPath === '/app-demo/tumpanggo'") &&
-      appSrc.includes("cleanPath === '/app-demo/marketplace'") &&
+      appSrc.includes("cleanPath === '/app-demo' || cleanPath.startsWith('/app-demo/')") &&
       appSrc.includes('const DemoAccessGate = React.lazy(') &&
       appSrc.includes('const AdminLayout = React.lazy(') &&
       appSrc.includes('const DashboardView = React.lazy(') &&
@@ -61,7 +60,7 @@ async function run() {
       gateSrc.includes('Masukkan kode akses demo yang diberikan oleh tim SmartTech.') &&
       gateSrc.includes('Verifikasi & Masuk Demo') &&
       gateSrc.includes('/api/demo-access/logout') &&
-      gateSrc.includes('verifiedDemoCache') &&
+      gateSrc.includes('demoPreviewMetadataCache') &&
       !gateSrc.includes('localStorage'),
     'DemoAccessGate must provide lightweight Private Demo Access UI, in-memory cache, logout, and zero localStorage usage'
   );

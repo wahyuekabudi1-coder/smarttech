@@ -891,6 +891,7 @@ const AppContent: React.FC = () => {
       <>
         <Suspense fallback={<DemoBundleLoadingFallback />}>
           <DemoAccessGate
+            key="fashion-boutique"
             slugOrAlias="fashion-boutique"
             demoToken={demoAccessToken}
             onTokenIssued={setDemoAccessToken}
@@ -914,13 +915,21 @@ const AppContent: React.FC = () => {
     );
   }
 
-  // 0.6 Standalone Mobile App Demos (Protected by Server-Verified Private Demo Access — No Direct URL Bypass)
-  if (cleanPath === '/app-demo/tumpanggo' || cleanPath === '/app-demo/marketplace') {
-    const appSlug = cleanPath === '/app-demo/tumpanggo' ? 'tumpanggo' : 'marketplace-app';
+  // 0.6 Standalone Mobile App Demos (Protected by Server-Verified Private Demo Access — No Direct URL Bypass, including all subpaths)
+  if (cleanPath === '/app-demo' || cleanPath.startsWith('/app-demo/')) {
+    const appParts = cleanPath.split('/').filter(Boolean); // e.g. ['app-demo', 'tumpanggo', 'checkout']
+    const rawAppSlug = appParts[1] || 'tumpanggo';
+    const appSlug =
+      rawAppSlug === 'tumpanggo'
+        ? 'tumpanggo'
+        : rawAppSlug === 'marketplace'
+          ? 'marketplace-app'
+          : rawAppSlug;
     return (
       <>
         <Suspense fallback={<DemoBundleLoadingFallback />}>
           <DemoAccessGate
+            key={appSlug}
             slugOrAlias={appSlug}
             demoToken={demoAccessToken}
             onTokenIssued={setDemoAccessToken}
@@ -1135,6 +1144,7 @@ const AppContent: React.FC = () => {
       <>
         <Suspense fallback={<DemoBundleLoadingFallback />}>
           <DemoAccessGate
+            key={slug}
             slugOrAlias={slug}
             demoToken={demoAccessToken}
             onTokenIssued={setDemoAccessToken}

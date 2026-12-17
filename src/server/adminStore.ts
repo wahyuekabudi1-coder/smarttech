@@ -5121,12 +5121,18 @@ export class AdminStore {
 
     const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
 
-    // If a session record exists, also verify it hasn't been revoked or mismatched
-    let sessionValid = true;
+    // Strictly require a redeemed demo code AND matching active redeemed session (never pre-redemption reg.sessionId)
+    let sessionValid =
+      Boolean(reg.codeRedeemedAt) &&
+      evalRes.codeStatus === 'Redeemed' &&
+      Boolean(reg.activeSessionId);
     if (
       (expectedSessionId && isDemoSessionRevoked(expectedSessionId)) ||
       (reg.activeSessionId && isDemoSessionRevoked(reg.activeSessionId))
     ) {
+      sessionValid = false;
+    }
+    if (expectedSessionId && reg.activeSessionId && reg.activeSessionId !== expectedSessionId) {
       sessionValid = false;
     }
     if (reg.activeSessionId) {
@@ -5135,10 +5141,19 @@ export class AdminStore {
         if (sess.status !== 'Active' || sess.revokedAt || sess.demoSlug !== canonicalSlug) {
           sessionValid = false;
         }
-        if (expectedSessionId && sess.id !== expectedSessionId && reg.sessionId !== expectedSessionId) {
+        if (expectedSessionId && sess.id !== expectedSessionId) {
           sessionValid = false;
         }
       }
+    }
+    // Defense-in-depth: if linked to a Sales-generated DEMOSDI### code that was revoked, deny immediately
+    const linkedOwnerCode = (this.data.ownerDemoCodes || []).find(
+      (c) =>
+        (c.usedRequestId && c.usedRequestId === reg.id) ||
+        (reg.activeSessionId && c.usedSessionId === reg.activeSessionId)
+    );
+    if (linkedOwnerCode && linkedOwnerCode.status === 'REVOKED') {
+      sessionValid = false;
     }
 
     const allowed =
@@ -5234,10 +5249,18 @@ export class AdminStore {
     }
 
     const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
-    const activeSid = expectedSessionId || reg.activeSessionId || reg.sessionId;
+    const activeSid = expectedSessionId || reg.activeSessionId;
     const sess = activeSid
       ? (this.data.demoAccessSessions || []).find((s) => s.id === activeSid)
       : undefined;
+
+    const isRedeemedActiveGrant =
+      evalRes.approvalStatus === 'Approved' &&
+      evalRes.codeStatus === 'Redeemed' &&
+      Boolean(reg.codeRedeemedAt) &&
+      (evalRes.accessStatus === 'Active' ||
+        evalRes.accessStatus === 'Expiring Soon' ||
+        evalRes.accessStatus === 'Extended');
 
     let sessionValid = true;
     if (
@@ -5246,37 +5269,40 @@ export class AdminStore {
     ) {
       sessionValid = false;
     }
-    if (sess) {
-      const sessExpMs = Date.parse(sess.expiresAt);
-      if (
-        sess.status !== 'Active' ||
-        Boolean(sess.revokedAt) ||
-        sess.demoSlug !== canonicalSlug ||
-        (expectedLeadId && sess.leadId !== expectedLeadId) ||
-        (Number.isFinite(sessExpMs) && nowMs >= sessExpMs)
-      ) {
+    if (isRedeemedActiveGrant) {
+      // Strictly require exact match with reg.activeSessionId (NEVER accept pre-redemption tracking reg.sessionId)
+      if (!reg.activeSessionId || !expectedSessionId || reg.activeSessionId !== expectedSessionId) {
         sessionValid = false;
       }
-    }
-    if (
-      expectedSessionId &&
-      reg.activeSessionId &&
-      reg.activeSessionId !== expectedSessionId &&
-      reg.sessionId !== expectedSessionId
-    ) {
+      if (sess) {
+        const sessExpMs = Date.parse(sess.expiresAt);
+        if (
+          sess.status !== 'Active' ||
+          Boolean(sess.revokedAt) ||
+          sess.demoSlug !== canonicalSlug ||
+          (expectedLeadId && sess.leadId !== expectedLeadId) ||
+          (Number.isFinite(sessExpMs) && nowMs >= sessExpMs)
+        ) {
+          sessionValid = false;
+        }
+      }
+      // Defense-in-depth: if linked to a Sales-generated DEMOSDI### code that was revoked, deny immediately
+      const linkedOwnerCode = (this.data.ownerDemoCodes || []).find(
+        (c) =>
+          (c.usedRequestId && c.usedRequestId === reg.id) ||
+          (reg.activeSessionId && c.usedSessionId === reg.activeSessionId)
+      );
+      if (linkedOwnerCode && linkedOwnerCode.status === 'REVOKED') {
+        sessionValid = false;
+      }
+    } else if (sess && (sess.status !== 'Active' || Boolean(sess.revokedAt))) {
       sessionValid = false;
     }
 
-    const effectiveAccessStatus: DemoAccessStatus = !sessionValid
-      ? 'Revoked'
-      : evalRes.accessStatus;
+    const effectiveAccessStatus: DemoAccessStatus =
+      isRedeemedActiveGrant && !sessionValid ? 'Revoked' : evalRes.accessStatus;
 
-    const allowed =
-      sessionValid &&
-      evalRes.approvalStatus === 'Approved' &&
-      (evalRes.accessStatus === 'Active' ||
-        evalRes.accessStatus === 'Expiring Soon' ||
-        evalRes.accessStatus === 'Extended');
+    const allowed = isRedeemedActiveGrant && sessionValid;
 
     return {
       allowed,

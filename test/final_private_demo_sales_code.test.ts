@@ -71,8 +71,7 @@ async function run() {
     appSrc.includes("cleanPath.startsWith('/demo') && cleanPath !== '/demos'") &&
       appSrc.includes("cleanPath.startsWith('/private-demo/')") &&
       appSrc.includes("cleanPath === '/elane-boutique'") &&
-      appSrc.includes("cleanPath === '/app-demo/tumpanggo'") &&
-      appSrc.includes("cleanPath === '/app-demo/marketplace'"),
+      appSrc.includes("cleanPath === '/app-demo' || cleanPath.startsWith('/app-demo/')"),
     'App.tsx must guard all demo routes behind DemoAccessGate'
   );
 

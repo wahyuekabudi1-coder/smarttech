@@ -80,44 +80,12 @@ interface DemoAccessGateProps {
   children: (resolvedDemo: PublicDemoPreview) => React.ReactNode;
 }
 
-// Strictly in-memory session cache for active browser tab (never persisted to storage)
-// Eliminates redundant /verify calls when navigating sub-pages inside the same unlocked demo
-interface CachedDemoGrant {
-  demo: PublicDemoPreview;
-  grant: DemoGrantMetadata | null;
-  mode: 'registered' | 'admin_preview';
-  approvedMessage?: string;
-  cachedAtMs: number;
-  expiresAtMs: number | null;
-}
-const VERIFIED_CACHE_TTL_MS = 5 * 60 * 1000;
-const verifiedDemoCache = new Map<string, CachedDemoGrant>();
-
-function getCachedDemoGrant(slugOrAlias: string): CachedDemoGrant | null {
-  const key = slugOrAlias.trim().toLowerCase();
-  const entry = verifiedDemoCache.get(key);
-  if (!entry) return null;
-  const now = Date.now();
-  if (now - entry.cachedAtMs > VERIFIED_CACHE_TTL_MS) {
-    verifiedDemoCache.delete(key);
-    return null;
-  }
-  if (entry.expiresAtMs !== null && entry.expiresAtMs <= now) {
-    verifiedDemoCache.delete(key);
-    return null;
-  }
-  return entry;
-}
-
-function setCachedDemoGrant(slugOrAlias: string, entry: CachedDemoGrant): void {
-  const aliasKey = slugOrAlias.trim().toLowerCase();
-  const canonicalKey = entry.demo.slug.trim().toLowerCase();
-  verifiedDemoCache.set(aliasKey, entry);
-  verifiedDemoCache.set(canonicalKey, entry);
-}
+// Strictly non-authoritative metadata cache (public preview metadata only, NEVER used to bypass backend auth).
+// Authorization ALWAYS starts in 'verifying' and requires a live backend grant from /verify or /redeem.
+const demoPreviewMetadataCache = new Map<string, PublicDemoPreview>();
 
 function clearAllCachedDemoGrants(): void {
-  verifiedDemoCache.clear();
+  demoPreviewMetadataCache.clear();
 }
 
 const SERVICE_OPTIONS = [
@@ -403,7 +371,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   children,
 }) => {
   const { lang, isId, bi } = useLanguage();
-  const initialCached = getCachedDemoGrant(slugOrAlias);
+  // STRICT RULE: Never initialize status as 'granted' from frontend cache.
+  // Always start in 'verifying' until backend /api/demo-access/verify confirms an active redeemed customer session.
   const [status, setStatus] = useState<
     | 'verifying'
     | 'gated'
@@ -417,19 +386,17 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     | 'not_found'
     | 'inactive'
     | 'error'
-  >(initialCached ? 'granted' : 'verifying');
+  >('verifying');
   const [gateTab, setGateTab] = useState<'register' | 'redeem'>('redeem');
-  const [demoInfo, setDemoInfo] = useState<PublicDemoPreview | null>(initialCached?.demo || null);
-  const [accessMode, setAccessMode] = useState<'registered' | 'admin_preview' | null>(
-    initialCached?.mode || null
+  const [demoInfo, setDemoInfo] = useState<PublicDemoPreview | null>(
+    () => demoPreviewMetadataCache.get(slugOrAlias.trim().toLowerCase()) || null
   );
-  const [grantInfo, setGrantInfo] = useState<DemoGrantMetadata | null>(initialCached?.grant || null);
+  const [accessMode, setAccessMode] = useState<'registered' | null>(null);
+  const [grantInfo, setGrantInfo] = useState<DemoGrantMetadata | null>(null);
   const [requestInfo, setRequestInfo] = useState<DemoRequestStatusInfo | null>(null);
   const [expiredInfo, setExpiredInfo] = useState<ExpiredGrantInfo | null>(null);
   const [statusMessage, setStatusMessage] = useState('');
-  const [approvedNoticeText, setApprovedNoticeText] = useState(
-    initialCached?.approvedMessage || APPROVED_MESSAGE
-  );
+  const [approvedNoticeText, setApprovedNoticeText] = useState(APPROVED_MESSAGE);
   const [hidePreviewBar, setHidePreviewBar] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
@@ -621,31 +588,22 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           trackEvent(resolved.slug, 'link_opened', effectiveToken);
         }
 
-        if (json.granted) {
-          const resolvedMode: 'registered' | 'admin_preview' = json.mode || 'registered';
-          const resolvedGrant: DemoGrantMetadata | null = json.grant || null;
-          const resolvedMsg = json.approvedMessage || APPROVED_MESSAGE;
+        if (json.granted && json.mode === 'registered' && json.grant) {
+          const resolvedGrant: DemoGrantMetadata = json.grant;
 
-          // Prefetch the actual lazy demo bundle immediately in parallel with state commit
+          // Cache ONLY public preview metadata & prefetch bundle AFTER backend authorization succeeds
+          demoPreviewMetadataCache.set(slugOrAlias.trim().toLowerCase(), resolved);
+          demoPreviewMetadataCache.set(resolved.slug.trim().toLowerCase(), resolved);
           if (onPrefetchDemoRef.current) {
             onPrefetchDemoRef.current(resolved);
           }
 
-          setCachedDemoGrant(slugOrAlias, {
-            demo: resolved,
-            grant: resolvedGrant,
-            mode: resolvedMode,
-            approvedMessage: resolvedMsg,
-            cachedAtMs: Date.now(),
-            expiresAtMs: resolvedGrant?.expiresAt ? Date.parse(resolvedGrant.expiresAt) : null,
-          });
-
-          setAccessMode(resolvedMode);
+          setAccessMode('registered');
           setGrantInfo(resolvedGrant);
           if (json.approvedMessage) {
             setApprovedNoticeText(json.approvedMessage);
           }
-          if (silent && resolvedMode === 'registered') {
+          if (silent) {
             setJustGrantedBanner(true);
             window.setTimeout(() => setJustGrantedBanner(false), 7000);
           }
@@ -716,21 +674,16 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   );
 
   useEffect(() => {
-    const cached = getCachedDemoGrant(slugOrAlias);
-    if (cached) {
-      setDemoInfo(cached.demo);
-      setAccessMode(cached.mode);
-      setGrantInfo(cached.grant);
-      setStatus('granted');
-      if (onPrefetchDemoRef.current) {
-        onPrefetchDemoRef.current(cached.demo);
-      }
-      // Revalidate silently in background only if cache is older than 2 minutes
-      if (Date.now() - cached.cachedAtMs > 2 * 60 * 1000) {
-        verifyAccess(undefined, true);
-      }
-      return;
-    }
+    // STRICT RULE: On every demo entry or category switch, ALWAYS reset authorization state and verify live with backend.
+    // Frontend cache MUST NEVER skip backend session verification.
+    setAccessMode(null);
+    setGrantInfo(null);
+    setRequestInfo(null);
+    setExpiredInfo(null);
+    setRedeemError(null);
+    setAccessCodeInput('');
+    setGateTab('redeem');
+    setStatus('verifying');
     verifyAccess();
     return () => {
       if (verifyAbortRef.current) {
@@ -1073,14 +1026,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       }
       const resolvedGrant: DemoGrantMetadata | null = json.grant || null;
       const resolvedNotice = isId ? json.message || APPROVED_MESSAGE : APPROVED_MESSAGE_EN;
-      setCachedDemoGrant(slugOrAlias, {
-        demo: resolvedDemo,
-        grant: resolvedGrant,
-        mode: 'registered',
-        approvedMessage: resolvedNotice,
-        cachedAtMs: Date.now(),
-        expiresAtMs: resolvedGrant?.expiresAt ? Date.parse(resolvedGrant.expiresAt) : null,
-      });
+      demoPreviewMetadataCache.set(slugOrAlias.trim().toLowerCase(), resolvedDemo);
+      demoPreviewMetadataCache.set(resolvedDemo.slug.trim().toLowerCase(), resolvedDemo);
 
       setAccessMode('registered');
       setGrantInfo(resolvedGrant);
@@ -1149,19 +1096,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         );
         return;
       }
-      if (json.token) {
-        lastIssuedTokenRef.current = json.token;
-        demoTokenRef.current = json.token;
-        onTokenIssued(json.token);
-      }
-      if (json.granted) {
-        setAccessMode('registered');
-        setGrantInfo(json.grant || null);
-        if (json.approvedMessage) setApprovedNoticeText(json.approvedMessage);
-        setJustGrantedBanner(true);
-        setStatus('granted');
-        window.setTimeout(() => setJustGrantedBanner(false), 7000);
-      } else if (json.accessState === 'Awaiting Redemption') {
+      // STRICT RULE: Status lookup by Request ID + Email NEVER unlocks a demo without code entry.
+      if (json.accessState === 'Awaiting Redemption') {
         setRequestInfo(json.requestInfo || null);
         setStatus('awaiting_redemption');
       } else if (json.accessState === 'Pending Approval') {
@@ -1492,26 +1428,6 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               aria-label={bi('Tutup konfirmasi', 'Close confirmation')}
             >
               <span className="material-symbols-outlined text-base">close</span>
-            </button>
-          </div>
-        )}
-        {accessMode === 'admin_preview' && (
-          <div className="bg-[#171E24] text-white text-xs px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
-            <div className="flex items-center gap-2 min-w-0">
-              <span className="w-2 h-2 rounded-full bg-[#00D2D3] shrink-0" />
-              <span className="font-semibold truncate">
-                {bi('Mode Pratinjau Admin Smart Tech', 'Smart Tech Admin Preview Mode')}
-              </span>
-              <span className="text-slate-400 hidden sm:inline">
-                ({demoInfo.id} · /demo/{demoInfo.slug})
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin/demo-approvals')}
-              className="text-[#00D2D3] hover:underline font-semibold min-h-[36px] inline-flex items-center cursor-pointer"
-            >
-              {bi('Kelola Akses Demo', 'Manage Demo Access')}
             </button>
           </div>
         )}

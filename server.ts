@@ -3153,20 +3153,9 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
       });
     }
 
-    // 1. Authenticated Smart Tech Admin preview bypass (verified cryptographically on server)
-    const { token: adminToken } = extractAdminSessionToken(req);
-    const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken).catch(() => null) : null;
-    const adminSession = adminCheck?.valid ? adminCheck.session : null;
-    if (adminSession) {
-      return res.json({
-        success: true,
-        granted: true,
-        mode: 'admin_preview',
-        demo: serializePublicDemoPreview(demo),
-        serverTimeUtc: new Date().toISOString(),
-        adminUser: { name: adminSession.name, email: adminSession.email },
-      });
-    }
+    // STRICT RULE: Neither Admin Dashboard sessions (st_admin_session) nor Sales Generator sessions
+    // (st_demo_gen_session) may EVER bypass Private Demo Access or automatically unlock demos.
+    // Every visitor must hold a valid, server-verified customer demo session created ONLY via /api/demo-access/redeem.
 
     if (!demo.active) {
       return res.status(403).json({
@@ -3404,13 +3393,8 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
       return res.status(404).json({ success: false, error: 'Demo tidak ditemukan.' });
     }
 
-    const { token: adminToken } = extractAdminSessionToken(req);
-    const adminCheck = adminToken ? await verifyAdminSessionToken(adminToken).catch(() => null) : null;
-    const adminSession = adminCheck?.valid ? adminCheck.session : null;
-    if (adminSession) {
-      (req as any).demoAuthContext = { mode: 'admin_preview', demo, adminSession };
-      return next();
-    }
+    // STRICT RULE: Neither Admin Dashboard sessions (st_admin_session) nor Sales Generator sessions
+    // (st_demo_gen_session) may bypass Private Demo content authorization. Only a redeemed customer session is valid.
 
     if (!demo.active) {
       return res.status(403).json({
@@ -3535,14 +3519,6 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
 // Server-Authorized Demo Content Endpoint (protected by centralized strict session + tenant isolation middleware)
 app.get('/api/demo-access/content/:slug', requireDemoAccessSession, async (req: Request, res: Response) => {
   const ctx = (req as any).demoAuthContext;
-  if (ctx.mode === 'admin_preview') {
-    return res.json({
-      success: true,
-      mode: 'admin_preview',
-      demo: serializePublicDemoPreview(ctx.demo),
-      serverTimeUtc: new Date().toISOString(),
-    });
-  }
 
   const evalRes = adminStore.evaluateDemoGrantStatus(ctx.registration);
   return res.json({
@@ -4663,78 +4639,57 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
     });
   }
 
-  const check = await adminStore.verifyDemoGrantAccessFast({
-    requestId: reg.id,
-    canonicalSlug: demo.slug,
-    expectedSessionId: reg.activeSessionId || reg.sessionId,
-    expectedLeadId: reg.leadId,
-  });
+  const evalRes = adminStore.evaluateDemoGrantStatus(reg);
 
-  // Bind HttpOnly session cookie to this verified requestId (ONLY unlocks if already redeemed)
-  const existingToken = extractDemoAccessToken(req);
-  const cookieExpiry = reg.expiresAt ? Date.parse(reg.expiresAt) : Date.now() + 30 * 24 * 60 * 60 * 1000;
-  const { token } = issueDemoAccessSession({
-    leadId: reg.leadId,
-    registrationId: reg.id,
-    demoSlug: demo.slug,
-    existingToken,
-    expiresAtMs: Math.max(cookieExpiry, Date.now() + 24 * 60 * 60 * 1000),
-    sessionId: reg.activeSessionId || reg.sessionId,
-  });
-  setDemoAccessCookie(req, res, token);
-
-  if (check.allowed && check.registration) {
-    const updatedGrant = adminStore.recordDemoGrantVisit(check.registration.id) || check.registration;
-    try {
-      await adminStore.flushToStorage();
-    } catch (flushErr: any) {
-      console.warn('[DemoAccessAPI /check-status] Non-fatal visit flush warning:', flushErr?.message || flushErr);
-    }
-    const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
+  // STRICT RULE: Checking status by requestId + email is strictly READ-ONLY.
+  // It NEVER issues a st_demo_access session cookie and NEVER returns granted: true.
+  // Customers must always enter their demo access code manually via /api/demo-access/redeem.
+  if (
+    evalRes.approvalStatus === 'Approved' &&
+    (evalRes.accessStatus === 'Active' ||
+      evalRes.accessStatus === 'Expiring Soon' ||
+      evalRes.accessStatus === 'Extended')
+  ) {
     return res.json({
       success: true,
-      granted: true,
-      accessState: liveEval.accessStatus,
-      approvalStatus: liveEval.approvalStatus,
-      codeStatus: liveEval.codeStatus,
-      accessStatus: liveEval.accessStatus,
-      token,
-      approvedMessage:
-        'Akses demo aktif. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak kode akses diaktifkan.',
-      demo: serializePublicDemoPreview(demo),
-      grant: {
-        requestId: updatedGrant.id,
-        sessionId: updatedGrant.activeSessionId,
-        approvalStatus: liveEval.approvalStatus,
-        codeStatus: liveEval.codeStatus,
-        approvedAt: updatedGrant.approvedAt,
-        codeRedeemedAt: updatedGrant.codeRedeemedAt,
-        demoAccessStartedAt: updatedGrant.demoAccessStartedAt || liveEval.grantedAt,
-        grantedAt: liveEval.grantedAt,
-        expiresAt: liveEval.expiresAt,
-        remainingMs: liveEval.remainingMs,
-        accessStatus: liveEval.accessStatus,
-        totalAccessCount: updatedGrant.totalAccessCount,
-        lastAccessedAt: updatedGrant.lastAccessedAt,
+      granted: false,
+      accessState: 'Awaiting Redemption',
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
+      accessStatus: evalRes.accessStatus,
+      requestInfo: {
+        requestId: reg.id,
+        demoName: reg.demoName,
+        demoSlug: reg.demoSlug,
+        approvalStatus: evalRes.approvalStatus,
+        codeStatus: evalRes.codeStatus,
+        accessStatus: evalRes.accessStatus,
+        submittedAt: reg.registeredAt,
+        approvedAt: reg.approvedAt,
+        fullName: reg.fullName,
+        businessName: reg.businessName,
+        customerNotificationMessage:
+          'Kode akses untuk pengajuan ini sudah diaktifkan sebelumnya. Silakan gunakan sesi browser yang sudah terverifikasi atau hubungi tim SmartTech untuk kode demo baru.',
+        customerNotificationStatus: reg.customerNotification?.status || 'recorded_in_system',
       },
+      demo: serializePublicDemoPreview(demo),
     });
   }
 
-  if (check.accessStatus === 'Awaiting Redemption') {
+  if (evalRes.accessStatus === 'Awaiting Redemption') {
     return res.json({
       success: true,
       granted: false,
       accessState: 'Awaiting Redemption',
       approvalStatus: 'Approved',
-      codeStatus: check.codeStatus,
+      codeStatus: evalRes.codeStatus,
       accessStatus: 'Awaiting Redemption',
-      token,
       requestInfo: {
         requestId: reg.id,
         demoName: reg.demoName,
         demoSlug: reg.demoSlug,
         approvalStatus: 'Approved',
-        codeStatus: check.codeStatus,
+        codeStatus: evalRes.codeStatus,
         accessStatus: 'Awaiting Redemption',
         codeIssuedAt: reg.codeIssuedAt,
         codeExpiresAt: reg.codeExpiresAt,
@@ -4749,21 +4704,20 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
     });
   }
 
-  if (check.approvalStatus === 'Pending Approval' || check.approvalStatus === 'Under Review') {
+  if (evalRes.approvalStatus === 'Pending Approval' || evalRes.approvalStatus === 'Under Review') {
     return res.json({
       success: true,
       granted: false,
-      accessState: check.approvalStatus,
-      approvalStatus: check.approvalStatus,
-      codeStatus: check.codeStatus,
+      accessState: evalRes.approvalStatus,
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
       accessStatus: 'Not Granted',
-      token,
       requestInfo: {
         requestId: reg.id,
         demoName: reg.demoName,
         demoSlug: reg.demoSlug,
-        approvalStatus: check.approvalStatus,
-        codeStatus: check.codeStatus,
+        approvalStatus: evalRes.approvalStatus,
+        codeStatus: evalRes.codeStatus,
         accessStatus: 'Not Granted',
         submittedAt: reg.registeredAt,
         fullName: reg.fullName,
@@ -4775,21 +4729,20 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
     });
   }
 
-  if (check.approvalStatus === 'Rejected') {
+  if (evalRes.approvalStatus === 'Rejected') {
     return res.json({
       success: true,
       granted: false,
       accessState: 'Rejected',
       approvalStatus: 'Rejected',
-      codeStatus: check.codeStatus,
+      codeStatus: evalRes.codeStatus,
       accessStatus: 'Not Granted',
-      token,
       requestInfo: {
         requestId: reg.id,
         demoName: reg.demoName,
         demoSlug: reg.demoSlug,
         approvalStatus: 'Rejected',
-        codeStatus: check.codeStatus,
+        codeStatus: evalRes.codeStatus,
         accessStatus: 'Not Granted',
         submittedAt: reg.registeredAt,
         rejectedAt: reg.rejectedAt,
@@ -4807,11 +4760,10 @@ app.post('/api/demo-access/check-status', async (req: Request, res: Response) =>
   return res.json({
     success: true,
     granted: false,
-    accessState: check.accessStatus,
-    approvalStatus: check.approvalStatus,
-    codeStatus: check.codeStatus,
-    accessStatus: check.accessStatus,
-    token,
+    accessState: evalRes.accessStatus,
+    approvalStatus: evalRes.approvalStatus,
+    codeStatus: evalRes.codeStatus,
+    accessStatus: evalRes.accessStatus,
     expiredInfo: {
       requestId: reg.id,
       demoName: reg.demoName,
@@ -7578,8 +7530,11 @@ function isNoIndexRoute(rawUrl: string): boolean {
     clean === '/portal' ||
     clean.startsWith('/portal/') ||
     (clean.startsWith('/demo') && clean !== '/demos') ||
+    clean === '/private-demo' ||
+    clean.startsWith('/private-demo/') ||
     clean === '/elane-boutique' ||
     clean.startsWith('/elane-boutique/') ||
+    clean === '/app-demo' ||
     clean.startsWith('/app-demo/')
   );
 }
@@ -7613,6 +7568,7 @@ async function initApp() {
       app.get('*', (req: Request, res: Response) => {
         if (isNoIndexRoute(req.originalUrl || req.path)) {
           res.setHeader('X-Robots-Tag', 'noindex, nofollow');
+          res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         }
         res.sendFile(path.join(__dirname, 'dist', 'index.html'));
       });

@@ -490,6 +490,7 @@ async function runTests() {
     );
 
     // 13. Cross-Device Returning Prospect Status Check (`POST /api/demo-access/check-status`)
+    // Strictly READ-ONLY: requestId + email MUST NEVER issue st_demo_access or unlock demo without code entry
     const wrongEmailCheck = await fetch(`${baseUrl}/api/demo-access/check-status`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -512,10 +513,18 @@ async function runTests() {
     });
     assert.equal(goodCheck.status, 200);
     const goodCheckCookie = goodCheck.headers.get('set-cookie') || '';
-    assert.ok(goodCheckCookie.includes('st_demo_access=') && goodCheckCookie.includes('HttpOnly'));
+    assert.ok(
+      !goodCheckCookie.includes('st_demo_access='),
+      'Read-only /check-status MUST NEVER mint a st_demo_access cookie from requestId + email'
+    );
     const goodCheckJson = await goodCheck.json();
-    assert.equal(goodCheckJson.granted, true);
-    assert.equal(goodCheckJson.approvedMessage, EXPECTED_APPROVED_MSG);
+    assert.equal(
+      goodCheckJson.granted,
+      false,
+      'Read-only /check-status MUST NEVER return granted: true without manual code redemption'
+    );
+    assert.equal(goodCheckJson.approvalStatus, 'Approved');
+    assert.equal(goodCheckJson.codeStatus, 'Redeemed');
 
     // 14. Admin Rejection: Mandatory Reason (>= 5 chars), Blocks Access Permanently, Exact Indonesian Message
     const submitRejectRes = await fetch(`${baseUrl}/api/demo-access/register`, {
