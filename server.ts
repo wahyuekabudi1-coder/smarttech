@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { PaymentGateway } from './src/lib/paymentGateway.ts';
 import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
-import { adminStore } from './src/server/adminStore.ts';
+import { AdminStore, adminStore } from './src/server/adminStore.ts';
 import { isPostgresConfigured, isServerlessRuntime, pool } from './src/server/db.ts';
 import {
   getSupabaseStorageStatus,
@@ -30,6 +30,7 @@ import {
   requireAdminAuth,
   requirePermission,
   requireSuperAdmin,
+  resolveOptionalAdminSession,
   issueImpersonationToken,
   verifyImpersonationToken,
   extractImpersonationToken,
@@ -3779,6 +3780,89 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 
+  // Owner Quick Demo Code path ("DEMO SDI XXX") — strictly requires prior Request Demo + atomic single-use claim
+  if (AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
+    const existingToken = extractDemoAccessToken(req);
+    const existingSession = verifyDemoAccessToken(existingToken);
+    const grantRef = getGrantRefForSlug(existingSession, demo.slug);
+    let resolvedRegistrationId = grantRef?.requestId;
+
+    if (
+      !resolvedRegistrationId &&
+      typeof req.body?.requestId === 'string' &&
+      req.body.requestId.trim() &&
+      typeof req.body?.email === 'string' &&
+      req.body.email.trim()
+    ) {
+      const candidateReg = adminStore.getDemoRegistrationById(req.body.requestId.trim());
+      if (
+        candidateReg &&
+        candidateReg.email.toLowerCase() === req.body.email.trim().toLowerCase() &&
+        (candidateReg.demoSlug === demo.slug || candidateReg.demoId === demo.id)
+      ) {
+        resolvedRegistrationId = candidateReg.id;
+      }
+    }
+
+    const ownerRedemption = await adminStore.redeemOwnerDemoCode({
+      code: codeRaw,
+      canonicalSlug: demo.slug,
+      demoId: demo.id,
+      registrationId: resolvedRegistrationId,
+    });
+
+    if (!ownerRedemption.success || !ownerRedemption.registration || !ownerRedemption.session) {
+      return res.status(ownerRedemption.statusCode || 401).json({
+        success: false,
+        granted: false,
+        errorCode: ownerRedemption.errorCode || 'invalid',
+        reason: ownerRedemption.reason || ownerRedemption.errorCode || 'invalid',
+        error: ownerRedemption.error || 'Kode demo tidak valid.',
+      });
+    }
+
+    const reg = ownerRedemption.registration;
+    const session = ownerRedemption.session;
+    const liveEval = adminStore.evaluateDemoGrantStatus(reg);
+    const { token } = issueDemoAccessSession({
+      leadId: reg.leadId,
+      registrationId: reg.id,
+      demoSlug: demo.slug,
+      existingToken,
+      expiresAtMs: Date.parse(session.expiresAt),
+      sessionId: session.id,
+    });
+
+    setDemoAccessCookie(req, res, token);
+
+    return res.status(200).json({
+      success: true,
+      granted: true,
+      mode: 'registered',
+      ownerQuickDemo: true,
+      ownerCode: ownerRedemption.ownerCode?.code,
+      message:
+        'Akses demo berhasil diaktifkan langsung dengan kode pemilik! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
+      token,
+      demo: serializePublicDemoPreview(demo),
+      grant: {
+        requestId: reg.id,
+        sessionId: session.id,
+        approvalStatus: 'Approved',
+        codeStatus: 'Redeemed',
+        approvedAt: reg.approvedAt,
+        codeRedeemedAt: reg.codeRedeemedAt,
+        demoAccessStartedAt: session.startedAt,
+        grantedAt: session.startedAt,
+        expiresAt: session.expiresAt,
+        remainingMs: liveEval.remainingMs,
+        accessStatus: liveEval.accessStatus,
+        totalAccessCount: reg.totalAccessCount,
+        lastAccessedAt: reg.lastAccessedAt,
+      },
+    });
+  }
+
   const redemption = adminStore.redeemDemoAccessCode({
     code: codeRaw,
     canonicalSlug: demo.slug,
@@ -3850,6 +3934,104 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 });
+
+// ============================================================================
+// OWNER QUICK DEMO CODE GENERATOR APIS (STRICTLY OWNER / SUPER_ADMIN ONLY)
+// ============================================================================
+
+app.get('/api/owner-demo-codes/access', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const session = await resolveOptionalAdminSession(req);
+  if (!session || session.role !== 'SUPER_ADMIN') {
+    return res.status(200).json({
+      success: true,
+      authorized: false,
+    });
+  }
+  return res.status(200).json({
+    success: true,
+    authorized: true,
+    role: session.role,
+    ownerName: session.name,
+    ownerEmail: session.email,
+  });
+});
+
+app.get(
+  '/api/owner-demo-codes',
+  requireAdminAuth,
+  requireSuperAdmin,
+  async (_req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      await adminStore.syncFromPostgresIfStale(true);
+      const codes = adminStore.listOwnerDemoCodes();
+      return res.status(200).json({
+        success: true,
+        data: {
+          codes,
+          totalActive: codes.filter((c) => c.status === 'ACTIVE').length,
+          totalUsed: codes.filter((c) => c.status === 'USED').length,
+        },
+      });
+    } catch (err: any) {
+      console.error('[OwnerDemoCodes GET] Error:', err?.message || err);
+      return res.status(503).json({
+        success: false,
+        error: 'Gagal memuat daftar kode demo pemilik.',
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/owner-demo-codes/generate',
+  requireAdminAuth,
+  requireSuperAdmin,
+  async (req: Request, res: Response) => {
+    try {
+      res.setHeader('Cache-Control', 'no-store');
+      if (!verifySameOriginCsrf(req)) {
+        return res.status(403).json({
+          success: false,
+          code: 'CSRF_REJECTED',
+          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+        });
+      }
+      const adminUser = (req as any).adminUser as { email: string; name: string; role: string };
+      if (!adminUser || adminUser.role !== 'SUPER_ADMIN') {
+        return res.status(403).json({
+          success: false,
+          code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+          error: 'Akses ditolak: fitur ini khusus untuk Owner / SUPER_ADMIN.',
+        });
+      }
+
+      const result = await adminStore.generateOwnerDemoCode({
+        ownerEmail: adminUser.email,
+        ownerName: adminUser.name,
+      });
+
+      if (!result.success || !result.record) {
+        return res.status(result.statusCode || 409).json({
+          success: false,
+          error: result.error || 'Gagal menghasilkan kode demo baru.',
+        });
+      }
+
+      return res.status(201).json({
+        success: true,
+        data: result.record,
+      });
+    } catch (err: any) {
+      console.error('[OwnerDemoCodes POST /generate] Error:', err?.message || err);
+      return res.status(503).json({
+        success: false,
+        error: 'Terjadi gangguan pada server saat menghasilkan kode demo.',
+      });
+    }
+  }
+);
 
 // Returning prospect status check (NEVER bypasses code redemption; cross-device safe without tokens in URLs)
 app.post('/api/demo-access/check-status', async (req: Request, res: Response) => {

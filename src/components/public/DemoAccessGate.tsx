@@ -243,6 +243,15 @@ function getRedeemErrorPresentation(
           : 'This access code has been revoked or replaced with a newer code by an administrator.',
         icon: 'gpp_bad',
       };
+    case 'request_demo_required':
+      return {
+        title: isId ? 'Pengajuan Demo Diperlukan' : 'Demo Request Required',
+        detail: isId
+          ? fallbackMessage ||
+            'Anda wajib mengisi formulir Pengajuan Akses Demo terlebih dahulu sebelum menggunakan kode demo khusus ini.'
+          : 'You must complete and submit the Demo Access Request form first before activating this special demo code.',
+        icon: 'assignment_late',
+      };
     case 'rate_limited':
       return {
         title: isId ? 'Terlalu Banyak Percobaan' : 'Too Many Attempts',
@@ -256,8 +265,8 @@ function getRedeemErrorPresentation(
         title: isId ? 'Format Kode Akses Tidak Valid' : 'Invalid Access Code Format',
         detail: isId
           ? fallbackMessage ||
-            'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX).'
-          : 'Please verify the access code provided by Smart Tech via WhatsApp (example: ST-XXXX-XXXX-XXXX).',
+            'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX atau DEMO SDI 123).'
+          : 'Please verify the access code provided by Smart Tech (example: ST-XXXX-XXXX-XXXX or DEMO SDI 123).',
         icon: 'error',
       };
   }
@@ -925,6 +934,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         body: JSON.stringify({
           slug: demoInfo.slug,
           code: cleanedCode,
+          requestId: requestInfo?.requestId || undefined,
         }),
       });
 
@@ -1190,9 +1200,23 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <span className="material-symbols-outlined text-rose-600 text-xl mt-0.5 shrink-0">
               {redeemError.icon}
             </span>
-            <div className="min-w-0 text-xs sm:text-sm space-y-0.5">
+            <div className="min-w-0 text-xs sm:text-sm space-y-1.5">
               <div className="font-bold text-rose-900">{redeemError.title}</div>
               <p className="leading-relaxed text-rose-800">{redeemError.detail}</p>
+              {redeemError.code === 'request_demo_required' && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRedeemError(null);
+                    setGateTab('register');
+                    setStatus('gated');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-semibold transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">edit_document</span>
+                  <span>{bi('Isi Formulir Request Demo Sekarang', 'Fill Request Demo Form Now')}</span>
+                </button>
+              )}
             </div>
           </div>
         )}
@@ -1218,7 +1242,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 setAccessCodeInput(e.target.value.toUpperCase());
                 if (redeemError) setRedeemError(null);
               }}
-              placeholder="ST-XXXX-XXXX-XXXX"
+              placeholder="ST-XXXX-XXXX-XXXX / DEMO SDI 123"
               className="w-full min-h-[52px] rounded-xl border-2 border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 px-4 py-3 text-base sm:text-lg font-mono font-bold tracking-[0.14em] text-center uppercase text-[#171E24] placeholder:text-slate-400 placeholder:font-normal placeholder:tracking-normal outline-none transition"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">

@@ -1289,6 +1289,24 @@ export function requireSuperAdmin(req: Request, res: Response, next: NextFunctio
   next();
 }
 
+export async function resolveOptionalAdminSession(
+  req: Request
+): Promise<AdminUserSession | null> {
+  try {
+    const candidates = extractAllAdminSessionTokens(req);
+    if (candidates.length === 0) return null;
+    for (const candidate of candidates) {
+      const result = await verifyAdminSessionToken(candidate.token);
+      if (result.valid && result.session) {
+        return result.session;
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
 // ============================================================================
 // SUPER ADMIN VIEW-AS-CLIENT IMPERSONATION ENGINE
 // ============================================================================

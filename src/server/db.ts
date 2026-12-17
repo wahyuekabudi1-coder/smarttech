@@ -94,7 +94,7 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
-const DB_SCHEMA_VERSION = '2026-12-central-command-v1';
+const DB_SCHEMA_VERSION = '2026-12-owner-demo-codes-v1';
 
 export async function initializeDatabaseSchema(): Promise<boolean> {
   if (!pool) return false;
@@ -108,6 +108,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
           (SELECT value->>'version' FROM app_state WHERE key = 'db_schema_version' LIMIT 1) AS version,
           to_regclass('public.demo_access_codes') AS codes_tbl,
           to_regclass('public.demo_access_sessions') AS sessions_tbl,
+          to_regclass('public.owner_demo_codes') AS owner_demo_codes_tbl,
           to_regclass('public.admin_sessions') AS admin_sessions_tbl,
           to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
           to_regclass('public.admin_users') AS admin_users_tbl,
@@ -120,6 +121,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         row.version === DB_SCHEMA_VERSION &&
         row.codes_tbl &&
         row.sessions_tbl &&
+        row.owner_demo_codes_tbl &&
         row.admin_sessions_tbl &&
         row.mkt_comm_tbl &&
         row.admin_users_tbl &&
@@ -559,6 +561,33 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_request_id ON demo_access_sessions (request_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_demo_slug ON demo_access_sessions (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_status ON demo_access_sessions (status);`);
+
+    // Owner Quick Demo Codes table (Strictly OWNER / SUPER_ADMIN generated, single-use "DEMO SDI XXX")
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS owner_demo_codes (
+        id VARCHAR(64) PRIMARY KEY,
+        code VARCHAR(32) UNIQUE NOT NULL,
+        status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+        created_by_email VARCHAR(255) NOT NULL,
+        created_by_name VARCHAR(255) NOT NULL,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        used_at TIMESTAMPTZ,
+        used_by_name VARCHAR(255),
+        used_by_email VARCHAR(255),
+        used_by_whatsapp VARCHAR(64),
+        used_by_business VARCHAR(255),
+        used_demo_id VARCHAR(64),
+        used_demo_slug VARCHAR(128),
+        used_demo_name VARCHAR(255),
+        used_request_id VARCHAR(64),
+        used_lead_id VARCHAR(64),
+        used_session_id VARCHAR(64),
+        demo_access_status VARCHAR(32),
+        updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`);
 
     // Admin Dashboard persistent sessions table (shared across all serverless instances)
     await client.query(`
@@ -1392,6 +1421,59 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       }
     }
 
+    // 10b. Owner Quick Demo Codes
+    if (Array.isArray(adminData.ownerDemoCodes)) {
+      for (const odc of adminData.ownerDemoCodes) {
+        await client.query(`
+          INSERT INTO owner_demo_codes (
+            id, code, status, created_by_email, created_by_name, created_at,
+            used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
+            used_demo_id, used_demo_slug, used_demo_name,
+            used_request_id, used_lead_id, used_session_id, demo_access_status, updated_at
+          ) VALUES (
+            $1, $2, $3, $4, $5, $6,
+            $7, $8, $9, $10, $11,
+            $12, $13, $14,
+            $15, $16, $17, $18, NOW()
+          )
+          ON CONFLICT (code) DO UPDATE SET
+            status = CASE WHEN owner_demo_codes.status = 'USED' THEN 'USED' ELSE EXCLUDED.status END,
+            used_at = COALESCE(owner_demo_codes.used_at, EXCLUDED.used_at),
+            used_by_name = COALESCE(owner_demo_codes.used_by_name, EXCLUDED.used_by_name),
+            used_by_email = COALESCE(owner_demo_codes.used_by_email, EXCLUDED.used_by_email),
+            used_by_whatsapp = COALESCE(owner_demo_codes.used_by_whatsapp, EXCLUDED.used_by_whatsapp),
+            used_by_business = COALESCE(owner_demo_codes.used_by_business, EXCLUDED.used_by_business),
+            used_demo_id = COALESCE(owner_demo_codes.used_demo_id, EXCLUDED.used_demo_id),
+            used_demo_slug = COALESCE(owner_demo_codes.used_demo_slug, EXCLUDED.used_demo_slug),
+            used_demo_name = COALESCE(owner_demo_codes.used_demo_name, EXCLUDED.used_demo_name),
+            used_request_id = COALESCE(owner_demo_codes.used_request_id, EXCLUDED.used_request_id),
+            used_lead_id = COALESCE(owner_demo_codes.used_lead_id, EXCLUDED.used_lead_id),
+            used_session_id = COALESCE(owner_demo_codes.used_session_id, EXCLUDED.used_session_id),
+            demo_access_status = COALESCE(EXCLUDED.demo_access_status, owner_demo_codes.demo_access_status),
+            updated_at = NOW()
+        `, [
+          odc.id,
+          odc.code,
+          odc.status,
+          odc.createdByEmail,
+          odc.createdByName,
+          odc.createdAt,
+          odc.usedAt || null,
+          odc.usedByName || null,
+          odc.usedByEmail || null,
+          odc.usedByWhatsapp || null,
+          odc.usedByBusiness || null,
+          odc.usedDemoId || null,
+          odc.usedDemoSlug || null,
+          odc.usedDemoName || null,
+          odc.usedRequestId || null,
+          odc.usedLeadId || null,
+          odc.usedSessionId || null,
+          odc.demoAccessStatus || null,
+        ]);
+      }
+    }
+
     // 11. Marketing Accounts
     if (Array.isArray(adminData.marketingAccounts)) {
       for (const mkt of adminData.marketingAccounts) {
@@ -1835,6 +1917,166 @@ export async function fetchDemoAccessTablesFromPostgres(): Promise<{
     console.warn('[PostgreSQL] fetchDemoAccessTablesFromPostgres warning:', err?.message);
     return null;
   }
+}
+
+export interface PgOwnerDemoCodeRow {
+  id: string;
+  code: string;
+  status: 'ACTIVE' | 'USED';
+  createdByEmail: string;
+  createdByName: string;
+  createdAt: string;
+  usedAt?: string;
+  usedByName?: string;
+  usedByEmail?: string;
+  usedByWhatsapp?: string;
+  usedByBusiness?: string;
+  usedDemoId?: string;
+  usedDemoSlug?: string;
+  usedDemoName?: string;
+  usedRequestId?: string;
+  usedLeadId?: string;
+  usedSessionId?: string;
+  demoAccessStatus?: string;
+}
+
+function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
+  const toIso = (val: any): string | undefined => {
+    if (!val) return undefined;
+    const d = val instanceof Date ? val : new Date(val);
+    return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
+  };
+  return {
+    id: String(r.id),
+    code: String(r.code),
+    status: r.status === 'USED' ? 'USED' : 'ACTIVE',
+    createdByEmail: String(r.created_by_email || ''),
+    createdByName: String(r.created_by_name || ''),
+    createdAt: toIso(r.created_at) || new Date().toISOString(),
+    usedAt: toIso(r.used_at),
+    usedByName: r.used_by_name || undefined,
+    usedByEmail: r.used_by_email || undefined,
+    usedByWhatsapp: r.used_by_whatsapp || undefined,
+    usedByBusiness: r.used_by_business || undefined,
+    usedDemoId: r.used_demo_id || undefined,
+    usedDemoSlug: r.used_demo_slug || undefined,
+    usedDemoName: r.used_demo_name || undefined,
+    usedRequestId: r.used_request_id || undefined,
+    usedLeadId: r.used_lead_id || undefined,
+    usedSessionId: r.used_session_id || undefined,
+    demoAccessStatus: r.demo_access_status || undefined,
+  };
+}
+
+export async function fetchOwnerDemoCodesFromPostgres(): Promise<PgOwnerDemoCodeRow[] | null> {
+  if (!pool) return null;
+  try {
+    const res = await pool.query(
+      `SELECT id, code, status, created_by_email, created_by_name, created_at,
+              used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
+              used_demo_id, used_demo_slug, used_demo_name,
+              used_request_id, used_lead_id, used_session_id, demo_access_status
+       FROM owner_demo_codes
+       ORDER BY created_at DESC`
+    );
+    return res.rows.map(mapPgOwnerDemoCodeRow);
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchOwnerDemoCodesFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function insertOwnerDemoCodeInPostgres(
+  record: PgOwnerDemoCodeRow
+): Promise<{ inserted: boolean; duplicate: boolean }> {
+  if (!pool) return { inserted: false, duplicate: false };
+  try {
+    await pool.query(
+      `INSERT INTO owner_demo_codes (
+         id, code, status, created_by_email, created_by_name, created_at, updated_at
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, NOW())`,
+      [record.id, record.code, record.createdByEmail, record.createdByName, record.createdAt]
+    );
+    return { inserted: true, duplicate: false };
+  } catch (err: any) {
+    if (err?.code === '23505') {
+      return { inserted: false, duplicate: true };
+    }
+    throw err;
+  }
+}
+
+/**
+ * Atomically transitions an owner quick demo code from ACTIVE -> USED in PostgreSQL.
+ * Guarantees that even concurrent requests across multiple server instances can NEVER
+ * consume the same code twice.
+ */
+export async function claimOwnerDemoCodeInPostgres(params: {
+  code: string;
+  usedAt: string;
+  usedByName: string;
+  usedByEmail: string;
+  usedByWhatsapp: string;
+  usedByBusiness: string;
+  usedDemoId: string;
+  usedDemoSlug: string;
+  usedDemoName: string;
+  usedRequestId: string;
+  usedLeadId: string;
+  usedSessionId: string;
+  demoAccessStatus: string;
+}): Promise<{ outcome: 'claimed' | 'not_found' | 'already_used' | 'no_db'; record?: PgOwnerDemoCodeRow }> {
+  if (!pool) return { outcome: 'no_db' };
+  const updateRes = await pool.query(
+    `UPDATE owner_demo_codes
+     SET status = 'USED',
+         used_at = $2,
+         used_by_name = $3,
+         used_by_email = $4,
+         used_by_whatsapp = $5,
+         used_by_business = $6,
+         used_demo_id = $7,
+         used_demo_slug = $8,
+         used_demo_name = $9,
+         used_request_id = $10,
+         used_lead_id = $11,
+         used_session_id = $12,
+         demo_access_status = $13,
+         updated_at = NOW()
+     WHERE code = $1 AND status = 'ACTIVE'
+     RETURNING id, code, status, created_by_email, created_by_name, created_at,
+               used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
+               used_demo_id, used_demo_slug, used_demo_name,
+               used_request_id, used_lead_id, used_session_id, demo_access_status`,
+    [
+      params.code,
+      params.usedAt,
+      params.usedByName,
+      params.usedByEmail,
+      params.usedByWhatsapp,
+      params.usedByBusiness,
+      params.usedDemoId,
+      params.usedDemoSlug,
+      params.usedDemoName,
+      params.usedRequestId,
+      params.usedLeadId,
+      params.usedSessionId,
+      params.demoAccessStatus,
+    ]
+  );
+
+  if (updateRes.rowCount && updateRes.rows[0]) {
+    return { outcome: 'claimed', record: mapPgOwnerDemoCodeRow(updateRes.rows[0]) };
+  }
+
+  const checkRes = await pool.query(
+    `SELECT status FROM owner_demo_codes WHERE code = $1 LIMIT 1`,
+    [params.code]
+  );
+  if (checkRes.rows.length === 0) {
+    return { outcome: 'not_found' };
+  }
+  return { outcome: 'already_used' };
 }
 
 export async function upsertMediaAssetInPostgres(asset: {

@@ -596,6 +596,29 @@ export interface DemoAccessSessionRecord {
   accessCount: number;
 }
 
+export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED';
+
+export interface OwnerDemoCodeRecord {
+  id: string; // e.g. ODC-...
+  code: string; // Strictly "DEMO SDI XXX" (000-999)
+  status: OwnerDemoCodeStatus;
+  createdByEmail: string;
+  createdByName: string;
+  createdAt: string; // UTC ISO
+  usedAt?: string; // UTC ISO
+  usedByName?: string;
+  usedByEmail?: string;
+  usedByWhatsapp?: string;
+  usedByBusiness?: string;
+  usedDemoId?: string;
+  usedDemoSlug?: string;
+  usedDemoName?: string;
+  usedRequestId?: string;
+  usedLeadId?: string;
+  usedSessionId?: string;
+  demoAccessStatus?: DemoAccessStatus;
+}
+
 export interface DemoCustomerNotificationRecord {
   status: 'sent' | 'recorded_in_system';
   channel: 'email' | 'system';

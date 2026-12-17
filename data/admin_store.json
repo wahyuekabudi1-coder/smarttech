@@ -33491,6 +33491,24 @@
   ],
   "demoAnalyticsEvents": [
     {
+      "id": "DEVT-mxqutqwy-ksn7",
+      "eventType": "link_opened",
+      "demoId": "DEMO014",
+      "demoSlug": "restoran",
+      "visitorKey": "v_mxqutonb_vyy1wfz4",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T01:02:04.162Z"
+    },
+    {
+      "id": "DEVT-mxqutqwh-vwgw",
+      "eventType": "registration_viewed",
+      "demoId": "DEMO014",
+      "demoSlug": "restoran",
+      "visitorKey": "v_mxqutonb_vyy1wfz4",
+      "date": "2026-12-17",
+      "timestamp": "2026-12-17T01:02:04.145Z"
+    },
+    {
       "id": "DEVT-mxpgfhs2-uz6c",
       "eventType": "registration_completed",
       "demoId": "DEMO014",

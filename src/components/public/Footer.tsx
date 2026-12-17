@@ -1,9 +1,10 @@
-import React, { useState } from 'react';
-import { ArrowRight, KeyRound, Mail, ShieldCheck } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { ArrowRight, KeyRound, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   PortalQuickAccessPanel,
   type QuickAccessPortalType,
 } from './PortalQuickAccessPanel';
+import { OwnerQuickDemoModal } from './OwnerQuickDemoModal';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 import { useLanguage } from '../../i18n';
 
@@ -17,6 +18,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
   const [copyrightClicks, setCopyrightClicks] = useState<number>(0);
   const [quickPanelOpen, setQuickPanelOpen] = useState<boolean>(false);
   const [quickPortalTarget, setQuickPortalTarget] = useState<QuickAccessPortalType | null>(null);
+  const [ownerDemoAuthorized, setOwnerDemoAuthorized] = useState<boolean>(false);
+  const [ownerDemoModalOpen, setOwnerDemoModalOpen] = useState<boolean>(false);
 
   const handleCopyrightClick = () => {
     setCopyrightClicks((prev) => {
@@ -24,6 +27,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
       if (next >= 14) {
         setQuickPanelOpen(false);
         setQuickPortalTarget(null);
+        setOwnerDemoAuthorized(false);
+        setOwnerDemoModalOpen(false);
         return 0; // reset hitungan ke 0
       }
       if (next === 10) {
@@ -34,7 +39,38 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
     });
   };
 
+  // Verify OWNER / SUPER_ADMIN session strictly via backend on the 13th copyright click
+  useEffect(() => {
+    if (copyrightClicks !== 13) {
+      setOwnerDemoAuthorized(false);
+      return;
+    }
+    let cancelled = false;
+    fetch('/api/owner-demo-codes/access', {
+      method: 'GET',
+      credentials: 'same-origin',
+      headers: {
+        'X-Requested-With': 'SmartTechOwnerClient',
+      },
+    })
+      .then((res) => res.json().catch(() => null))
+      .then((json) => {
+        if (!cancelled) {
+          setOwnerDemoAuthorized(Boolean(json?.success && json?.authorized === true));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setOwnerDemoAuthorized(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [copyrightClicks]);
+
   const isPortalVisible = copyrightClicks >= 10 && copyrightClicks <= 13;
+  const isOwnerGenerateVisible = copyrightClicks === 13 && ownerDemoAuthorized;
 
   const openQuickPortal = (portal: QuickAccessPortalType) => {
     setQuickPortalTarget(portal);
@@ -240,6 +276,20 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{bi('Portal Klien', 'Client Portal')}</span>
                   </button>
+                  {isOwnerGenerateVisible && (
+                    <button
+                      type="button"
+                      id="btn-owner-generate-demo"
+                      onClick={() => {
+                        setQuickPanelOpen(false);
+                        setOwnerDemoModalOpen(true);
+                      }}
+                      className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-xs font-semibold text-white transition-colors cursor-pointer"
+                    >
+                      <Sparkles className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                      <span>Generate Demo</span>
+                    </button>
+                  )}
                 </div>
               </div>
             ) : (
@@ -300,6 +350,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
         initialPortal={quickPortalTarget}
         onClose={() => setQuickPanelOpen(false)}
         onOpenPortalLogin={handleOpenPortalLogin}
+      />
+      <OwnerQuickDemoModal
+        isOpen={ownerDemoModalOpen && ownerDemoAuthorized}
+        onClose={() => setOwnerDemoModalOpen(false)}
       />
     </footer>
   );
