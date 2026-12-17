@@ -95,7 +95,7 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
-const DB_SCHEMA_VERSION = '2026-12-demo-perf-strict-v2';
+const DB_SCHEMA_VERSION = '2026-12-sales-demosdi-v3';
 
 export async function initializeDatabaseSchema(): Promise<boolean> {
   if (!pool) return false;
@@ -571,7 +571,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_id_status_expires ON demo_access_sessions (id, status, expires_at);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_sessions_req_slug_status ON demo_access_sessions (request_id, demo_slug, status);`);
 
-    // Owner Quick Demo Codes table (Strictly generated single-use "DEMO SDI XXX")
+    // Owner/Sales Quick Demo Codes table (Strictly generated single-use "DEMOSDI###")
     await client.query(`
       CREATE TABLE IF NOT EXISTS owner_demo_codes (
         id VARCHAR(64) PRIMARY KEY,
@@ -581,6 +581,16 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         created_by_name VARCHAR(255) NOT NULL,
         created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
         expires_at TIMESTAMPTZ,
+        demo_category VARCHAR(64),
+        demo_category_label VARCHAR(255),
+        customer_name VARCHAR(255),
+        customer_email VARCHAR(255),
+        customer_whatsapp VARCHAR(64),
+        customer_business VARCHAR(255),
+        lead_id VARCHAR(64),
+        revoked_at TIMESTAMPTZ,
+        revoked_by VARCHAR(255),
+        revoked_reason TEXT,
         used_at TIMESTAMPTZ,
         used_by_name VARCHAR(255),
         used_by_email VARCHAR(255),
@@ -597,10 +607,22 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
       );
     `);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
 
     // Structured Audit Log for all Private Demo Access verification, grants, denials, and logouts
     await client.query(`
@@ -1457,23 +1479,45 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
       }
     }
 
-    // 10b. Owner Quick Demo Codes
+    // 10b. Owner/Sales Quick Demo Codes
     if (Array.isArray(adminData.ownerDemoCodes)) {
       for (const odc of adminData.ownerDemoCodes) {
         await client.query(`
           INSERT INTO owner_demo_codes (
-            id, code, status, created_by_email, created_by_name, created_at,
+            id, code, status, created_by_email, created_by_name, created_at, expires_at,
+            demo_category, demo_category_label,
+            customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+            revoked_at, revoked_by, revoked_reason,
             used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
             used_demo_id, used_demo_slug, used_demo_name,
             used_request_id, used_lead_id, used_session_id, demo_access_status, updated_at
           ) VALUES (
-            $1, $2, $3, $4, $5, $6,
-            $7, $8, $9, $10, $11,
-            $12, $13, $14,
-            $15, $16, $17, $18, NOW()
+            $1, $2, $3, $4, $5, $6, $7,
+            $8, $9,
+            $10, $11, $12, $13, $14,
+            $15, $16, $17,
+            $18, $19, $20, $21, $22,
+            $23, $24, $25,
+            $26, $27, $28, $29, NOW()
           )
           ON CONFLICT (code) DO UPDATE SET
-            status = CASE WHEN owner_demo_codes.status = 'USED' THEN 'USED' ELSE EXCLUDED.status END,
+            status = CASE
+              WHEN EXCLUDED.status = 'REVOKED' THEN 'REVOKED'
+              WHEN owner_demo_codes.status = 'REVOKED' THEN 'REVOKED'
+              WHEN owner_demo_codes.status = 'USED' THEN 'USED'
+              ELSE EXCLUDED.status
+            END,
+            expires_at = COALESCE(EXCLUDED.expires_at, owner_demo_codes.expires_at),
+            demo_category = COALESCE(EXCLUDED.demo_category, owner_demo_codes.demo_category),
+            demo_category_label = COALESCE(EXCLUDED.demo_category_label, owner_demo_codes.demo_category_label),
+            customer_name = COALESCE(EXCLUDED.customer_name, owner_demo_codes.customer_name),
+            customer_email = COALESCE(EXCLUDED.customer_email, owner_demo_codes.customer_email),
+            customer_whatsapp = COALESCE(EXCLUDED.customer_whatsapp, owner_demo_codes.customer_whatsapp),
+            customer_business = COALESCE(EXCLUDED.customer_business, owner_demo_codes.customer_business),
+            lead_id = COALESCE(EXCLUDED.lead_id, owner_demo_codes.lead_id),
+            revoked_at = COALESCE(EXCLUDED.revoked_at, owner_demo_codes.revoked_at),
+            revoked_by = COALESCE(EXCLUDED.revoked_by, owner_demo_codes.revoked_by),
+            revoked_reason = COALESCE(EXCLUDED.revoked_reason, owner_demo_codes.revoked_reason),
             used_at = COALESCE(owner_demo_codes.used_at, EXCLUDED.used_at),
             used_by_name = COALESCE(owner_demo_codes.used_by_name, EXCLUDED.used_by_name),
             used_by_email = COALESCE(owner_demo_codes.used_by_email, EXCLUDED.used_by_email),
@@ -1494,6 +1538,17 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           odc.createdByEmail,
           odc.createdByName,
           odc.createdAt,
+          odc.expiresAt || null,
+          odc.demoCategory || null,
+          odc.demoCategoryLabel || null,
+          odc.customerName || null,
+          odc.customerEmail || null,
+          odc.customerWhatsapp || null,
+          odc.customerBusiness || null,
+          odc.leadId || null,
+          odc.revokedAt || null,
+          odc.revokedBy || null,
+          odc.revokedReason || null,
           odc.usedAt || null,
           odc.usedByName || null,
           odc.usedByEmail || null,
@@ -1958,11 +2013,21 @@ export async function fetchDemoAccessTablesFromPostgres(): Promise<{
 export interface PgOwnerDemoCodeRow {
   id: string;
   code: string;
-  status: 'ACTIVE' | 'USED';
+  status: 'ACTIVE' | 'USED' | 'REVOKED';
   createdByEmail: string;
   createdByName: string;
   createdAt: string;
   expiresAt?: string;
+  demoCategory?: string;
+  demoCategoryLabel?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerWhatsapp?: string;
+  customerBusiness?: string;
+  leadId?: string;
+  revokedAt?: string;
+  revokedBy?: string;
+  revokedReason?: string;
   usedAt?: string;
   usedByName?: string;
   usedByEmail?: string;
@@ -1983,14 +2048,26 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     const d = val instanceof Date ? val : new Date(val);
     return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
   };
+  const status: 'ACTIVE' | 'USED' | 'REVOKED' =
+    r.status === 'REVOKED' ? 'REVOKED' : r.status === 'USED' ? 'USED' : 'ACTIVE';
   return {
     id: String(r.id),
     code: String(r.code),
-    status: r.status === 'USED' ? 'USED' : 'ACTIVE',
+    status,
     createdByEmail: String(r.created_by_email || ''),
     createdByName: String(r.created_by_name || ''),
     createdAt: toIso(r.created_at) || new Date().toISOString(),
     expiresAt: toIso(r.expires_at),
+    demoCategory: r.demo_category || undefined,
+    demoCategoryLabel: r.demo_category_label || undefined,
+    customerName: r.customer_name || undefined,
+    customerEmail: r.customer_email || undefined,
+    customerWhatsapp: r.customer_whatsapp || undefined,
+    customerBusiness: r.customer_business || undefined,
+    leadId: r.lead_id || undefined,
+    revokedAt: toIso(r.revoked_at),
+    revokedBy: r.revoked_by || undefined,
+    revokedReason: r.revoked_reason || undefined,
     usedAt: toIso(r.used_at),
     usedByName: r.used_by_name || undefined,
     usedByEmail: r.used_by_email || undefined,
@@ -2128,14 +2205,38 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
                   EXISTS (
                     SELECT 1 FROM information_schema.columns
                     WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'expires_at'
-                  ) AS has_expires_at`
+                  ) AS has_expires_at,
+                  EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'demo_category'
+                  ) AS has_demo_category,
+                  EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public' AND table_name = 'owner_demo_codes' AND column_name = 'revoked_at'
+                  ) AS has_revoked_at`
         );
         if (checkRes.rows[0]?.tbl) {
-          if (!checkRes.rows[0]?.has_expires_at) {
+          if (
+            !checkRes.rows[0]?.has_expires_at ||
+            !checkRes.rows[0]?.has_demo_category ||
+            !checkRes.rows[0]?.has_revoked_at
+          ) {
             try {
               await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
+              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
               await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
               await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
+              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
+              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
             } catch {
               // Non-fatal if role lacks ALTER privilege
             }
@@ -2153,6 +2254,16 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
             created_by_name VARCHAR(255) NOT NULL,
             created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
             expires_at TIMESTAMPTZ,
+            demo_category VARCHAR(64),
+            demo_category_label VARCHAR(255),
+            customer_name VARCHAR(255),
+            customer_email VARCHAR(255),
+            customer_whatsapp VARCHAR(64),
+            customer_business VARCHAR(255),
+            lead_id VARCHAR(64),
+            revoked_at TIMESTAMPTZ,
+            revoked_by VARCHAR(255),
+            revoked_reason TEXT,
             used_at TIMESTAMPTZ,
             used_by_name VARCHAR(255),
             used_by_email VARCHAR(255),
@@ -2181,6 +2292,12 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
           await pool!.query(
             `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`
           );
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`
+          );
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`
+          );
         } catch (idxErr: any) {
           console.warn(
             '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
@@ -2199,6 +2316,16 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
   return ensureOwnerDemoCodesTablePromise;
 }
 
+const OWNER_DEMO_CODE_SELECT_COLS = `
+  id, code, status, created_by_email, created_by_name, created_at, expires_at,
+  demo_category, demo_category_label,
+  customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+  revoked_at, revoked_by, revoked_reason,
+  used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
+  used_demo_id, used_demo_slug, used_demo_name,
+  used_request_id, used_lead_id, used_session_id, demo_access_status
+`;
+
 export async function fetchOwnerDemoCodesFromPostgres(options?: {
   throwOnError?: boolean;
 }): Promise<PgOwnerDemoCodeRow[] | null> {
@@ -2206,10 +2333,7 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
   try {
     await ensureOwnerDemoCodesTable();
     const res = await pool.query(
-      `SELECT id, code, status, created_by_email, created_by_name, created_at, expires_at,
-              used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
-              used_demo_id, used_demo_slug, used_demo_name,
-              used_request_id, used_lead_id, used_session_id, demo_access_status
+      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
        FROM owner_demo_codes
        ORDER BY created_at DESC`
     );
@@ -2236,10 +2360,7 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
   if (!pool) return null;
   await ensureOwnerDemoCodesTable();
   const res = await pool.query(
-    `SELECT id, code, status, created_by_email, created_by_name, created_at, expires_at,
-            used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
-            used_demo_id, used_demo_slug, used_demo_name,
-            used_request_id, used_lead_id, used_session_id, demo_access_status
+    `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
      FROM owner_demo_codes
      WHERE code = $1
      LIMIT 1`,
@@ -2257,8 +2378,11 @@ export async function insertOwnerDemoCodeInPostgres(
   try {
     await pool.query(
       `INSERT INTO owner_demo_codes (
-         id, code, status, created_by_email, created_by_name, created_at, expires_at, updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, NOW())`,
+         id, code, status, created_by_email, created_by_name, created_at, expires_at,
+         demo_category, demo_category_label,
+         customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+         updated_at
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())`,
       [
         record.id,
         record.code,
@@ -2266,6 +2390,13 @@ export async function insertOwnerDemoCodeInPostgres(
         record.createdByName,
         record.createdAt,
         record.expiresAt || null,
+        record.demoCategory || null,
+        record.demoCategoryLabel || null,
+        record.customerName || null,
+        record.customerEmail || null,
+        record.customerWhatsapp || null,
+        record.customerBusiness || null,
+        record.leadId || null,
       ]
     );
     return { inserted: true, duplicate: false };
@@ -2277,10 +2408,36 @@ export async function insertOwnerDemoCodeInPostgres(
   }
 }
 
+export async function revokeOwnerDemoCodeInPostgres(params: {
+  code: string;
+  revokedAt: string;
+  revokedBy: string;
+  revokedReason?: string;
+}): Promise<{ revoked: boolean; record?: PgOwnerDemoCodeRow }> {
+  if (!pool) return { revoked: false };
+  await ensureOwnerDemoCodesTable();
+  const res = await pool.query(
+    `UPDATE owner_demo_codes
+     SET status = 'REVOKED',
+         revoked_at = $2,
+         revoked_by = $3,
+         revoked_reason = $4,
+         demo_access_status = 'Revoked',
+         updated_at = NOW()
+     WHERE code = $1
+     RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
+    [params.code, params.revokedAt, params.revokedBy, params.revokedReason || null]
+  );
+  if (res.rowCount && res.rows[0]) {
+    return { revoked: true, record: mapPgOwnerDemoCodeRow(res.rows[0]) };
+  }
+  return { revoked: false };
+}
+
 /**
- * Atomically transitions an owner quick demo code from ACTIVE -> USED in PostgreSQL.
+ * Atomically transitions an owner/sales quick demo code from ACTIVE -> USED in PostgreSQL.
  * Guarantees that even concurrent requests across multiple server instances can NEVER
- * consume the same code twice and rejects expired codes atomically.
+ * consume the same code twice and rejects expired or revoked codes atomically.
  */
 export async function claimOwnerDemoCodeInPostgres(params: {
   code: string;
@@ -2296,7 +2453,10 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   usedLeadId: string;
   usedSessionId: string;
   demoAccessStatus: string;
-}): Promise<{ outcome: 'claimed' | 'not_found' | 'already_used' | 'expired' | 'no_db'; record?: PgOwnerDemoCodeRow }> {
+}): Promise<{
+  outcome: 'claimed' | 'not_found' | 'already_used' | 'expired' | 'revoked' | 'no_db';
+  record?: PgOwnerDemoCodeRow;
+}> {
   if (!pool) return { outcome: 'no_db' };
   await ensureOwnerDemoCodesTable();
   const updateRes = await pool.query(
@@ -2318,10 +2478,7 @@ export async function claimOwnerDemoCodeInPostgres(params: {
      WHERE code = $1
        AND status = 'ACTIVE'
        AND (expires_at IS NULL OR expires_at > $2::timestamptz)
-     RETURNING id, code, status, created_by_email, created_by_name, created_at, expires_at,
-               used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
-               used_demo_id, used_demo_slug, used_demo_name,
-               used_request_id, used_lead_id, used_session_id, demo_access_status`,
+     RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
     [
       params.code,
       params.usedAt,
@@ -2351,6 +2508,9 @@ export async function claimOwnerDemoCodeInPostgres(params: {
     return { outcome: 'not_found' };
   }
   const row = checkRes.rows[0];
+  if (row.status === 'REVOKED') {
+    return { outcome: 'revoked' };
+  }
   if (
     row.status === 'ACTIVE' &&
     row.expires_at &&

@@ -4055,7 +4055,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       ownerQuickDemo: true,
       ownerCode: ownerRedemption.ownerCode?.code,
       message:
-        'Akses demo berhasil diaktifkan! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
+        'Kode berhasil diverifikasi. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
       token,
       demo: serializePublicDemoPreview(demo),
       serverTimeUtc: new Date().toISOString(),
@@ -4118,7 +4118,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     mode: 'registered',
     accessPath: 'REQUEST_APPROVED',
     message:
-      'Akses demo berhasil diaktifkan! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
+      'Kode berhasil diverifikasi. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
     token,
     demo: serializePublicDemoPreview(demo),
     serverTimeUtc: new Date().toISOString(),
@@ -4388,6 +4388,7 @@ app.get(
           codes,
           totalActive: codes.filter((c) => c.status === 'ACTIVE').length,
           totalUsed: codes.filter((c) => c.status === 'USED').length,
+          totalRevoked: codes.filter((c) => c.status === 'REVOKED').length,
         },
       });
     } catch (err: any) {
@@ -4456,9 +4457,31 @@ app.post(
         });
       }
 
+      const customerName = typeof req.body?.customerName === 'string' ? req.body.customerName.trim() : '';
+      const customerEmail = typeof req.body?.customerEmail === 'string' ? req.body.customerEmail.trim() : '';
+      const customerWhatsapp =
+        typeof req.body?.customerWhatsapp === 'string' ? req.body.customerWhatsapp.trim() : '';
+      const customerBusiness =
+        typeof req.body?.customerBusiness === 'string' ? req.body.customerBusiness.trim() : '';
+      const demoCategory = typeof req.body?.demoCategory === 'string' ? req.body.demoCategory.trim() : '';
+      const expiresInDaysRaw =
+        typeof req.body?.expiresInDays === 'number'
+          ? req.body.expiresInDays
+          : typeof req.body?.expiresInDays === 'string' && req.body.expiresInDays.trim()
+            ? Number(req.body.expiresInDays)
+            : undefined;
+
+      // STRICT RULE: Generating a sales demo code NEVER opens a demo, NEVER sets a customer demo cookie,
+      // and NEVER issues a customer demo session. It ONLY creates a bound DEMOSDI### code + CRM lead.
       const result = await adminStore.generateOwnerDemoCode({
         ownerEmail: verifiedAdmin.email,
         ownerName: verifiedAdmin.name,
+        customerName,
+        customerEmail,
+        customerWhatsapp,
+        customerBusiness,
+        demoCategory,
+        expiresInDays: Number.isFinite(expiresInDaysRaw) ? expiresInDaysRaw : undefined,
       });
 
       if (!result.success || !result.record) {
@@ -4513,6 +4536,86 @@ app.post(
         success: false,
         requestId,
         code: classified.errorCode,
+        error: classified.publicMessage,
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/owner-demo-codes/:code/revoke',
+  attachOwnerDemoRequestId,
+  requireDemoGeneratorSession,
+  async (req: Request, res: Response) => {
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    try {
+      const verifiedAdmin = (req as any).demoGenSession as DemoGeneratorSessionUser | undefined;
+      if (!verifiedAdmin?.email) {
+        return res.status(401).json({
+          success: false,
+          requestId,
+          error: 'Sesi verifikasi Admin diperlukan.',
+        });
+      }
+      const codeParam = decodeURIComponent(String(req.params.code || '')).trim();
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+      const result = await adminStore.revokeOwnerDemoCode({
+        code: codeParam,
+        actorEmail: verifiedAdmin.email,
+        actorName: verifiedAdmin.name,
+        reason,
+      });
+      if (!result.success || !result.record) {
+        return res.status(result.statusCode || 404).json({
+          success: false,
+          requestId,
+          error: result.error || 'Kode demo tidak ditemukan.',
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        requestId,
+        data: result.record,
+      });
+    } catch (err: any) {
+      const classified = classifyPostgresError(err);
+      return res.status(classified.httpStatus).json({
+        success: false,
+        requestId,
+        error: classified.publicMessage,
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/admin/owner-demo-codes/:code/revoke',
+  requireAdminAuth,
+  async (req: Request, res: Response) => {
+    try {
+      const adminUser = (req as any).adminSession?.user as { email?: string; name?: string } | undefined;
+      const codeParam = decodeURIComponent(String(req.params.code || '')).trim();
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+      const result = await adminStore.revokeOwnerDemoCode({
+        code: codeParam,
+        actorEmail: adminUser?.email || 'admin@smarttech.id',
+        actorName: adminUser?.name || 'Admin',
+        reason,
+      });
+      if (!result.success || !result.record) {
+        return res.status(result.statusCode || 404).json({
+          success: false,
+          error: result.error || 'Kode demo tidak ditemukan.',
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        data: result.record,
+      });
+    } catch (err: any) {
+      const classified = classifyPostgresError(err);
+      return res.status(classified.httpStatus).json({
+        success: false,
         error: classified.publicMessage,
       });
     }

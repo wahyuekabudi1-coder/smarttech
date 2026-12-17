@@ -126,6 +126,8 @@ async function run() {
   // --------------------------------------------------------------------------
   // 2. Boot Express server & import helpers
   // --------------------------------------------------------------------------
+  const storePath = path.join(ROOT, 'data/admin_store.json');
+  const originalStoreRaw = fs.existsSync(storePath) ? fs.readFileSync(storePath, 'utf-8') : null;
   const { app } = await import('../server.ts');
   const { adminStore } = await import('../src/server/adminStore.ts');
   const { issueAdminToken } = await import('../src/server/adminAuth.ts');
@@ -350,7 +352,8 @@ async function run() {
     assert.ok(sessCheckJson.session.remainingSec > 850 && sessCheckJson.session.remainingSec <= 900);
 
     // ------------------------------------------------------------------------
-    // 10. Generate 10 unique DEMO SDI XXX codes within active 15-min session
+    // 10. Generate 10 unique DEMOSDI### codes within active 15-min session
+    //     (bound to customer identity + demoCategory; NEVER issues demo cookie)
     // ------------------------------------------------------------------------
     const generatedCodes: string[] = [];
     for (let i = 0; i < 10; i++) {
@@ -362,38 +365,70 @@ async function run() {
           Origin: baseUrl,
           'X-Forwarded-For': validIp,
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          customerName: `Prospek Sales ${i + 1}`,
+          customerEmail: `prospek${i + 1}@smartclient.co.id`,
+          customerWhatsapp: `0812777000${String(i + 10).padStart(2, '0')}`,
+          customerBusiness: `PT Prospek Digital ${i + 1}`,
+          demoCategory: 'mobile-super-app',
+          expiresInDays: 7,
+        }),
       });
       assert.equal(genRes.status, 201, `Generate #${i + 1} must succeed with 201`);
+      const genSetCookies = getSetCookies(genRes);
+      assert.equal(
+        extractCookieValue(genSetCookies, 'st_demo_access'),
+        null,
+        'Generating a sales code must NEVER issue st_demo_access cookie'
+      );
       const genJson = await genRes.json();
       assert.ok(String(genJson.requestId || '').startsWith('ODC-'));
-      assert.match(genJson.data.code, /^DEMO SDI \d{3}$/, 'Must match DEMO SDI XXX format');
+      assert.match(genJson.data.code, /^DEMOSDI\d{3}$/, 'Must strictly match DEMOSDI### format without spaces');
       assert.equal(genJson.data.status, 'ACTIVE');
       assert.equal(genJson.data.createdByEmail, validAdminEmail);
+      assert.equal(genJson.data.demoCategory, 'mobile-super-app');
+      assert.ok(genJson.data.leadId, 'CRM Lead must be recorded on code generation');
       assert.ok(genJson.data.createdAt, 'createdAt timestamp must be recorded');
       generatedCodes.push(genJson.data.code);
     }
     assert.equal(new Set(generatedCodes).size, 10, 'All 10 generated codes must be strictly unique');
 
     // ------------------------------------------------------------------------
-    // 11. Customer Request Demo (mandatory) + Single-Use Redemption + CRM Lead
+    // 11. Category Binding + Strict Format + Single-Use Redemption + CRM Lead
     // ------------------------------------------------------------------------
     const demoSlug = 'tumpanggo';
     const firstCode = generatedCodes[0];
 
-    const directNoReq = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    // Wrong demo category must be rejected with 403 and keep code ACTIVE
+    const wrongCategoryRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'SmartTechDemoGate',
         Origin: baseUrl,
       },
-      body: JSON.stringify({ code: firstCode, slug: demoSlug, email: 'unregistered@example.com' }),
+      body: JSON.stringify({ code: firstCode, slug: 'toko-baju' }),
     });
-    assert.ok(
-      directNoReq.status === 400 || directNoReq.status === 403,
-      `Code redemption without Request Demo must be blocked (got ${directNoReq.status})`
+    assert.equal(
+      wrongCategoryRes.status,
+      403,
+      `Code redeemed on wrong demo category must return 403 (got ${wrongCategoryRes.status})`
     );
+    const wrongCategoryJson = await wrongCategoryRes.json();
+    assert.equal(wrongCategoryJson.errorCode, 'wrong_demo');
+
+    // Spaced legacy format must be rejected (strict DEMOSDI### only)
+    const spacedCode = `DEMO SDI ${firstCode.slice(-3)}`;
+    const spacedRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SmartTechDemoGate',
+        Origin: baseUrl,
+      },
+      body: JSON.stringify({ code: spacedCode, slug: demoSlug }),
+    });
+    assert.equal(spacedRes.status, 400, 'Spaced format DEMO SDI XXX must be rejected with 400');
 
     const cust1Email = 'rina@kusumabutik.co.id';
     const req1Res = await fetch(`${baseUrl}/api/demo-access/register`, {
@@ -656,6 +691,9 @@ async function run() {
     delete process.env.DEMO_GENERATOR_PIN;
     resetDemoGeneratorPinTestState();
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (originalStoreRaw !== null) {
+      fs.writeFileSync(storePath, originalStoreRaw, 'utf-8');
+    }
   }
 }
 

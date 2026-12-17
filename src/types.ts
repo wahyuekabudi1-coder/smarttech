@@ -73,6 +73,7 @@ export type LeadSourceCategory =
   | 'Pricing'
   | 'Portfolio'
   | 'Demo Showcase'
+  | 'Sales Direct Demo'
   | 'Consultation'
   | 'Google Ads'
   | 'Organic Search'
@@ -596,16 +597,26 @@ export interface DemoAccessSessionRecord {
   accessCount: number;
 }
 
-export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED';
+export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED' | 'REVOKED';
 
 export interface OwnerDemoCodeRecord {
   id: string; // e.g. ODC-...
-  code: string; // Strictly "DEMO SDI XXX" (000-999)
+  code: string; // Strictly "DEMOSDI###" (000-999, no spaces)
   status: OwnerDemoCodeStatus;
   createdByEmail: string;
   createdByName: string;
   createdAt: string; // UTC ISO
-  expiresAt?: string; // Optional UTC ISO expiration for generated code
+  expiresAt?: string; // UTC ISO expiration for generated code
+  demoCategory?: string; // Canonical category key from DEMO_CATEGORY_OPTIONS
+  demoCategoryLabel?: string;
+  customerName?: string;
+  customerEmail?: string;
+  customerWhatsapp?: string;
+  customerBusiness?: string;
+  leadId?: string; // CRM lead created when sales generates the code
+  revokedAt?: string; // UTC ISO
+  revokedBy?: string;
+  revokedReason?: string;
   usedAt?: string; // UTC ISO
   usedByName?: string;
   usedByEmail?: string;
@@ -624,7 +635,7 @@ export type DemoAccessPath = 'GENERATED' | 'REQUEST_APPROVED' | 'SESSION' | 'UNK
 
 export interface DemoAccessAuditLogRecord {
   id: string;
-  codeRef?: string; // Safe code identifier (e.g. "DEMO SDI 123" or "DCODE-..."), never raw PIN/tokens
+  codeRef?: string; // Safe code identifier (e.g. "DEMOSDI482" or "DCODE-..."), never raw PIN/tokens
   accessPath: DemoAccessPath;
   customerName?: string;
   customerEmail?: string;
@@ -632,7 +643,7 @@ export interface DemoAccessAuditLogRecord {
   requestId?: string;
   demoId?: string;
   demoSlug: string;
-  verificationStatus: 'GRANTED' | 'DENIED' | 'REVOKED' | 'EXPIRED' | 'LOGGED_OUT';
+  verificationStatus: 'ISSUED' | 'GRANTED' | 'DENIED' | 'REVOKED' | 'EXPIRED' | 'LOGGED_OUT';
   reason?: string;
   sessionId?: string;
   sessionExpiresAt?: string;

@@ -1,23 +1,29 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
+  Ban,
+  Building2,
   Check,
   Clock,
   Copy,
   Eye,
   EyeOff,
   KeyRound,
+  Layers,
   Loader2,
   Lock,
   LogOut,
   Mail,
+  Phone,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
   Sparkles,
+  User,
   X,
 } from 'lucide-react';
 import type { OwnerDemoCodeRecord } from '../../types';
+import { DEMO_CATEGORY_OPTIONS } from '../../lib/demoCategoryMap';
 import { useLanguage } from '../../i18n';
 
 interface OwnerQuickDemoModalProps {
@@ -104,7 +110,16 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   const [loggingOut, setLoggingOut] = useState(false);
   const [loadingList, setLoadingList] = useState(false);
   const [generating, setGenerating] = useState(false);
+  const [revokingCode, setRevokingCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
+
+  // Path B: Sales customer identity + target demo category inputs
+  const [customerName, setCustomerName] = useState('');
+  const [customerEmail, setCustomerEmail] = useState('');
+  const [customerWhatsapp, setCustomerWhatsapp] = useState('');
+  const [customerBusiness, setCustomerBusiness] = useState('');
+  const [demoCategory, setDemoCategory] = useState<string>(DEMO_CATEGORY_OPTIONS[0].key);
+  const [expiresInDays, setExpiresInDays] = useState<number>(7);
 
   const [error, setError] = useState('');
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -442,6 +457,44 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
   const handleGenerate = useCallback(async () => {
     if (inFlightGenerateRef.current || generating) return;
+
+    const cleanName = customerName.trim();
+    const cleanEmail = customerEmail.trim().toLowerCase();
+    const cleanWa = customerWhatsapp.trim();
+    const cleanBusiness = customerBusiness.trim();
+    const waDigits = cleanWa.replace(/\D/g, '');
+
+    if (cleanName.length < 2) {
+      setError(bi('Nama calon pelanggan wajib diisi minimal 2 karakter.', 'Customer full name is required (min. 2 characters).'));
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+      return;
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError(bi('Email calon pelanggan wajib diisi dengan format yang valid.', 'A valid customer email address is required.'));
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+      return;
+    }
+    if (waDigits.length < 8 || waDigits.length > 16) {
+      setError(bi('Nomor WhatsApp calon pelanggan wajib diisi (8–16 digit).', 'A valid customer WhatsApp number is required (8–16 digits).'));
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+      return;
+    }
+    if (cleanBusiness.length < 2) {
+      setError(bi('Nama bisnis / perusahaan calon pelanggan wajib diisi.', 'Customer business / company name is required.'));
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+      return;
+    }
+    if (!demoCategory) {
+      setError(bi('Pilih kategori demo yang sesuai untuk pelanggan.', 'Please select a target demo category.'));
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+      return;
+    }
+
     inFlightGenerateRef.current = true;
     setGenerating(true);
     setError('');
@@ -466,7 +519,14 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
           'X-Requested-With': 'SmartTechDemoGenerator',
           'X-Request-Id': clientRequestId,
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          customerWhatsapp: cleanWa,
+          customerBusiness: cleanBusiness,
+          demoCategory,
+          expiresInDays,
+        }),
       });
       const json = await parseSafeJson(res);
       const respRequestId =
@@ -502,13 +562,18 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
             )
         );
         setErrorRequestId(respRequestId);
-        setLastFailedAction('generate');
+        setLastFailedAction(res.status >= 500 ? 'generate' : null);
         return;
       }
 
+      // STRICT RULE: Only show & record the generated code; NEVER open a demo or set customer access!
       const created = json.data as OwnerDemoCodeRecord;
       setLatestCode(created);
       setRecentCodes((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+      setCustomerName('');
+      setCustomerEmail('');
+      setCustomerWhatsapp('');
+      setCustomerBusiness('');
       setError('');
       setErrorRequestId(null);
       setLastFailedAction(null);
@@ -549,7 +614,62 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       inFlightGenerateRef.current = false;
       if (isMountedRef.current) setGenerating(false);
     }
-  }, [bi, generating, handleSessionExpired, loadCodes]);
+  }, [
+    bi,
+    customerBusiness,
+    customerEmail,
+    customerName,
+    customerWhatsapp,
+    demoCategory,
+    expiresInDays,
+    generating,
+    handleSessionExpired,
+    loadCodes,
+  ]);
+
+  const handleRevokeCode = useCallback(
+    async (codeValue: string) => {
+      if (revokingCode) return;
+      setRevokingCode(codeValue);
+      setError('');
+      setErrorRequestId(null);
+      const clientRequestId = createClientRequestId('ODC-X');
+      try {
+        const res = await fetch(`/api/owner-demo-codes/${encodeURIComponent(codeValue)}/revoke`, {
+          method: 'POST',
+          credentials: 'same-origin',
+          cache: 'no-store',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/json',
+            'X-Requested-With': 'SmartTechDemoGenerator',
+            'X-Request-Id': clientRequestId,
+          },
+          body: JSON.stringify({ reason: 'Dicabut dari panel Sales Generator' }),
+        });
+        const json = await parseSafeJson(res);
+        if (!isMountedRef.current) return;
+        if (res.status === 401) {
+          handleSessionExpired(json?.error);
+          return;
+        }
+        if (!res.ok || !json?.success || !json?.data) {
+          setError(json?.error || bi('Gagal mencabut kode demo.', 'Failed to revoke demo code.'));
+          return;
+        }
+        const updated = json.data as OwnerDemoCodeRecord;
+        setRecentCodes((prev) => prev.map((c) => (c.code === updated.code ? updated : c)));
+        setLatestCode((prev) => (prev && prev.code === updated.code ? updated : prev));
+      } catch {
+        if (isMountedRef.current) {
+          setError(bi('Gagal menghubungi server untuk mencabut kode.', 'Unable to reach server to revoke code.'));
+        }
+      } finally {
+        if (isMountedRef.current) setRevokingCode(null);
+      }
+    },
+    [bi, handleSessionExpired, revokingCode]
+  );
 
   const handleLogoutSession = async () => {
     if (loggingOut) return;
@@ -855,6 +975,112 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                 </div>
               </div>
 
+              {/* Path B Sales Customer & Target Demo Category Form */}
+              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
+                <div className="text-[11px] font-bold uppercase tracking-wider text-[#172554]">
+                  {bi('Data Calon Pelanggan & Kategori Demo', 'Customer Identity & Demo Category')}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div className="relative">
+                    <User
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="sales-demo-customer-name"
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={bi('Nama Pelanggan *', 'Customer Name *')}
+                      disabled={generating}
+                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Mail
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="sales-demo-customer-email"
+                      type="email"
+                      inputMode="email"
+                      value={customerEmail}
+                      onChange={(e) => setCustomerEmail(e.target.value)}
+                      placeholder={bi('Email Pelanggan *', 'Customer Email *')}
+                      disabled={generating}
+                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Phone
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="sales-demo-customer-whatsapp"
+                      type="tel"
+                      inputMode="tel"
+                      value={customerWhatsapp}
+                      onChange={(e) => setCustomerWhatsapp(e.target.value)}
+                      placeholder={bi('WhatsApp Pelanggan *', 'Customer WhatsApp *')}
+                      disabled={generating}
+                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
+                    />
+                  </div>
+                  <div className="relative">
+                    <Building2
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <input
+                      id="sales-demo-customer-business"
+                      type="text"
+                      value={customerBusiness}
+                      onChange={(e) => setCustomerBusiness(e.target.value)}
+                      placeholder={bi('Nama Bisnis / PT *', 'Business / Company *')}
+                      disabled={generating}
+                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                  <div className="sm:col-span-2 relative">
+                    <Layers
+                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
+                      aria-hidden="true"
+                    />
+                    <select
+                      id="sales-demo-category"
+                      value={demoCategory}
+                      onChange={(e) => setDemoCategory(e.target.value)}
+                      disabled={generating}
+                      aria-label={bi('Kategori Demo', 'Demo Category')}
+                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] focus:border-[#2F70F2] outline-none"
+                    >
+                      {DEMO_CATEGORY_OPTIONS.map((opt) => (
+                        <option key={opt.key} value={opt.key}>
+                          {isId ? opt.labelId : opt.labelEn}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <select
+                    id="sales-demo-expiry-days"
+                    value={expiresInDays}
+                    onChange={(e) => setExpiresInDays(Number(e.target.value) || 7)}
+                    disabled={generating}
+                    aria-label={bi('Masa Berlaku Kode', 'Code Expiry')}
+                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] focus:border-[#2F70F2] outline-none"
+                  >
+                    <option value={1}>{bi('Berlaku 24 Jam', 'Valid 24 Hours')}</option>
+                    <option value={3}>{bi('Berlaku 3 Hari', 'Valid 3 Days')}</option>
+                    <option value={7}>{bi('Berlaku 7 Hari', 'Valid 7 Days')}</option>
+                    <option value={14}>{bi('Berlaku 14 Hari', 'Valid 14 Days')}</option>
+                  </select>
+                </div>
+              </div>
+
               {/* Primary Generate Action */}
               <div className="flex items-center gap-2">
                 <button
@@ -899,19 +1125,27 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     </span>
                     <span
                       className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
-                        latestCode.status === 'USED'
-                          ? 'bg-slate-200 text-slate-700'
-                          : 'bg-emerald-100 text-emerald-800'
+                        latestCode.status === 'REVOKED'
+                          ? 'bg-rose-100 text-rose-800'
+                          : latestCode.status === 'USED'
+                            ? 'bg-slate-200 text-slate-700'
+                            : 'bg-emerald-100 text-emerald-800'
                       }`}
                     >
                       <span
                         className={`w-1.5 h-1.5 rounded-full ${
-                          latestCode.status === 'USED' ? 'bg-slate-500' : 'bg-emerald-600'
+                          latestCode.status === 'REVOKED'
+                            ? 'bg-rose-600'
+                            : latestCode.status === 'USED'
+                              ? 'bg-slate-500'
+                              : 'bg-emerald-600'
                         }`}
                       />
-                      {latestCode.status === 'USED'
-                        ? bi('USED · Sudah Digunakan', 'USED · Redeemed')
-                        : bi('ACTIVE · Siap Digunakan', 'ACTIVE · Ready')}
+                      {latestCode.status === 'REVOKED'
+                        ? bi('REVOKED · Dicabut', 'REVOKED')
+                        : latestCode.status === 'USED'
+                          ? bi('USED · Sudah Digunakan', 'USED · Redeemed')
+                          : bi('ACTIVE · Siap Digunakan', 'ACTIVE · Ready')}
                     </span>
                   </div>
 
@@ -942,9 +1176,23 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   </div>
 
                   <div className="text-[11px] text-slate-600 space-y-1 leading-relaxed">
+                    {latestCode.demoCategoryLabel && (
+                      <div className="font-semibold text-[#172554]">
+                        {bi('Kategori Demo:', 'Demo Category:')} {latestCode.demoCategoryLabel}
+                      </div>
+                    )}
+                    {latestCode.customerName && (
+                      <div>
+                        {bi('Calon Pelanggan:', 'Customer:')} {latestCode.customerName}
+                        {latestCode.customerBusiness ? ` (${latestCode.customerBusiness})` : ''}
+                      </div>
+                    )}
                     <div>
                       {bi('Waktu pembuatan:', 'Created:')}{' '}
                       {formatWibDateTime(latestCode.createdAt, isId)}
+                      {latestCode.expiresAt
+                        ? ` · ${bi('Berlaku s/d', 'Expires')}: ${formatWibDateTime(latestCode.expiresAt, isId)}`
+                        : ''}
                     </div>
                     {latestCode.status === 'USED' ? (
                       <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-[11px] space-y-0.5 break-words">
@@ -961,11 +1209,18 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                           {formatWibDateTime(latestCode.usedAt, isId)}
                         </div>
                       </div>
+                    ) : latestCode.status === 'REVOKED' ? (
+                      <p className="text-rose-700 font-medium">
+                        {bi(
+                          'Kode ini telah dicabut dan tidak dapat digunakan untuk membuka demo.',
+                          'This code has been revoked and cannot be used to unlock a demo.'
+                        )}
+                      </p>
                     ) : (
                       <p className="text-slate-500">
                         {bi(
-                          'Berlaku 1× pakai. Pelanggan tetap wajib mengisi Request Demo terlebih dahulu lalu memasukkan kode ini.',
-                          'Single-use code. Customers must submit a Demo Request first, then enter this code.'
+                          'Kode hanya diterbitkan untuk pelanggan (1× pakai). Pelanggan wajib memasukkan kode ini secara manual di halaman Private Demo Access.',
+                          'Single-use customer code only. The customer must manually enter this code on the Private Demo Access page.'
                         )}
                       </p>
                     )}
@@ -976,8 +1231,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   {loadingList
                     ? bi('Memuat daftar kode...', 'Loading code list...')
                     : bi(
-                        'Tekan tombol Generate New Code untuk membuat kode acak baru (format: DEMO SDI 123).',
-                        'Tap Generate New Code to create a new single-use code (format: DEMO SDI 123).'
+                        'Isi identitas calon pelanggan dan pilih kategori demo, lalu tekan Generate New Code (format: DEMOSDI482).',
+                        'Enter customer details and target demo category, then tap Generate New Code (format: DEMOSDI482).'
                       )}
                 </div>
               )}
@@ -1005,9 +1260,11 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                             <span className="font-mono font-bold text-[#172554]">{item.code}</span>
                             <span
                               className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                item.status === 'USED'
-                                  ? 'bg-slate-100 text-slate-600'
-                                  : 'bg-emerald-50 text-emerald-700'
+                                item.status === 'REVOKED'
+                                  ? 'bg-rose-50 text-rose-700'
+                                  : item.status === 'USED'
+                                    ? 'bg-slate-100 text-slate-600'
+                                    : 'bg-emerald-50 text-emerald-700'
                               }`}
                             >
                               {item.status}
@@ -1016,7 +1273,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                           <div className="text-[11px] text-slate-500 truncate mt-0.5">
                             {item.status === 'USED'
                               ? `${item.usedByName || '-'}${item.usedByBusiness ? ` (${item.usedByBusiness})` : ''} · ${item.usedDemoName || item.usedDemoSlug || '-'}`
-                              : formatWibDateTime(item.createdAt, isId)}
+                              : `${item.customerName ? `${item.customerName} · ` : ''}${item.demoCategoryLabel || formatWibDateTime(item.createdAt, isId)}`}
                           </div>
                           {item.status === 'USED' && item.usedAt && (
                             <div className="text-[10px] text-slate-400 truncate">
@@ -1026,19 +1283,35 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                           )}
                         </div>
                         {item.status === 'ACTIVE' && (
-                          <button
-                            type="button"
-                            onClick={() => handleCopy(item.code)}
-                            aria-label={`${bi('Salin', 'Copy')} ${item.code}`}
-                            className="min-w-[44px] min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#172554] inline-flex items-center justify-center gap-1 shrink-0 transition-colors cursor-pointer touch-manipulation"
-                          >
-                            {copiedCode === item.code ? (
-                              <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                            ) : (
-                              <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                            )}
-                            <span>{copiedCode === item.code ? bi('OK', 'OK') : bi('Salin', 'Copy')}</span>
-                          </button>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => handleCopy(item.code)}
+                              aria-label={`${bi('Salin', 'Copy')} ${item.code}`}
+                              className="min-w-[44px] min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#172554] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer touch-manipulation"
+                            >
+                              {copiedCode === item.code ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
+                              <span>{copiedCode === item.code ? bi('OK', 'OK') : bi('Salin', 'Copy')}</span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleRevokeCode(item.code)}
+                              disabled={revokingCode === item.code}
+                              aria-label={`${bi('Cabut', 'Revoke')} ${item.code}`}
+                              title={bi('Cabut kode ini', 'Revoke this code')}
+                              className="min-w-[38px] min-h-[38px] px-2 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 disabled:opacity-50 inline-flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                            >
+                              {revokingCode === item.code ? (
+                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                              ) : (
+                                <Ban className="w-3.5 h-3.5" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
                         )}
                       </div>
                     ))}

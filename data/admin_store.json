@@ -22058,7 +22058,7 @@
       "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
       "registrationTime": "15:49:59",
-      "accessStatus": "Active",
+      "accessStatus": "Not Granted",
       "demoAccessHistory": [
         {
           "registrationId": "DREQ-2026-0019",
@@ -22154,7 +22154,7 @@
       "demoUrl": "http://127.0.0.1:51181/demo/tumpanggo",
       "registrationDate": "2026-12-17",
       "registrationTime": "15:49:59",
-      "accessStatus": "Not Granted",
+      "accessStatus": "Active",
       "demoAccessHistory": [
         {
           "registrationId": "DREQ-2026-0018",

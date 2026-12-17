@@ -155,9 +155,9 @@ const AWAITING_REDEMPTION_MESSAGE_EN =
   'Your demo access request has been approved by Smart Tech Digital Indonesia. Enter the private access code sent to your WhatsApp to launch the demo.';
 
 const APPROVED_MESSAGE =
-  'Akses demo berhasil diaktifkan! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.';
+  'Kode berhasil diverifikasi. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.';
 const APPROVED_MESSAGE_EN =
-  'Demo access activated! Your private demo session is active for up to 7 × 24 hours (168 hours) starting now.';
+  'Code verified successfully. Your private demo session is active for up to 7 × 24 hours (168 hours) starting now.';
 
 const REJECTED_MESSAGE =
   'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.';
@@ -242,46 +242,55 @@ function getRedeemErrorPresentation(
   switch (key) {
     case 'not_found':
       return {
-        title: isId ? 'Kode Akses Tidak Ditemukan' : 'Access Code Not Found',
+        title: isId ? 'Kode tidak valid.' : 'Invalid Access Code',
         detail: isId
           ? fallbackMessage ||
-            'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.'
-          : 'This access code was not found. Please ensure it matches the exact code sent by our team via WhatsApp.',
+            'Kode tidak valid. Pastikan kode akses demo yang Anda masukkan sama persis dengan kode dari tim SmartTech.'
+          : 'This access code was not found. Please ensure it matches the exact code sent by the SmartTech team.',
         icon: 'search_off',
       };
     case 'wrong_demo':
       return {
-        title: isId ? 'Kode Tidak Cocok dengan Demo Ini' : 'Code Does Not Match This Demo',
+        title: isId ? 'Kode tidak sesuai dengan kategori demo.' : 'Code Does Not Match This Demo Category',
         detail: isId
           ? fallbackMessage ||
-            'Kode akses ini diterbitkan untuk demo yang berbeda. Pastikan Anda membuka link demo yang sesuai dengan kode dari tim Smart Tech.'
-          : 'This access code was issued for a different demo. Please open the demo link corresponding to the code provided by Smart Tech.',
+            'Kode tidak sesuai dengan kategori demo. Pastikan Anda membuka halaman demo yang sesuai dengan kode dari tim SmartTech.'
+          : 'This access code was issued for a different demo category. Please open the demo matching your code.',
         icon: 'link_off',
       };
     case 'already_used':
       return {
-        title: isId ? 'Kode Akses Sudah Digunakan' : 'Access Code Already Used',
+        title: isId ? 'Kode sudah digunakan.' : 'Access Code Already Used',
         detail: isId
           ? fallbackMessage ||
-            'Kode akses ini bersifat sekali pakai dan telah diaktifkan sebelumnya. Hubungi tim Sales kami jika membutuhkan bantuan.'
+            'Kode sudah digunakan. Setiap kode hanya berlaku untuk satu kali aktivasi.'
           : 'This access code is single-use and has already been redeemed. Please contact our Sales team if you need assistance.',
         icon: 'task_alt',
       };
     case 'expired':
       return {
-        title: isId ? 'Kode Akses Kedaluwarsa' : 'Access Code Expired',
+        title: isId ? 'Kode kedaluwarsa.' : 'Access Code Expired',
         detail: isId
           ? fallbackMessage ||
-            'Masa berlaku kode akses telah berakhir. Hubungi tim Sales Smart Tech untuk menerbitkan kode baru.'
-          : 'This access code has expired. Please contact Smart Tech Sales to request a new code.',
+            'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk menerbitkan kode baru.'
+          : 'This access code has expired. Please contact SmartTech Sales to request a new code.',
         icon: 'timer_off',
+      };
+    case 'not_approved':
+      return {
+        title: isId ? 'Kode belum disetujui.' : 'Code Not Approved Yet',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode belum disetujui. Pengajuan demo Anda masih menunggu persetujuan Admin SmartTech.'
+          : 'This demo request has not been approved yet by our administrator.',
+        icon: 'hourglass_top',
       };
     case 'revoked':
       return {
-        title: isId ? 'Kode Tidak Aktif / Dicabut' : 'Code Inactive or Revoked',
+        title: isId ? 'Kode tidak valid.' : 'Code Inactive or Revoked',
         detail: isId
           ? fallbackMessage ||
-            'Kode akses ini telah dicabut atau digantikan dengan kode baru oleh administrator.'
+            'Kode tidak valid. Kode akses ini telah dicabut atau digantikan dengan kode baru oleh administrator.'
           : 'This access code has been revoked or replaced with a newer code by an administrator.',
         icon: 'gpp_bad',
       };
@@ -290,8 +299,8 @@ function getRedeemErrorPresentation(
         title: isId ? 'Pengajuan Demo Diperlukan' : 'Demo Request Required',
         detail: isId
           ? fallbackMessage ||
-            'Anda wajib mengisi formulir Pengajuan Akses Demo terlebih dahulu sebelum menggunakan kode demo khusus ini.'
-          : 'You must complete and submit the Demo Access Request form first before activating this special demo code.',
+            'Anda wajib mengisi formulir Pengajuan Akses Demo terlebih dahulu sebelum menggunakan kode demo ini.'
+          : 'You must complete and submit the Demo Access Request form first before activating this demo code.',
         icon: 'assignment_late',
       };
     case 'rate_limited':
@@ -304,11 +313,11 @@ function getRedeemErrorPresentation(
       };
     default:
       return {
-        title: isId ? 'Format Kode Akses Tidak Valid' : 'Invalid Access Code Format',
+        title: isId ? 'Kode tidak valid.' : 'Invalid Access Code Format',
         detail: isId
           ? fallbackMessage ||
-            'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX atau DEMO SDI 123).'
-          : 'Please verify the access code provided by Smart Tech (example: ST-XXXX-XXXX-XXXX or DEMO SDI 123).',
+            'Kode tidak valid. Contoh format resmi: DEMOSDI482 atau ST-XXXX-XXXX-XXXX.'
+          : 'Invalid access code. Example format: DEMOSDI482 or ST-XXXX-XXXX-XXXX.',
         icon: 'error',
       };
   }
@@ -1250,8 +1259,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         </h2>
         <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
           {bi(
-            'Masukkan kode akses demo yang diberikan oleh SmartTech Digital Indonesia.',
-            'Enter the demo access code provided by SmartTech Digital Indonesia.'
+            'Masukkan kode akses demo yang diberikan oleh tim SmartTech.',
+            'Enter the demo access code provided by the SmartTech team.'
           )}
         </p>
       </div>
@@ -1343,13 +1352,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 setAccessCodeInput(e.target.value.toUpperCase());
                 if (redeemError) setRedeemError(null);
               }}
-              placeholder="DEMO SDI 123 / ST-XXXX-XXXX-XXXX"
+              placeholder={bi('Masukkan kode demo', 'Enter demo code')}
               className="w-full min-h-[52px] rounded-xl border-2 border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 px-4 py-3 text-base sm:text-lg font-mono font-bold tracking-[0.14em] text-center uppercase text-[#171E24] placeholder:text-slate-400 placeholder:font-normal placeholder:tracking-normal outline-none transition"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
               {bi(
-                'Mendukung kode resmi DEMO SDI XXX dan kode persetujuan ST-XXXX-XXXX-XXXX. Berlaku satu kali aktivasi untuk sesi privat 7 × 24 jam.',
-                'Supports official DEMO SDI XXX and approved ST-XXXX-XXXX-XXXX codes. Valid for single activation with a 7 × 24-hour private session.'
+                'Contoh format: DEMOSDI482 (atau kode persetujuan ST-XXXX-XXXX-XXXX). Berlaku satu kali aktivasi untuk sesi privat 7 × 24 jam.',
+                'Example format: DEMOSDI482 (or approved ST-XXXX-XXXX-XXXX code). Valid for single activation with a 7 × 24-hour private session.'
               )}
             </p>
           </div>
@@ -1412,7 +1421,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             ) : (
               <>
                 <span className="material-symbols-outlined text-lg shrink-0">lock_open</span>
-                <span>{bi('Masuk Demo', 'Activate Demo')}</span>
+                <span>{bi('Verifikasi & Masuk Demo', 'Activate Demo')}</span>
               </>
             )}
           </button>

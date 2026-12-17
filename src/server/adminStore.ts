@@ -17,6 +17,7 @@ import {
   fetchOwnerDemoCodeByCodeFromPostgres,
   insertOwnerDemoCodeInPostgres,
   claimOwnerDemoCodeInPostgres,
+  revokeOwnerDemoCodeInPostgres,
   upsertMediaAssetInPostgres,
   deleteMediaAssetInPostgres,
   fetchMediaAssetsFromPostgres,
@@ -34,6 +35,10 @@ import {
   insertDemoAccessAuditLogInPostgres,
   fetchDemoAccessAuditLogsFromPostgres,
 } from './db.ts';
+import {
+  getDemoCategoryOptionByKey,
+  doesDemoCategoryMatchSlug,
+} from '../lib/demoCategoryMap.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
@@ -5437,8 +5442,8 @@ export class AdminStore {
     nowMs?: number;
   }): Promise<{
     success: boolean;
-    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
-    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked' | 'not_approved';
+    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked' | 'not_approved';
     statusCode?: number;
     error?: string;
     registration?: DemoRegistrationRecord;
@@ -5910,8 +5915,8 @@ export class AdminStore {
     nowMs?: number;
   }): {
     success: boolean;
-    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
-    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked';
+    errorCode?: 'invalid' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked' | 'not_approved';
+    reason?: 'invalid_format' | 'not_found' | 'wrong_demo' | 'already_used' | 'expired' | 'revoked' | 'not_approved';
     statusCode?: number;
     error?: string;
     registration?: DemoRegistrationRecord;
@@ -5928,7 +5933,7 @@ export class AdminStore {
         errorCode: 'invalid',
         reason: 'invalid_format',
         statusCode: 401,
-        error: 'Format kode akses tidak valid. Masukkan kode akses demo yang dikirim oleh tim Smart Tech (contoh: ST-XXXX-XXXX-XXXX).',
+        error: 'Kode tidak valid. Format kode akses demo tidak sesuai (contoh: DEMOSDI482 atau ST-XXXX-XXXX-XXXX).',
       };
     }
 
@@ -5947,7 +5952,7 @@ export class AdminStore {
         errorCode: 'invalid',
         reason: 'not_found',
         statusCode: 401,
-        error: 'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.',
+        error: 'Kode tidak valid. Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sesuai dengan kode dari tim SmartTech.',
       };
     }
 
@@ -5978,7 +5983,7 @@ export class AdminStore {
         errorCode: 'wrong_demo',
         reason: 'wrong_demo',
         statusCode: 403,
-        error: 'Kode akses tidak cocok dengan demo ini. Pastikan Anda membuka link demo yang sesuai dengan kode yang dikirim tim Smart Tech.',
+        error: 'Kode tidak sesuai dengan kategori demo. Kode akses tidak cocok dengan halaman demo ini.',
       };
     }
 
@@ -5988,7 +5993,7 @@ export class AdminStore {
         errorCode: 'already_used',
         reason: 'already_used',
         statusCode: 409,
-        error: 'Kode akses sudah digunakan sebelumnya. Setiap kode hanya berlaku untuk satu kali aktivasi.',
+        error: 'Kode sudah digunakan. Setiap kode hanya berlaku untuk satu kali aktivasi.',
       };
     }
 
@@ -5998,18 +6003,36 @@ export class AdminStore {
         errorCode: 'revoked',
         reason: 'revoked',
         statusCode: 403,
-        error: 'Kode akses ini sudah tidak aktif atau telah diganti dengan kode baru. Silakan gunakan kode terbaru atau hubungi tim Sales Smart Tech.',
+        error: 'Kode tidak valid. Kode akses ini sudah dicabut atau diganti dengan kode baru.',
       };
     }
 
     const reg = this.getDemoRegistrationById(matchedCode.requestId);
-    if (!reg || reg.approvalStatus !== 'Approved' || reg.revokedAt) {
+    if (!reg) {
       return {
         success: false,
         errorCode: 'revoked',
         reason: 'revoked',
         statusCode: 403,
-        error: 'Akses untuk pengajuan ini tidak aktif atau telah dicabut. Silakan hubungi tim Sales Smart Tech.',
+        error: 'Akses untuk pengajuan ini tidak aktif atau telah dicabut. Silakan hubungi tim Sales SmartTech.',
+      };
+    }
+    if (reg.revokedAt) {
+      return {
+        success: false,
+        errorCode: 'revoked',
+        reason: 'revoked',
+        statusCode: 403,
+        error: 'Akses untuk pengajuan ini telah dicabut oleh administrator. Silakan hubungi tim Sales SmartTech.',
+      };
+    }
+    if (reg.approvalStatus !== 'Approved') {
+      return {
+        success: false,
+        errorCode: 'not_approved',
+        reason: 'not_approved',
+        statusCode: 403,
+        error: 'Kode belum disetujui. Pengajuan demo Anda masih menunggu persetujuan Admin SmartTech.',
       };
     }
 
@@ -6036,7 +6059,7 @@ export class AdminStore {
         errorCode: 'expired',
         reason: 'expired',
         statusCode: 410,
-        error: 'Kode akses telah kedaluwarsa. Silakan hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
+        error: 'Kode kedaluwarsa. Silakan hubungi tim Sales SmartTech untuk menerbitkan kode baru.',
       };
     }
 
@@ -6173,17 +6196,21 @@ export class AdminStore {
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .trim()
       .toUpperCase();
-    return /^DEMO[\s\-_]*SDI\b/.test(cleaned);
+    return /^DEMO[\s\-_]*SDI/.test(cleaned);
   }
 
+  /**
+   * Strict Sales/Owner Demo Code format: DEMOSDI followed immediately by exactly 3 digits (000–999).
+   * Example: DEMOSDI482. Rejects spaces, hyphens, or extra characters.
+   */
   public static normalizeOwnerDemoCodeInput(raw: string): string | null {
     const cleaned = String(raw || '')
       .replace(/[\u200B-\u200D\u2060\uFEFF]/g, '')
       .trim()
       .toUpperCase();
-    const match = cleaned.match(/^DEMO[\s\-]+SDI[\s\-]+(\d{3})$/);
+    const match = cleaned.match(/^DEMOSDI(\d{3})$/);
     if (!match) return null;
-    return `DEMO SDI ${match[1]}`;
+    return `DEMOSDI${match[1]}`;
   }
 
   public listOwnerDemoCodes(): OwnerDemoCodeRecord[] {
@@ -6218,9 +6245,24 @@ export class AdminStore {
     return (this.data.ownerDemoCodes || []).find((c) => c.code === canonical);
   }
 
+  /**
+   * Path B — Sales/Admin Demo Code Generator.
+   * Generates a unique single-use code strictly in `DEMOSDI###` format bound to:
+   *  - customer identity (name, email, whatsapp, business)
+   *  - target demo category (`demoCategory`)
+   *  - issuing sales/admin identity & expiration timestamp
+   * Immediately records prospect into CRM (`leads`) and audit log (`ISSUED`).
+   * NEVER opens a demo, NEVER issues a demo session, and NEVER grants automatic access.
+   */
   public async generateOwnerDemoCode(params: {
     ownerEmail: string;
     ownerName: string;
+    customerName: string;
+    customerEmail: string;
+    customerWhatsapp: string;
+    customerBusiness: string;
+    demoCategory: string;
+    expiresInDays?: number;
     nowMs?: number;
   }): Promise<{
     success: boolean;
@@ -6230,15 +6272,70 @@ export class AdminStore {
     record?: OwnerDemoCodeRecord;
   }> {
     this.ensureDemoCollections();
+    if (!Array.isArray(this.data.leads)) this.data.leads = [];
 
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
     const safeOwnerEmail = (params.ownerEmail || '').trim() || 'owner@smarttech.id';
-    const safeOwnerName = (params.ownerName || '').trim() || 'Owner';
+    const safeOwnerName = (params.ownerName || '').trim() || 'Sales SmartTech';
+
+    const cleanName = String(params.customerName || '').trim();
+    const cleanEmail = String(params.customerEmail || '').trim().toLowerCase();
+    const cleanWhatsapp = String(params.customerWhatsapp || '').trim();
+    const cleanBusiness = String(params.customerBusiness || '').trim();
+    const cleanWaDigits = cleanWhatsapp.replace(/\D/g, '');
+    const categoryOption = getDemoCategoryOptionByKey(params.demoCategory);
+
+    if (cleanName.length < 2) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Nama calon pelanggan wajib diisi minimal 2 karakter.',
+      };
+    }
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Email calon pelanggan wajib diisi dengan format yang valid.',
+      };
+    }
+    if (cleanWaDigits.length < 8 || cleanWaDigits.length > 16) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Nomor WhatsApp calon pelanggan wajib diisi (8–16 digit).',
+      };
+    }
+    if (cleanBusiness.length < 2) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Nama bisnis atau perusahaan calon pelanggan wajib diisi.',
+      };
+    }
+    if (!categoryOption) {
+      return {
+        success: false,
+        statusCode: 400,
+        errorCode: 'VALIDATION_ERROR',
+        error: 'Kategori demo wajib dipilih dari daftar kategori resmi SmartTech.',
+      };
+    }
+
+    const rawDays =
+      typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays)
+        ? Math.round(params.expiresInDays)
+        : 7;
+    const expiresInDays = Math.min(30, Math.max(1, rawDays));
+    const expiresAtIso = new Date(nowMs + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
 
     // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly
-    // instead of blocking on full `app_state` hydration or 19-table normalized sync.
     const existingCodes = new Set<string>();
     if (pool) {
       try {
@@ -6261,7 +6358,7 @@ export class AdminStore {
     const availableDigits: string[] = [];
     for (let i = 0; i < 1000; i++) {
       const digits = String(i).padStart(3, '0');
-      const candidate = `DEMO SDI ${digits}`;
+      const candidate = `DEMOSDI${digits}`;
       if (!existingCodes.has(candidate)) {
         availableDigits.push(digits);
       }
@@ -6272,7 +6369,7 @@ export class AdminStore {
         success: false,
         statusCode: 409,
         errorCode: 'CODE_POOL_EXHAUSTED',
-        error: 'Seluruh 1.000 kombinasi kode DEMO SDI (000–999) telah digunakan.',
+        error: 'Seluruh 1.000 kombinasi kode DEMOSDI (000–999) telah digunakan.',
       };
     }
 
@@ -6280,7 +6377,89 @@ export class AdminStore {
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const pickIdx = crypto.randomInt(0, availableDigits.length);
       const digits = availableDigits.splice(pickIdx, 1)[0];
-      const code = `DEMO SDI ${digits}`;
+      const code = `DEMOSDI${digits}`;
+
+      // Record or update CRM Lead immediately (with status "Not Granted" — NEVER opens demo!)
+      const canonicalWa = this.normalizeWhatsAppCanonical(cleanWhatsapp);
+      let lead = this.data.leads.find((l) => {
+        const lEmail = (l.email || '').trim().toLowerCase();
+        const lWa = this.normalizeWhatsAppCanonical(l.whatsapp || l.phone || '');
+        return (
+          (cleanEmail && lEmail && lEmail === cleanEmail) ||
+          (canonicalWa && lWa && lWa === canonicalWa)
+        );
+      });
+
+      const leadActivity: LeadActivity = {
+        id: this.generateLeadActivityId(),
+        leadId: lead ? lead.id : '',
+        activityType: 'demo',
+        channel: 'Sales Demo Code Generator',
+        date: nowIso,
+        user: safeOwnerName,
+        action: `Kode Demo Sales Diterbitkan (${code})`,
+        note: `Sales ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} untuk kategori "${categoryOption.labelId}". Berlaku hingga ${formatJakartaDateTime(expiresAtIso)}. Status akses: Menunggu pelanggan memasukkan kode secara manual di Private Demo Access.`,
+      };
+
+      if (lead) {
+        leadActivity.leadId = lead.id;
+        if (!lead.company) lead.company = cleanBusiness;
+        if (!lead.industry) lead.industry = categoryOption.labelId;
+        lead.serviceInterest = categoryOption.labelId;
+        if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
+          lead.assignedMarketing = safeOwnerName;
+        }
+        if (!lead.accessStatus) {
+          lead.accessStatus = 'Not Granted';
+        }
+        lead.updatedAt = nowIso;
+        if (!Array.isArray(lead.notes)) lead.notes = [];
+        lead.notes.unshift({
+          id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+          date: nowIso,
+          author: safeOwnerName,
+          type: 'Catatan',
+          content: `Kode demo ${code} diterbitkan oleh Sales ${safeOwnerName} (${safeOwnerEmail}) untuk kategori ${categoryOption.labelId}.`,
+        });
+        if (!Array.isArray(lead.activities)) lead.activities = [];
+        lead.activities.unshift(leadActivity);
+      } else {
+        const leadId = `LD-2026-${String(this.data.leads.length + 1).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+        leadActivity.leadId = leadId;
+        lead = {
+          id: leadId,
+          name: cleanName,
+          email: cleanEmail,
+          phone: cleanWhatsapp,
+          whatsapp: cleanWhatsapp,
+          company: cleanBusiness,
+          industry: categoryOption.labelId,
+          serviceInterest: categoryOption.labelId,
+          source: 'Sales Direct Demo',
+          interestSource: 'Sales Demo Code Generator',
+          formType: 'demo_request',
+          status: 'New Demo Request',
+          assignedMarketing: safeOwnerName,
+          accessStatus: 'Not Granted',
+          consentGiven: true,
+          registrationDate: nowIso.slice(0, 10),
+          registrationTime: nowIso.slice(11, 19),
+          notes: [
+            {
+              id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+              date: nowIso,
+              author: safeOwnerName,
+              type: 'Catatan',
+              content: `Kode demo ${code} diterbitkan oleh Sales ${safeOwnerName} (${safeOwnerEmail}) untuk kategori ${categoryOption.labelId}.`,
+            },
+          ],
+          activities: [leadActivity],
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        };
+        this.data.leads.unshift(lead);
+      }
+
       const record: OwnerDemoCodeRecord = {
         id: `ODC-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
         code,
@@ -6288,6 +6467,15 @@ export class AdminStore {
         createdByEmail: safeOwnerEmail,
         createdByName: safeOwnerName,
         createdAt: nowIso,
+        expiresAt: expiresAtIso,
+        demoCategory: categoryOption.key,
+        demoCategoryLabel: categoryOption.labelId,
+        customerName: cleanName,
+        customerEmail: cleanEmail,
+        customerWhatsapp: cleanWhatsapp,
+        customerBusiness: cleanBusiness,
+        leadId: lead.id,
+        demoAccessStatus: 'Not Granted',
       };
 
       if (pool) {
@@ -6303,9 +6491,6 @@ export class AdminStore {
         if (pgRes.duplicate) {
           continue;
         }
-        // Row is durably committed in PostgreSQL `owner_demo_codes`.
-        // Update in-memory cache and write lightweight single-row audit entry asynchronously
-        // without triggering full 19-table syncNormalizedTables() or app_state snapshot flush.
         this.data.ownerDemoCodes = [
           record,
           ...(this.data.ownerDemoCodes || []).filter((item) => item.id !== record.id && item.code !== record.code),
@@ -6313,10 +6498,10 @@ export class AdminStore {
         const logEntry: ActivityLog = {
           id: `LOG-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
           timestamp: nowIso,
-          user: params.ownerName || params.ownerEmail,
+          user: safeOwnerName,
           module: 'Demo',
-          action: 'Generate Kode Demo Cepat',
-          details: `Membuat kode demo cepat sekali pakai: ${code}`,
+          action: 'Generate Kode Demo Sales',
+          details: `Sales ${safeOwnerName} menerbitkan kode ${code} (${categoryOption.labelId}) untuk ${cleanName} (${cleanBusiness}).`,
         };
         this.data.activityLogs.unshift(logEntry);
         if (this.data.activityLogs.length > 200) {
@@ -6330,6 +6515,7 @@ export class AdminStore {
             [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
           )
           .catch(() => undefined);
+        upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined);
 
         if (!isServerlessRuntime()) {
           try {
@@ -6341,14 +6527,27 @@ export class AdminStore {
       } else {
         this.data.ownerDemoCodes!.unshift(record);
         this.logActivity(
-          params.ownerName || params.ownerEmail,
+          safeOwnerName,
           'Demo',
-          'Generate Kode Demo Cepat',
-          `Membuat kode demo cepat sekali pakai: ${code}`,
+          'Generate Kode Demo Sales',
+          `Sales ${safeOwnerName} menerbitkan kode ${code} (${categoryOption.labelId}) untuk ${cleanName} (${cleanBusiness}).`,
           { skipNormalizedSync: true }
         );
         this.saveData(undefined, { skipNormalizedSync: true });
       }
+
+      // Structured audit log (NEVER logs PIN, secret, or auth token)
+      this.recordDemoAccessAuditLog({
+        codeRef: code,
+        accessPath: 'GENERATED',
+        customerName: cleanName,
+        customerEmail: cleanEmail,
+        leadId: lead.id,
+        demoSlug: categoryOption.key,
+        verificationStatus: 'ISSUED',
+        reason: 'sales_code_generated',
+        accessedAt: nowIso,
+      });
 
       return {
         success: true,
@@ -6366,7 +6565,148 @@ export class AdminStore {
   }
 
   /**
-   * Optional admin/test helper to configure an explicit expiration timestamp on a generated DEMO SDI XXX code.
+   * Admin / Sales revocation for any Sales-generated DEMOSDI### code.
+   * Immediately marks the code REVOKED and terminates any active demo session created from it.
+   */
+  public async revokeOwnerDemoCode(params: {
+    code: string;
+    actorEmail: string;
+    actorName?: string;
+    reason?: string;
+    nowMs?: number;
+  }): Promise<{
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    record?: OwnerDemoCodeRecord;
+  }> {
+    this.ensureDemoCollections();
+    const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+    const cleaned = String(params.code || '').trim().toUpperCase();
+    const canonical = AdminStore.normalizeOwnerDemoCodeInput(cleaned) || cleaned;
+
+    let rec = (this.data.ownerDemoCodes || []).find((c) => c.code.toUpperCase() === canonical);
+    if (!rec && pool) {
+      const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonical);
+      if (pgRow) {
+        rec = pgRow as OwnerDemoCodeRecord;
+        this.data.ownerDemoCodes!.unshift(rec);
+      }
+    }
+    if (!rec) {
+      return {
+        success: false,
+        statusCode: 404,
+        error: 'Kode demo tidak ditemukan.',
+      };
+    }
+
+    const actorLabel = params.actorName ? `${params.actorName} (${params.actorEmail})` : params.actorEmail;
+    const safeReason = (params.reason || 'Dicabut oleh administrator').trim();
+
+    rec.status = 'REVOKED';
+    rec.revokedAt = nowIso;
+    rec.revokedBy = actorLabel;
+    rec.revokedReason = safeReason;
+    rec.demoAccessStatus = 'Revoked';
+
+    if (pool) {
+      await revokeOwnerDemoCodeInPostgres({
+        code: rec.code,
+        revokedAt: nowIso,
+        revokedBy: actorLabel,
+        revokedReason: safeReason,
+      });
+    }
+
+    // If the code was already redeemed, immediately revoke its active session & registration
+    if (rec.usedSessionId) {
+      revokeDemoSession(rec.usedSessionId);
+      const sess = (this.data.demoAccessSessions || []).find((s) => s.id === rec!.usedSessionId);
+      if (sess) {
+        sess.status = 'Revoked';
+        sess.revokedAt = nowIso;
+      }
+      if (pool) {
+        await revokeDemoSessionInPostgres(rec.usedSessionId, nowIso).catch(() => undefined);
+      }
+    }
+    if (rec.usedRequestId) {
+      const linkedReg = this.getDemoRegistrationById(rec.usedRequestId);
+      if (linkedReg) {
+        linkedReg.revokedAt = nowIso;
+        linkedReg.revokedBy = actorLabel;
+        linkedReg.accessStatus = 'Revoked';
+        linkedReg.codeStatus = 'Revoked';
+        if (linkedReg.activeSessionId) {
+          revokeDemoSession(linkedReg.activeSessionId);
+          linkedReg.activeSessionId = undefined;
+        }
+        if (pool) {
+          await upsertDemoRequestInPostgres(linkedReg).catch(() => undefined);
+        }
+      }
+    }
+
+    const leadId = rec.usedLeadId || rec.leadId;
+    if (leadId) {
+      const lead = this.getLeadById(leadId);
+      if (lead) {
+        lead.accessStatus = 'Revoked';
+        lead.updatedAt = nowIso;
+        lead.activities.unshift({
+          id: this.generateLeadActivityId(),
+          leadId: lead.id,
+          activityType: 'demo',
+          channel: 'Admin Revocation',
+          date: nowIso,
+          user: actorLabel,
+          action: `Kode Demo Dicabut (${rec.code})`,
+          note: `Kode ${rec.code} dicabut oleh ${actorLabel}. Alasan: ${safeReason}.`,
+        });
+        if (pool) {
+          upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined);
+        }
+      }
+    }
+
+    this.recordDemoAccessAuditLog({
+      codeRef: rec.code,
+      accessPath: 'GENERATED',
+      customerName: rec.usedByName || rec.customerName,
+      customerEmail: rec.usedByEmail || rec.customerEmail,
+      leadId,
+      requestId: rec.usedRequestId,
+      demoId: rec.usedDemoId,
+      demoSlug: rec.usedDemoSlug || rec.demoCategory || 'unknown',
+      verificationStatus: 'REVOKED',
+      reason: 'admin_revoked',
+      sessionId: rec.usedSessionId,
+      accessedAt: nowIso,
+    });
+
+    this.logActivity(
+      actorLabel,
+      'Demo',
+      'Cabut Kode Demo Sales',
+      `Kode ${rec.code} dicabut oleh ${actorLabel} (${safeReason}).`,
+      { skipNormalizedSync: true }
+    );
+
+    if (!pool) {
+      this.saveData(undefined, { skipNormalizedSync: true });
+    }
+
+    return {
+      success: true,
+      statusCode: 200,
+      record: rec,
+    };
+  }
+
+  /**
+   * Optional admin/test helper to configure an explicit expiration timestamp on a generated DEMOSDI### code.
    */
   public setOwnerDemoCodeExpiration(code: string, expiresAtIso: string | undefined): boolean {
     this.ensureDemoCollections();
@@ -6387,11 +6727,13 @@ export class AdminStore {
   }
 
   /**
-   * Atomically redeems a Generated Quick Demo Code ("DEMO SDI XXX") from `owner_demo_codes`.
-   * - Supports existing Request Demo (`registrationId`) OR complete inline `customerInfo` (auto-creates CRM Lead & Request).
-   * - Rejects missing customer identity (blocks bare redemption without Request Demo or full identity).
-   * - Enforces ACTIVE status, optional expiration (`expiresAt`), and single-use concurrency protection (`ACTIVE` -> `USED`).
-   * - Uses fast indexed single-row PostgreSQL operations (zero 19-table sync/flush on hot path) and records audit log.
+   * Atomically redeems a Sales-Generated Demo Code (`DEMOSDI###`) from `owner_demo_codes`.
+   * - Strictly enforces `DEMOSDI###` format (no spaces/hyphens).
+   * - Validates existence, ACTIVE status (rejects REVOKED / USED), expiration (`expiresAt`),
+   *   AND strict target demo category match (`demoCategory`) BEFORE consuming the code.
+   * - Uses customer identity embedded at code generation (Path B) without requiring separate Request Demo,
+   *   or links an existing Request Demo / inline customerInfo for legacy codes.
+   * - Enforces atomic single-use concurrency protection (`ACTIVE` -> `USED`) across memory & PostgreSQL.
    */
   public async redeemOwnerDemoCode(params: {
     code: string;
@@ -6421,7 +6763,7 @@ export class AdminStore {
     const canonicalCode = AdminStore.normalizeOwnerDemoCodeInput(params.code);
     if (!canonicalCode) {
       this.recordDemoAccessAuditLog({
-        codeRef: 'DEMO-INVALID',
+        codeRef: 'DEMOSDI-INVALID',
         accessPath: 'GENERATED',
         demoId: params.demoId,
         demoSlug: params.canonicalSlug,
@@ -6434,47 +6776,7 @@ export class AdminStore {
         errorCode: 'invalid',
         reason: 'invalid_format',
         statusCode: 400,
-        error: 'Format kode demo tidak valid. Gunakan format resmi seperti DEMO SDI 123 (3 digit angka).',
-      };
-    }
-
-    // 1. Resolve customer identity (existing Request Demo OR complete inline customerInfo) BEFORE touching the code
-    let reg = params.registrationId
-      ? this.getDemoRegistrationById(params.registrationId)
-      : undefined;
-
-    if (!reg && params.registrationId && pool) {
-      const pgReg = await fetchDemoRequestByIdFromPostgres(params.registrationId);
-      if (pgReg) {
-        this.data.demoRegistrations!.unshift(pgReg);
-        reg = pgReg;
-      }
-    }
-
-    const hasInlineIdentity = Boolean(
-      params.customerInfo &&
-        params.customerInfo.fullName?.trim().length >= 2 &&
-        params.customerInfo.email?.trim().includes('@') &&
-        params.customerInfo.whatsapp?.trim().replace(/\D/g, '').length >= 8 &&
-        params.customerInfo.businessName?.trim().length >= 2
-    );
-
-    if (!reg && !hasInlineIdentity) {
-      this.recordDemoAccessAuditLog({
-        codeRef: canonicalCode,
-        accessPath: 'GENERATED',
-        demoId: params.demoId,
-        demoSlug: params.canonicalSlug,
-        verificationStatus: 'DENIED',
-        reason: 'request_demo_required',
-        accessedAt: nowIso,
-      });
-      return {
-        success: false,
-        errorCode: 'request_demo_required',
-        reason: 'request_demo_required',
-        statusCode: 400,
-        error: 'Anda wajib mengisi formulir Request Demo atau identitas lengkap terlebih dahulu sebelum menggunakan kode demo khusus ini.',
+        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
       };
     }
 
@@ -6484,65 +6786,14 @@ export class AdminStore {
         ? (this.data.demoRegistry || []).find((d) => d.id.toUpperCase() === params.demoId!.toUpperCase())
         : undefined);
 
-    if (reg) {
-      const regDemoMatch =
-        reg.demoSlug === params.canonicalSlug ||
-        Boolean(targetDemo && (reg.demoSlug === targetDemo.slug || reg.demoId.toUpperCase() === targetDemo.id.toUpperCase()));
-      if (!regDemoMatch) {
-        this.recordDemoAccessAuditLog({
-          codeRef: canonicalCode,
-          accessPath: 'GENERATED',
-          customerName: reg.fullName,
-          customerEmail: reg.email,
-          leadId: reg.leadId,
-          requestId: reg.id,
-          demoId: params.demoId,
-          demoSlug: params.canonicalSlug,
-          verificationStatus: 'DENIED',
-          reason: 'wrong_demo',
-          accessedAt: nowIso,
-        });
-        return {
-          success: false,
-          errorCode: 'request_demo_required',
-          reason: 'request_demo_required',
-          statusCode: 400,
-          error: 'Anda wajib mengajukan Request Demo untuk demo ini terlebih dahulu sebelum mengaktifkan kode demo khusus.',
-        };
-      }
-
-      if (reg.revokedAt) {
-        this.recordDemoAccessAuditLog({
-          codeRef: canonicalCode,
-          accessPath: 'GENERATED',
-          customerName: reg.fullName,
-          customerEmail: reg.email,
-          leadId: reg.leadId,
-          requestId: reg.id,
-          demoId: reg.demoId,
-          demoSlug: params.canonicalSlug,
-          verificationStatus: 'REVOKED',
-          reason: 'revoked',
-          accessedAt: nowIso,
-        });
-        return {
-          success: false,
-          errorCode: 'revoked',
-          reason: 'revoked',
-          statusCode: 403,
-          error: 'Pengajuan demo ini telah dinonaktifkan oleh administrator.',
-        };
-      }
-    }
-
-    // 2. Synchronous in-memory mutex prevents concurrent same-instance double redemption
+    // 1. Synchronous in-memory mutex prevents concurrent same-instance double redemption
     if (this.inFlightOwnerCodeRedemptions.has(canonicalCode)) {
       return {
         success: false,
         errorCode: 'already_used',
         reason: 'already_used',
         statusCode: 409,
-        error: 'Kode demo ini sedang diproses atau sudah digunakan. Setiap kode hanya dapat digunakan satu kali.',
+        error: 'Kode sudah digunakan. Setiap kode hanya dapat digunakan satu kali.',
       };
     }
     this.inFlightOwnerCodeRedemptions.add(canonicalCode);
@@ -6565,10 +6816,8 @@ export class AdminStore {
         this.recordDemoAccessAuditLog({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
-          customerName: reg?.fullName || params.customerInfo?.fullName,
-          customerEmail: reg?.email || params.customerInfo?.email,
-          leadId: reg?.leadId,
-          requestId: reg?.id,
+          customerName: params.customerInfo?.fullName,
+          customerEmail: params.customerInfo?.email,
           demoId: targetDemo?.id || params.demoId,
           demoSlug: params.canonicalSlug,
           verificationStatus: 'DENIED',
@@ -6580,7 +6829,29 @@ export class AdminStore {
           errorCode: 'invalid',
           reason: 'not_found',
           statusCode: 401,
-          error: 'Kode demo tidak ditemukan di sistem. Periksa kembali kode yang diberikan oleh SmartTech Digital Indonesia.',
+          error: 'Kode tidak valid. Kode akses tidak ditemukan di sistem.',
+        };
+      }
+
+      if (existingRecord.status === 'REVOKED') {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: existingRecord.customerName || params.customerInfo?.fullName,
+          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+          leadId: existingRecord.leadId,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'REVOKED',
+          reason: 'revoked',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'revoked',
+          reason: 'revoked',
+          statusCode: 403,
+          error: 'Kode tidak valid. Kode akses ini telah dicabut oleh administrator.',
         };
       }
 
@@ -6588,10 +6859,9 @@ export class AdminStore {
         this.recordDemoAccessAuditLog({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
-          customerName: reg?.fullName || params.customerInfo?.fullName,
-          customerEmail: reg?.email || params.customerInfo?.email,
-          leadId: reg?.leadId,
-          requestId: reg?.id,
+          customerName: existingRecord.customerName || params.customerInfo?.fullName,
+          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+          leadId: existingRecord.leadId,
           demoId: targetDemo?.id || params.demoId,
           demoSlug: params.canonicalSlug,
           verificationStatus: 'DENIED',
@@ -6603,7 +6873,7 @@ export class AdminStore {
           errorCode: 'already_used',
           reason: 'already_used',
           statusCode: 409,
-          error: 'Kode demo sudah digunakan dan tidak dapat dipakai kembali.',
+          error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
         };
       }
 
@@ -6613,10 +6883,9 @@ export class AdminStore {
         this.recordDemoAccessAuditLog({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
-          customerName: reg?.fullName || params.customerInfo?.fullName,
-          customerEmail: reg?.email || params.customerInfo?.email,
-          leadId: reg?.leadId,
-          requestId: reg?.id,
+          customerName: existingRecord.customerName || params.customerInfo?.fullName,
+          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+          leadId: existingRecord.leadId,
           demoId: targetDemo?.id || params.demoId,
           demoSlug: params.canonicalSlug,
           verificationStatus: 'EXPIRED',
@@ -6628,19 +6897,138 @@ export class AdminStore {
           errorCode: 'expired',
           reason: 'expired',
           statusCode: 410,
-          error: 'Kode demo telah kedaluwarsa. Silakan hubungi tim SmartTech Digital Indonesia untuk mendapatkan kode baru.',
+          error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk mendapatkan kode baru.',
         };
       }
 
-      // If no prior Request Demo existed, create CRM Lead + Demo Request record now from validated inline customerInfo
-      if (!reg && hasInlineIdentity && params.customerInfo && targetDemo) {
+      // Check target demo category match BEFORE consuming the code (leaves code ACTIVE if customer opens wrong demo!)
+      if (
+        existingRecord.demoCategory &&
+        !doesDemoCategoryMatchSlug(
+          existingRecord.demoCategory,
+          targetDemo?.slug || params.canonicalSlug,
+          targetDemo?.category
+        )
+      ) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: existingRecord.customerName || params.customerInfo?.fullName,
+          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+          leadId: existingRecord.leadId,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'wrong_demo',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'wrong_demo',
+          reason: 'wrong_demo',
+          statusCode: 403,
+          error: `Kode tidak sesuai dengan kategori demo. Kode ini diterbitkan khusus untuk kategori ${existingRecord.demoCategoryLabel || existingRecord.demoCategory}.`,
+        };
+      }
+
+      // 2. Resolve customer identity: existing Request Demo -> embedded Sales code customer -> inline customerInfo
+      let reg = params.registrationId
+        ? this.getDemoRegistrationById(params.registrationId)
+        : undefined;
+
+      if (!reg && params.registrationId && pool) {
+        const pgReg = await fetchDemoRequestByIdFromPostgres(params.registrationId);
+        if (pgReg) {
+          this.data.demoRegistrations!.unshift(pgReg);
+          reg = pgReg;
+        }
+      }
+
+      if (reg) {
+        const regDemoMatch =
+          reg.demoSlug === params.canonicalSlug ||
+          Boolean(
+            targetDemo &&
+              (reg.demoSlug === targetDemo.slug || reg.demoId.toUpperCase() === targetDemo.id.toUpperCase())
+          );
+        if (!regDemoMatch) {
+          reg = undefined;
+        } else if (reg.revokedAt) {
+          this.recordDemoAccessAuditLog({
+            codeRef: canonicalCode,
+            accessPath: 'GENERATED',
+            customerName: reg.fullName,
+            customerEmail: reg.email,
+            leadId: reg.leadId,
+            requestId: reg.id,
+            demoId: reg.demoId,
+            demoSlug: params.canonicalSlug,
+            verificationStatus: 'REVOKED',
+            reason: 'revoked',
+            accessedAt: nowIso,
+          });
+          return {
+            success: false,
+            errorCode: 'revoked',
+            reason: 'revoked',
+            statusCode: 403,
+            error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan oleh administrator.',
+          };
+        }
+      }
+
+      const hasEmbeddedCustomer = Boolean(
+        existingRecord.customerName?.trim() && existingRecord.customerEmail?.trim()
+      );
+      const hasInlineIdentity = Boolean(
+        params.customerInfo &&
+          params.customerInfo.fullName?.trim().length >= 2 &&
+          params.customerInfo.email?.trim().includes('@') &&
+          params.customerInfo.whatsapp?.trim().replace(/\D/g, '').length >= 8 &&
+          params.customerInfo.businessName?.trim().length >= 2
+      );
+
+      if (!reg && !hasEmbeddedCustomer && !hasInlineIdentity) {
+        this.recordDemoAccessAuditLog({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'request_demo_required',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'request_demo_required',
+          reason: 'request_demo_required',
+          statusCode: 400,
+          error: 'Anda wajib mengisi formulir Request Demo atau identitas lengkap terlebih dahulu sebelum menggunakan kode demo ini.',
+        };
+      }
+
+      if (!reg && targetDemo) {
+        const sourceIdentity = hasEmbeddedCustomer
+          ? {
+              fullName: existingRecord.customerName!.trim(),
+              email: existingRecord.customerEmail!.trim(),
+              whatsapp: (existingRecord.customerWhatsapp || '-').trim(),
+              businessName: (existingRecord.customerBusiness || existingRecord.customerName || 'Prospek Sales').trim(),
+            }
+          : {
+              fullName: params.customerInfo!.fullName.trim(),
+              email: params.customerInfo!.email.trim(),
+              whatsapp: params.customerInfo!.whatsapp.trim(),
+              businessName: params.customerInfo!.businessName.trim(),
+            };
+
         const created = this.registerDemoAccess({
-          fullName: params.customerInfo.fullName.trim(),
-          email: params.customerInfo.email.trim(),
-          whatsapp: params.customerInfo.whatsapp.trim(),
-          businessName: params.customerInfo.businessName.trim(),
-          businessCategory: targetDemo.category || 'Website',
-          selectedService: targetDemo.category || 'Website',
+          fullName: sourceIdentity.fullName,
+          email: sourceIdentity.email,
+          whatsapp: sourceIdentity.whatsapp,
+          businessName: sourceIdentity.businessName,
+          businessCategory: existingRecord.demoCategoryLabel || targetDemo.category || 'Website',
+          selectedService: existingRecord.demoCategoryLabel || targetDemo.category || 'Website',
           demo: targetDemo,
           demoUrl: targetDemo.targetRoute || `/demo/${targetDemo.slug}`,
           visitorKey: `odc-${nowMs.toString(36)}`,
@@ -6678,7 +7066,17 @@ export class AdminStore {
             errorCode: 'invalid',
             reason: 'not_found',
             statusCode: 401,
-            error: 'Kode demo tidak ditemukan di database.',
+            error: 'Kode tidak valid. Kode akses tidak ditemukan di database.',
+          };
+        }
+        if (pgClaim.outcome === 'revoked') {
+          existingRecord.status = 'REVOKED';
+          return {
+            success: false,
+            errorCode: 'revoked',
+            reason: 'revoked',
+            statusCode: 403,
+            error: 'Kode tidak valid. Kode akses ini telah dicabut oleh administrator.',
           };
         }
         if (pgClaim.outcome === 'expired') {
@@ -6687,7 +7085,7 @@ export class AdminStore {
             errorCode: 'expired',
             reason: 'expired',
             statusCode: 410,
-            error: 'Kode demo telah kedaluwarsa. Silakan hubungi tim SmartTech Digital Indonesia untuk kode baru.',
+            error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk kode baru.',
           };
         }
         if (pgClaim.outcome === 'already_used') {
@@ -6697,7 +7095,7 @@ export class AdminStore {
             errorCode: 'already_used',
             reason: 'already_used',
             statusCode: 409,
-            error: 'Kode demo sudah digunakan dan tidak dapat dipakai kembali.',
+            error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
           };
         }
       }
@@ -6717,7 +7115,7 @@ export class AdminStore {
       existingRecord.usedSessionId = sessionId;
       existingRecord.demoAccessStatus = 'Active';
 
-      // 5. Create active demo session and auto-approve the customer's Request Demo immediately
+      // 5. Create active demo session and authorize access directly via Sales code
       const sessionRecord: DemoAccessSessionRecord = {
         id: sessionId,
         requestId: freshReg.id,
@@ -6735,7 +7133,7 @@ export class AdminStore {
 
       freshReg.approvalStatus = 'Approved';
       freshReg.approvedAt = freshReg.approvedAt || nowIso;
-      freshReg.approvedBy = `Owner Quick Demo (${canonicalCode})`;
+      freshReg.approvedBy = `Sales Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`;
       freshReg.codeStatus = 'Redeemed';
       freshReg.activeCodeId = existingRecord.id;
       freshReg.codeIssuedAt = existingRecord.createdAt;
@@ -6765,10 +7163,10 @@ export class AdminStore {
         timestamp: nowIso,
         actor: freshReg.fullName,
         action: 'Code Redeemed',
-        note: `Akses demo diaktifkan langsung menggunakan Kode Pemilik (${canonicalCode}). Identitas: ${freshReg.fullName} (${freshReg.email} / ${freshReg.whatsapp}) — ${freshReg.businessName}. Waktu: ${formatJakartaDateTime(nowIso)}. Status akses: Active (${durationHours} jam hingga ${formatJakartaDateTime(demoExpiresAtIso)}).`,
+        note: `Akses demo diaktifkan melalui Kode Sales (${canonicalCode}) terbitan ${existingRecord.createdByName} (${existingRecord.createdByEmail}). Kategori: ${existingRecord.demoCategoryLabel || freshReg.selectedService}. Pelanggan: ${freshReg.fullName} (${freshReg.email} / ${freshReg.whatsapp}) — ${freshReg.businessName}. Waktu: ${formatJakartaDateTime(nowIso)}. Status akses: Active (${durationHours} jam hingga ${formatJakartaDateTime(demoExpiresAtIso)}).`,
       });
 
-      // 6. Update CRM Lead with full code usage, customer identity, timestamp & demo access status
+      // 6. Update CRM Lead with full code usage, customer identity, issuing sales, timestamp & demo access status
       const lead = this.getLeadById(freshReg.leadId);
       if (lead) {
         lead.accessStatus = 'Active';
@@ -6792,11 +7190,11 @@ export class AdminStore {
           id: this.generateLeadActivityId(),
           leadId: lead.id,
           activityType: 'demo',
-          channel: 'Owner Quick Demo Code',
+          channel: 'Sales Demo Code',
           date: nowIso,
-          user: 'Owner Quick Demo Gate',
-          action: `Akses Demo Instan Diaktifkan (${canonicalCode})`,
-          note: `Kode: ${canonicalCode} | Pelanggan: ${freshReg.fullName} (${freshReg.email}, WA: ${freshReg.whatsapp}, Bisnis: ${freshReg.businessName}) | Demo: "${freshReg.demoName}" (${freshReg.id}) | Waktu pakai: ${formatJakartaDateTime(nowIso)} | Status akses: Active (berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}).`,
+          user: 'Private Demo Access Gate',
+          action: `Kode Demo Sales Digunakan (${canonicalCode})`,
+          note: `Kode: ${canonicalCode} | Sales Penerbit: ${existingRecord.createdByName} (${existingRecord.createdByEmail}) | Kategori: ${existingRecord.demoCategoryLabel || freshReg.selectedService} | Pelanggan: ${freshReg.fullName} (${freshReg.email}, WA: ${freshReg.whatsapp}, Bisnis: ${freshReg.businessName}) | Demo: "${freshReg.demoName}" (${freshReg.id}) | Waktu pakai: ${formatJakartaDateTime(nowIso)} | Status akses: Active (berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}).`,
         });
       }
 
@@ -6804,8 +7202,8 @@ export class AdminStore {
         freshReg.notifiedFirstAccessAt = nowIso;
         this.createNotification({
           type: 'demo_accessed',
-          title: `Demo Instan Diaktifkan (${canonicalCode}): ${freshReg.fullName}`,
-          message: `${freshReg.fullName} (${freshReg.businessName}) mengaktifkan demo "${freshReg.demoName}" langsung dengan kode pemilik ${canonicalCode}. Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+          title: `Demo Sales Diaktifkan (${canonicalCode}): ${freshReg.fullName}`,
+          message: `${freshReg.fullName} (${freshReg.businessName}) mengaktifkan demo "${freshReg.demoName}" dengan kode sales ${canonicalCode} dari ${existingRecord.createdByName}. Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
           leadId: freshReg.leadId,
           leadName: freshReg.fullName,
           requestId: freshReg.id,
@@ -6814,7 +7212,7 @@ export class AdminStore {
           whatsapp: freshReg.whatsapp,
           expiresAt: demoExpiresAtIso,
           serviceInterest: freshReg.selectedService,
-          leadSource: 'Website Demo Registration',
+          leadSource: 'Sales Direct Demo',
         });
       }
 
@@ -6836,8 +7234,8 @@ export class AdminStore {
       this.logActivity(
         freshReg.fullName,
         'Demo',
-        'Aktivasi Demo Instan via Kode Pemilik',
-        `${freshReg.id} (${freshReg.demoName}): kode ${canonicalCode} digunakan oleh ${freshReg.fullName} (${freshReg.email}). Sesi ${sessionRecord.id} aktif hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
+        'Aktivasi Demo via Kode Sales',
+        `${freshReg.id} (${freshReg.demoName}): kode ${canonicalCode} dari ${existingRecord.createdByName} digunakan oleh ${freshReg.fullName} (${freshReg.email}). Sesi ${sessionRecord.id} aktif hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
         { skipNormalizedSync: true }
       );
 
@@ -6851,7 +7249,7 @@ export class AdminStore {
         demoId: freshReg.demoId,
         demoSlug: freshReg.demoSlug,
         verificationStatus: 'GRANTED',
-        reason: 'owner_code_redeemed',
+        reason: 'sales_code_redeemed',
         sessionId: sessionRecord.id,
         sessionExpiresAt: demoExpiresAtIso,
         accessedAt: nowIso,

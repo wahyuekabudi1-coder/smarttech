@@ -58,8 +58,8 @@ async function run() {
   );
   assert.ok(
     gateSrc.includes('Private Demo Access') &&
-      gateSrc.includes('Masukkan kode akses demo yang diberikan oleh SmartTech Digital Indonesia.') &&
-      gateSrc.includes('Masuk Demo') &&
+      gateSrc.includes('Masukkan kode akses demo yang diberikan oleh tim SmartTech.') &&
+      gateSrc.includes('Verifikasi & Masuk Demo') &&
       gateSrc.includes('/api/demo-access/logout') &&
       gateSrc.includes('verifiedDemoCache') &&
       !gateSrc.includes('localStorage'),
@@ -173,25 +173,32 @@ async function run() {
     );
     assert.ok(genSessionCookie, 'Generator HttpOnly session cookie must be issued');
 
-    // Generate 3 DEMO SDI XXX codes for testing (inline customerInfo, expired, concurrency race)
-    const generateCode = async (): Promise<string> => {
+    // Generate 3 DEMOSDI### codes for testing (bound to customer + demo category)
+    const generateCode = async (demoCategory: string, tag: string): Promise<string> => {
       const r = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
         method: 'POST',
         headers: {
           ...originHeaders,
           Cookie: `${DEMO_GEN_SESSION_COOKIE_NAME}=${genSessionCookie}`,
         },
-        body: JSON.stringify({}),
+        body: JSON.stringify({
+          customerName: `Strict Customer ${tag}`,
+          customerEmail: `strict.${tag}@example.com`,
+          customerWhatsapp: `0812345600${tag.length}9`,
+          customerBusiness: `PT Strict ${tag}`,
+          demoCategory,
+          expiresInDays: 7,
+        }),
       });
       assert.equal(r.status, 201);
       const j = await r.json();
-      assert.match(j.data.code, /^DEMO SDI \d{3}$/);
+      assert.match(j.data.code, /^DEMOSDI\d{3}$/);
       return j.data.code as string;
     };
 
-    const codeInline = await generateCode();
-    const codeExpired = await generateCode();
-    const codeRace = await generateCode();
+    const codeInline = await generateCode('retail-ecommerce', 'inline');
+    const codeExpired = await generateCode('retail-ecommerce', 'expired');
+    const codeRace = await generateCode('mobile-super-app', 'race');
 
     // ------------------------------------------------------------------------
     // 4. Path 1 (GENERATED): Valid DEMO SDI XXX with inline customerInfo
