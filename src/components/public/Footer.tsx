@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState } from 'react';
 import { ArrowRight, KeyRound, Mail, ShieldCheck, Sparkles } from 'lucide-react';
 import {
   PortalQuickAccessPanel,
@@ -18,7 +18,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
   const [copyrightClicks, setCopyrightClicks] = useState<number>(0);
   const [quickPanelOpen, setQuickPanelOpen] = useState<boolean>(false);
   const [quickPortalTarget, setQuickPortalTarget] = useState<QuickAccessPortalType | null>(null);
-  const [ownerDemoAuthorized, setOwnerDemoAuthorized] = useState<boolean>(false);
   const [ownerDemoModalOpen, setOwnerDemoModalOpen] = useState<boolean>(false);
 
   const handleCopyrightClick = () => {
@@ -27,7 +26,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
       if (next >= 14) {
         setQuickPanelOpen(false);
         setQuickPortalTarget(null);
-        setOwnerDemoAuthorized(false);
         setOwnerDemoModalOpen(false);
         return 0; // reset hitungan ke 0
       }
@@ -39,38 +37,8 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
     });
   };
 
-  // Verify OWNER / SUPER_ADMIN session strictly via backend on the 13th copyright click
-  useEffect(() => {
-    if (copyrightClicks !== 13) {
-      setOwnerDemoAuthorized(false);
-      return;
-    }
-    let cancelled = false;
-    fetch('/api/owner-demo-codes/access', {
-      method: 'GET',
-      credentials: 'same-origin',
-      headers: {
-        'X-Requested-With': 'SmartTechOwnerClient',
-      },
-    })
-      .then((res) => res.json().catch(() => null))
-      .then((json) => {
-        if (!cancelled) {
-          setOwnerDemoAuthorized(Boolean(json?.success && json?.authorized === true));
-        }
-      })
-      .catch(() => {
-        if (!cancelled) {
-          setOwnerDemoAuthorized(false);
-        }
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [copyrightClicks]);
-
   const isPortalVisible = copyrightClicks >= 10 && copyrightClicks <= 13;
-  const isOwnerGenerateVisible = copyrightClicks === 13 && ownerDemoAuthorized;
+  const isOwnerGenerateVisible = copyrightClicks === 13;
 
   const openQuickPortal = (portal: QuickAccessPortalType) => {
     setQuickPortalTarget(portal);
@@ -352,7 +320,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
         onOpenPortalLogin={handleOpenPortalLogin}
       />
       <OwnerQuickDemoModal
-        isOpen={ownerDemoModalOpen && ownerDemoAuthorized}
+        isOpen={ownerDemoModalOpen}
         onClose={() => setOwnerDemoModalOpen(false)}
       />
     </footer>

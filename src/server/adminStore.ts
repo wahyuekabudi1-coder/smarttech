@@ -5839,13 +5839,23 @@ export class AdminStore {
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
+    const safeOwnerEmail = (params.ownerEmail || '').trim() || 'owner@smarttech.id';
+    const safeOwnerName = (params.ownerName || '').trim() || 'Owner';
+
     // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly
     // instead of blocking on full `app_state` hydration or 19-table normalized sync.
     const existingCodes = new Set<string>();
     if (pool) {
-      const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
-      for (const c of pgCodes) {
-        existingCodes.add(c.toUpperCase());
+      try {
+        const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
+        for (const c of pgCodes) {
+          existingCodes.add(c.toUpperCase());
+        }
+      } catch (err: any) {
+        if (err && typeof err === 'object') {
+          err.ownerDemoStage = 'ensure_table_or_select_codes';
+        }
+        throw err;
       }
     } else {
       for (const c of this.data.ownerDemoCodes || []) {
@@ -5880,13 +5890,21 @@ export class AdminStore {
         id: `ODC-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`,
         code,
         status: 'ACTIVE',
-        createdByEmail: params.ownerEmail,
-        createdByName: params.ownerName,
+        createdByEmail: safeOwnerEmail,
+        createdByName: safeOwnerName,
         createdAt: nowIso,
       };
 
       if (pool) {
-        const pgRes = await insertOwnerDemoCodeInPostgres(record);
+        let pgRes: { inserted: boolean; duplicate: boolean };
+        try {
+          pgRes = await insertOwnerDemoCodeInPostgres(record);
+        } catch (err: any) {
+          if (err && typeof err === 'object') {
+            err.ownerDemoStage = 'insert_owner_demo_code';
+          }
+          throw err;
+        }
         if (pgRes.duplicate) {
           continue;
         }

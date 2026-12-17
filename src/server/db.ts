@@ -2055,18 +2055,45 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
   };
 }
 
+export function getPoolDiagnostics(): {
+  configured: boolean;
+  totalCount: number;
+  idleCount: number;
+  waitingCount: number;
+} {
+  if (!pool) {
+    return { configured: false, totalCount: 0, idleCount: 0, waitingCount: 0 };
+  }
+  return {
+    configured: true,
+    totalCount: pool.totalCount,
+    idleCount: pool.idleCount,
+    waitingCount: pool.waitingCount,
+  };
+}
+
 let ensureOwnerDemoCodesTablePromise: Promise<boolean> | null = null;
 
 /**
  * Lightweight, single-flight, self-healing DDL bootstrap exclusively for `owner_demo_codes`.
- * Prevents 42P01 ("relation owner_demo_codes does not exist") on Vercel serverless cold starts
- * without waiting on the full 25+ table schema transaction.
+ * Runs a lock-free read-only `to_regclass` check first so warm/existing tables never acquire
+ * DDL locks (avoiding contention with initializeDatabaseSchema) and never require CREATE
+ * privileges when the table already exists.
  */
 export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
   if (!pool) return false;
   if (!ensureOwnerDemoCodesTablePromise) {
     ensureOwnerDemoCodesTablePromise = (async () => {
       try {
+        // 1. Lock-free read-only existence check (~5-15ms, zero DDL locks)
+        const checkRes = await pool!.query(
+          `SELECT to_regclass('public.owner_demo_codes') AS tbl`
+        );
+        if (checkRes.rows[0]?.tbl) {
+          return true;
+        }
+
+        // 2. Table does not exist yet: create table and indexes
         await pool!.query(`
           CREATE TABLE IF NOT EXISTS owner_demo_codes (
             id VARCHAR(64) PRIMARY KEY,
@@ -2090,12 +2117,20 @@ export async function ensureOwnerDemoCodesTable(): Promise<boolean> {
             updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
           );
         `);
-        await pool!.query(
-          `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`
-        );
-        await pool!.query(
-          `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`
-        );
+        try {
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`
+          );
+          await pool!.query(
+            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`
+          );
+        } catch (idxErr: any) {
+          console.warn(
+            '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
+            idxErr?.code || '',
+            idxErr?.message
+          );
+        }
         return true;
       } catch (err) {
         // Reset cached promise on failure so subsequent requests retry cleanly
@@ -2250,6 +2285,375 @@ export async function claimOwnerDemoCodeInPostgres(params: {
     return { outcome: 'not_found' };
   }
   return { outcome: 'already_used' };
+}
+
+// ============================================================================
+// EMAIL-VERIFIED DEMO CODE GENERATOR: OTP & TEMPORARY SESSION TABLES
+// ============================================================================
+
+export interface PgDemoGeneratorOtpRow {
+  id: string;
+  adminEmail: string;
+  adminName: string;
+  adminRole: string;
+  otpHash: string;
+  otpSalt: string;
+  attempts: number;
+  maxAttempts: number;
+  status: 'ACTIVE' | 'USED' | 'EXPIRED' | 'LOCKED' | 'SUPERSEDED';
+  ipAddress?: string;
+  expiresAt: string;
+  usedAt?: string;
+  createdAt: string;
+}
+
+export interface PgDemoGeneratorSessionRow {
+  id: string;
+  adminEmail: string;
+  adminName: string;
+  adminRole: string;
+  tokenHash: string;
+  otpId?: string;
+  ipAddress?: string;
+  userAgent?: string;
+  expiresAt: string;
+  revokedAt?: string;
+  createdAt: string;
+  lastUsedAt: string;
+}
+
+let ensureDemoGeneratorOtpTablesPromise: Promise<boolean> | null = null;
+
+/**
+ * Lightweight, lock-free bootstrap exclusively for `demo_generator_otps` and
+ * `demo_generator_sessions`. Never alters or truncates `owner_demo_codes` or any other table.
+ */
+export async function ensureDemoGeneratorOtpTables(): Promise<boolean> {
+  if (!pool) return false;
+  if (!ensureDemoGeneratorOtpTablesPromise) {
+    ensureDemoGeneratorOtpTablesPromise = (async () => {
+      try {
+        const checkRes = await pool!.query(`
+          SELECT
+            to_regclass('public.demo_generator_otps') AS otp_tbl,
+            to_regclass('public.demo_generator_sessions') AS sess_tbl
+        `);
+        const row = checkRes.rows[0];
+        if (row?.otp_tbl && row?.sess_tbl) {
+          return true;
+        }
+
+        if (!row?.otp_tbl) {
+          await pool!.query(`
+            CREATE TABLE IF NOT EXISTS demo_generator_otps (
+              id VARCHAR(64) PRIMARY KEY,
+              admin_email VARCHAR(255) NOT NULL,
+              admin_name VARCHAR(255) NOT NULL,
+              admin_role VARCHAR(32) NOT NULL,
+              otp_hash VARCHAR(128) NOT NULL,
+              otp_salt VARCHAR(64) NOT NULL,
+              attempts INT NOT NULL DEFAULT 0,
+              max_attempts INT NOT NULL DEFAULT 5,
+              status VARCHAR(24) NOT NULL DEFAULT 'ACTIVE',
+              ip_address VARCHAR(128),
+              expires_at TIMESTAMPTZ NOT NULL,
+              used_at TIMESTAMPTZ,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          `);
+          try {
+            await pool!.query(
+              `CREATE INDEX IF NOT EXISTS idx_demo_gen_otps_email_created ON demo_generator_otps (admin_email, created_at DESC);`
+            );
+            await pool!.query(
+              `CREATE INDEX IF NOT EXISTS idx_demo_gen_otps_status_exp ON demo_generator_otps (status, expires_at);`
+            );
+          } catch (idxErr: any) {
+            console.warn('[PostgreSQL] Non-fatal index warning on demo_generator_otps:', idxErr?.code || '', idxErr?.message);
+          }
+        }
+
+        if (!row?.sess_tbl) {
+          await pool!.query(`
+            CREATE TABLE IF NOT EXISTS demo_generator_sessions (
+              id VARCHAR(64) PRIMARY KEY,
+              admin_email VARCHAR(255) NOT NULL,
+              admin_name VARCHAR(255) NOT NULL,
+              admin_role VARCHAR(32) NOT NULL,
+              token_hash VARCHAR(128) UNIQUE NOT NULL,
+              otp_id VARCHAR(64),
+              ip_address VARCHAR(128),
+              user_agent TEXT,
+              expires_at TIMESTAMPTZ NOT NULL,
+              revoked_at TIMESTAMPTZ,
+              created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              last_used_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          `);
+          try {
+            await pool!.query(
+              `CREATE INDEX IF NOT EXISTS idx_demo_gen_sessions_token_hash ON demo_generator_sessions (token_hash);`
+            );
+            await pool!.query(
+              `CREATE INDEX IF NOT EXISTS idx_demo_gen_sessions_expires_at ON demo_generator_sessions (expires_at);`
+            );
+          } catch (idxErr: any) {
+            console.warn('[PostgreSQL] Non-fatal index warning on demo_generator_sessions:', idxErr?.code || '', idxErr?.message);
+          }
+        }
+
+        return true;
+      } catch (err) {
+        ensureDemoGeneratorOtpTablesPromise = null;
+        throw err;
+      }
+    })();
+  }
+  return ensureDemoGeneratorOtpTablesPromise;
+}
+
+export async function findActiveAdminAccountByEmailInPostgres(email: string): Promise<{
+  id: string;
+  email: string;
+  name: string;
+  role: string;
+  status: string;
+} | null> {
+  if (!pool) return null;
+  try {
+    const res = await pool.query(
+      `SELECT id, name, email, role, status
+       FROM admin_users
+       WHERE LOWER(email) = $1
+       LIMIT 1`,
+      [email.trim().toLowerCase()]
+    );
+    const r = res.rows[0];
+    if (!r) return null;
+    return {
+      id: String(r.id),
+      email: String(r.email).trim().toLowerCase(),
+      name: String(r.name || 'Admin Smart Tech'),
+      role: String(r.role || 'ADMIN'),
+      status: String(r.status || 'active'),
+    };
+  } catch (err: any) {
+    if (err?.code === '42P01') {
+      return null;
+    }
+    throw err;
+  }
+}
+
+function mapPgDemoGeneratorOtpRow(r: any): PgDemoGeneratorOtpRow {
+  return {
+    id: r.id,
+    adminEmail: r.admin_email,
+    adminName: r.admin_name,
+    adminRole: r.admin_role,
+    otpHash: r.otp_hash,
+    otpSalt: r.otp_salt,
+    attempts: Number(r.attempts || 0),
+    maxAttempts: Number(r.max_attempts || 5),
+    status: r.status,
+    ipAddress: r.ip_address || undefined,
+    expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : new Date().toISOString(),
+    usedAt: r.used_at ? new Date(r.used_at).toISOString() : undefined,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+export async function getLatestDemoGeneratorOtpForEmailInPostgres(
+  email: string
+): Promise<PgDemoGeneratorOtpRow | null> {
+  if (!pool) return null;
+  await ensureDemoGeneratorOtpTables();
+  const res = await pool.query(
+    `SELECT id, admin_email, admin_name, admin_role, otp_hash, otp_salt,
+            attempts, max_attempts, status, ip_address, expires_at, used_at, created_at
+     FROM demo_generator_otps
+     WHERE LOWER(admin_email) = $1
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [email.trim().toLowerCase()]
+  );
+  return res.rows[0] ? mapPgDemoGeneratorOtpRow(res.rows[0]) : null;
+}
+
+export async function countRecentDemoGeneratorOtpsInPostgres(params: {
+  email: string;
+  ipAddress: string;
+  windowMinutes: number;
+}): Promise<{ byEmail: number; byIp: number }> {
+  if (!pool) return { byEmail: 0, byIp: 0 };
+  await ensureDemoGeneratorOtpTables();
+  const sinceIso = new Date(Date.now() - params.windowMinutes * 60 * 1000).toISOString();
+  const res = await pool.query(
+    `SELECT
+       COUNT(*) FILTER (WHERE LOWER(admin_email) = $1)::int AS by_email,
+       COUNT(*) FILTER (WHERE ip_address = $2)::int AS by_ip
+     FROM demo_generator_otps
+     WHERE created_at >= $3`,
+    [params.email.trim().toLowerCase(), params.ipAddress, sinceIso]
+  );
+  return {
+    byEmail: Number(res.rows[0]?.by_email || 0),
+    byIp: Number(res.rows[0]?.by_ip || 0),
+  };
+}
+
+export async function supersedeActiveDemoGeneratorOtpsInPostgres(email: string): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(
+    `UPDATE demo_generator_otps
+     SET status = 'SUPERSEDED', updated_at = NOW()
+     WHERE LOWER(admin_email) = $1 AND status = 'ACTIVE'`,
+    [email.trim().toLowerCase()]
+  );
+}
+
+export async function insertDemoGeneratorOtpInPostgres(row: PgDemoGeneratorOtpRow): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(
+    `INSERT INTO demo_generator_otps (
+       id, admin_email, admin_name, admin_role, otp_hash, otp_salt,
+       attempts, max_attempts, status, ip_address, expires_at, created_at, updated_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 'ACTIVE', $9, $10, $11, NOW())`,
+    [
+      row.id,
+      row.adminEmail.trim().toLowerCase(),
+      row.adminName,
+      row.adminRole,
+      row.otpHash,
+      row.otpSalt,
+      row.attempts,
+      row.maxAttempts,
+      row.ipAddress || null,
+      row.expiresAt,
+      row.createdAt,
+    ]
+  );
+}
+
+export async function deleteDemoGeneratorOtpInPostgres(id: string): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(`DELETE FROM demo_generator_otps WHERE id = $1`, [id]);
+}
+
+export async function incrementDemoGeneratorOtpAttemptsInPostgres(
+  id: string,
+  maxAttempts: number
+): Promise<{ attempts: number; locked: boolean }> {
+  if (!pool) return { attempts: 1, locked: false };
+  await ensureDemoGeneratorOtpTables();
+  const res = await pool.query(
+    `UPDATE demo_generator_otps
+     SET attempts = attempts + 1,
+         status = CASE WHEN attempts + 1 >= $2 THEN 'LOCKED' ELSE status END,
+         updated_at = NOW()
+     WHERE id = $1
+     RETURNING attempts, status`,
+    [id, maxAttempts]
+  );
+  const attempts = Number(res.rows[0]?.attempts || 1);
+  return { attempts, locked: res.rows[0]?.status === 'LOCKED' || attempts >= maxAttempts };
+}
+
+export async function markDemoGeneratorOtpExpiredInPostgres(id: string): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(
+    `UPDATE demo_generator_otps SET status = 'EXPIRED', updated_at = NOW() WHERE id = $1 AND status = 'ACTIVE'`,
+    [id]
+  );
+}
+
+export async function consumeDemoGeneratorOtpAtomicallyInPostgres(
+  id: string,
+  nowIso: string
+): Promise<boolean> {
+  if (!pool) return false;
+  await ensureDemoGeneratorOtpTables();
+  const res = await pool.query(
+    `UPDATE demo_generator_otps
+     SET status = 'USED', used_at = $2, updated_at = NOW()
+     WHERE id = $1 AND status = 'ACTIVE' AND expires_at > $2
+     RETURNING id`,
+    [id, nowIso]
+  );
+  return Boolean(res.rowCount && res.rows[0]);
+}
+
+export async function insertDemoGeneratorSessionInPostgres(
+  row: PgDemoGeneratorSessionRow
+): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(
+    `INSERT INTO demo_generator_sessions (
+       id, admin_email, admin_name, admin_role, token_hash, otp_id,
+       ip_address, user_agent, expires_at, created_at, last_used_at
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
+    [
+      row.id,
+      row.adminEmail.trim().toLowerCase(),
+      row.adminName,
+      row.adminRole,
+      row.tokenHash,
+      row.otpId || null,
+      row.ipAddress || null,
+      row.userAgent || null,
+      row.expiresAt,
+      row.createdAt,
+      row.lastUsedAt,
+    ]
+  );
+}
+
+export async function findDemoGeneratorSessionByTokenHashInPostgres(
+  tokenHash: string
+): Promise<PgDemoGeneratorSessionRow | null> {
+  if (!pool) return null;
+  await ensureDemoGeneratorOtpTables();
+  const res = await pool.query(
+    `SELECT id, admin_email, admin_name, admin_role, token_hash, otp_id,
+            ip_address, user_agent, expires_at, revoked_at, created_at, last_used_at
+     FROM demo_generator_sessions
+     WHERE token_hash = $1
+     LIMIT 1`,
+    [tokenHash]
+  );
+  const r = res.rows[0];
+  if (!r) return null;
+  return {
+    id: r.id,
+    adminEmail: r.admin_email,
+    adminName: r.admin_name,
+    adminRole: r.admin_role,
+    tokenHash: r.token_hash,
+    otpId: r.otp_id || undefined,
+    ipAddress: r.ip_address || undefined,
+    userAgent: r.user_agent || undefined,
+    expiresAt: r.expires_at ? new Date(r.expires_at).toISOString() : new Date(0).toISOString(),
+    revokedAt: r.revoked_at ? new Date(r.revoked_at).toISOString() : undefined,
+    createdAt: r.created_at ? new Date(r.created_at).toISOString() : new Date().toISOString(),
+    lastUsedAt: r.last_used_at ? new Date(r.last_used_at).toISOString() : new Date().toISOString(),
+  };
+}
+
+export async function revokeDemoGeneratorSessionByTokenHashInPostgres(
+  tokenHash: string
+): Promise<void> {
+  if (!pool) return;
+  await ensureDemoGeneratorOtpTables();
+  await pool.query(
+    `UPDATE demo_generator_sessions SET revoked_at = NOW() WHERE token_hash = $1 AND revoked_at IS NULL`,
+    [tokenHash]
+  );
 }
 
 export async function upsertMediaAssetInPostgres(asset: {

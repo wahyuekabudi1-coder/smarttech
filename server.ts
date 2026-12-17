@@ -1,4 +1,5 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,6 +9,7 @@ import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
 import { AdminStore, adminStore } from './src/server/adminStore.ts';
 import {
   classifyPostgresError,
+  getPoolDiagnostics,
   isPostgresConfigured,
   isServerlessRuntime,
   pool,
@@ -66,6 +68,14 @@ import {
   dispatchWhatsAppFollowUp,
   createFollowUpRecord,
 } from './src/server/emailService.ts';
+import {
+  requestDemoGeneratorOtp,
+  verifyDemoGeneratorOtp,
+  verifyDemoGeneratorSessionRequest,
+  revokeDemoGeneratorSessionRequest,
+  requireDemoGeneratorSession,
+  type DemoGeneratorSessionUser,
+} from './src/server/demoGeneratorOtpAuth.ts';
 import {
   getAdminPortalAccessInfo,
   getClientPortalAccessInfo,
@@ -429,7 +439,9 @@ app.use('/api', async (req: Request, _res: Response, next: NextFunction) => {
       req.path === '/demo-access/register' ||
       req.path === '/demo-access/redeem' ||
       req.path === '/demo-access/check-status' ||
-      req.path === '/demo-access/track';
+      req.path === '/demo-access/track' ||
+      req.path === '/owner-demo-codes' ||
+      req.path.startsWith('/owner-demo-codes/');
     if (!skipGlobalSync) {
       await adminStore.syncFromPostgresIfStale();
     }
@@ -3941,38 +3953,227 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
 });
 
 // ============================================================================
-// OWNER QUICK DEMO CODE GENERATOR APIS (STRICTLY OWNER / SUPER_ADMIN ONLY)
+// EMAIL-VERIFIED DEMO CODE GENERATOR APIS (6-DIGIT EMAIL OTP + 15-MIN SESSION)
+// Replaces previous Owner Dashboard login gate while keeping strict backend security
 // ============================================================================
 
-app.get('/api/owner-demo-codes/access', async (req: Request, res: Response) => {
+function attachOwnerDemoRequestId(req: Request, res: Response, next: NextFunction): void {
+  const incoming =
+    typeof req.headers['x-request-id'] === 'string' && req.headers['x-request-id'].trim().length <= 64
+      ? req.headers['x-request-id'].trim().replace(/[^A-Za-z0-9_-]/g, '')
+      : '';
+  const requestId =
+    incoming ||
+    `ODC-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  (req as any).ownerDemoRequestId = requestId;
+  res.setHeader('X-Request-Id', requestId);
   res.setHeader('Cache-Control', 'no-store');
-  const session = await resolveOptionalAdminSession(req);
-  if (!session || session.role !== 'SUPER_ADMIN') {
-    return res.status(200).json({
-      success: true,
-      authorized: false,
-    });
+  next();
+}
+
+app.get(
+  '/api/owner-demo-codes/session',
+  attachOwnerDemoRequestId,
+  async (req: Request, res: Response) => {
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    try {
+      const check = await verifyDemoGeneratorSessionRequest(req);
+      if (!check.valid || !check.session) {
+        return res.status(200).json({
+          success: true,
+          requestId,
+          verified: false,
+          code: check.code,
+        });
+      }
+      return res.status(200).json({
+        success: true,
+        requestId,
+        verified: true,
+        session: {
+          email: check.session.email,
+          name: check.session.name,
+          role: check.session.role,
+          expiresAt: check.expiresAt,
+          remainingSec: check.remainingSec ?? 0,
+        },
+      });
+    } catch (err: any) {
+      const classified = classifyPostgresError(err);
+      console.error('[DemoGenSession GET] Failure:', {
+        requestId,
+        errorCode: classified.errorCode,
+        pgCode: classified.pgCode,
+        detail: classified.technicalDetail,
+      });
+      return res.status(classified.httpStatus).json({
+        success: false,
+        requestId,
+        verified: false,
+        code: classified.errorCode,
+        error: 'Gagal memeriksa sesi verifikasi generator demo.',
+      });
+    }
   }
-  return res.status(200).json({
-    success: true,
-    authorized: true,
-    role: session.role,
-    ownerName: session.name,
-    ownerEmail: session.email,
-  });
-});
+);
+
+app.post(
+  '/api/owner-demo-codes/request-otp',
+  attachOwnerDemoRequestId,
+  async (req: Request, res: Response) => {
+    const startedAt = Date.now();
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    try {
+      if (!verifySameOriginCsrf(req)) {
+        return res.status(403).json({
+          success: false,
+          requestId,
+          code: 'CSRF_REJECTED',
+          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+        });
+      }
+
+      const email = typeof req.body?.email === 'string' ? req.body.email : '';
+      const result = await requestDemoGeneratorOtp({ email, req });
+
+      if (!result.success) {
+        return res.status(result.statusCode).json({
+          success: false,
+          requestId,
+          code: result.code || 'OTP_REQUEST_FAILED',
+          resendCooldownSec: result.resendCooldownSec,
+          error: result.error || 'Gagal mengirim kode OTP verifikasi.',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        requestId,
+        message: result.message,
+        resendCooldownSec: result.resendCooldownSec,
+        otpExpiresInSec: result.otpExpiresInSec,
+      });
+    } catch (err: any) {
+      const classified = classifyPostgresError(err);
+      console.error('[DemoGenOTP POST /request-otp] Failure:', {
+        requestId,
+        stage: 'request_otp',
+        errorCode: classified.errorCode,
+        httpStatus: classified.httpStatus,
+        pgCode: classified.pgCode,
+        durationMs: Date.now() - startedAt,
+        poolStats: getPoolDiagnostics(),
+        detail: classified.technicalDetail,
+      });
+      return res.status(classified.httpStatus).json({
+        success: false,
+        requestId,
+        code: classified.errorCode,
+        error: 'Terjadi gangguan pada server saat memproses permintaan OTP. Silakan coba lagi.',
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/owner-demo-codes/verify-otp',
+  attachOwnerDemoRequestId,
+  async (req: Request, res: Response) => {
+    const startedAt = Date.now();
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    try {
+      if (!verifySameOriginCsrf(req)) {
+        return res.status(403).json({
+          success: false,
+          requestId,
+          code: 'CSRF_REJECTED',
+          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+        });
+      }
+
+      const email = typeof req.body?.email === 'string' ? req.body.email : '';
+      const otp = typeof req.body?.otp === 'string' ? req.body.otp : '';
+      const result = await verifyDemoGeneratorOtp({ email, otp, req, res });
+
+      if (!result.success || !result.session) {
+        return res.status(result.statusCode).json({
+          success: false,
+          requestId,
+          code: result.code || 'OTP_VERIFY_FAILED',
+          remainingAttempts: result.remainingAttempts,
+          error: result.error || 'Verifikasi OTP gagal.',
+        });
+      }
+
+      return res.status(200).json({
+        success: true,
+        requestId,
+        verified: true,
+        session: result.session,
+      });
+    } catch (err: any) {
+      const classified = classifyPostgresError(err);
+      console.error('[DemoGenOTP POST /verify-otp] Failure:', {
+        requestId,
+        stage: 'verify_otp',
+        errorCode: classified.errorCode,
+        httpStatus: classified.httpStatus,
+        pgCode: classified.pgCode,
+        durationMs: Date.now() - startedAt,
+        poolStats: getPoolDiagnostics(),
+        detail: classified.technicalDetail,
+      });
+      return res.status(classified.httpStatus).json({
+        success: false,
+        requestId,
+        code: classified.errorCode,
+        error: 'Terjadi gangguan pada server saat memverifikasi OTP. Silakan coba lagi.',
+      });
+    }
+  }
+);
+
+app.post(
+  '/api/owner-demo-codes/logout',
+  attachOwnerDemoRequestId,
+  async (req: Request, res: Response) => {
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    try {
+      if (!verifySameOriginCsrf(req)) {
+        return res.status(403).json({
+          success: false,
+          requestId,
+          code: 'CSRF_REJECTED',
+          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
+        });
+      }
+      await revokeDemoGeneratorSessionRequest(req, res);
+      return res.status(200).json({
+        success: true,
+        requestId,
+      });
+    } catch {
+      return res.status(200).json({ success: true, requestId });
+    }
+  }
+);
 
 app.get(
   '/api/owner-demo-codes',
-  requireAdminAuth,
-  requireSuperAdmin,
-  async (_req: Request, res: Response) => {
+  attachOwnerDemoRequestId,
+  requireDemoGeneratorSession,
+  async (req: Request, res: Response) => {
     const startedAt = Date.now();
+    const requestId = String((req as any).ownerDemoRequestId || '');
+    const sessionMeta = (req as any).demoGenSessionMeta as
+      | { expiresAt?: string; remainingSec?: number }
+      | undefined;
     try {
-      res.setHeader('Cache-Control', 'no-store');
       const codes = await adminStore.listOwnerDemoCodesAsync();
       return res.status(200).json({
         success: true,
+        requestId,
+        session: sessionMeta,
         data: {
           codes,
           totalActive: codes.filter((c) => c.status === 'ACTIVE').length,
@@ -3982,24 +4183,31 @@ app.get(
     } catch (err: any) {
       const classified = classifyPostgresError(err);
       console.error('[OwnerDemoCodes GET] Failure:', {
-        phase: 'list_owner_demo_codes',
+        requestId,
+        stage: err?.ownerDemoStage || 'list_owner_demo_codes',
         errorCode: classified.errorCode,
         httpStatus: classified.httpStatus,
         pgCode: classified.pgCode,
+        pgSeverity: err?.severity || null,
+        pgTable: err?.table || null,
+        pgConstraint: err?.constraint || null,
+        errName: err?.name || null,
         durationMs: Date.now() - startedAt,
         isServerless: isServerlessRuntime(),
         isPostgresConfigured,
+        poolStats: getPoolDiagnostics(),
         detail: classified.technicalDetail,
       });
       return res.status(classified.httpStatus).json({
         success: false,
+        requestId,
         code: classified.errorCode,
         error:
           classified.errorCode === 'DB_TIMEOUT'
             ? 'Permintaan memuat daftar kode demo terlalu lama. Silakan coba lagi.'
             : classified.errorCode === 'DB_UNAVAILABLE'
               ? 'Koneksi database sedang terganggu saat memuat daftar kode demo. Silakan coba lagi.'
-              : 'Gagal memuat daftar kode demo pemilik. Silakan coba lagi.',
+              : 'Gagal memuat daftar kode demo. Silakan coba lagi.',
       });
     }
   }
@@ -4007,59 +4215,78 @@ app.get(
 
 app.post(
   '/api/owner-demo-codes/generate',
-  requireAdminAuth,
-  requireSuperAdmin,
+  attachOwnerDemoRequestId,
+  requireDemoGeneratorSession,
   async (req: Request, res: Response) => {
     const startedAt = Date.now();
+    const requestId = String((req as any).ownerDemoRequestId || '');
     try {
-      res.setHeader('Cache-Control', 'no-store');
-      if (!verifySameOriginCsrf(req)) {
-        return res.status(403).json({
+      const verifiedAdmin = (req as any).demoGenSession as DemoGeneratorSessionUser | undefined;
+      if (!verifiedAdmin || !verifiedAdmin.email) {
+        return res.status(401).json({
           success: false,
-          code: 'CSRF_REJECTED',
-          error: 'Permintaan ditolak oleh verifikasi keamanan origin.',
-        });
-      }
-      const adminUser = (req as any).adminUser as { email: string; name: string; role: string };
-      if (!adminUser || adminUser.role !== 'SUPER_ADMIN') {
-        return res.status(403).json({
-          success: false,
-          code: 'FORBIDDEN_INSUFFICIENT_ROLE',
-          error: 'Akses ditolak: fitur ini khusus untuk Owner / SUPER_ADMIN.',
+          requestId,
+          code: 'DEMO_GEN_AUTH_REQUIRED',
+          error: 'Sesi verifikasi email OTP diperlukan untuk menghasilkan kode demo.',
         });
       }
 
       const result = await adminStore.generateOwnerDemoCode({
-        ownerEmail: adminUser.email,
-        ownerName: adminUser.name,
+        ownerEmail: verifiedAdmin.email,
+        ownerName: verifiedAdmin.name,
       });
 
       if (!result.success || !result.record) {
+        console.warn('[OwnerDemoCodes POST /generate] Business rejection:', {
+          requestId,
+          stage: 'generate_business_rule',
+          statusCode: result.statusCode || 409,
+          errorCode: result.errorCode || 'GENERATE_FAILED',
+          durationMs: Date.now() - startedAt,
+        });
         return res.status(result.statusCode || 409).json({
           success: false,
+          requestId,
           code: result.errorCode || 'GENERATE_FAILED',
           error: result.error || 'Gagal menghasilkan kode demo baru.',
         });
       }
 
+      const durationMs = Date.now() - startedAt;
+      if (durationMs > 2000) {
+        console.warn('[OwnerDemoCodes POST /generate] Slow execution:', {
+          requestId,
+          durationMs,
+          poolStats: getPoolDiagnostics(),
+        });
+      }
+
       return res.status(201).json({
         success: true,
+        requestId,
         data: result.record,
       });
     } catch (err: any) {
       const classified = classifyPostgresError(err);
       console.error('[OwnerDemoCodes POST /generate] Failure:', {
-        phase: 'generate_owner_demo_code',
+        requestId,
+        stage: err?.ownerDemoStage || 'generate_owner_demo_code',
         errorCode: classified.errorCode,
         httpStatus: classified.httpStatus,
         pgCode: classified.pgCode,
+        pgSeverity: err?.severity || null,
+        pgTable: err?.table || null,
+        pgConstraint: err?.constraint || null,
+        errName: err?.name || null,
         durationMs: Date.now() - startedAt,
         isServerless: isServerlessRuntime(),
         isPostgresConfigured,
+        poolStats: getPoolDiagnostics(),
         detail: classified.technicalDetail,
       });
       return res.status(classified.httpStatus).json({
         success: false,
+        requestId,
         code: classified.errorCode,
         error: classified.publicMessage,
       });

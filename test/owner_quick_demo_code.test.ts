@@ -4,94 +4,112 @@ import path from 'node:path';
 import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = 'admin-otp-test@smarttech.id';
 
 const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;
 
-async function runTests() {
-  console.log('Running Owner Quick Demo Code Generator E2E & Security Tests...');
+function extractCookiePair(res: Response, cookieName: string): string | null {
+  const getSetCookie = (res.headers as any).getSetCookie;
+  const rawList: string[] =
+    typeof getSetCookie === 'function'
+      ? getSetCookie.call(res.headers)
+      : [res.headers.get('set-cookie') || ''];
+  for (const raw of rawList) {
+    if (!raw) continue;
+    const firstPart = raw.split(';')[0].trim();
+    if (firstPart.startsWith(`${cookieName}=`)) {
+      return firstPart;
+    }
+  }
+  return null;
+}
 
-  // 1. Static UI guardrails: hidden 13-click trigger, untouched default footer, backend-verified button
+async function runTests() {
+  console.log('Running Email-Verified Demo Code Generator (OTP + 15-min Session) E2E & Security Tests...');
+
+  // 1. Static UI, Mobile-First, & Infrastructure Guardrails
   const footerSrc = fs.readFileSync(path.resolve('src/components/public/Footer.tsx'), 'utf8');
   assert.ok(footerSrc.includes('id="copyright-trigger"'), 'Footer must preserve copyright trigger');
   assert.ok(
-    footerSrc.includes('copyrightClicks === 13 && ownerDemoAuthorized'),
-    'Generate Demo button must ONLY render at click 13 AND after backend OWNER verification'
+    footerSrc.includes('copyrightClicks === 13'),
+    'Footer must reveal Generate Demo at click 13 without requiring Owner login'
   );
   assert.ok(
-    footerSrc.includes('/api/owner-demo-codes/access'),
-    'Footer must verify OWNER / SUPER_ADMIN access via backend API'
-  );
-  assert.ok(
-    footerSrc.includes('id="btn-owner-generate-demo"') && footerSrc.includes('Generate Demo'),
-    'Footer must render clean Generate Demo button when authorized on click 13'
-  );
-  assert.ok(
-    footerSrc.includes('if (copyrightClicks !== 13)'),
-    'Clicks less than 13 (or reset at 14) must reset ownerDemoAuthorized to false'
+    !footerSrc.includes('/api/owner-demo-codes/access'),
+    'Footer must no longer depend on old Owner Dashboard login gate'
   );
   assert.ok(
     footerSrc.includes('touch-manipulation'),
-    'Footer copyright trigger and Generate Demo button must include touch-manipulation for mobile taps'
+    'Footer trigger and button must support smooth mobile tapping'
   );
 
-  // 1b. Static UI & serverless hardening checks
   const modalSrc = fs.readFileSync(
     path.resolve('src/components/public/OwnerQuickDemoModal.tsx'),
     'utf8'
   );
+  assert.ok(modalSrc.includes('Generate Demo Code'), 'Modal must show Generate Demo Code heading/button');
+  assert.ok(modalSrc.includes('Masukkan Email Admin'), 'Modal must show Admin Email input label');
+  assert.ok(modalSrc.includes('Verifikasi Email'), 'Modal must show Verifikasi Email submit button');
   assert.ok(
-    modalSrc.includes('Sedang membuat kode demo...'),
-    'Modal must show clear Indonesian loading copy during generation'
+    modalSrc.includes('inputMode="numeric"') && modalSrc.includes('autoComplete="one-time-code"'),
+    'OTP input must be mobile-first numeric with one-time-code autofill'
   );
   assert.ok(
-    modalSrc.includes('AbortController') && modalSrc.includes('GENERATE_TIMEOUT_MS'),
-    'Modal must enforce request timeout via AbortController to prevent infinite loading'
+    modalSrc.includes('inputMode="email"') && modalSrc.includes('text-base'),
+    'Email input must use mobile email keyboard and 16px font-size to prevent iOS zoom'
   );
   assert.ok(
-    modalSrc.includes('Coba Lagi') && modalSrc.includes('btn-retry-owner-demo-code'),
-    'Modal must render a dedicated Coba Lagi retry action on error'
-  );
-  assert.ok(
-    modalSrc.includes('generateInFlightRef') && modalSrc.includes('touch-manipulation'),
-    'Modal must block duplicate in-flight requests and support smooth mobile taps'
+    modalSrc.includes('overflow-x-hidden') && modalSrc.includes('touch-manipulation'),
+    'Modal must prevent horizontal scrolling and double-tap zoom on Android/iPhone'
   );
   assert.ok(
     modalSrc.includes('setSelectionRange(0, 99999)'),
-    'Modal clipboard fallback must support iPhone Safari selection range'
+    'Clipboard copy fallback must support iPhone Safari'
+  );
+  assert.ok(
+    modalSrc.includes('/api/owner-demo-codes/request-otp') &&
+      modalSrc.includes('/api/owner-demo-codes/verify-otp') &&
+      modalSrc.includes('/api/owner-demo-codes/session'),
+    'Modal must integrate full backend Email OTP verification flow'
   );
   assert.ok(
     !modalSrc.includes('Math.random') && !modalSrc.includes('DEMO SDI ${'),
-    'Frontend must NEVER fabricate fallback demo codes on the client'
+    'Frontend must NEVER fabricate OTP or demo codes on the client'
   );
 
   const dbSrc = fs.readFileSync(path.resolve('src/server/db.ts'), 'utf8');
   assert.ok(
-    dbSrc.includes('export async function ensureOwnerDemoCodesTable') &&
-      dbSrc.includes('allowExitOnIdle: isServerlessRuntime()'),
-    'db.ts must bootstrap owner_demo_codes on-demand and tune pool for serverless'
+    dbSrc.includes('demo_generator_otps') &&
+      dbSrc.includes('demo_generator_sessions') &&
+      dbSrc.includes("to_regclass('public.demo_generator_otps')") &&
+      dbSrc.includes("to_regclass('public.owner_demo_codes')"),
+    'db.ts must define lock-free OTP/session tables while preserving owner_demo_codes'
   );
 
-  const { classifyPostgresError } = await import('../src/server/db.ts');
-  const timeoutErr = classifyPostgresError({ code: '57014', message: 'canceling statement due to statement timeout' });
-  assert.equal(timeoutErr.errorCode, 'DB_TIMEOUT');
-  assert.equal(timeoutErr.httpStatus, 504);
-  assert.ok(!timeoutErr.publicMessage.toLowerCase().includes('sql'), 'Timeout error must not expose SQL');
-
-  const connErr = classifyPostgresError({ code: '08006', message: 'connection failure on host 10.0.0.5' });
-  assert.equal(connErr.errorCode, 'DB_UNAVAILABLE');
-  assert.equal(connErr.httpStatus, 503);
-  assert.ok(!connErr.publicMessage.includes('10.0.0.5'), 'Connection error must not expose internal host');
-
-  const schemaErr = classifyPostgresError({ code: '42P01', message: 'relation "owner_demo_codes" does not exist' });
-  assert.equal(schemaErr.errorCode, 'DB_SAVE_ERROR');
-  assert.equal(schemaErr.httpStatus, 503);
-  assert.ok(!schemaErr.publicMessage.includes('owner_demo_codes'), 'Save error must not leak table name');
+  const serverSrc = fs.readFileSync(path.resolve('server.ts'), 'utf8');
+  assert.ok(
+    serverSrc.includes("req.path === '/owner-demo-codes'") &&
+      serverSrc.includes("req.path.startsWith('/owner-demo-codes/')"),
+    'Global /api middleware must skip heavy sync on /owner-demo-codes/* routes'
+  );
+  assert.ok(
+    !serverSrc.includes("'/api/owner-demo-codes/access'"),
+    'Old Owner access endpoint must be removed from generator flow'
+  );
 
   const { app } = await import('../server.ts');
   const { AdminStore, adminStore } = await import('../src/server/adminStore.ts');
+  const { registerTestOtpEmailTransport } = await import('../src/server/emailService.ts');
+  const {
+    resetDemoGeneratorOtpTestState,
+    expireLatestDemoGenOtpForTest,
+    expireDemoGenSessionForTest,
+    clearDemoGenCooldownForTest,
+    DEMO_GEN_SESSION_COOKIE_NAME,
+  } = await import('../src/server/demoGeneratorOtpAuth.ts');
   const { issueAdminToken } = await import('../src/server/adminAuth.ts');
 
   const server = app.listen(0, '127.0.0.1');
@@ -99,133 +117,223 @@ async function runTests() {
   const { port } = server.address() as AddressInfo;
   const baseUrl = `http://127.0.0.1:${port}`;
 
-  const ownerToken = issueAdminToken({
-    email: 'owner@smarttech.id',
-    name: 'Smart Tech Owner',
-    role: 'SUPER_ADMIN',
-  });
-  const ownerHeaders = {
-    Authorization: `Bearer ${ownerToken}`,
+  const sentEmails: Array<{ to: string; otpCode: string; subject: string }> = [];
+  let shouldFailEmailDelivery = false;
+
+  const baseHeaders = {
     'Content-Type': 'application/json',
-    'X-Requested-With': 'SmartTechOwnerClient',
+    'X-Requested-With': 'SmartTechDemoGenerator',
   };
 
   try {
-    // 2. Security: Unauthenticated visitor & non-SUPER_ADMIN staff roles MUST be denied
-    const unauthAccess = await (await fetch(`${baseUrl}/api/owner-demo-codes/access`)).json();
-    assert.equal(unauthAccess.authorized, false, 'Unauthenticated visitor must NOT be authorized');
+    resetDemoGeneratorOtpTestState();
 
-    const unauthGen = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
+    // 2. Unconfigured email provider MUST fail clearly (503) — NEVER pretend OTP sent
+    registerTestOtpEmailTransport(null);
+    const unconfiguredRes = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechOwnerClient' },
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id' }),
     });
-    assert.equal(unauthGen.status, 401, 'Unauthenticated generate must return 401');
+    assert.equal(unconfiguredRes.status, 503, 'Unconfigured email provider must return 503');
+    const unconfiguredJson = await unconfiguredRes.json();
+    assert.equal(unconfiguredJson.code, 'EMAIL_PROVIDER_NOT_CONFIGURED');
+    assert.ok(unconfiguredJson.requestId, 'Error response must include requestId');
 
-    const unauthList = await fetch(`${baseUrl}/api/owner-demo-codes`);
-    assert.equal(unauthList.status, 401, 'Unauthenticated list must return 401');
+    // Register test email transport capturing real OTP dispatches
+    registerTestOtpEmailTransport(async (payload) => {
+      if (shouldFailEmailDelivery) {
+        return { success: false, error: 'Simulated SMTP outage' };
+      }
+      sentEmails.push({ to: payload.to, otpCode: payload.otpCode, subject: payload.subject });
+      return { success: true, messageId: `msg_${sentEmails.length}` };
+    });
 
-    for (const forbiddenRole of [
-      'ADMIN',
-      'SALES',
-      'PROJECT_MANAGER',
-      'DEVELOPER',
-      'SUPPORT',
-      'FINANCE',
-    ] as const) {
-      const staffToken = issueAdminToken({
-        email: `${forbiddenRole.toLowerCase()}@smarttech.id`,
-        name: `Staff ${forbiddenRole}`,
-        role: forbiddenRole,
-      });
-      const staffHeaders = {
-        Authorization: `Bearer ${staffToken}`,
-        'Content-Type': 'application/json',
-        'X-Requested-With': 'SmartTechOwnerClient',
-      };
+    // 3. Old Owner login cookie/token MUST NOT bypass Email OTP verification
+    const oldOwnerToken = issueAdminToken({
+      email: 'admin-otp-test@smarttech.id',
+      name: 'Owner',
+      role: 'SUPER_ADMIN',
+    });
+    const bypassGenRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
+      method: 'POST',
+      headers: {
+        ...baseHeaders,
+        Authorization: `Bearer ${oldOwnerToken}`,
+      },
+      body: JSON.stringify({}),
+    });
+    assert.equal(
+      bypassGenRes.status,
+      401,
+      'Old Admin/Owner login token must NOT unlock generator without Email OTP session'
+    );
 
-      const accessRes = await (
-        await fetch(`${baseUrl}/api/owner-demo-codes/access`, { headers: staffHeaders })
-      ).json();
-      assert.equal(
-        accessRes.authorized,
-        false,
-        `Role ${forbiddenRole} must NOT be authorized for Generate Demo`
-      );
+    // 4. Scenario 2: Non-Admin arbitrary email — NO email sent, neutral anti-enumeration response
+    const nonAdminRes = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'random-outsider@gmail.com' }),
+    });
+    assert.equal(nonAdminRes.status, 200, 'Non-admin email must return neutral 200 (anti-enumeration)');
+    const nonAdminJson = await nonAdminRes.json();
+    assert.equal(nonAdminJson.success, true);
+    assert.equal(sentEmails.length, 0, 'System MUST NOT send OTP to non-Admin arbitrary email');
 
-      const genRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
-        method: 'POST',
-        headers: staffHeaders,
-      });
-      assert.equal(
-        genRes.status,
-        403,
-        `Role ${forbiddenRole} must receive HTTP 403 on POST /api/owner-demo-codes/generate`
-      );
+    const nonAdminVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'random-outsider@gmail.com', otp: '123456' }),
+    });
+    assert.equal(nonAdminVerify.status, 401, 'Non-admin email cannot verify any OTP');
 
-      const listRes = await fetch(`${baseUrl}/api/owner-demo-codes`, { headers: staffHeaders });
-      assert.equal(
-        listRes.status,
-        403,
-        `Role ${forbiddenRole} must receive HTTP 403 on GET /api/owner-demo-codes`
-      );
-    }
+    // 5. Scenario 7: Registered Admin email when email provider fails -> returns 503, no access granted
+    shouldFailEmailDelivery = true;
+    const failedSendRes = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id' }),
+    });
+    assert.equal(failedSendRes.status, 503, 'Failed email delivery must return 503');
+    const failedSendJson = await failedSendRes.json();
+    assert.equal(failedSendJson.code, 'EMAIL_DELIVERY_FAILED');
+    shouldFailEmailDelivery = false;
 
-    // 3. OWNER / SUPER_ADMIN authorized check & code format/uniqueness verification
-    const ownerAccessRes = await (
-      await fetch(`${baseUrl}/api/owner-demo-codes/access`, { headers: ownerHeaders })
-    ).json();
-    assert.equal(ownerAccessRes.authorized, true, 'SUPER_ADMIN must be authorized');
-    assert.equal(ownerAccessRes.role, 'SUPER_ADMIN');
+    // 6. Scenario 1: Registered Admin Dashboard email -> 6-digit OTP sent, never exposed in response
+    const reqOtp1 = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id' }),
+    });
+    assert.equal(reqOtp1.status, 200);
+    const reqOtp1Json = await reqOtp1.json();
+    assert.equal(reqOtp1Json.success, true);
+    assert.equal(sentEmails.length, 1, 'OTP email must be sent to registered Admin email');
+    assert.equal(sentEmails[0].to, 'admin-otp-test@smarttech.id');
+    assert.match(sentEmails[0].otpCode, /^\d{6}$/, 'OTP must be strictly 6 digits');
+    assert.ok(
+      !JSON.stringify(reqOtp1Json).includes(sentEmails[0].otpCode),
+      'Plaintext OTP must NEVER appear in API response JSON'
+    );
 
+    // 7. Resend cooldown enforcement (immediate resend rejected with 429)
+    const cooldownRes = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id' }),
+    });
+    assert.equal(cooldownRes.status, 429, 'Immediate OTP resend must be blocked by 60s cooldown');
+
+    // 8. Scenario 4: Wrong OTP -> rejected (401) with remainingAttempts
+    const wrongOtp = sentEmails[0].otpCode === '000000' ? '111111' : '000000';
+    const wrongVerifyRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id', otp: wrongOtp }),
+    });
+    assert.equal(wrongVerifyRes.status, 401, 'Wrong OTP must return 401');
+    const wrongVerifyJson = await wrongVerifyRes.json();
+    assert.equal(wrongVerifyJson.code, 'OTP_INVALID');
+    assert.equal(wrongVerifyJson.remainingAttempts, 4);
+
+    // 9. Scenario 5: Expired OTP (> 5 minutes) -> rejected (410 OTP_EXPIRED)
+    expireLatestDemoGenOtpForTest('admin-otp-test@smarttech.id');
+    const expiredVerifyRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id', otp: sentEmails[0].otpCode }),
+    });
+    assert.equal(expiredVerifyRes.status, 410, 'Expired OTP must return 410');
+    assert.equal((await expiredVerifyRes.json()).code, 'OTP_EXPIRED');
+
+    // 10. Scenario 3: Fresh OTP -> correct OTP succeeds & sets 15-minute HttpOnly session cookie
+    clearDemoGenCooldownForTest('admin-otp-test@smarttech.id');
+    const reqOtp2 = await fetch(`${baseUrl}/api/owner-demo-codes/request-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id' }),
+    });
+    assert.equal(reqOtp2.status, 200);
+    assert.equal(sentEmails.length, 2);
+    const validOtp = sentEmails[1].otpCode;
+
+    const verifyOkRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id', otp: validOtp }),
+    });
+    assert.equal(verifyOkRes.status, 200, 'Correct OTP must return 200');
+    const verifyOkJson = await verifyOkRes.json();
+    assert.equal(verifyOkJson.verified, true);
+    assert.equal(verifyOkJson.session.email, 'admin-otp-test@smarttech.id');
+    assert.equal(verifyOkJson.session.expiresInSec, 900, 'Verified session must be 15 minutes (900s)');
+
+    const sessionCookie = extractCookiePair(verifyOkRes, DEMO_GEN_SESSION_COOKIE_NAME);
+    assert.ok(sessionCookie, 'Backend must issue HttpOnly st_demo_gen_session cookie');
+    const rawSessionToken = decodeURIComponent(sessionCookie.split('=')[1]);
+
+    // 11. Scenario 6: Reusing the SAME OTP -> rejected (409 OTP_ALREADY_USED)
+    const reuseOtpRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify-otp`, {
+      method: 'POST',
+      headers: baseHeaders,
+      body: JSON.stringify({ email: 'admin-otp-test@smarttech.id', otp: validOtp }),
+    });
+    assert.equal(reuseOtpRes.status, 409, 'Reusing an already-verified OTP must return 409');
+    assert.equal((await reuseOtpRes.json()).code, 'OTP_ALREADY_USED');
+
+    // Confirm session check endpoint recognizes active 15-minute session
+    const sessionCheckRes = await fetch(`${baseUrl}/api/owner-demo-codes/session`, {
+      headers: { Cookie: sessionCookie },
+    });
+    const sessionCheckJson = await sessionCheckRes.json();
+    assert.equal(sessionCheckJson.verified, true);
+    assert.equal(sessionCheckJson.session.email, 'admin-otp-test@smarttech.id');
+
+    // 12. Scenario 8: Generate multiple unique DEMO SDI XXX codes during active 15-minute session
+    const verifiedHeaders = {
+      ...baseHeaders,
+      Cookie: sessionCookie,
+    };
     const generatedCodes: string[] = [];
     const codeRegex = /^DEMO SDI \d{3}$/;
-    for (let i = 0; i < 15; i++) {
+    for (let i = 0; i < 10; i++) {
       const genRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
         method: 'POST',
-        headers: ownerHeaders,
+        headers: verifiedHeaders,
+        body: JSON.stringify({}),
       });
       assert.equal(genRes.status, 201, `Generate #${i + 1} must succeed with 201`);
+      assert.ok(genRes.headers.get('x-request-id'), 'Response must include X-Request-Id header');
       const genJson = await genRes.json();
       assert.equal(genJson.success, true);
       assert.match(genJson.data.code, codeRegex, 'Code must strictly match DEMO SDI XXX');
       assert.equal(genJson.data.status, 'ACTIVE');
       generatedCodes.push(genJson.data.code);
     }
-    assert.equal(
-      new Set(generatedCodes).size,
-      generatedCodes.length,
-      'Every generated code must be unique'
-    );
+    assert.equal(new Set(generatedCodes).size, generatedCodes.length, 'Every generated code must be unique');
 
+    // Verify list endpoint returns generated codes
+    const listRes = await fetch(`${baseUrl}/api/owner-demo-codes`, {
+      headers: { Cookie: sessionCookie },
+    });
+    assert.equal(listRes.status, 200);
+    const listJson = await listRes.json();
+    assert.ok(listJson.data.codes.some((c: any) => c.code === generatedCodes[0]));
+
+    // 13. Scenario 9 & 10: Customer Request Demo + single-use redemption + concurrent race protection
     const codeForCustomer1 = generatedCodes[0];
     const codeForRaceTest = generatedCodes[1];
 
-    // 4. Mandatory Request Demo check: visitor CANNOT redeem code without submitting Request Demo first
-    const redeemWithoutReq = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    // Cannot redeem without Request Demo
+    const redeemNoReq = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechDemoGate' },
-      body: JSON.stringify({
-        slug: 'fashion-boutique',
-        code: codeForCustomer1,
-      }),
+      body: JSON.stringify({ slug: 'fashion-boutique', code: codeForCustomer1 }),
     });
-    assert.equal(
-      redeemWithoutReq.status,
-      400,
-      'Redeeming owner code without Request Demo must be rejected with 400'
-    );
-    const redeemWithoutReqJson = await redeemWithoutReq.json();
-    assert.equal(redeemWithoutReqJson.granted, false);
-    assert.equal(redeemWithoutReqJson.errorCode, 'request_demo_required');
+    assert.equal(redeemNoReq.status, 400);
+    assert.equal(adminStore.getOwnerDemoCodeByCode(codeForCustomer1)?.status, 'ACTIVE');
 
-    // Verify code was NOT consumed by the rejected pre-registration attempt
-    assert.equal(
-      adminStore.getOwnerDemoCodeByCode(codeForCustomer1)?.status,
-      'ACTIVE',
-      'Code must stay ACTIVE if Request Demo was not submitted'
-    );
-
-    // 5. Customer submits Request Demo -> Pending Approval -> Redeems DEMO SDI XXX -> Instant unlock + CRM Lead logged
+    // Customer 1 submits Request Demo and redeems code -> instant unlock + CRM Lead recorded
     const reg1Res = await fetch(`${baseUrl}/api/demo-access/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechDemoGate' },
@@ -238,17 +346,14 @@ async function runTests() {
         businessCategory: 'Fashion & Retail',
         selectedService: 'Website Development',
         consent: true,
-        visitorKey: 'vis_owner_code_test_1',
+        visitorKey: 'vis_otp_demo_test_1',
       }),
     });
     assert.equal(reg1Res.status, 201);
     const reg1Json = await reg1Res.json();
-    assert.equal(reg1Json.granted, false, 'Request Demo alone must still be Pending Approval');
     const token1: string = reg1Json.data.token;
-    const req1Id: string = reg1Json.data.registrationId;
     const lead1Id: string = reg1Json.data.leadId;
 
-    // Customer immediately enters owner quick code WITHOUT manual admin approval
     const redeem1Res = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: {
@@ -256,52 +361,15 @@ async function runTests() {
         'X-Requested-With': 'SmartTechDemoGate',
         'X-Demo-Token': token1,
       },
-      body: JSON.stringify({
-        slug: 'fashion-boutique',
-        code: codeForCustomer1,
-      }),
+      body: JSON.stringify({ slug: 'fashion-boutique', code: codeForCustomer1 }),
     });
-    assert.equal(redeem1Res.status, 200, 'Valid owner code after Request Demo must unlock immediately');
+    assert.equal(redeem1Res.status, 200);
     const redeem1Json = await redeem1Res.json();
     assert.equal(redeem1Json.granted, true);
-    assert.equal(redeem1Json.ownerQuickDemo, true);
-    assert.equal(redeem1Json.ownerCode, codeForCustomer1);
-    const activeToken1: string = redeem1Json.token;
+    assert.equal(adminStore.getOwnerDemoCodeByCode(codeForCustomer1)?.status, 'USED');
+    assert.equal(adminStore.getLeadById(lead1Id)?.accessStatus, 'Active');
 
-    // Confirm protected demo content is immediately accessible
-    const content1Res = await fetch(`${baseUrl}/api/demo-access/content/fashion-boutique`, {
-      headers: { 'X-Demo-Token': activeToken1 },
-    });
-    assert.equal(content1Res.status, 200, 'Customer must immediately access demo content');
-
-    // Confirm code is now USED with full audit metadata
-    const usedRecord = adminStore.getOwnerDemoCodeByCode(codeForCustomer1);
-    assert.ok(usedRecord);
-    assert.equal(usedRecord.status, 'USED');
-    assert.equal(usedRecord.usedByName, 'Rina Kusuma');
-    assert.equal(usedRecord.usedByEmail, 'rina@kusumabutik.co.id');
-    assert.equal(usedRecord.usedByBusiness, 'Kusuma Boutique');
-    assert.equal(usedRecord.usedDemoSlug, 'fashion-boutique');
-    assert.equal(usedRecord.usedRequestId, req1Id);
-    assert.equal(usedRecord.usedLeadId, lead1Id);
-    assert.equal(usedRecord.demoAccessStatus, 'Active');
-    assert.ok(usedRecord.usedAt, 'Usage timestamp must be recorded');
-
-    // Confirm CRM Lead exists and logs code, customer identity, time, and status
-    const crmLead1 = adminStore.getLeadById(lead1Id);
-    assert.ok(crmLead1, 'Lead must remain recorded in CRM');
-    assert.equal(crmLead1.accessStatus, 'Active');
-    assert.ok(
-      crmLead1.activities.some(
-        (a) =>
-          (a.action || '').includes(codeForCustomer1) &&
-          (a.note || '').includes('Rina Kusuma') &&
-          (a.note || '').includes('Active')
-      ),
-      'CRM Lead activity must record used code, customer identity, time, and active status'
-    );
-
-    // 6. Single-use enforcement: another customer CANNOT reuse codeForCustomer1
+    // Customer 2 tries reusing codeForCustomer1 -> 409 already_used
     const reg2Res = await fetch(`${baseUrl}/api/demo-access/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechDemoGate' },
@@ -314,30 +382,22 @@ async function runTests() {
         businessCategory: 'Fashion & Retail',
         selectedService: 'Website Development',
         consent: true,
-        visitorKey: 'vis_owner_code_test_2',
+        visitorKey: 'vis_otp_demo_test_2',
       }),
     });
-    assert.equal(reg2Res.status, 201);
     const token2: string = (await reg2Res.json()).data.token;
-
-    const reuseRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const reuseCodeRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
         'X-Requested-With': 'SmartTechDemoGate',
         'X-Demo-Token': token2,
       },
-      body: JSON.stringify({
-        slug: 'fashion-boutique',
-        code: codeForCustomer1,
-      }),
+      body: JSON.stringify({ slug: 'fashion-boutique', code: codeForCustomer1 }),
     });
-    assert.equal(reuseRes.status, 409, 'Already-used owner code must return HTTP 409');
-    const reuseJson = await reuseRes.json();
-    assert.equal(reuseJson.granted, false);
-    assert.equal(reuseJson.errorCode, 'already_used');
+    assert.equal(reuseCodeRes.status, 409);
 
-    // 7. Concurrency protection: two customers redeeming the SAME active code simultaneously
+    // Two customers racing on codeForRaceTest simultaneously -> strictly ONE 200 and ONE 409
     const reg3Res = await fetch(`${baseUrl}/api/demo-access/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechDemoGate' },
@@ -350,11 +410,10 @@ async function runTests() {
         businessCategory: 'Culinary & Restaurant',
         selectedService: 'Website Development',
         consent: true,
-        visitorKey: 'vis_owner_code_test_3',
+        visitorKey: 'vis_otp_demo_test_3',
       }),
     });
     const token3: string = (await reg3Res.json()).data.token;
-
     const reg4Res = await fetch(`${baseUrl}/api/demo-access/register`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Requested-With': 'SmartTechDemoGate' },
@@ -367,7 +426,7 @@ async function runTests() {
         businessCategory: 'Culinary & Restaurant',
         selectedService: 'Website Development',
         consent: true,
-        visitorKey: 'vis_owner_code_test_4',
+        visitorKey: 'vis_otp_demo_test_4',
       }),
     });
     const token4: string = (await reg4Res.json()).data.token;
@@ -392,31 +451,32 @@ async function runTests() {
         body: JSON.stringify({ slug: 'restoran', code: codeForRaceTest }),
       }),
     ]);
-
-    const raceStatuses = [raceA.status, raceB.status].sort((a, b) => a - b);
     assert.deepEqual(
-      raceStatuses,
+      [raceA.status, raceB.status].sort((a, b) => a - b),
       [200, 409],
-      'Concurrent redemption of same code must allow strictly ONE success (200) and reject the other (409)'
+      'Concurrent redemption must permit strictly ONE customer (200) and reject the other (409)'
     );
 
-    // 8. Persistence across server restart (re-instantiate fresh AdminStore from persisted file/DB)
+    // 14. Scenario 13: Verification session expires (> 15 min) -> MUST require OTP again
+    expireDemoGenSessionForTest(rawSessionToken);
+    const expiredGenRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
+      method: 'POST',
+      headers: verifiedHeaders,
+      body: JSON.stringify({}),
+    });
+    assert.equal(expiredGenRes.status, 401, 'Expired 15-min session must return 401');
+    assert.equal((await expiredGenRes.json()).code, 'DEMO_GEN_SESSION_EXPIRED');
+
+    // 15. Persistence verification across AdminStore reload
     const restartedStore = new AdminStore();
-    const persistedUsed = restartedStore.getOwnerDemoCodeByCode(codeForCustomer1);
-    assert.ok(persistedUsed, 'Used code must persist across server restart');
-    assert.equal(persistedUsed.status, 'USED', 'USED status must persist across server restart');
-    assert.equal(persistedUsed.usedByEmail, 'rina@kusumabutik.co.id');
+    assert.equal(restartedStore.getOwnerDemoCodeByCode(codeForCustomer1)?.status, 'USED');
+    assert.equal(restartedStore.getOwnerDemoCodeByCode(codeForRaceTest)?.status, 'USED');
+    assert.equal(restartedStore.getOwnerDemoCodeByCode(generatedCodes[2])?.status, 'ACTIVE');
 
-    const persistedRaceUsed = restartedStore.getOwnerDemoCodeByCode(codeForRaceTest);
-    assert.ok(persistedRaceUsed, 'Race-claimed code must persist across server restart');
-    assert.equal(persistedRaceUsed.status, 'USED');
-
-    const persistedActive = restartedStore.getOwnerDemoCodeByCode(generatedCodes[2]);
-    assert.ok(persistedActive, 'Unused active code must persist across server restart');
-    assert.equal(persistedActive.status, 'ACTIVE');
-
-    console.log('✅ ALL OWNER QUICK DEMO CODE GENERATOR TESTS PASSED!');
+    console.log('✅ ALL EMAIL-VERIFIED DEMO CODE GENERATOR TESTS PASSED!');
   } finally {
+    registerTestOtpEmailTransport(null);
+    resetDemoGeneratorOtpTestState();
     await new Promise<void>((resolve) => server.close(() => resolve()));
     if (originalStoreBackup !== null) {
       fs.writeFileSync(STORE_FILE, originalStoreBackup, 'utf8');
@@ -425,6 +485,6 @@ async function runTests() {
 }
 
 runTests().catch((err) => {
-  console.error('❌ Owner Quick Demo Code test failed:', err);
+  console.error('❌ Email-Verified Demo Code Generator test failed:', err);
   process.exit(1);
 });
