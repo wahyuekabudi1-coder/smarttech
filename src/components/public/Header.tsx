@@ -36,7 +36,9 @@ type DropdownIconKey =
 
 interface DropdownChild {
   label: string;
+  labelId: string;
   description: string;
+  descriptionEn: string;
   href: string;
   icon: DropdownIconKey;
 }
@@ -45,31 +47,41 @@ interface NavItemConfig {
   id: NavId;
   href: string;
   label: string;
+  labelId: string;
+  labelEn: string;
   children?: DropdownChild[];
 }
 
 const NAV_ITEMS: NavItemConfig[] = [
-  { id: 'home', href: '/', label: 'Home' },
+  { id: 'home', href: '/', label: 'Home', labelId: 'Beranda', labelEn: 'Home' },
   {
     id: 'services',
     href: '/services/website-development',
     label: 'Services',
+    labelId: 'Layanan',
+    labelEn: 'Services',
     children: [
       {
         label: 'Website Development',
-        description: 'Company profile, e-commerce, booking & custom web app',
+        labelId: 'Pengembangan Website',
+        description: 'Company profile, e-commerce, sistem booking & aplikasi web kustom',
+        descriptionEn: 'Company profile, e-commerce, booking systems & custom web apps',
         href: '/services/website-development',
         icon: 'code',
       },
       {
         label: 'Mobile Application Development',
-        description: 'Aplikasi Android & iOS custom, backend & admin dashboard',
+        labelId: 'Pengembangan Aplikasi Mobile',
+        description: 'Aplikasi Android & iOS kustom, backend & dashboard admin',
+        descriptionEn: 'Custom Android & iOS apps, backend APIs & admin dashboards',
         href: '/services/mobile-application-development',
         icon: 'smartphone',
       },
       {
         label: 'Digital Marketing',
+        labelId: 'Digital Marketing',
         description: 'Google Ads Management, SEO & strategi iklan terukur',
+        descriptionEn: 'Google Ads Management, SEO & measurable campaign strategy',
         href: '/services/digital-marketing',
         icon: 'campaign',
       },
@@ -79,29 +91,49 @@ const NAV_ITEMS: NavItemConfig[] = [
     id: 'pricing',
     href: '/pricing/website-development',
     label: 'Pricing',
+    labelId: 'Harga',
+    labelEn: 'Pricing',
     children: [
       {
         label: 'Website Development Pricing',
-        description: 'Paket pembuatan website & sistem (one-time project)',
+        labelId: 'Harga Pengembangan Website',
+        description: 'Paket pembuatan website & sistem (biaya proyek satu kali)',
+        descriptionEn: 'Website & web system packages (one-time project fee)',
         href: '/pricing/website-development',
         icon: 'web',
       },
       {
         label: 'Mobile Application Development Pricing',
+        labelId: 'Harga Aplikasi Mobile',
         description: 'Paket Android, iOS & Android + iOS dengan perbandingan platform',
+        descriptionEn: 'Android, iOS & cross-platform packages with comparison',
         href: '/pricing/mobile-application-development',
         icon: 'mobile_pricing',
       },
       {
         label: 'Digital Marketing Pricing',
-        description: 'Google Ads Management Fee bulanan (budget terpisah)',
+        labelId: 'Harga Digital Marketing',
+        description: 'Biaya manajemen Google Ads bulanan (anggaran iklan terpisah)',
+        descriptionEn: 'Monthly Google Ads management fee (ad spend billed separately)',
         href: '/pricing/digital-marketing',
         icon: 'marketing_pricing',
       },
     ],
   },
-  { id: 'demos', href: '#inspirasi', label: 'Demo Website & Aplikasi' },
-  { id: 'about', href: '/about', label: 'About Us' },
+  {
+    id: 'demos',
+    href: '#inspirasi',
+    label: 'Demo Website & Aplikasi',
+    labelId: 'Demo Website & Aplikasi',
+    labelEn: 'Website & App Demos',
+  },
+  {
+    id: 'about',
+    href: '/about',
+    label: 'About Us',
+    labelId: 'Tentang Kami',
+    labelEn: 'About Us',
+  },
 ];
 
 function renderDropdownIcon(icon: DropdownIconKey) {
@@ -291,6 +323,7 @@ export const Header: React.FC<HeaderProps> = ({
   logoVersion,
   currentPath: propPath,
 }) => {
+  const isId = currentLang === 'id';
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [openDropdown, setOpenDropdown] = useState<NavId | null>(null);
   const [isScrolled, setIsScrolled] = useState<boolean>(() =>
@@ -511,13 +544,14 @@ export const Header: React.FC<HeaderProps> = ({
 
           {/* Center: 5 Navigation Items inside precision dark metallic rail */}
           <nav
-            aria-label="Navigasi Utama"
+            aria-label={isId ? 'Navigasi Utama' : 'Main Navigation'}
             className="hidden lg:flex items-center lg:gap-4 xl:gap-7 lg:text-[12px] xl:text-[13px] font-medium shrink-0 px-2 xl:px-3.5 py-1 rounded-xl bg-[#0B1433]/55 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
               const hasChildren = Boolean(item.children && item.children.length > 0);
               const isOpen = openDropdown === item.id;
+              const displayLabel = isId ? item.labelId : item.labelEn;
 
               if (hasChildren && item.children) {
                 return (
@@ -563,7 +597,7 @@ export const Header: React.FC<HeaderProps> = ({
                           className="w-1 h-1 rounded-full bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.9)] shrink-0"
                         />
                       )}
-                      <span>{item.label}</span>
+                      <span>{displayLabel}</span>
                       <ChevronDown
                         className={`w-3.5 h-3.5 shrink-0 transition-all duration-200 ${
                           isOpen
@@ -589,7 +623,7 @@ export const Header: React.FC<HeaderProps> = ({
                       <div
                         id={`desktop-submenu-${item.id}`}
                         role="menu"
-                        aria-label={`Submenu ${item.label}`}
+                        aria-label={isId ? `Submenu ${displayLabel}` : `${displayLabel} submenu`}
                         className="absolute left-0 top-full pt-2.5 w-[340px] max-w-[calc(100vw-2rem)] z-50"
                       >
                         <div className="rounded-xl bg-white border border-slate-200 shadow-2xl p-2 space-y-1">
@@ -619,10 +653,10 @@ export const Header: React.FC<HeaderProps> = ({
                                 </div>
                                 <div className="min-w-0 flex-1">
                                   <div className="text-[13px] font-semibold text-navy leading-snug">
-                                    {child.label}
+                                    {isId ? child.labelId : child.label}
                                   </div>
                                   <p className="text-[11px] text-slate-500 leading-snug mt-0.5">
-                                    {child.description}
+                                    {isId ? child.description : child.descriptionEn}
                                   </p>
                                 </div>
                                 <ChevronRight
@@ -661,7 +695,7 @@ export const Header: React.FC<HeaderProps> = ({
                       className="w-1 h-1 rounded-full bg-[#38BDF8] shadow-[0_0_6px_rgba(56,189,248,0.9)] shrink-0"
                     />
                   )}
-                  <span>{item.label}</span>
+                  <span>{displayLabel}</span>
                   <span
                     className={`absolute bottom-0 left-2 right-2 h-[2px] bg-gradient-to-r from-[#2563EB] via-[#38BDF8] to-[#06B6D4] rounded-full transition-transform duration-200 origin-left ${
                       isActive
@@ -680,7 +714,7 @@ export const Header: React.FC<HeaderProps> = ({
             <div
               className="hidden sm:flex items-center text-[11px] font-mono text-slate-300 bg-[#0B1433]/65 border border-white/10 rounded-lg p-0.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
               role="group"
-              aria-label="Pilih Bahasa"
+              aria-label={isId ? 'Pilih Bahasa' : 'Select Language'}
             >
               <button
                 type="button"
@@ -719,7 +753,7 @@ export const Header: React.FC<HeaderProps> = ({
                   : ''
               }`}
             >
-              <span>Consultation</span>
+              <span>{isId ? 'Konsultasi' : 'Consultation'}</span>
               <ArrowRight
                 className="w-4 h-4 shrink-0 transition-transform duration-200 group-hover/cta:translate-x-0.5"
                 aria-hidden="true"
@@ -731,7 +765,15 @@ export const Header: React.FC<HeaderProps> = ({
               type="button"
               onClick={() => setMobileMenuOpen((prev) => !prev)}
               className="lg:hidden min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg flex items-center justify-center border border-[#38BDF8]/25 bg-[#0B1433]/65 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] hover:bg-[#2563EB]/30 hover:border-[#38BDF8]/60 transition-colors cursor-pointer shrink-0"
-              aria-label={mobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+              aria-label={
+                mobileMenuOpen
+                  ? isId
+                    ? 'Tutup menu navigasi'
+                    : 'Close navigation menu'
+                  : isId
+                    ? 'Buka menu navigasi'
+                    : 'Open navigation menu'
+              }
               aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? (
@@ -779,11 +821,12 @@ export const Header: React.FC<HeaderProps> = ({
         {/* Mobile & Tablet Drawer Navigation */}
         {mobileMenuOpen && (
           <div className="lg:hidden bg-gradient-to-b from-[#172554] to-[#0B1433] border-t border-white/10 px-4 sm:px-5 py-4 space-y-4 shadow-2xl max-h-[calc(100dvh-4.5rem)] overflow-y-auto overscroll-contain">
-            <nav className="flex flex-col gap-1.5" aria-label="Navigasi Mobile">
+            <nav className="flex flex-col gap-1.5" aria-label={isId ? 'Navigasi Mobile' : 'Mobile Navigation'}>
               {NAV_ITEMS.map((item) => {
                 const isActive = activeNav === item.id;
                 const hasChildren = Boolean(item.children && item.children.length > 0);
                 const isExpanded = Boolean(mobileExpanded[item.id]);
+                const displayLabel = isId ? item.labelId : item.labelEn;
 
                 if (hasChildren && item.children) {
                   return (
@@ -801,7 +844,7 @@ export const Header: React.FC<HeaderProps> = ({
                             : 'text-slate-100 hover:text-[#60A5FA] hover:bg-white/8 font-medium'
                         }`}
                       >
-                        <span className="min-w-0 truncate">{item.label}</span>
+                        <span className="min-w-0 truncate">{displayLabel}</span>
                         <ChevronDown
                           className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                             isExpanded ? 'rotate-180 text-[#60A5FA]' : 'rotate-0 text-slate-400'
@@ -831,10 +874,10 @@ export const Header: React.FC<HeaderProps> = ({
                               >
                                 <div className="min-w-0 flex-1">
                                   <div className="text-[13px] font-semibold leading-snug">
-                                    {child.label}
+                                    {isId ? child.labelId : child.label}
                                   </div>
                                   <div className="text-[11px] text-slate-300/85 mt-0.5 leading-snug">
-                                    {child.description}
+                                    {isId ? child.description : child.descriptionEn}
                                   </div>
                                 </div>
                                 <ChevronRight
@@ -864,7 +907,7 @@ export const Header: React.FC<HeaderProps> = ({
                         : 'text-slate-100 hover:text-[#60A5FA] hover:bg-white/8 font-medium'
                     }`}
                   >
-                    <span className="min-w-0 truncate">{item.label}</span>
+                    <span className="min-w-0 truncate">{displayLabel}</span>
                     <ChevronRight
                       className={`w-4 h-4 shrink-0 ${
                         isActive ? 'text-[#60A5FA]' : 'text-slate-400'
@@ -883,12 +926,12 @@ export const Header: React.FC<HeaderProps> = ({
                 aria-current={activeNav === 'consultation' ? 'page' : undefined}
                 className="w-full min-h-[48px] inline-flex items-center justify-center gap-2 py-3 px-4 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white text-sm font-semibold transition-colors shadow-sm"
               >
-                <span>Consultation</span>
+                <span>{isId ? 'Konsultasi' : 'Consultation'}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
 
               <div className="flex items-center justify-between gap-3 pt-1">
-                <span className="text-xs text-slate-300">Bahasa / Language</span>
+                <span className="text-xs text-slate-300">{isId ? 'Bahasa' : 'Language'}</span>
                 <div className="flex items-center gap-1.5 text-xs font-mono text-slate-300">
                   <button
                     type="button"

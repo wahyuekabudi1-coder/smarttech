@@ -17,42 +17,51 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
   asPage = false,
 }) => {
   const t = translations[currentLang];
+  const isId = currentLang === 'id';
   const HeadingTag = asPage ? 'h1' : 'h2';
 
   const projects = [
     {
       key: 'omnicommerce',
-      tag: 'E-Commerce Platform',
+      tag: isId ? 'Platform E-Commerce' : 'E-Commerce Platform',
       title: 'OmniCommerce Engine',
-      desc: 'Platform retail multi-channel dengan pencarian sub-detik dan sinkronisasi pembayaran otomatis.',
-      stat: 'Latency < 85ms',
+      desc: isId
+        ? 'Platform retail multi-channel dengan pencarian sub-detik dan sinkronisasi pembayaran otomatis.'
+        : 'Multi-channel retail platform with sub-second catalog search and automated payment synchronization.',
+      stat: isId ? 'Latensi < 85ms' : 'Latency < 85ms',
       image:
         'https://lh3.googleusercontent.com/aida-public/AB6AXuA3wyt7kB-1v5b3v1mfAKHLdomzey2Fn1xoIL9SzxrffvCStZaaA2yH41k8JsyV43jvpAwDfgqUgi1hJmhqM5InAdGnlEYz7Kj1Yu0uT-WhYhBrnxFBCjkiym0a-bR7VQjhYxIf0ObBi2P5L2ifF0DWBzXIzfV0QlAqeswW21uaP7eF67yvnwfkcmuoUWZY5VNgmmeY4BATSuegv4CmkRggV9BCc4yLU0Ft0HOmvYWMVZZmSwJ6no1q_A',
     },
     {
       key: 'healthflow',
-      tag: 'Booking & Telemedisin',
+      tag: isId ? 'Booking & Telemedisin' : 'Booking & Telemedicine',
       title: 'HealthFlow Clinic',
-      desc: 'Sistem reservasi dokter realtime, rekam medis terenkripsi, dan reminder otomatis WhatsApp.',
-      stat: 'Keamanan Data AES-256',
+      desc: isId
+        ? 'Sistem reservasi dokter realtime, rekam medis terenkripsi, dan pengingat otomatis WhatsApp.'
+        : 'Real-time doctor appointment scheduling, encrypted medical records, and automated WhatsApp reminders.',
+      stat: isId ? 'Keamanan Data AES-256' : 'AES-256 Data Security',
       image:
         'https://lh3.googleusercontent.com/aida-public/AB6AXuCR1s_50ZOIaQ4ikDh3-DeJSyHsF1MmLo9rsQW_6bywacWszsuk-5DKlhGyBkCr0Vf-vELOXWZdt0QLrwc43wkuZBqp937-twzbx46wETQ0xSRe1Nml6b4jkacrSUha8-h4x5_jUT54_y8uiuaEhDcQRaDVuP-KFDfFX-x_ISxilTggp2YV9l--jg0PXrCzH6nKB5b377gY8_1jdpACkEJiGc143ptvquCgj_L7MBg-xHpUBLh1ar-VnA',
     },
     {
       key: 'logix',
-      tag: 'Aplikasi Bisnis / ERP',
+      tag: isId ? 'Aplikasi Bisnis / ERP' : 'Business Application / ERP',
       title: 'Logix ERP Core',
-      desc: 'Sistem manajemen supply chain dan inventaris multi-gudang dengan kontrol akses ketat (RBAC).',
-      stat: 'Multi-Warehouse Sync',
+      desc: isId
+        ? 'Sistem manajemen rantai pasok dan inventaris multi-gudang dengan kontrol akses ketat (RBAC).'
+        : 'Supply chain and multi-warehouse inventory management platform with strict role-based access control (RBAC).',
+      stat: isId ? 'Sinkronisasi Multi-Gudang' : 'Multi-Warehouse Sync',
       image:
         'https://lh3.googleusercontent.com/aida-public/AB6AXuDg5FFLn9LJ2gFk9MvTa2ssf8qViQBczvAs4QSfbsuWrPYR1eFrp-m6CeKuepcpAJDqkrGXWOlRzoy1SJtVupkYYX9fZ2k6-K3KRzDH_N7WDbIzDA3hhvw-chY7fmFDypnMBISgB8bSHRKsVnmEvJTryuaYBKg_oaVapKhZfMj7KEteiGT7ie6IKHDhqbu0oTjDtWyErrfDHTBvP2kK5daQH4xhXJZinCVtYjQuOYiCZTn7Jc8UdSz6PA',
     },
     {
       key: 'finpay',
-      tag: 'Fintech Infrastructure',
+      tag: isId ? 'Infrastruktur Fintech' : 'Fintech Infrastructure',
       title: 'FinPay Gateway Portal',
-      desc: 'Portal rekonsiliasi transaksi pembayaran otomatis dengan integrasi perbankan & webhook aman.',
-      stat: 'Zero-Loss Ledger',
+      desc: isId
+        ? 'Portal rekonsiliasi transaksi pembayaran otomatis dengan integrasi perbankan & webhook aman.'
+        : 'Automated payment reconciliation portal with direct banking integrations and verified webhook security.',
+      stat: isId ? 'Buku Besar Zero-Loss' : 'Zero-Loss Ledger',
       image: '/screen.png',
     },
   ];
@@ -74,7 +83,9 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
             </p>
           </div>
           <span className="font-mono text-xs text-neutral-muted">
-            Semua proyek disertai source code &amp; dokumentasi
+            {isId
+              ? 'Semua proyek disertai source code & dokumentasi'
+              : 'All projects include full source code & documentation'}
           </span>
         </div>
 
@@ -104,7 +115,11 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                     )}
                     <img
                       src={resolved?.fallbackSrc || effectiveSrc}
-                      alt={`${p.title} — ${p.tag} oleh Smart Tech Digital Indonesia`}
+                      alt={
+                        isId
+                          ? `${p.title} — ${p.tag} oleh Smart Tech Digital Indonesia`
+                          : `${p.title} — ${p.tag} by Smart Tech Digital Indonesia`
+                      }
                       loading="lazy"
                       decoding="async"
                       className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
@@ -141,7 +156,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                     onClick={() => onOpenProject(p.key)}
                     className="min-h-[44px] inline-flex items-center gap-1.5 text-xs font-mono text-navy hover:text-blue font-semibold cursor-pointer"
                   >
-                    <span>{t.btn_view_project}</span>
+                    <span>{t.portfolio_btn}</span>
                     <span className="material-symbols-outlined text-sm shrink-0">open_in_new</span>
                   </button>
                 </div>

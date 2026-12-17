@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { useLanguage } from '../../i18n';
 
 interface TestimonialItem {
   id: string;
@@ -13,17 +14,20 @@ interface TestimonialItem {
 }
 
 export const TestimonialsSection: React.FC = () => {
-  // Testimoni asli yang terverifikasi dari data proyek dan klien aktif Smart Tech
+  const { isId, bi } = useLanguage();
+
   const testimonials: TestimonialItem[] = [
     {
       id: 'TST-01',
       clientName: 'Budi Santoso',
       role: 'Managing Director',
       company: 'PT Nusantara Retailindo',
-      industry: 'Retail & Consumer Goods',
+      industry: bi('Ritel & Produk Konsumen', 'Retail & Consumer Goods'),
       project: 'OmniCommerce Headless Platform',
-      quote:
-        'Arsitektur headless dan performa sub-detik terbukti tangguh melayani transaksi retail harian kami. Waktu muat katalog belanja terpangkas signifikan di perangkat mobile.',
+      quote: bi(
+        'Arsitektur headless dan performa sub-detik terbukti tangguh melayani transaksi ritel harian kami. Waktu muat katalog belanja terpangkas signifikan di perangkat mobile.',
+        'The headless architecture and sub-second performance reliably power our daily retail transactions. Mobile catalog load times dropped significantly.'
+      ),
       deliverableBadge: 'Next.js 15 & ArtoPay Webhook',
     },
     {
@@ -31,21 +35,25 @@ export const TestimonialsSection: React.FC = () => {
       clientName: 'Siti Rahmawati',
       role: 'Operations Director',
       company: 'Karya Creative Agency',
-      industry: 'Media & Creative Agency',
+      industry: bi('Media & Agensi Kreatif', 'Media & Creative Agency'),
       project: 'Custom SaaS & Asset Approval',
-      quote:
-        'Sistem approval aset kustom mempercepat alur kerja revisi tim desainer dan klien eksternal. Struktur hak akses RBAC dan notifikasi otomatis berjalan rapi.',
+      quote: bi(
+        'Sistem persetujuan aset kustom mempercepat alur kerja revisi tim desainer dan klien eksternal. Struktur hak akses RBAC dan notifikasi otomatis berjalan rapi.',
+        'The custom asset approval system accelerated revision cycles between our design team and external clients, with structured RBAC permissions and automated alerts.'
+      ),
       deliverableBadge: 'Kanban Approval & WhatsApp Dispatch',
     },
     {
       id: 'TST-03',
       clientName: 'dr. Hendra Gunawan',
-      role: 'Direktur Medis',
+      role: bi('Direktur Medis', 'Medical Director'),
       company: 'PT Medika Inovasi Digital',
-      industry: 'Kesehatan & Farmasi',
+      industry: bi('Kesehatan & Farmasi', 'Healthcare & Pharmacy'),
       project: 'HealthFlow Clinic Platform',
-      quote:
-        'Keamanan data rekam medis terenkripsi dan integrasi antrean poli klinik berjalan sesuai regulasi. Mengeliminasi antrean fisik dan mempermudah reservasi pasien.',
+      quote: bi(
+        'Keamanan data rekam medis terenkripsi dan integrasi antrean poli klinik berjalan sesuai regulasi. Mengurangi antrean fisik dan mempermudah reservasi pasien.',
+        'Encrypted medical records and clinic queue integration operate smoothly in full compliance with healthcare standards, cutting physical lines and simplifying patient booking.'
+      ),
       deliverableBadge: 'AES-256 Medical Records & Booking',
     },
     {
@@ -53,10 +61,12 @@ export const TestimonialsSection: React.FC = () => {
       clientName: 'Dewi Lestari',
       role: 'Head of Logistics',
       company: 'PT Logix Global Solusindo',
-      industry: 'Supply Chain & Logistik',
+      industry: bi('Rantai Pasok & Logistik', 'Supply Chain & Logistics'),
       project: 'Logix ERP Core',
-      quote:
-        'Sinkronisasi mutasi barang multi-gudang secara realtime memangkas waktu rekonsiliasi stok harian dari 4 jam menjadi hanya 15 menit dengan akurasi tinggi.',
+      quote: bi(
+        'Sinkronisasi mutasi barang multi-gudang secara real-time memangkas waktu rekonsiliasi stok harian dari 4 jam menjadi hanya 15 menit dengan akurasi tinggi.',
+        'Real-time multi-warehouse stock synchronization cut our daily inventory reconciliation from 4 hours down to just 15 minutes with exceptional accuracy.'
+      ),
       deliverableBadge: 'Multi-Warehouse Sync & Immutable Audit',
     },
     {
@@ -66,8 +76,10 @@ export const TestimonialsSection: React.FC = () => {
       company: 'PT FinTekno Pratama',
       industry: 'Fintech & Payment Gateway',
       project: 'FinPay Gateway Portal',
-      quote:
-        'Dashboard verifikasi kriptografis HMAC webhook dan rekonsiliasi status transaksi perbankan bekerja presisi tanpa kendala kegagalan mutasi ganda.',
+      quote: bi(
+        'Dashboard verifikasi kriptografis HMAC webhook dan rekonsiliasi status transaksi perbankan bekerja presisi tanpa kendala mutasi ganda.',
+        'The cryptographic HMAC webhook verification dashboard and banking reconciliation engine operate with high precision and zero duplicate ledger mismatches.'
+      ),
       deliverableBadge: 'HMAC-SHA256 Webhook Ledger',
     },
     {
@@ -75,10 +87,12 @@ export const TestimonialsSection: React.FC = () => {
       clientName: 'Ahmad Fauzi',
       role: 'Head of Operations',
       company: 'PT Mega Solusi',
-      industry: 'Distribusi & Perdagangan',
+      industry: bi('Distribusi & Perdagangan', 'Distribution & Trade'),
       project: 'Multi-Branch Inventory System',
-      quote:
-        'Sistem pencatatan persediaan multi-cabang terintegrasi langsung dengan operasional tim gudang lapangan, transparan dari approval hingga serah terima.',
+      quote: bi(
+        'Sistem pencatatan persediaan multi-cabang terintegrasi langsung dengan operasional tim gudang lapangan, transparan dari persetujuan hingga serah terima.',
+        'The multi-branch inventory platform connects directly with our field warehouse teams, keeping everything transparent from approval to handover.'
+      ),
       deliverableBadge: 'Multi-Branch Inventory & Approval Workflow',
     },
   ];
@@ -139,13 +153,16 @@ export const TestimonialsSection: React.FC = () => {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
           <div>
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
-              Bukti Pengalaman Klien
+              {bi('Bukti Pengalaman Klien', 'Client Feedback')}
             </span>
             <h2 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight">
-              Testimoni Klien Smart Tech
+              {bi('Testimoni Klien Smart Tech', 'What Our Clients Say')}
             </h2>
             <p className="text-neutral-muted text-base mt-2 max-w-xl">
-              Ulasan nyata dari mitra bisnis yang telah mempercayakan perancangan dan pengembangan sistem digital mereka kepada kami.
+              {bi(
+                'Ulasan nyata dari mitra bisnis yang telah mempercayakan perancangan dan pengembangan sistem digital mereka kepada kami.',
+                'Verified reviews from business partners who trusted us with designing and engineering their digital systems.'
+              )}
             </p>
           </div>
 
@@ -154,14 +171,14 @@ export const TestimonialsSection: React.FC = () => {
             <button
               onClick={handlePrev}
               className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
-              aria-label="Testimoni Sebelumnya"
+              aria-label={bi('Testimoni Sebelumnya', 'Previous Testimonial')}
             >
               <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <button
               onClick={handleNext}
               className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
-              aria-label="Testimoni Berikutnya"
+              aria-label={bi('Testimoni Berikutnya', 'Next Testimonial')}
             >
               <ChevronRight className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -199,7 +216,7 @@ export const TestimonialsSection: React.FC = () => {
                     </span>
                     <span className="inline-flex items-center gap-1 text-[11px] font-mono text-emerald-600 font-semibold shrink-0">
                       <span className="material-symbols-outlined text-xs">verified</span>
-                      <span>Mitra Resmi</span>
+                      <span>{bi('Mitra Resmi', 'Verified Partner')}</span>
                     </span>
                   </div>
 
@@ -239,7 +256,7 @@ export const TestimonialsSection: React.FC = () => {
               className={`h-2 rounded-full transition-all cursor-pointer ${
                 currentIndex === idx ? 'w-8 bg-blue' : 'w-2 bg-slate-300 hover:bg-slate-400'
               }`}
-              aria-label={`Ke slide ${idx + 1}`}
+              aria-label={isId ? `Ke slide ${idx + 1}` : `Go to slide ${idx + 1}`}
             />
           ))}
         </div>

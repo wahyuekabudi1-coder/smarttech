@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
-import { type Language } from '../../i18n';
+import { type Language, useLanguage } from '../../i18n';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
 
 interface AboutSectionProps {
@@ -16,8 +16,11 @@ const CORE_EXPERTISE = [
     id: 'web' as const,
     index: '01',
     title: 'Website & Software Development',
+    titleId: 'Pengembangan Website & Perangkat Lunak',
     description:
       'Professional websites and custom software solutions designed to improve business operations, digital presence, and customer experience.',
+    descriptionId:
+      'Website profesional dan perangkat lunak kustom yang dirancang untuk meningkatkan efisiensi operasional, kehadiran digital, serta pengalaman pelanggan bisnis Anda.',
     focus: [
       'Corporate Website',
       'E-Commerce',
@@ -26,7 +29,16 @@ const CORE_EXPERTISE = [
       'Admin Dashboard',
       'API Integration',
     ],
+    focusId: [
+      'Website Perusahaan',
+      'E-Commerce',
+      'Aplikasi Web Kustom',
+      'Sistem Manajemen Bisnis',
+      'Dashboard Admin',
+      'Integrasi API',
+    ],
     ctaLabel: 'Explore Website Development',
+    ctaLabelId: 'Jelajahi Pengembangan Website',
     href: '/services/website-development',
     accentColor: '#2F70F2',
   },
@@ -34,8 +46,11 @@ const CORE_EXPERTISE = [
     id: 'mobile' as const,
     index: '02',
     title: 'Mobile Application Development',
+    titleId: 'Pengembangan Aplikasi Mobile',
     description:
       'Custom Android and iOS applications built to connect businesses with their customers through scalable and reliable digital experiences.',
+    descriptionId:
+      'Aplikasi Android dan iOS kustom yang menghubungkan bisnis dengan pelanggan melalui pengalaman digital yang andal dan mudah dikembangkan.',
     focus: [
       'Android Application',
       'iOS Application',
@@ -44,7 +59,16 @@ const CORE_EXPERTISE = [
       'Backend & Database',
       'App Deployment',
     ],
+    focusId: [
+      'Aplikasi Android',
+      'Aplikasi iOS',
+      'Pengembangan Cross-Platform',
+      'Desain UI/UX',
+      'Backend & Basis Data',
+      'Publikasi Aplikasi',
+    ],
     ctaLabel: 'Explore Mobile Development',
+    ctaLabelId: 'Jelajahi Aplikasi Mobile',
     href: '/services/mobile-application-development',
     accentColor: '#00AEB0',
   },
@@ -52,8 +76,11 @@ const CORE_EXPERTISE = [
     id: 'marketing' as const,
     index: '03',
     title: 'Digital Marketing',
+    titleId: 'Digital Marketing',
     description:
       'Strategic digital marketing and advertising management designed to improve brand visibility, reach relevant audiences, and generate business opportunities.',
+    descriptionId:
+      'Strategi pemasaran digital dan pengelolaan iklan terstruktur untuk meningkatkan visibilitas merek, menjangkau audiens potensial, dan membuka peluang bisnis baru.',
     focus: [
       'Google Ads Management',
       'Search Advertising',
@@ -62,7 +89,16 @@ const CORE_EXPERTISE = [
       'SEO Strategy',
       'Campaign Optimization',
     ],
+    focusId: [
+      'Manajemen Google Ads',
+      'Iklan Pencarian (Search Ads)',
+      'Iklan Display',
+      'Iklan YouTube',
+      'Strategi SEO',
+      'Optimasi Kampanye',
+    ],
     ctaLabel: 'Explore Digital Marketing',
+    ctaLabelId: 'Jelajahi Digital Marketing',
     href: '/services/digital-marketing',
     accentColor: '#2F70F2',
   },
@@ -72,26 +108,38 @@ const APPROACH_PRINCIPLES = [
   {
     number: '01',
     title: 'Business Understanding',
+    titleId: 'Pemahaman Bisnis',
     description:
       'Memahami tujuan, kebutuhan, tantangan, dan proses bisnis klien sebelum menentukan solusi.',
+    descriptionEn:
+      'Understanding your business goals, challenges, and operational workflows before architecting any technical solution.',
   },
   {
     number: '02',
     title: 'Strategic Planning',
+    titleId: 'Perencanaan Strategis',
     description:
       'Menyusun pendekatan dan ruang lingkup pekerjaan yang sesuai dengan kebutuhan proyek.',
+    descriptionEn:
+      'Structuring a clear technical roadmap and project scope aligned with your real business priorities.',
   },
   {
     number: '03',
     title: 'Quality Development',
+    titleId: 'Pengembangan Berkualitas',
     description:
       'Mengutamakan kualitas desain, struktur sistem, performa, keamanan, dan pengalaman pengguna.',
+    descriptionEn:
+      'Prioritizing clean architecture, UI/UX craftsmanship, speed, security, and long-term maintainability.',
   },
   {
     number: '04',
     title: 'Continuous Improvement',
+    titleId: 'Peningkatan Berkelanjutan',
     description:
       'Mendorong pengembangan berkelanjutan melalui evaluasi, dukungan teknis, dan peningkatan solusi sesuai kesepakatan.',
+    descriptionEn:
+      'Supporting sustained digital growth through ongoing evaluation, technical support, and iterative enhancements.',
   },
 ];
 
@@ -99,44 +147,65 @@ const WORKING_PROCESS = [
   {
     step: '01',
     title: 'Discovery & Consultation',
+    titleId: 'Discovery & Konsultasi',
     description:
       'Menggali konteks bisnis, target pengguna, serta permasalahan utama yang ingin diselesaikan melalui teknologi.',
+    descriptionEn:
+      'Exploring your business context, target audience, and core operational challenges to solve through technology.',
   },
   {
     step: '02',
     title: 'Requirement Analysis',
+    titleId: 'Analisis Kebutuhan',
     description:
       'Memetakan kebutuhan fungsional, alur operasional, integrasi sistem, dan batasan teknis secara rinci.',
+    descriptionEn:
+      'Mapping functional requirements, operational workflows, system integrations, and technical specifications in detail.',
   },
   {
     step: '03',
     title: 'Strategy & Planning',
+    titleId: 'Strategi & Perencanaan',
     description:
       'Menyusun arsitektur solusi, struktur ruang lingkup pekerjaan, serta tahapan pengerjaan yang terukur.',
+    descriptionEn:
+      'Defining solution architecture, project deliverables, milestones, and a realistic execution plan.',
   },
   {
     step: '04',
     title: 'Design & Development',
+    titleId: 'Desain & Pengembangan',
     description:
       'Merancang antarmuka profesional sekaligus mengembangkan sistem website, aplikasi mobile, atau struktur kampanye secara terstandar.',
+    descriptionEn:
+      'Designing intuitive interfaces while engineering websites, mobile applications, or structured digital campaigns.',
   },
   {
     step: '05',
     title: 'Testing & Quality Assurance',
+    titleId: 'Pengujian & Quality Assurance',
     description:
       'Melakukan pengujian fungsional, keamanan akses, stabilitas performa, dan kesesuaian tampilan lintas perangkat.',
+    descriptionEn:
+      'Validating core functionality, access security, performance stability, and responsiveness across devices.',
   },
   {
     step: '06',
     title: 'Deployment & Delivery',
+    titleId: 'Deployment & Serah Terima',
     description:
       'Menyiapkan lingkungan produksi, publikasi aplikasi atau peluncuran sistem, disertai dokumentasi dan serah terima terstruktur.',
+    descriptionEn:
+      'Preparing production environments, publishing apps or launching web systems, with structured documentation and handover.',
   },
   {
     step: '07',
     title: 'Support & Improvement',
+    titleId: 'Dukungan & Pengembangan Lanjutan',
     description:
       'Memberikan pendampingan pasca-rilis, evaluasi berkala, serta pengembangan lanjutan sesuai kesepakatan layanan.',
+    descriptionEn:
+      'Providing post-launch support, periodic evaluations, and continuous enhancements per service agreement.',
   },
 ];
 
@@ -144,48 +213,76 @@ const WHY_CHOOSE_REASONS = [
   {
     number: '01',
     title: 'Integrated Digital Capabilities',
+    titleId: 'Kapabilitas Digital Terpadu',
     description:
       'Menyatukan pengembangan website, aplikasi mobile Android & iOS, serta manajemen digital marketing dalam satu visi teknologi yang saling mendukung.',
+    descriptionEn:
+      'Unifying web development, Android & iOS mobile apps, and digital marketing under one cohesive technology vision.',
   },
   {
     number: '02',
     title: 'Business-Oriented Solutions',
+    titleId: 'Solusi Berorientasi Bisnis',
     description:
       'Setiap arsitektur sistem dan strategi pemasaran dirancang berangkat dari kebutuhan operasional dan arah pertumbuhan bisnis klien.',
+    descriptionEn:
+      'Every system architecture and marketing strategy is engineered around practical operational needs and sustainable growth.',
   },
   {
     number: '03',
     title: 'Custom Development Approach',
+    titleId: 'Pendekatan Pengembangan Kustom',
     description:
       'Solusi disusun sesuai alur kerja, struktur data, dan karakter masing-masing perusahaan, bukan dipaksakan ke dalam pola seragam.',
+    descriptionEn:
+      'Solutions are built around your company workflows, data models, and brand identity rather than rigid templates.',
   },
   {
     number: '04',
     title: 'Professional UI/UX Focus',
+    titleId: 'Fokus UI/UX Profesional',
     description:
       'Memprioritaskan kejelasan navigasi, hierarki informasi, dan kenyamanan interaksi agar produk digital mudah diadopsi oleh pengguna.',
+    descriptionEn:
+      'Prioritizing clear navigation, strong information hierarchy, and effortless usability for rapid user adoption.',
   },
   {
     number: '05',
     title: 'Scalable Technology Solutions',
+    titleId: 'Solusi Teknologi yang Skalabel',
     description:
       'Struktur kode, database, dan integrasi API disiapkan secara modular agar sistem siap berkembang mengikuti ekspansi bisnis.',
+    descriptionEn:
+      'Modular codebases, structured databases, and clean API integrations prepared to scale alongside your expansion.',
   },
   {
     number: '06',
     title: 'Transparent Project Scope',
+    titleId: 'Ruang Lingkup Proyek Transparan',
     description:
       'Ruang lingkup pekerjaan, deliverables, batas tanggung jawab, dan komponen biaya disepakati secara terbuka sejak tahap awal.',
+    descriptionEn:
+      'Deliverables, responsibilities, and investment components are clearly agreed upon upfront with zero hidden terms.',
   },
   {
     number: '07',
     title: 'Dedicated Project Communication',
+    titleId: 'Komunikasi Proyek yang Terarah',
     description:
       'Komunikasi proyek dilakukan secara terarah dan terdokumentasi di setiap tahap untuk menjaga keselarasan antara tim teknis dan pemangku kepentingan bisnis.',
+    descriptionEn:
+      'Structured, documented communication at every milestone keeps technical teams and business stakeholders aligned.',
   },
 ];
 
-export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigate }) => {
+export const AboutSection: React.FC<AboutSectionProps> = ({
+  currentLang: propLang,
+  onConsult,
+  onNavigate,
+}) => {
+  const { lang: contextLang } = useLanguage();
+  const activeLang = propLang ?? contextLang;
+  const isId = activeLang === 'id';
   const [activeLayer, setActiveLayer] = useState<EcosystemLayer>('web');
   const [activeProcessIndex, setActiveProcessIndex] = useState<number>(0);
 
@@ -236,8 +333,8 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
         <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 lg:pt-14 lg:pb-28">
           <PageBreadcrumb
             items={[
-              { label: 'Home', href: '/' },
-              { label: 'About Us' },
+              { label: isId ? 'Beranda' : 'Home', href: '/' },
+              { label: isId ? 'Tentang Kami' : 'About Us' },
             ]}
             onNavigate={handleNavigate}
             variant="dark"
@@ -247,20 +344,28 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
             {/* Left: Corporate Narrative & CTAs */}
             <div className="lg:col-span-6 space-y-6">
               <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
-                ABOUT SMART TECH
+                {isId ? 'TENTANG SMART TECH' : 'ABOUT SMART TECH'}
               </p>
               <h1 className="type-hero text-white">
-                Building Digital Solutions That Move Businesses Forward.
+                {isId
+                  ? 'Membangun Solusi Digital yang Mendorong Kemajuan Bisnis.'
+                  : 'Building Digital Solutions That Move Businesses Forward.'}
               </h1>
               <p className="text-base sm:text-lg text-white/85 leading-relaxed max-w-xl">
-                Smart Tech Digital Indonesia is a technology and digital solutions company focused on helping businesses grow through innovative software development, mobile applications, and strategic digital marketing.
+                {isId
+                  ? 'Smart Tech Digital Indonesia adalah perusahaan teknologi dan solusi digital yang berfokus membantu pertumbuhan bisnis melalui pengembangan perangkat lunak inovatif, aplikasi mobile, dan pemasaran digital yang strategis.'
+                  : 'Smart Tech Digital Indonesia is a technology and digital solutions company focused on helping businesses grow through innovative software development, mobile applications, and strategic digital marketing.'}
               </p>
 
               {/* Unboxed corporate business line summary */}
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-white/75 pt-1">
-                <span>Website &amp; Software Development</span>
+                <span>
+                  {isId ? 'Pengembangan Website & Perangkat Lunak' : 'Website & Software Development'}
+                </span>
                 <span aria-hidden="true" className="text-[#00D2D3]">·</span>
-                <span>Mobile Application Development</span>
+                <span>
+                  {isId ? 'Pengembangan Aplikasi Mobile' : 'Mobile Application Development'}
+                </span>
                 <span aria-hidden="true" className="text-[#00D2D3]">·</span>
                 <span>Digital Marketing</span>
               </div>
@@ -274,7 +379,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   }}
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
                 >
-                  <span>Explore Our Services</span>
+                  <span>{isId ? 'Jelajahi Layanan Kami' : 'Explore Our Services'}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
                 <a
@@ -285,7 +390,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   }}
                   className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                 >
-                  <span>Contact Our Team</span>
+                  <span>{isId ? 'Hubungi Tim Kami' : 'Contact Our Team'}</span>
                 </a>
               </div>
             </div>
@@ -296,18 +401,18 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 {/* Interactive layer switcher */}
                 <div className="flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3 pb-4 mb-5 border-b border-white/10">
                   <span className="text-xs font-medium text-white/75">
-                    Smart Tech Digital Ecosystem
+                    {isId ? 'Ekosistem Digital Smart Tech' : 'Smart Tech Digital Ecosystem'}
                   </span>
                   <div
                     role="tablist"
-                    aria-label="Digital ecosystem views"
+                    aria-label={isId ? 'Tampilan ekosistem digital' : 'Digital ecosystem views'}
                     className="grid grid-cols-3 sm:inline-flex items-center gap-1 p-1 rounded-lg bg-white/10 w-full sm:w-auto"
                   >
                     {(
                       [
-                        { id: 'web', label: 'Web & Systems' },
-                        { id: 'mobile', label: 'Mobile Apps' },
-                        { id: 'marketing', label: 'Digital Growth' },
+                        { id: 'web', label: isId ? 'Web & Sistem' : 'Web & Systems' },
+                        { id: 'mobile', label: isId ? 'Aplikasi Mobile' : 'Mobile Apps' },
+                        { id: 'marketing', label: isId ? 'Pertumbuhan Digital' : 'Digital Growth' },
                       ] as const
                     ).map((tab) => {
                       const isSelected = activeLayer === tab.id;
@@ -474,11 +579,17 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 <div className="mt-4 pt-3.5 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
                   <span className="text-white/80">
                     {activeLayer === 'web' &&
-                      'Corporate websites, e-commerce platforms, admin dashboards, and custom web software.'}
+                      (isId
+                        ? 'Website perusahaan, platform e-commerce, dashboard admin, dan aplikasi web kustom.'
+                        : 'Corporate websites, e-commerce platforms, admin dashboards, and custom web software.')}
                     {activeLayer === 'mobile' &&
-                      'Custom Android & iOS applications integrated with scalable backend services.'}
+                      (isId
+                        ? 'Aplikasi Android & iOS kustom yang terintegrasi dengan layanan backend skalabel.'
+                        : 'Custom Android & iOS applications integrated with scalable backend services.')}
                     {activeLayer === 'marketing' &&
-                      'Structured Google Ads management, SEO strategy, and continuous campaign optimization.'}
+                      (isId
+                        ? 'Manajemen Google Ads terstruktur, strategi SEO, dan optimasi kampanye berkelanjutan.'
+                        : 'Structured Google Ads management, SEO strategy, and continuous campaign optimization.')}
                   </span>
                   <span className="font-mono text-[11px] text-[#00D2D3] shrink-0">
                     Smart Tech Digital Indonesia
@@ -500,23 +611,43 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
               <div>
                 <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2] mb-3">
-                  Company Introduction
+                  {isId ? 'Profil Perusahaan' : 'Company Introduction'}
                 </p>
                 <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
-                  Technology, Strategy &amp; Innovation.
+                  {isId ? (
+                    <>Teknologi, Strategi &amp; Inovasi.</>
+                  ) : (
+                    <>Technology, Strategy &amp; Innovation.</>
+                  )}
                 </h2>
               </div>
 
               <div className="space-y-4 text-[#475569] text-base leading-[1.75] max-w-[65ch]">
-                <p>
-                  At Smart Tech Digital Indonesia, we believe technology should do more than simply support a business — it should create opportunities, improve efficiency, and drive sustainable growth.
-                </p>
-                <p>
-                  We combine technology development, practical business understanding, and digital strategy to deliver solutions aligned with each client&apos;s goals.
-                </p>
-                <p>
-                  From professional websites and custom business applications to mobile platforms and digital advertising, we help businesses navigate their digital transformation with confidence.
-                </p>
+                {isId ? (
+                  <>
+                    <p>
+                      Di Smart Tech Digital Indonesia, kami meyakini bahwa teknologi seharusnya melakukan lebih dari sekadar mendukung operasional — teknologi harus membuka peluang baru, meningkatkan efisiensi, dan mendorong pertumbuhan yang berkelanjutan.
+                    </p>
+                    <p>
+                      Kami memadukan keahlian pengembangan teknologi, pemahaman bisnis yang praktis, dan strategi digital untuk menghadirkan solusi yang selaras dengan tujuan setiap klien.
+                    </p>
+                    <p>
+                      Mulai dari website profesional dan aplikasi bisnis kustom hingga platform mobile dan periklanan digital, kami mendampingi perusahaan menjalani transformasi digital dengan percaya diri.
+                    </p>
+                  </>
+                ) : (
+                  <>
+                    <p>
+                      At Smart Tech Digital Indonesia, we believe technology should do more than simply support a business — it should create opportunities, improve efficiency, and drive sustainable growth.
+                    </p>
+                    <p>
+                      We combine technology development, practical business understanding, and digital strategy to deliver solutions aligned with each client&apos;s goals.
+                    </p>
+                    <p>
+                      From professional websites and custom business applications to mobile platforms and digital advertising, we help businesses navigate their digital transformation with confidence.
+                    </p>
+                  </>
+                )}
               </div>
             </div>
 
@@ -526,14 +657,14 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 <div className="flex items-center justify-between border-b border-slate-200 pb-4">
                   <div>
                     <span className="block font-heading font-bold text-sm text-[#171E24]">
-                      Integrated Business Technology Partner
+                      {isId ? 'Mitra Teknologi Bisnis Terpadu' : 'Integrated Business Technology Partner'}
                     </span>
                     <span className="block text-xs text-slate-500 mt-0.5">
                       Smart Tech Digital Indonesia
                     </span>
                   </div>
                   <span className="font-mono text-xs text-[#2F70F2] font-semibold">
-                    End-to-End Delivery
+                    {isId ? 'Eksekusi Menyeluruh' : 'End-to-End Delivery'}
                   </span>
                 </div>
 
@@ -549,10 +680,12 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                         </div>
                         <div>
                           <span className="block text-sm font-semibold text-[#171E24]">
-                            Web &amp; Custom Software Systems
+                            {isId ? 'Sistem Web & Perangkat Lunak Kustom' : 'Web & Custom Software Systems'}
                           </span>
                           <span className="block text-xs text-slate-500">
-                            Corporate presence, operational systems, dashboards &amp; API integration
+                            {isId
+                              ? 'Website perusahaan, sistem operasional, dashboard & integrasi API'
+                              : 'Corporate presence, operational systems, dashboards & API integration'}
                           </span>
                         </div>
                       </div>
@@ -570,10 +703,12 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                         </div>
                         <div>
                           <span className="block text-sm font-semibold text-[#171E24]">
-                            Mobile Applications (Android &amp; iOS)
+                            {isId ? 'Aplikasi Mobile (Android & iOS)' : 'Mobile Applications (Android & iOS)'}
                           </span>
                           <span className="block text-xs text-slate-500">
-                            Scalable customer &amp; enterprise apps connected to dedicated backends
+                            {isId
+                              ? 'Aplikasi pelanggan & operasional terhubung ke backend terdedikasi'
+                              : 'Scalable customer & enterprise apps connected to dedicated backends'}
                           </span>
                         </div>
                       </div>
@@ -591,10 +726,12 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                         </div>
                         <div>
                           <span className="block text-sm font-semibold text-[#171E24]">
-                            Digital Marketing &amp; Advertising Management
+                            {isId ? 'Digital Marketing & Manajemen Iklan' : 'Digital Marketing & Advertising Management'}
                           </span>
                           <span className="block text-xs text-slate-500">
-                            Google Ads management, search visibility &amp; audience acquisition
+                            {isId
+                              ? 'Pengelolaan Google Ads, visibilitas pencarian & akuisisi audiens'
+                              : 'Google Ads management, search visibility & audience acquisition'}
                           </span>
                         </div>
                       </div>
@@ -606,9 +743,13 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                 {/* Verified official studio collaboration context (no fabricated metrics) */}
                 <div className="pt-4 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                   <span className="font-medium text-[#171E24]">
-                    Malang, Jawa Timur, Indonesia
+                    {isId ? 'Malang, Jawa Timur, Indonesia' : 'Malang, East Java, Indonesia'}
                   </span>
-                  <span>Online &amp; Strategic Business Collaboration Nationwide</span>
+                  <span>
+                    {isId
+                      ? 'Kolaborasi Online & Strategis di Seluruh Indonesia'
+                      : 'Online & Strategic Business Collaboration Nationwide'}
+                  </span>
                 </div>
               </div>
             </div>
@@ -623,13 +764,15 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="max-w-2xl mb-12 lg:mb-14">
             <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2] mb-3">
-              Our Core Expertise
+              {isId ? 'Kompetensi Utama Kami' : 'Our Core Expertise'}
             </p>
             <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight text-balance">
-              What We Do
+              {isId ? 'Apa yang Kami Kerjakan' : 'What We Do'}
             </h2>
             <p className="mt-3 text-base text-[#475569] leading-relaxed">
-              Tiga lini kompetensi inti yang saling melengkapi untuk membantu perusahaan membangun fondasi digital, memperluas jangkauan pelanggan, dan meningkatkan efektivitas operasional.
+              {isId
+                ? 'Tiga lini kompetensi inti yang saling melengkapi untuk membantu perusahaan membangun fondasi digital, memperluas jangkauan pelanggan, dan meningkatkan efektivitas operasional.'
+                : 'Three complementary core practice areas built to strengthen your digital foundation, expand customer reach, and elevate operational efficiency.'}
             </p>
           </div>
 
@@ -663,19 +806,19 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   </div>
 
                   <h3 className="font-heading font-bold text-xl text-[#171E24] tracking-tight leading-snug">
-                    {pillar.title}
+                    {isId ? pillar.titleId : pillar.title}
                   </h3>
                   <p className="mt-3 text-sm text-[#475569] leading-relaxed">
-                    {pillar.description}
+                    {isId ? pillar.descriptionId : pillar.description}
                   </p>
 
                   {/* Capability Focus List */}
                   <div className="mt-6 pt-5 border-t border-slate-100">
                     <span className="block text-xs font-semibold text-[#171E24] mb-3">
-                      Key Capabilities
+                      {isId ? 'Kapabilitas Utama' : 'Key Capabilities'}
                     </span>
                     <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-2">
-                      {pillar.focus.map((item) => (
+                      {(isId ? pillar.focusId : pillar.focus).map((item) => (
                         <li
                           key={item}
                           className="flex items-center gap-2.5 text-sm text-slate-700"
@@ -701,7 +844,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     }}
                     className="w-full min-h-[44px] inline-flex items-center justify-between gap-2 px-4 py-3 rounded-xl bg-[#F0F7FF] hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-left"
                   >
-                    <span>{pillar.ctaLabel}</span>
+                    <span>{isId ? pillar.ctaLabelId : pillar.ctaLabel}</span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                 </div>
@@ -720,13 +863,15 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
             {/* Left Intro */}
             <div className="lg:col-span-4 space-y-4">
               <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2]">
-                Our Approach
+                {isId ? 'Pendekatan Kami' : 'Our Approach'}
               </p>
               <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
-                How We Create Value
+                {isId ? 'Bagaimana Kami Menciptakan Nilai' : 'How We Create Value'}
               </h2>
               <p className="text-base text-[#475569] leading-relaxed">
-                We approach every project with a focus on understanding business needs, selecting the right technology, and delivering solutions that create measurable value.
+                {isId
+                  ? 'Kami menangani setiap proyek dengan fokus memahami kebutuhan bisnis, memilih teknologi yang tepat, serta menghadirkan solusi yang memberikan nilai nyata.'
+                  : 'We approach every project with a focus on understanding business needs, selecting the right technology, and delivering solutions that create measurable value.'}
               </p>
             </div>
 
@@ -741,10 +886,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     {principle.number}.
                   </span>
                   <h3 className="font-heading font-bold text-lg text-[#171E24] tracking-tight">
-                    {principle.title}
+                    {isId ? principle.titleId : principle.title}
                   </h3>
                   <p className="text-sm text-[#475569] leading-relaxed">
-                    {principle.description}
+                    {isId ? principle.description : principle.descriptionEn}
                   </p>
                 </div>
               ))}
@@ -761,17 +906,19 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
           <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6 mb-12">
             <div className="max-w-2xl">
               <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#008E90] mb-3">
-                Our Working Process
+                {isId ? 'Alur Kerja Kami' : 'Our Working Process'}
               </p>
               <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight text-balance">
-                From Ideas to Digital Solutions
+                {isId ? 'Dari Ide Menjadi Solusi Digital' : 'From Ideas to Digital Solutions'}
               </h2>
               <p className="mt-3 text-base text-[#475569] leading-relaxed">
-                Tahapan kerja yang terstruktur dari eksplorasi kebutuhan hingga dukungan pasca-rilis, dengan penjadwalan yang ditetapkan secara realistis sesuai kompleksitas masing-masing proyek.
+                {isId
+                  ? 'Tahapan kerja yang terstruktur dari eksplorasi kebutuhan hingga dukungan pasca-rilis, dengan penjadwalan yang ditetapkan secara realistis sesuai kompleksitas masing-masing proyek.'
+                  : 'A structured workflow from initial discovery to post-launch support, scheduled realistically based on each project complexity.'}
               </p>
             </div>
             <p className="text-xs font-mono text-slate-600 tabular-nums shrink-0">
-              7 Structured Execution Stages
+              {isId ? '7 Tahapan Eksekusi Terstruktur' : '7 Structured Execution Stages'}
             </p>
           </div>
 
@@ -798,7 +945,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     {stage.step}
                   </span>
                   <span className="font-heading font-semibold text-xs leading-snug block">
-                    {stage.title}
+                    {isId ? stage.titleId : stage.title}
                   </span>
                 </button>
               );
@@ -813,17 +960,21 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               </span>
               <div>
                 <h3 className="font-heading font-bold text-lg text-[#171E24]">
-                  {WORKING_PROCESS[activeProcessIndex].title}
+                  {isId
+                    ? WORKING_PROCESS[activeProcessIndex].titleId
+                    : WORKING_PROCESS[activeProcessIndex].title}
                 </h3>
                 <p className="text-sm text-[#475569] mt-1 leading-relaxed max-w-3xl">
-                  {WORKING_PROCESS[activeProcessIndex].description}
+                  {isId
+                    ? WORKING_PROCESS[activeProcessIndex].description
+                    : WORKING_PROCESS[activeProcessIndex].descriptionEn}
                 </p>
               </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
-                aria-label="Previous process stage"
+                aria-label={isId ? 'Tahap proses sebelumnya' : 'Previous process stage'}
                 onClick={() =>
                   setActiveProcessIndex((prev) =>
                     prev === 0 ? WORKING_PROCESS.length - 1 : prev - 1
@@ -835,7 +986,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               </button>
               <button
                 type="button"
-                aria-label="Next process stage"
+                aria-label={isId ? 'Tahap proses berikutnya' : 'Next process stage'}
                 onClick={() =>
                   setActiveProcessIndex((prev) =>
                     prev === WORKING_PROCESS.length - 1 ? 0 : prev + 1
@@ -862,14 +1013,14 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               >
                 <div className="flex items-center justify-between mb-3">
                   <span className="font-mono text-xs font-bold text-[#2F70F2] tabular-nums">
-                    Stage {stage.step}
+                    {isId ? `Tahap ${stage.step}` : `Stage ${stage.step}`}
                   </span>
                 </div>
                 <h3 className="font-heading font-bold text-sm text-[#171E24] leading-snug">
-                  {stage.title}
+                  {isId ? stage.titleId : stage.title}
                 </h3>
                 <p className="mt-2 text-xs text-[#475569] leading-relaxed">
-                  {stage.description}
+                  {isId ? stage.description : stage.descriptionEn}
                 </p>
               </li>
             ))}
@@ -886,19 +1037,23 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
             {/* Left Editorial Column */}
             <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
               <p className="font-mono text-xs font-semibold tracking-[0.18em] text-[#2F70F2]">
-                Why Choose Smart Tech
+                {isId ? 'Mengapa Memilih Smart Tech' : 'Why Choose Smart Tech'}
               </p>
               <h2 className="font-heading font-bold text-3xl sm:text-4xl text-[#171E24] tracking-tight leading-tight text-balance">
-                Why Businesses Choose Smart Tech
+                {isId ? 'Mengapa Bisnis Memilih Smart Tech' : 'Why Businesses Choose Smart Tech'}
               </h2>
               <p className="text-base text-[#475569] leading-relaxed">
-                Kepercayaan klien dibangun melalui kejelasan ruang lingkup, standar rekayasa yang bertanggung jawab, dan keselarasan solusi dengan tujuan bisnis nyata.
+                {isId
+                  ? 'Kepercayaan klien dibangun melalui kejelasan ruang lingkup, standar rekayasa yang bertanggung jawab, dan keselarasan solusi dengan tujuan bisnis nyata.'
+                  : 'Client trust is built on transparent scope, disciplined engineering standards, and digital solutions aligned with real business goals.'}
               </p>
 
               <div className="pt-4 border-t border-slate-200 space-y-2 text-sm text-slate-600">
                 <p className="font-semibold text-[#171E24]">Smart Tech Digital Indonesia</p>
                 <p>
-                  Berkedudukan di Malang, Jawa Timur, melayani kolaborasi proyek secara online maupun pertemuan strategis bagi bisnis di seluruh Indonesia.
+                  {isId
+                    ? 'Berkedudukan di Malang, Jawa Timur, melayani kolaborasi proyek secara online maupun pertemuan strategis bagi bisnis di seluruh Indonesia.'
+                    : 'Headquartered in Malang, East Java, supporting remote collaboration and strategic engagements for businesses across Indonesia and beyond.'}
                 </p>
                 <a
                   href="mailto:halo@smarttech.id"
@@ -924,10 +1079,10 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                   </span>
                   <div className="col-span-10 sm:col-span-11 space-y-1.5">
                     <h3 className="font-heading font-bold text-base sm:text-lg text-[#171E24]">
-                      {reason.title}
+                      {isId ? reason.titleId : reason.title}
                     </h3>
                     <p className="text-sm text-[#475569] leading-relaxed">
-                      {reason.description}
+                      {isId ? reason.description : reason.descriptionEn}
                     </p>
                   </div>
                 </div>
@@ -952,21 +1107,39 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               {/* Left: Commitment Statement */}
               <div className="lg:col-span-7 space-y-6">
                 <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
-                  Our Commitment
+                  {isId ? 'Komitmen Kami' : 'Our Commitment'}
                 </p>
                 <h2 className="font-heading font-bold text-3xl sm:text-4xl text-white tracking-tight leading-tight text-balance">
-                  Committed to Building Better Digital Experiences.
+                  {isId
+                    ? 'Berkomitmen Membangun Pengalaman Digital yang Lebih Baik.'
+                    : 'Committed to Building Better Digital Experiences.'}
                 </h2>
                 <div className="space-y-4 text-sm sm:text-base text-white/85 leading-relaxed max-w-2xl">
-                  <p>
-                    Our commitment is to deliver digital solutions that are thoughtfully designed, carefully developed, and aligned with the needs of every business we work with.
-                  </p>
-                  <p>
-                    We value clear communication, responsible execution, and long-term business relationships.
-                  </p>
-                  <p>
-                    At Smart Tech Digital Indonesia, every project is an opportunity to create meaningful digital progress.
-                  </p>
+                  {isId ? (
+                    <>
+                      <p>
+                        Komitmen kami adalah menghadirkan solusi digital yang dirancang dengan matang, dikembangkan secara teliti, dan selaras dengan kebutuhan setiap bisnis yang bermitra bersama kami.
+                      </p>
+                      <p>
+                        Kami menjunjung komunikasi yang jelas, eksekusi yang bertanggung jawab, serta hubungan kemitraan bisnis jangka panjang.
+                      </p>
+                      <p>
+                        Di Smart Tech Digital Indonesia, setiap proyek adalah peluang untuk menciptakan kemajuan digital yang bermakna.
+                      </p>
+                    </>
+                  ) : (
+                    <>
+                      <p>
+                        Our commitment is to deliver digital solutions that are thoughtfully designed, carefully developed, and aligned with the needs of every business we work with.
+                      </p>
+                      <p>
+                        We value clear communication, responsible execution, and long-term business relationships.
+                      </p>
+                      <p>
+                        At Smart Tech Digital Indonesia, every project is an opportunity to create meaningful digital progress.
+                      </p>
+                    </>
+                  )}
                 </div>
               </div>
 
@@ -974,13 +1147,19 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
               <div className="lg:col-span-5 rounded-2xl bg-white/[0.07] border border-white/15 p-6 sm:p-8 space-y-5 backdrop-blur-sm">
                 <div>
                   <span className="font-mono text-xs text-[#00D2D3] font-semibold block mb-2">
-                    Start a Conversation
+                    {isId ? 'Mulai Diskusi' : 'Start a Conversation'}
                   </span>
                   <h3 className="font-heading font-bold text-xl sm:text-2xl text-white tracking-tight">
-                    Let&apos;s Build Something Great Together.
+                    {isId ? (
+                      <>Mari Membangun Solusi Hebat Bersama.</>
+                    ) : (
+                      <>Let&apos;s Build Something Great Together.</>
+                    )}
                   </h3>
                   <p className="text-xs sm:text-sm text-white/75 mt-2 leading-relaxed">
-                    Diskusikan rencana pengembangan website, aplikasi mobile Android &amp; iOS, atau strategi digital marketing perusahaan Anda bersama tim kami.
+                    {isId
+                      ? 'Diskusikan rencana pengembangan website, aplikasi mobile Android & iOS, atau strategi digital marketing perusahaan Anda bersama tim kami.'
+                      : 'Discuss your website development, Android & iOS mobile app, or digital marketing plans with our team.'}
                   </p>
                 </div>
 
@@ -996,7 +1175,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     }}
                     className="w-full sm:flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
-                    <span>Discuss Your Project</span>
+                    <span>{isId ? 'Diskusikan Proyek Anda' : 'Discuss Your Project'}</span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                   <a
@@ -1007,7 +1186,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({ onConsult, onNavigat
                     }}
                     className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
-                    <span>Contact Us</span>
+                    <span>{isId ? 'Hubungi Kami' : 'Contact Us'}</span>
                   </a>
                 </div>
               </div>

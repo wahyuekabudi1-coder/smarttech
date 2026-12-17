@@ -23,6 +23,7 @@ import type {
   ReferralSettings,
 } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface ReferredLeadItem {
   id: string;
@@ -74,9 +75,6 @@ interface MarketingHubViewProps {
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
 }
 
-const formatIdr = (amount: number): string =>
-  `Rp ${Math.round(Number(amount) || 0).toLocaleString('id-ID')}`;
-
 const getCommissionBadge = (status: CommissionStatus): string => {
   switch (status) {
     case 'Paid':
@@ -97,9 +95,29 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, formatDate, formatCurrency, translateStatus } = useLanguage();
   const [activeTab, setActiveTab] = useState<HubTab>('list');
   const [loading, setLoading] = useState(true);
   const [overview, setOverview] = useState<AdminMarketingOverviewData | null>(null);
+
+  const formatMoney = (amount: number) => formatCurrency(Math.round(Number(amount) || 0));
+
+  const translateCommissionStatus = (status: CommissionStatus | string) => {
+    switch (status) {
+      case 'Pending':
+        return bi('Menunggu', 'Pending');
+      case 'Approved':
+        return bi('Disetujui', 'Approved');
+      case 'Paid':
+        return bi('Dibayar', 'Paid');
+      case 'Cancelled':
+        return bi('Dibatalkan', 'Cancelled');
+      case 'Refunded':
+        return bi('Dikembalikan', 'Refunded');
+      default:
+        return translateStatus(status);
+    }
+  };
 
   // Filters
   const [accountSearch, setAccountSearch] = useState('');
@@ -164,11 +182,15 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
         }
       }
     } catch {
-      onToast('Error', 'Gagal memuat modul Marketing & Referral.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal memuat modul Pemasaran & Referral.', 'Failed to load Marketing & Referral module.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
-  }, [onToast, payMarketingId]);
+  }, [onToast, payMarketingId, bi]);
 
   useEffect(() => {
     loadOverview();
@@ -178,10 +200,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
     try {
       await navigator.clipboard?.writeText(text);
       setCopiedCode(code);
-      onToast('Link Referral Disalin', text);
+      onToast(bi('Tautan Referral Disalin', 'Referral Link Copied'), text);
       setTimeout(() => setCopiedCode(null), 2000);
     } catch {
-      onToast('Link Referral', text, 'info');
+      onToast(bi('Tautan Referral', 'Referral Link'), text, 'info');
     }
   };
 
@@ -243,14 +265,25 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('Berhasil', json.message || 'Akun marketing tersimpan.');
+        onToast(
+          bi('Berhasil', 'Success'),
+          json.message || bi('Akun pemasaran tersimpan.', 'Marketing account saved.')
+        );
         setAccountModalOpen(false);
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Tidak dapat menyimpan akun marketing.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Tidak dapat menyimpan akun pemasaran.', 'Unable to save marketing account.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingAccount(false);
     }
@@ -267,15 +300,25 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
         onToast(
-          nextStatus === 'active' ? 'Akun Diaktifkan' : 'Akun Dinonaktifkan',
+          nextStatus === 'active'
+            ? bi('Akun Diaktifkan', 'Account Activated')
+            : bi('Akun Dinonaktifkan', 'Account Deactivated'),
           `${acc.name} (${acc.referralCode})`
         );
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Tidak dapat mengubah status akun.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Tidak dapat mengubah status akun.', 'Unable to update account status.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Terjadi kendala saat mengubah status akun.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Terjadi kendala saat mengubah status akun.', 'An error occurred while updating account status.'),
+        'error'
+      );
     }
   };
 
@@ -290,13 +333,24 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('Komisi Disetujui', `${comm.id} (${formatIdr(comm.commissionAmount)})`);
+        onToast(
+          bi('Komisi Disetujui', 'Commission Approved'),
+          `${comm.id} (${formatMoney(comm.commissionAmount)})`
+        );
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Gagal menyetujui komisi.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Gagal menyetujui komisi.', 'Failed to approve commission.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menyetujui komisi.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menyetujui komisi.', 'Failed to approve commission.'),
+        'error'
+      );
     } finally {
       setProcessingCommId(null);
     }
@@ -313,21 +367,31 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            reason: cancelReason.trim() || 'Dibatalkan oleh Administrator',
+            reason:
+              cancelReason.trim() ||
+              bi('Dibatalkan oleh Administrator', 'Cancelled by Administrator'),
           }),
         }
       );
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('Komisi Dibatalkan', cancelTargetComm.id);
+        onToast(bi('Komisi Dibatalkan', 'Commission Cancelled'), cancelTargetComm.id);
         setCancelTargetComm(null);
         setCancelReason('');
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Tidak dapat membatalkan komisi.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Tidak dapat membatalkan komisi.', 'Unable to cancel commission.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     } finally {
       setProcessingCommId(null);
     }
@@ -343,7 +407,11 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       if (commSearch.trim()) params.set('search', commSearch.trim());
       const res = await adminFetch(`/api/admin/marketing/commissions/export?${params.toString()}`);
       if (!res.ok) {
-        onToast('Gagal Ekspor', 'Tidak dapat mengunduh laporan komisi CSV.', 'error');
+        onToast(
+          bi('Gagal Ekspor', 'Export Failed'),
+          bi('Tidak dapat mengunduh laporan komisi CSV.', 'Unable to download commission CSV report.'),
+          'error'
+        );
         return;
       }
       const csvText = await res.text();
@@ -356,9 +424,16 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      onToast('Ekspor Berhasil', 'Laporan komisi marketing berhasil diunduh.');
+      onToast(
+        bi('Ekspor Berhasil', 'Export Successful'),
+        bi('Laporan komisi pemasaran berhasil diunduh.', 'Marketing commission report downloaded successfully.')
+      );
     } catch {
-      onToast('Error', 'Gagal mengekspor CSV komisi.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal mengekspor CSV komisi.', 'Failed to export commission CSV.'),
+        'error'
+      );
     } finally {
       setExportingCsv(false);
     }
@@ -399,16 +474,27 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('Pembayaran Komisi Dicatat', json.message || 'Status komisi diperbarui menjadi Paid.');
+        onToast(
+          bi('Pembayaran Komisi Dicatat', 'Commission Payment Recorded'),
+          json.message || bi('Status komisi diperbarui menjadi Dibayar.', 'Commission status updated to Paid.')
+        );
         setSelectedCommIds([]);
         setPayRefNumber('');
         setPayNotes('');
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Gagal mencatat pembayaran komisi.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Gagal mencatat pembayaran komisi.', 'Failed to record commission payment.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     } finally {
       setSubmittingPayment(false);
     }
@@ -430,13 +516,24 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('Pengaturan Disimpan', json.message || 'Aturan komisi referral diperbarui.');
+        onToast(
+          bi('Pengaturan Disimpan', 'Settings Saved'),
+          json.message || bi('Aturan komisi referral diperbarui.', 'Referral commission rules updated.')
+        );
         await loadOverview();
       } else {
-        onToast('Gagal', json?.error || 'Tidak dapat menyimpan pengaturan.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error || bi('Tidak dapat menyimpan pengaturan.', 'Unable to save settings.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingSettings(false);
     }
@@ -504,12 +601,12 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
   }, [accounts, overview?.referredLeads, overview?.commissions]);
 
   const tabs: Array<{ id: HubTab; label: string }> = [
-    { id: 'list', label: 'Marketing List' },
-    { id: 'tracking', label: 'Referral Tracking' },
-    { id: 'performance', label: 'Marketing Performance' },
-    { id: 'commissions', label: 'Commission Management' },
-    { id: 'payments', label: 'Commission Payment' },
-    { id: 'settings', label: 'Referral Settings' },
+    { id: 'list', label: bi('Daftar Pemasaran', 'Marketing List') },
+    { id: 'tracking', label: bi('Pelacakan Referral', 'Referral Tracking') },
+    { id: 'performance', label: bi('Performa Pemasaran', 'Marketing Performance') },
+    { id: 'commissions', label: bi('Manajemen Komisi', 'Commission Management') },
+    { id: 'payments', label: bi('Pencairan Komisi', 'Commission Payment') },
+    { id: 'settings', label: bi('Pengaturan Referral', 'Referral Settings') },
   ];
 
   return (
@@ -519,10 +616,18 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
         <div>
           <h2 className="font-heading font-extrabold text-2xl text-navy flex items-center gap-2">
             <Share2 className="w-6 h-6 text-blue" aria-hidden="true" />
-            <span>Marketing &amp; Referral ({settingsForm.defaultCommissionRate}%)</span>
+            <span>
+              {bi(
+                `Pemasaran & Referral (${settingsForm.defaultCommissionRate}%)`,
+                `Marketing & Referral (${settingsForm.defaultCommissionRate}%)`
+              )}
+            </span>
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Kelola akun tim marketing, kode referral unik otomatis, atribusi 30 hari, komisi pembayaran bersih, dan pencairan komisi.
+            {bi(
+              'Kelola akun tim pemasaran, kode referral unik otomatis, atribusi 30 hari, komisi pembayaran bersih, dan pencairan komisi.',
+              'Manage marketing accounts, unique referral codes, 30-day attribution windows, net-payment commissions, and payouts.'
+            )}
           </p>
         </div>
 
@@ -534,7 +639,11 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy cursor-pointer disabled:opacity-60"
           >
             <Download className="w-4 h-4" />
-            <span>{exportingCsv ? 'Mengekspor...' : 'Ekspor Komisi CSV'}</span>
+            <span>
+              {exportingCsv
+                ? bi('Mengekspor...', 'Exporting...')
+                : bi('Ekspor Komisi CSV', 'Export Commissions CSV')}
+            </span>
           </button>
           <button
             type="button"
@@ -542,7 +651,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs cursor-pointer"
           >
             <Plus className="w-4 h-4" />
-            <span>Tambah Akun Marketing</span>
+            <span>{bi('Tambah Akun Pemasaran', 'Add Marketing Account')}</span>
           </button>
         </div>
       </div>
@@ -551,41 +660,47 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-            Akun Marketing Aktif
+            {bi('Akun Pemasaran Aktif', 'Active Marketing Accounts')}
           </span>
           <span className="font-heading font-bold text-2xl text-navy tabular-nums">
             {summaryMetrics.activeAccounts}
           </span>
           <span className="text-[11px] text-slate-500 block">
-            Dari {accounts.length} total akun
+            {bi(`Dari ${accounts.length} total akun`, `Out of ${accounts.length} total accounts`)}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
           <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-            Lead Referral Terlacak
+            {bi('Prospek Referral Terlacak', 'Tracked Referral Leads')}
           </span>
           <span className="font-heading font-bold text-2xl text-blue tabular-nums">
             {summaryMetrics.totalReferredLeads}
           </span>
-          <span className="text-[11px] text-slate-500 block">Atribusi 30 hari aktif</span>
+          <span className="text-[11px] text-slate-500 block">
+            {bi('Atribusi 30 hari aktif', 'Active 30-day attribution')}
+          </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-amber-200 shadow-xs">
           <span className="font-mono text-[10px] uppercase text-amber-700 block mb-1">
-            Komisi Pending &amp; Approved
+            {bi('Komisi Menunggu & Disetujui', 'Pending & Approved Commissions')}
           </span>
           <span className="font-heading font-bold text-xl sm:text-2xl text-amber-700 tabular-nums">
-            {formatIdr(summaryMetrics.pendingPlusApproved)}
+            {formatMoney(summaryMetrics.pendingPlusApproved)}
           </span>
-          <span className="text-[11px] text-slate-500 block">Belum dicairkan</span>
+          <span className="text-[11px] text-slate-500 block">
+            {bi('Belum dicairkan', 'Awaiting payout')}
+          </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-emerald-200 shadow-xs">
           <span className="font-mono text-[10px] uppercase text-emerald-700 block mb-1">
-            Total Komisi Dibayarkan
+            {bi('Total Komisi Dibayarkan', 'Total Commissions Paid')}
           </span>
           <span className="font-heading font-bold text-xl sm:text-2xl text-emerald-700 tabular-nums">
-            {formatIdr(summaryMetrics.paidTotal)}
+            {formatMoney(summaryMetrics.paidTotal)}
           </span>
-          <span className="text-[11px] text-slate-500 block">Sudah berstatus Paid</span>
+          <span className="text-[11px] text-slate-500 block">
+            {bi('Sudah berstatus Dibayar', 'Marked as Paid')}
+          </span>
         </div>
       </div>
 
@@ -609,7 +724,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
 
       {loading && !overview ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-12 text-center text-xs text-slate-500">
-          Memuat data Marketing &amp; Referral...
+          {bi('Memuat data Pemasaran & Referral...', 'Loading Marketing & Referral data...')}
         </div>
       ) : null}
 
@@ -623,7 +738,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 type="text"
                 value={accountSearch}
                 onChange={(e) => setAccountSearch(e.target.value)}
-                placeholder="Cari nama marketing, email, atau kode referral..."
+                placeholder={bi(
+                  'Cari nama pemasaran, email, atau kode referral...',
+                  'Search marketer name, email, or referral code...'
+                )}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-navy focus:outline-none focus:border-blue"
               />
             </div>
@@ -632,29 +750,32 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               onChange={(e) => setAccountStatusFilter(e.target.value as any)}
               className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy bg-white"
             >
-              <option value="all">Semua Status</option>
-              <option value="active">Aktif</option>
-              <option value="inactive">Nonaktif</option>
+              <option value="all">{bi('Semua Status', 'All Statuses')}</option>
+              <option value="active">{bi('Aktif', 'Active')}</option>
+              <option value="inactive">{bi('Nonaktif', 'Inactive')}</option>
             </select>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             {filteredAccounts.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada akun marketing terdaftar. Klik &ldquo;Tambah Akun Marketing&rdquo; untuk membuat akun pertama.
+                {bi(
+                  'Belum ada akun pemasaran terdaftar. Klik "Tambah Akun Pemasaran" untuk membuat akun pertama.',
+                  'No marketing accounts registered yet. Click "Add Marketing Account" to create the first one.'
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-ice border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                     <tr>
-                      <th className="p-3.5">Marketing</th>
-                      <th className="p-3.5">Kontak</th>
-                      <th className="p-3.5">Kode &amp; Link Referral</th>
-                      <th className="p-3.5 text-center">Lead / Klien</th>
-                      <th className="p-3.5 text-right">Total Komisi</th>
-                      <th className="p-3.5">Status</th>
-                      <th className="p-3.5 text-right">Aksi</th>
+                      <th className="p-3.5">{bi('Pemasaran', 'Marketer')}</th>
+                      <th className="p-3.5">{bi('Kontak', 'Contact')}</th>
+                      <th className="p-3.5">{bi('Kode & Tautan Referral', 'Code & Referral Link')}</th>
+                      <th className="p-3.5 text-center">{bi('Prospek / Klien', 'Leads / Clients')}</th>
+                      <th className="p-3.5 text-right">{bi('Total Komisi', 'Total Commission')}</th>
+                      <th className="p-3.5">{bi('Status', 'Status')}</th>
+                      <th className="p-3.5 text-right">{bi('Aksi', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -681,14 +802,14 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                 type="button"
                                 onClick={() => handleCopyReferral(acc.referralLink, acc.referralCode)}
                                 className="inline-flex items-center gap-1 px-2 py-1 rounded border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-medium text-navy cursor-pointer"
-                                title="Salin link referral"
+                                title={bi('Salin tautan referral', 'Copy referral link')}
                               >
                                 {copiedCode === acc.referralCode ? (
                                   <Check className="w-3 h-3 text-emerald-600" />
                                 ) : (
                                   <Copy className="w-3 h-3" />
                                 )}
-                                <span>Copy Link</span>
+                                <span>{bi('Salin Tautan', 'Copy Link')}</span>
                               </button>
                             </div>
                           </td>
@@ -700,7 +821,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                             </span>
                           </td>
                           <td className="p-3.5 text-right font-mono font-bold text-navy tabular-nums">
-                            {formatIdr(p?.totalCommission || 0)}
+                            {formatMoney(p?.totalCommission || 0)}
                           </td>
                           <td className="p-3.5">
                             <span
@@ -710,7 +831,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                   : 'bg-slate-100 text-slate-500 border-slate-200'
                               }`}
                             >
-                              {acc.status === 'active' ? 'Aktif' : 'Nonaktif'}
+                              {acc.status === 'active' ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
                             </span>
                           </td>
                           <td className="p-3.5 text-right whitespace-nowrap">
@@ -721,7 +842,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy cursor-pointer"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
-                                <span>Edit</span>
+                                <span>{bi('Ubah', 'Edit')}</span>
                               </button>
                               <button
                                 type="button"
@@ -735,12 +856,12 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                 {acc.status === 'active' ? (
                                   <>
                                     <UserX className="w-3.5 h-3.5" />
-                                    <span>Nonaktifkan</span>
+                                    <span>{bi('Nonaktifkan', 'Deactivate')}</span>
                                   </>
                                 ) : (
                                   <>
                                     <UserCheck className="w-3.5 h-3.5" />
-                                    <span>Aktifkan</span>
+                                    <span>{bi('Aktifkan', 'Activate')}</span>
                                   </>
                                 )}
                               </button>
@@ -762,14 +883,17 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
         <div className="space-y-6">
           <div className="bg-white p-4 rounded-xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <span className="text-xs font-semibold text-navy">
-              Filter Atribusi Marketing ({filteredReferredLeads.length} lead terlacak)
+              {bi(
+                `Filter Atribusi Pemasaran (${filteredReferredLeads.length} prospek terlacak)`,
+                `Filter Marketing Attribution (${filteredReferredLeads.length} tracked leads)`
+              )}
             </span>
             <select
               value={trackingMarketingId}
               onChange={(e) => setTrackingMarketingId(e.target.value)}
               className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy bg-white"
             >
-              <option value="all">Semua Marketing</option>
+              <option value="all">{bi('Semua Pemasaran', 'All Marketers')}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} ({a.referralCode})
@@ -781,32 +905,35 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 bg-ice/60">
               <h3 className="font-heading font-bold text-sm text-navy">
-                Lead &amp; Demo dari Referral Marketing
+                {bi('Prospek & Demo dari Referral Pemasaran', 'Leads & Demos from Marketing Referrals')}
               </h3>
             </div>
             {filteredReferredLeads.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada lead masuk yang terhubung dengan kode referral.
+                {bi(
+                  'Belum ada prospek masuk yang terhubung dengan kode referral.',
+                  'No incoming leads are linked to a referral code yet.'
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                     <tr>
-                      <th className="p-3.5">Tanggal</th>
-                      <th className="p-3.5">Calon Klien</th>
-                      <th className="p-3.5">Layanan &amp; Sumber</th>
-                      <th className="p-3.5">Marketing &amp; Kode</th>
-                      <th className="p-3.5">Atribusi</th>
-                      <th className="p-3.5">Status CRM</th>
-                      <th className="p-3.5 text-right">Aksi</th>
+                      <th className="p-3.5">{bi('Tanggal', 'Date')}</th>
+                      <th className="p-3.5">{bi('Calon Klien', 'Prospect')}</th>
+                      <th className="p-3.5">{bi('Layanan & Sumber', 'Service & Source')}</th>
+                      <th className="p-3.5">{bi('Pemasaran & Kode', 'Marketer & Code')}</th>
+                      <th className="p-3.5">{bi('Atribusi', 'Attribution')}</th>
+                      <th className="p-3.5">{bi('Status CRM', 'CRM Status')}</th>
+                      <th className="p-3.5 text-right">{bi('Aksi', 'Action')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredReferredLeads.map((l) => (
                       <tr key={l.id} className="hover:bg-ice/50">
                         <td className="p-3.5 font-mono text-slate-600 whitespace-nowrap">
-                          {new Date(l.createdAt).toLocaleDateString('id-ID')}
+                          {formatDate(l.createdAt)}
                         </td>
                         <td className="p-3.5">
                           <span className="font-semibold text-navy block">{l.name}</span>
@@ -829,7 +956,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                         </td>
                         <td className="p-3.5">
                           <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-semibold text-[11px]">
-                            {l.status}
+                            {translateStatus(l.status)}
                           </span>
                         </td>
                         <td className="p-3.5 text-right">
@@ -838,7 +965,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                             onClick={() => onNavigate(`/admin/leads/${l.id}`)}
                             className="px-2.5 py-1 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-semibold text-navy cursor-pointer"
                           >
-                            Buka Lead
+                            {bi('Buka Prospek', 'Open Lead')}
                           </button>
                         </td>
                       </tr>
@@ -852,30 +979,36 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-3.5 border-b border-slate-200 bg-ice/60">
               <h3 className="font-heading font-bold text-sm text-navy">
-                Log Klik &amp; Event Referral Terbaru ({filteredReferrals.length})
+                {bi(
+                  `Log Klik & Aktivitas Referral Terbaru (${filteredReferrals.length})`,
+                  `Recent Referral Clicks & Events (${filteredReferrals.length})`
+                )}
               </h3>
             </div>
             {filteredReferrals.length === 0 ? (
               <div className="p-8 text-center text-xs text-slate-500">
-                Belum ada event klik atau registrasi referral.
+                {bi(
+                  'Belum ada aktivitas klik atau registrasi referral.',
+                  'No referral clicks or registrations recorded yet.'
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                     <tr>
-                      <th className="p-3">Waktu</th>
-                      <th className="p-3">Event</th>
-                      <th className="p-3">Kode</th>
-                      <th className="p-3">Halaman Asal</th>
-                      <th className="p-3">Demo / Lead</th>
+                      <th className="p-3">{bi('Waktu', 'Timestamp')}</th>
+                      <th className="p-3">{bi('Aktivitas', 'Event')}</th>
+                      <th className="p-3">{bi('Kode', 'Code')}</th>
+                      <th className="p-3">{bi('Halaman Asal', 'Source Page')}</th>
+                      <th className="p-3">{bi('Demo / Prospek', 'Demo / Lead')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {filteredReferrals.slice(0, 60).map((ev) => (
                       <tr key={ev.id}>
                         <td className="p-3 font-mono text-slate-600 whitespace-nowrap">
-                          {new Date(ev.createdAt).toLocaleString('id-ID')}
+                          {formatDate(ev.createdAt, { dateStyle: 'medium', timeStyle: 'short' })}
                         </td>
                         <td className="p-3">
                           <span className="px-2 py-0.5 rounded bg-blue-soft text-blue font-mono text-[10px] font-semibold">
@@ -904,25 +1037,27 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
           <div className="px-5 py-4 border-b border-slate-200 bg-ice/60">
             <h3 className="font-heading font-bold text-sm text-navy">
-              Ringkasan Performa Setiap Akun Marketing
+              {bi('Ringkasan Performa Setiap Akun Pemasaran', 'Performance Summary by Marketing Account')}
             </h3>
           </div>
           {performance.length === 0 ? (
-            <div className="p-8 text-center text-xs text-slate-500">Belum ada data performa.</div>
+            <div className="p-8 text-center text-xs text-slate-500">
+              {bi('Belum ada data performa.', 'No performance data available.')}
+            </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                   <tr>
-                    <th className="p-3.5">Marketing</th>
-                    <th className="p-3.5 text-right">Klik</th>
-                    <th className="p-3.5 text-right">Lead</th>
-                    <th className="p-3.5 text-right">Demo</th>
-                    <th className="p-3.5 text-right">Klien</th>
-                    <th className="p-3.5 text-right">Nilai Transaksi</th>
-                    <th className="p-3.5 text-right">Pending</th>
-                    <th className="p-3.5 text-right">Approved</th>
-                    <th className="p-3.5 text-right">Paid</th>
+                    <th className="p-3.5">{bi('Pemasaran', 'Marketer')}</th>
+                    <th className="p-3.5 text-right">{bi('Klik', 'Clicks')}</th>
+                    <th className="p-3.5 text-right">{bi('Prospek', 'Leads')}</th>
+                    <th className="p-3.5 text-right">{bi('Demo', 'Demos')}</th>
+                    <th className="p-3.5 text-right">{bi('Klien', 'Clients')}</th>
+                    <th className="p-3.5 text-right">{bi('Nilai Transaksi', 'Transaction Value')}</th>
+                    <th className="p-3.5 text-right">{bi('Menunggu', 'Pending')}</th>
+                    <th className="p-3.5 text-right">{bi('Disetujui', 'Approved')}</th>
+                    <th className="p-3.5 text-right">{bi('Dibayar', 'Paid')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -945,16 +1080,16 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                         {p.totalConvertedClients}
                       </td>
                       <td className="p-3.5 text-right font-mono tabular-nums">
-                        {formatIdr(p.totalTransactionValue)}
+                        {formatMoney(p.totalTransactionValue)}
                       </td>
                       <td className="p-3.5 text-right font-mono tabular-nums text-amber-700">
-                        {formatIdr(p.pendingCommission)}
+                        {formatMoney(p.pendingCommission)}
                       </td>
                       <td className="p-3.5 text-right font-mono tabular-nums text-blue">
-                        {formatIdr(p.approvedCommission)}
+                        {formatMoney(p.approvedCommission)}
                       </td>
                       <td className="p-3.5 text-right font-mono tabular-nums font-bold text-emerald-700">
-                        {formatIdr(p.paidCommission)}
+                        {formatMoney(p.paidCommission)}
                       </td>
                     </tr>
                   ))}
@@ -975,7 +1110,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 type="text"
                 value={commSearch}
                 onChange={(e) => setCommSearch(e.target.value)}
-                placeholder="Cari klien, marketing, kode referral, atau referensi..."
+                placeholder={bi(
+                  'Cari klien, pemasaran, kode referral, atau referensi...',
+                  'Search client, marketer, referral code, or reference...'
+                )}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-navy focus:outline-none focus:border-blue"
               />
             </div>
@@ -984,7 +1122,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               onChange={(e) => setCommMarketingId(e.target.value)}
               className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy bg-white"
             >
-              <option value="all">Semua Marketing</option>
+              <option value="all">{bi('Semua Pemasaran', 'All Marketers')}</option>
               {accounts.map((a) => (
                 <option key={a.id} value={a.id}>
                   {a.name} ({a.referralCode})
@@ -996,32 +1134,35 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               onChange={(e) => setCommStatusFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy bg-white"
             >
-              <option value="all">Semua Status</option>
-              <option value="Pending">Pending</option>
-              <option value="Approved">Approved</option>
-              <option value="Paid">Paid</option>
-              <option value="Cancelled">Cancelled</option>
-              <option value="Refunded">Refunded</option>
+              <option value="all">{bi('Semua Status', 'All Statuses')}</option>
+              <option value="Pending">{bi('Menunggu', 'Pending')}</option>
+              <option value="Approved">{bi('Disetujui', 'Approved')}</option>
+              <option value="Paid">{bi('Dibayar', 'Paid')}</option>
+              <option value="Cancelled">{bi('Dibatalkan', 'Cancelled')}</option>
+              <option value="Refunded">{bi('Dikembalikan', 'Refunded')}</option>
             </select>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             {filteredCommissions.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada catatan komisi yang cocok. Komisi otomatis terbentuk saat pembayaran klien diterima.
+                {bi(
+                  'Belum ada catatan komisi yang sesuai. Komisi otomatis terbentuk saat pembayaran klien diterima.',
+                  'No matching commission records yet. Commissions are generated automatically when client payments are received.'
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-ice border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                     <tr>
-                      <th className="p-3.5">Komisi &amp; Tanggal</th>
-                      <th className="p-3.5">Marketing</th>
-                      <th className="p-3.5">Klien &amp; Invoice/Order</th>
-                      <th className="p-3.5 text-right">Pembayaran Bersih</th>
-                      <th className="p-3.5 text-right">Komisi</th>
-                      <th className="p-3.5">Status</th>
-                      <th className="p-3.5 text-right">Aksi</th>
+                      <th className="p-3.5">{bi('Komisi & Tanggal', 'Commission & Date')}</th>
+                      <th className="p-3.5">{bi('Pemasaran', 'Marketer')}</th>
+                      <th className="p-3.5">{bi('Klien & Invoice/Pesanan', 'Client & Invoice/Order')}</th>
+                      <th className="p-3.5 text-right">{bi('Pembayaran Bersih', 'Net Payment')}</th>
+                      <th className="p-3.5 text-right">{bi('Komisi', 'Commission')}</th>
+                      <th className="p-3.5">{bi('Status', 'Status')}</th>
+                      <th className="p-3.5 text-right">{bi('Aksi', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1030,7 +1171,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                         <td className="p-3.5 whitespace-nowrap">
                           <span className="font-mono font-bold text-blue block">{c.id}</span>
                           <span className="font-mono text-[10px] text-slate-500">
-                            {new Date(c.createdAt).toLocaleDateString('id-ID')}
+                            {formatDate(c.createdAt)}
                           </span>
                         </td>
                         <td className="p-3.5">
@@ -1050,15 +1191,15 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                           </span>
                           {c.cancelReason && (
                             <span className="text-[10px] text-rose-600 block">
-                              Alasan: {c.cancelReason}
+                              {bi('Alasan:', 'Reason:')} {c.cancelReason}
                             </span>
                           )}
                         </td>
                         <td className="p-3.5 text-right font-mono tabular-nums text-slate-700">
-                          {formatIdr(c.netPaymentReceived)}
+                          {formatMoney(c.netPaymentReceived)}
                         </td>
                         <td className="p-3.5 text-right font-mono tabular-nums font-bold text-navy">
-                          {formatIdr(c.commissionAmount)}
+                          {formatMoney(c.commissionAmount)}
                           <span className="block text-[10px] font-normal text-slate-400">
                             ({c.commissionRate}%)
                           </span>
@@ -1069,7 +1210,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                               c.status
                             )}`}
                           >
-                            {c.status}
+                            {translateCommissionStatus(c.status)}
                           </span>
                         </td>
                         <td className="p-3.5 text-right whitespace-nowrap">
@@ -1081,7 +1222,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                 onClick={() => handleApproveCommission(c)}
                                 className="px-2.5 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-[11px] font-semibold cursor-pointer disabled:opacity-60"
                               >
-                                Approve
+                                {bi('Setujui', 'Approve')}
                               </button>
                             )}
                             {(c.status === 'Pending' || c.status === 'Approved') && (
@@ -1094,7 +1235,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                                 }}
                                 className="px-2.5 py-1.5 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-semibold cursor-pointer disabled:opacity-60"
                               >
-                                Batalkan
+                                {bi('Batalkan', 'Cancel')}
                               </button>
                             )}
                           </div>
@@ -1119,13 +1260,13 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
               <Wallet className="w-5 h-5 text-blue" />
               <h3 className="font-heading font-bold text-base text-navy">
-                Proses Pencairan Komisi Marketing
+                {bi('Proses Pencairan Komisi Pemasaran', 'Process Marketing Commission Payout')}
               </h3>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Pilih Akun Marketing
+                {bi('Pilih Akun Pemasaran', 'Select Marketing Account')}
               </label>
               <select
                 value={payMarketingId}
@@ -1135,7 +1276,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 }}
                 className="w-full px-3 py-2.5 rounded-lg border border-slate-200 text-xs text-navy bg-white"
               >
-                <option value="">-- Pilih Marketing --</option>
+                <option value="">{bi('-- Pilih Pemasaran --', '-- Select Marketer --')}</option>
                 {accounts.map((a) => (
                   <option key={a.id} value={a.id}>
                     {a.name} ({a.referralCode})
@@ -1147,7 +1288,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             <div>
               <div className="flex items-center justify-between mb-1.5">
                 <label className="text-xs font-semibold text-navy">
-                  Komisi Siap Dibayar ({payableCommissions.length})
+                  {bi(
+                    `Komisi Siap Dibayar (${payableCommissions.length})`,
+                    `Payable Commissions (${payableCommissions.length})`
+                  )}
                 </label>
                 {payableCommissions.length > 0 && (
                   <button
@@ -1157,13 +1301,16 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                     }
                     className="text-[11px] font-semibold text-blue hover:underline cursor-pointer"
                   >
-                    Pilih Semua
+                    {bi('Pilih Semua', 'Select All')}
                   </button>
                 )}
               </div>
               {payableCommissions.length === 0 ? (
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-500">
-                  Tidak ada komisi Pending/Approved untuk marketing ini.
+                  {bi(
+                    'Tidak ada komisi Menunggu/Disetujui untuk akun pemasaran ini.',
+                    'No Pending or Approved commissions available for this marketer.'
+                  )}
                 </div>
               ) : (
                 <div className="max-h-52 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-xl">
@@ -1192,12 +1339,12 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                               {c.clientName || c.invoiceId || c.id}
                             </strong>
                             <span className="font-mono text-[10px] text-slate-500">
-                              {c.id} · {c.status}
+                              {c.id} · {translateCommissionStatus(c.status)}
                             </span>
                           </span>
                         </span>
                         <span className="font-mono font-bold text-navy shrink-0 tabular-nums">
-                          {formatIdr(c.commissionAmount)}
+                          {formatMoney(c.commissionAmount)}
                         </span>
                       </label>
                     );
@@ -1208,16 +1355,18 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
 
             <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex items-center justify-between">
               <span className="text-xs font-semibold text-emerald-900">
-                Total Akan Dibayarkan:
+                {bi('Total Akan Dibayarkan:', 'Total Payout Amount:')}
               </span>
               <span className="font-heading font-extrabold text-lg text-emerald-700 tabular-nums">
-                {formatIdr(selectedPayoutTotal)}
+                {formatMoney(selectedPayoutTotal)}
               </span>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
               <div>
-                <label className="block font-semibold text-navy mb-1">Tanggal Bayar</label>
+                <label className="block font-semibold text-navy mb-1">
+                  {bi('Tanggal Bayar', 'Payment Date')}
+                </label>
                 <input
                   type="date"
                   required
@@ -1227,7 +1376,9 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block font-semibold text-navy mb-1">Metode Transfer</label>
+                <label className="block font-semibold text-navy mb-1">
+                  {bi('Metode Transfer', 'Payment Method')}
+                </label>
                 <input
                   type="text"
                   required
@@ -1240,24 +1391,26 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Nomor Referensi Transfer (Opsional)
+                {bi('Nomor Referensi Transfer (Opsional)', 'Transfer Reference Number (Optional)')}
               </label>
               <input
                 type="text"
                 value={payRefNumber}
                 onChange={(e) => setPayRefNumber(e.target.value)}
-                placeholder="Misal: TRF-BCA-20261215"
+                placeholder={bi('Misal: TRF-BCA-20261215', 'e.g. TRF-BCA-20261215')}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono text-navy"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Catatan</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Catatan', 'Notes')}
+              </label>
               <input
                 type="text"
                 value={payNotes}
                 onChange={(e) => setPayNotes(e.target.value)}
-                placeholder="Pencairan komisi periode..."
+                placeholder={bi('Pencairan komisi periode...', 'Commission payout for period...')}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy"
               />
             </div>
@@ -1268,20 +1421,26 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               className="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold cursor-pointer"
             >
               {submittingPayment
-                ? 'Memproses Pembayaran...'
-                : `Catat Pembayaran Komisi (${selectedCommIds.length} Item)`}
+                ? bi('Memproses Pembayaran...', 'Processing Payment...')
+                : bi(
+                    `Catat Pembayaran Komisi (${selectedCommIds.length} Item)`,
+                    `Record Commission Payout (${selectedCommIds.length} Items)`
+                  )}
             </button>
           </form>
 
           <div className="lg:col-span-7 bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
             <div className="px-5 py-4 border-b border-slate-200 bg-ice/60">
               <h3 className="font-heading font-bold text-sm text-navy">
-                Riwayat Pembayaran Komisi ({overview.payments.length})
+                {bi(
+                  `Riwayat Pembayaran Komisi (${overview.payments.length})`,
+                  `Commission Payout History (${overview.payments.length})`
+                )}
               </h3>
             </div>
             {overview.payments.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada pembayaran komisi yang dicatat.
+                {bi('Belum ada pembayaran komisi yang dicatat.', 'No commission payouts recorded yet.')}
               </div>
             ) : (
               <div className="overflow-x-auto">
@@ -1289,9 +1448,9 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                   <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[10px] text-slate-500">
                     <tr>
                       <th className="p-3.5">ID</th>
-                      <th className="p-3.5">Marketing</th>
-                      <th className="p-3.5">Tanggal &amp; Metode</th>
-                      <th className="p-3.5 text-right">Nominal</th>
+                      <th className="p-3.5">{bi('Pemasaran', 'Marketer')}</th>
+                      <th className="p-3.5">{bi('Tanggal & Metode', 'Date & Method')}</th>
+                      <th className="p-3.5 text-right">{bi('Nominal', 'Amount')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -1301,7 +1460,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                         <td className="p-3.5">
                           <span className="font-semibold text-navy block">{p.marketingName}</span>
                           <span className="font-mono text-[10px] text-slate-500">
-                            {p.commissionIds.length} komisi
+                            {p.commissionIds.length} {bi('komisi', 'commissions')}
                           </span>
                         </td>
                         <td className="p-3.5">
@@ -1312,7 +1471,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                           </span>
                         </td>
                         <td className="p-3.5 text-right font-mono font-bold text-emerald-700 tabular-nums">
-                          {formatIdr(p.amount)}
+                          {formatMoney(p.amount)}
                         </td>
                       </tr>
                     ))}
@@ -1334,10 +1493,13 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             <Settings className="w-5 h-5 text-blue" />
             <div>
               <h3 className="font-heading font-bold text-base text-navy">
-                Pengaturan Sistem Referral &amp; Komisi
+                {bi('Pengaturan Sistem Referral & Komisi', 'Referral & Commission System Settings')}
               </h3>
               <p className="text-xs text-slate-500">
-                Konfigurasi persentase komisi standar (default 10%) dan masa atribusi 30 hari.
+                {bi(
+                  'Konfigurasi persentase komisi standar (bawaan 10%) dan masa atribusi 30 hari.',
+                  'Configure standard commission rate (default 10%) and 30-day attribution window.'
+                )}
               </p>
             </div>
           </div>
@@ -1345,7 +1507,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Persentase Komisi Default (%)
+                {bi('Persentase Komisi Default (%)', 'Default Commission Rate (%)')}
               </label>
               <input
                 type="number"
@@ -1363,13 +1525,16 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm font-mono font-bold text-navy focus:outline-none focus:border-blue"
               />
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Komisi = {settingsForm.defaultCommissionRate}% × Pembayaran Bersih Diterima
+                {bi(
+                  `Komisi = ${settingsForm.defaultCommissionRate}% × Pembayaran Bersih Diterima`,
+                  `Commission = ${settingsForm.defaultCommissionRate}% × Net Payment Received`
+                )}
               </span>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Masa Berlaku Atribusi Link (Hari)
+                {bi('Masa Berlaku Atribusi Tautan (Hari)', 'Link Attribution Window (Days)')}
               </label>
               <input
                 type="number"
@@ -1386,7 +1551,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 className="w-full px-3.5 py-2.5 rounded-lg border border-slate-200 text-sm font-mono font-bold text-navy focus:outline-none focus:border-blue"
               />
               <span className="text-[11px] text-slate-500 mt-1 block">
-                Standar: 30 hari sejak calon klien membuka link referral
+                {bi(
+                  'Standar: 30 hari sejak calon klien membuka tautan referral',
+                  'Standard: 30 days from the prospect opening a referral link'
+                )}
               </span>
             </div>
           </div>
@@ -1404,7 +1572,10 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               className="rounded border-slate-300 text-blue"
             />
             <span>
-              Izinkan calon klien memasukkan kode referral marketing secara manual pada formulir publik
+              {bi(
+                'Izinkan calon klien memasukkan kode referral pemasaran secara manual pada formulir publik',
+                'Allow prospective clients to enter a marketing referral code manually on public forms'
+              )}
             </span>
           </label>
 
@@ -1414,7 +1585,9 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               disabled={savingSettings}
               className="px-6 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
             >
-              {savingSettings ? 'Menyimpan...' : 'Simpan Pengaturan Referral'}
+              {savingSettings
+                ? bi('Menyimpan...', 'Saving...')
+                : bi('Simpan Pengaturan Referral', 'Save Referral Settings')}
             </button>
           </div>
         </form>
@@ -1431,33 +1604,40 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-ice/60">
               <h3 className="font-heading font-bold text-base text-navy">
                 {editingAccount
-                  ? `Edit Akun Marketing — ${editingAccount.name}`
-                  : 'Tambah Akun Marketing Baru'}
+                  ? bi(
+                      `Ubah Akun Pemasaran — ${editingAccount.name}`,
+                      `Edit Marketing Account — ${editingAccount.name}`
+                    )
+                  : bi('Tambah Akun Pemasaran Baru', 'Add New Marketing Account')}
               </h3>
               <button
                 type="button"
                 onClick={() => setAccountModalOpen(false)}
                 className="text-xs font-semibold text-slate-500 hover:text-navy cursor-pointer"
               >
-                Tutup
+                {bi('Tutup', 'Close')}
               </button>
             </div>
 
             <form onSubmit={handleSaveAccount} className="p-6 space-y-4 text-xs">
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-navy mb-1">Nama Marketing *</label>
+                  <label className="block font-semibold text-navy mb-1">
+                    {bi('Nama Pemasaran *', 'Marketer Name *')}
+                  </label>
                   <input
                     type="text"
                     required
                     value={accountForm.name}
                     onChange={(e) => setAccountForm({ ...accountForm, name: e.target.value })}
-                    placeholder="Contoh: Budi Santoso"
+                    placeholder={bi('Contoh: Budi Santoso', 'e.g. Budi Santoso')}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-navy mb-1">Nomor WhatsApp</label>
+                  <label className="block font-semibold text-navy mb-1">
+                    {bi('Nomor WhatsApp', 'WhatsApp Number')}
+                  </label>
                   <input
                     type="tel"
                     value={accountForm.whatsapp}
@@ -1469,7 +1649,9 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               </div>
 
               <div>
-                <label className="block font-semibold text-navy mb-1">Email Login *</label>
+                <label className="block font-semibold text-navy mb-1">
+                  {bi('Email Login *', 'Login Email *')}
+                </label>
                 <input
                   type="email"
                   required
@@ -1483,7 +1665,7 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    Kode Referral Unik
+                    {bi('Kode Referral Unik', 'Unique Referral Code')}
                   </label>
                   <input
                     type="text"
@@ -1494,12 +1676,17 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                         referralCode: e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''),
                       })
                     }
-                    placeholder="Otomatis jika dikosongkan (mis. BUDI10)"
+                    placeholder={bi(
+                      'Otomatis jika dikosongkan (mis. BUDI10)',
+                      'Auto-generated if left blank (e.g. BUDI10)'
+                    )}
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono uppercase text-navy"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-navy mb-1">Status Akun</label>
+                  <label className="block font-semibold text-navy mb-1">
+                    {bi('Status Akun', 'Account Status')}
+                  </label>
                   <select
                     value={accountForm.status}
                     onChange={(e) =>
@@ -1510,15 +1697,17 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                     }
                     className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy bg-white"
                   >
-                    <option value="active">Aktif</option>
-                    <option value="inactive">Nonaktif</option>
+                    <option value="active">{bi('Aktif', 'Active')}</option>
+                    <option value="inactive">{bi('Nonaktif', 'Inactive')}</option>
                   </select>
                 </div>
               </div>
 
               <div>
                 <label className="block font-semibold text-navy mb-1">
-                  {editingAccount ? 'Reset Password (Opsional)' : 'Password Login *'}
+                  {editingAccount
+                    ? bi('Atur Ulang Kata Sandi (Opsional)', 'Reset Password (Optional)')
+                    : bi('Kata Sandi Login *', 'Login Password *')}
                 </label>
                 <input
                   type="password"
@@ -1528,20 +1717,22 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                   onChange={(e) => setAccountForm({ ...accountForm, password: e.target.value })}
                   placeholder={
                     editingAccount
-                      ? 'Biarkan kosong jika tidak mengganti password'
-                      : 'Minimal 6 karakter'
+                      ? bi('Biarkan kosong jika tidak mengganti kata sandi', 'Leave blank to keep current password')
+                      : bi('Minimal 6 karakter', 'Minimum 6 characters')
                   }
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
                 />
               </div>
 
               <div>
-                <label className="block font-semibold text-navy mb-1">Catatan Internal</label>
+                <label className="block font-semibold text-navy mb-1">
+                  {bi('Catatan Internal', 'Internal Notes')}
+                </label>
                 <input
                   type="text"
                   value={accountForm.notes}
                   onChange={(e) => setAccountForm({ ...accountForm, notes: e.target.value })}
-                  placeholder="Area cakupan atau catatan performa..."
+                  placeholder={bi('Area cakupan atau catatan performa...', 'Coverage region or performance notes...')}
                   className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
                 />
               </div>
@@ -1552,14 +1743,16 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                   onClick={() => setAccountModalOpen(false)}
                   className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer"
                 >
-                  Batal
+                  {bi('Batal', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={savingAccount}
                   className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white font-semibold cursor-pointer"
                 >
-                  {savingAccount ? 'Menyimpan...' : 'Simpan Akun Marketing'}
+                  {savingAccount
+                    ? bi('Menyimpan...', 'Saving...')
+                    : bi('Simpan Akun Pemasaran', 'Save Marketing Account')}
                 </button>
               </div>
             </form>
@@ -1579,20 +1772,29 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
             className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 text-xs"
           >
             <h3 className="font-heading font-bold text-base text-navy">
-              Batalkan Komisi {cancelTargetComm.id}
+              {bi('Batalkan Komisi', 'Cancel Commission')} {cancelTargetComm.id}
             </h3>
             <p className="text-slate-600">
-              Komisi sebesar <strong>{formatIdr(cancelTargetComm.commissionAmount)}</strong> untuk{' '}
-              <strong>{cancelTargetComm.marketingName || cancelTargetComm.referralCode}</strong> akan ditandai <strong>Cancelled</strong>.
+              {bi('Komisi sebesar ', 'The commission of ')}
+              <strong>{formatMoney(cancelTargetComm.commissionAmount)}</strong>{' '}
+              {bi('untuk ', 'for ')}
+              <strong>{cancelTargetComm.marketingName || cancelTargetComm.referralCode}</strong>{' '}
+              {bi('akan ditandai sebagai ', 'will be marked as ')}
+              <strong>{bi('Dibatalkan', 'Cancelled')}</strong>.
             </p>
             <div>
-              <label className="block font-semibold text-navy mb-1">Alasan Pembatalan</label>
+              <label className="block font-semibold text-navy mb-1">
+                {bi('Alasan Pembatalan', 'Cancellation Reason')}
+              </label>
               <input
                 type="text"
                 required
                 value={cancelReason}
                 onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="Misal: Transaksi dibatalkan / koreksi pembayaran"
+                placeholder={bi(
+                  'Misal: Transaksi dibatalkan / koreksi pembayaran',
+                  'e.g. Transaction cancelled / payment adjustment'
+                )}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
               />
             </div>
@@ -1602,14 +1804,14 @@ export const MarketingHubView: React.FC<MarketingHubViewProps> = ({
                 onClick={() => setCancelTargetComm(null)}
                 className="px-4 py-2 rounded-lg border border-slate-200 text-slate-600 font-semibold cursor-pointer"
               >
-                Tutup
+                {bi('Tutup', 'Close')}
               </button>
               <button
                 type="submit"
                 disabled={processingCommId === cancelTargetComm.id}
                 className="px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold cursor-pointer"
               >
-                Konfirmasi Pembatalan
+                {bi('Konfirmasi Pembatalan', 'Confirm Cancellation')}
               </button>
             </div>
           </form>

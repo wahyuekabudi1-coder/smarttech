@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Activity, Eye, RefreshCw, Search, ShieldOff } from 'lucide-react';
 import type { ActivityLog } from '../../types';
 import { adminFetch, isSuperAdminUser, type AdminUserInfo } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface EnrichedActivityLog extends ActivityLog {
   userRole?: string;
@@ -61,6 +62,7 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, formatDate, translateRole } = useLanguage();
   const [activities, setActivities] = useState<EnrichedActivityLog[]>([]);
   const [activeImpersonations, setActiveImpersonations] = useState<ActiveImpersonationSession[]>([]);
   const [loading, setLoading] = useState(true);
@@ -96,10 +98,21 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
           Array.isArray(json.data.activeImpersonations) ? json.data.activeImpersonations : []
         );
       } else {
-        onToast('Gagal Memuat Aktivitas', json.error || 'Tidak dapat memuat log aktivitas.', 'error');
+        onToast(
+          bi('Gagal Memuat Aktivitas', 'Failed to Load Activities'),
+          json.error || bi('Tidak dapat memuat log aktivitas.', 'Unable to load activity logs.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error Jaringan', 'Koneksi gagal saat memuat Global Activity Monitor.', 'error');
+      onToast(
+        bi('Kesalahan Jaringan', 'Network Error'),
+        bi(
+          'Koneksi gagal saat memuat Monitor Aktivitas Global.',
+          'Connection failed while loading Global Activity Monitor.'
+        ),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -118,13 +131,28 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('Sesi Dihentikan', json.message || `Sesi View as Client ${impId} berhasil dihentikan.`);
+        onToast(
+          bi('Sesi Dihentikan', 'Session Revoked'),
+          json.message ||
+            bi(
+              `Sesi Lihat sebagai Klien ${impId} berhasil dihentikan.`,
+              `View as Client session ${impId} has been revoked.`
+            )
+        );
         await fetchActivities();
       } else {
-        onToast('Gagal Menghentikan Sesi', json.error || 'Tidak dapat menghentikan sesi.', 'error');
+        onToast(
+          bi('Gagal Menghentikan Sesi', 'Failed to Revoke Session'),
+          json.error || bi('Tidak dapat menghentikan sesi.', 'Unable to revoke session.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Koneksi gagal saat menghentikan sesi.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi gagal saat menghentikan sesi.', 'Connection failed while revoking session.'),
+        'error'
+      );
     } finally {
       setRevokingId(null);
     }
@@ -136,10 +164,13 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24] flex items-center gap-2">
             <Activity className="w-6 h-6 text-[#2F70F2]" aria-hidden="true" />
-            <span>Global Activity Monitor</span>
+            <span>{bi('Monitor Aktivitas Global', 'Global Activity Monitor')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Pantau aktivitas lintas peran (Super Admin, Staff, Client Portal, Sistem) dan sesi View as Client yang sedang berjalan.
+            {bi(
+              'Pantau aktivitas lintas peran (Super Admin, Staf, Portal Klien, Sistem) dan sesi Lihat sebagai Klien yang sedang berjalan.',
+              'Monitor cross-role activity (Super Admin, Staff, Client Portal, System) and active View as Client sessions.'
+            )}
           </p>
         </div>
 
@@ -149,7 +180,7 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
           className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 self-start cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          <span>Refresh</span>
+          <span>{bi('Muat Ulang', 'Refresh')}</span>
         </button>
       </div>
 
@@ -158,7 +189,12 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-heading font-bold text-sm text-[#171E24] flex items-center gap-2">
             <Eye className="w-4 h-4 text-[#2F70F2]" aria-hidden="true" />
-            <span>Sesi View as Client Aktif ({activeImpersonations.length})</span>
+            <span>
+              {bi(
+                `Sesi Lihat sebagai Klien Aktif (${activeImpersonations.length})`,
+                `Active View as Client Sessions (${activeImpersonations.length})`
+              )}
+            </span>
           </h2>
           {isSuperAdmin && (
             <button
@@ -166,14 +202,17 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
               onClick={() => onNavigate('/admin/audit-logs')}
               className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
             >
-              Lihat Riwayat Lengkap di Audit Logs
+              {bi('Lihat Riwayat Lengkap di Log Audit', 'View Full History in Audit Logs')}
             </button>
           )}
         </div>
 
         {activeImpersonations.length === 0 ? (
           <p className="text-xs text-slate-500">
-            Tidak ada sesi View as Client yang sedang aktif saat ini.
+            {bi(
+              'Tidak ada sesi Lihat sebagai Klien yang sedang aktif saat ini.',
+              'There are currently no active View as Client sessions.'
+            )}
           </p>
         ) : (
           <div className="space-y-2">
@@ -187,8 +226,9 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
                     {s.superAdminName} ({s.superAdminEmail}) → {s.clientCompany || s.clientName}
                   </div>
                   <div className="text-slate-600 font-mono text-[11px]">
-                    ID: {s.id} · Mulai: {new Date(s.startedAt).toLocaleString('id-ID')} · Kedaluwarsa:{' '}
-                    {new Date(s.expiresAt).toLocaleString('id-ID')} · {s.activitiesCount} aksi tercatat
+                    ID: {s.id} · {bi('Mulai', 'Started')}: {formatDate(s.startedAt, true)} ·{' '}
+                    {bi('Kedaluwarsa', 'Expires')}: {formatDate(s.expiresAt, true)} ·{' '}
+                    {s.activitiesCount} {bi('aksi tercatat', 'actions logged')}
                   </div>
                 </div>
                 {isSuperAdmin && (
@@ -199,7 +239,11 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
                     className="min-h-[36px] px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-semibold inline-flex items-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-50"
                   >
                     <ShieldOff className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>{revokingId === s.id ? 'Menghentikan...' : 'Hentikan Sesi'}</span>
+                    <span>
+                      {revokingId === s.id
+                        ? bi('Menghentikan...', 'Revoking...')
+                        : bi('Hentikan Sesi', 'Revoke Session')}
+                    </span>
                   </button>
                 )}
               </div>
@@ -222,35 +266,42 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari detail aktivitas, user, atau aksi..."
+            placeholder={bi(
+              'Cari detail aktivitas, pengguna, atau aksi...',
+              'Search activity details, user, or action...'
+            )}
             className="w-full min-h-[38px] pl-9 pr-3 py-1.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-[#2F70F2]"
           />
         </div>
         <select
           value={moduleFilter}
           onChange={(e) => setModuleFilter(e.target.value)}
-          aria-label="Filter modul"
+          aria-label={bi('Filter modul', 'Filter by module')}
           className="min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
         >
           {MODULES.map((m) => (
-            <option key={m} value={m}>{m === 'all' ? 'Semua Modul' : m}</option>
+            <option key={m} value={m}>
+              {m === 'all' ? bi('Semua Modul', 'All Modules') : m}
+            </option>
           ))}
         </select>
         <select
           value={roleFilter}
           onChange={(e) => setRoleFilter(e.target.value)}
-          aria-label="Filter role"
+          aria-label={bi('Filter peran', 'Filter by role')}
           className="min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
         >
           {ROLES.map((r) => (
-            <option key={r} value={r}>{r === 'all' ? 'Semua Role' : r}</option>
+            <option key={r} value={r}>
+              {r === 'all' ? bi('Semua Peran', 'All Roles') : translateRole(r)}
+            </option>
           ))}
         </select>
         <input
           type="date"
           value={dateFrom}
           onChange={(e) => setDateFrom(e.target.value)}
-          aria-label="Dari tanggal"
+          aria-label={bi('Dari tanggal', 'Date from')}
           className="min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
         />
         <div className="flex items-center gap-2">
@@ -258,28 +309,31 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
             type="date"
             value={dateTo}
             onChange={(e) => setDateTo(e.target.value)}
-            aria-label="Sampai tanggal"
+            aria-label={bi('Sampai tanggal', 'Date to')}
             className="flex-1 min-h-[38px] px-2.5 py-1.5 text-xs border border-slate-200 rounded-xl bg-white"
           />
           <button
             type="submit"
             className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
           >
-            Terapkan
+            {bi('Terapkan', 'Apply')}
           </button>
         </div>
         <input
           type="text"
           value={userFilter}
           onChange={(e) => setUserFilter(e.target.value)}
-          placeholder="Filter nama / email pelaku..."
+          placeholder={bi('Filter nama / email pelaku...', 'Filter by actor name / email...')}
           className="sm:col-span-3 min-h-[36px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-[#2F70F2]"
         />
         <input
           type="text"
           value={actionFilter}
           onChange={(e) => setActionFilter(e.target.value)}
-          placeholder="Filter jenis aksi (misal: Login, Update Stage, Take Over)..."
+          placeholder={bi(
+            'Filter jenis aksi (misal: Login, Update Stage, Take Over)...',
+            'Filter by action type (e.g., Login, Update Stage, Take Over)...'
+          )}
           className="sm:col-span-3 min-h-[36px] px-3 py-1.5 text-xs border border-slate-200 rounded-xl outline-none focus:border-[#2F70F2]"
         />
       </form>
@@ -288,7 +342,10 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
           <h2 className="font-heading font-bold text-xs uppercase tracking-wider text-slate-500">
-            Timeline Aktivitas Perusahaan ({activities.length})
+            {bi(
+              `Linimasa Aktivitas Perusahaan (${activities.length})`,
+              `Company Activity Timeline (${activities.length})`
+            )}
           </h2>
         </div>
 
@@ -298,7 +355,10 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
           </div>
         ) : activities.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Tidak ada aktivitas yang cocok dengan kriteria filter.
+            {bi(
+              'Tidak ada aktivitas yang cocok dengan kriteria filter.',
+              'No activities match the selected filter criteria.'
+            )}
           </div>
         ) : (
           <div className="divide-y divide-slate-100 max-h-[600px] overflow-y-auto">
@@ -314,7 +374,7 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
                     </span>
                     {a.userRole && (
                       <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                        {a.userRole}
+                        {translateRole(a.userRole)}
                       </span>
                     )}
                     <span className="font-bold text-[#171E24]">{a.action}</span>
@@ -324,7 +384,7 @@ export const ActivityMonitorView: React.FC<ActivityMonitorViewProps> = ({
                 <div className="sm:text-right shrink-0">
                   <span className="block font-semibold text-[#171E24]">{a.user}</span>
                   <span className="font-mono text-[11px] text-slate-400 tabular-nums">
-                    {new Date(a.timestamp).toLocaleString('id-ID')}
+                    {formatDate(a.timestamp, true)}
                   </span>
                 </div>
               </div>

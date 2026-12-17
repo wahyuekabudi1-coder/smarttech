@@ -2,7 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CreditCard } from 'lucide-react';
 import type { CommandOverviewData, Invoice } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
+// Finance sections: Revenue Diterima | Outstanding Payments | All Invoices | Payments & Riwayat
 type FinanceTab = 'outstanding' | 'all' | 'payments' | 'orders';
 
 interface FinanceHubViewProps {
@@ -14,6 +16,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, translateStatus, formatCurrency, formatDate } = useLanguage();
   const [activeTab, setActiveTab] = useState<FinanceTab>('outstanding');
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [orders, setOrders] = useState<any[]>([]);
@@ -48,7 +51,11 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
         setOverdueInvoices(Array.isArray(cmdFinJson.data.overdueInvoices) ? cmdFinJson.data.overdueInvoices : []);
       }
     } catch {
-      onToast('Error', 'Gagal memuat data keuangan.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Gagal memuat data keuangan.', 'Failed to load financial data.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -72,13 +79,25 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       });
       const json = await res.json();
       if (json.success) {
-        onToast('Pembayaran Terverifikasi', `Invoice ${inv.id} berhasil ditandai lunas.`, 'success');
+        onToast(
+          bi('Pembayaran Terverifikasi', 'Payment Verified'),
+          bi(`Tagihan ${inv.id} berhasil ditandai lunas.`, `Invoice ${inv.id} has been marked as paid.`),
+          'success'
+        );
         await fetchFinanceData();
       } else {
-        onToast('Gagal', json.error || 'Tidak dapat memperbarui invoice.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json.error || bi('Tidak dapat memperbarui tagihan.', 'Unable to update invoice.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Failed to connect to the server.'),
+        'error'
+      );
     } finally {
       setProcessingId(null);
     }
@@ -108,10 +127,13 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            Finance
+            {bi('Keuangan & Tagihan', 'Finance')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Global Finance Monitor: pantau invoice jatuh tempo, verifikasi pembayaran termin, dan transaksi ArtoPay.
+            {bi(
+              'Pemantauan Keuangan Global: pantau tagihan jatuh tempo, verifikasi pembayaran termin, dan transaksi ArtoPay.',
+              'Global Finance Monitor: track overdue invoices, verify milestone payments, and monitor ArtoPay transactions.'
+            )}
           </p>
         </div>
         <button
@@ -122,7 +144,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
           <span className="material-symbols-outlined text-base" aria-hidden="true">
             add
           </span>
-          <span>Terbitkan Invoice</span>
+          <span>{bi('Terbitkan Tagihan', 'Issue Invoice')}</span>
         </button>
       </div>
 
@@ -132,8 +154,12 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
           <div className="flex items-center gap-2">
             <AlertTriangle className="w-4 h-4 text-red-600 shrink-0" />
             <span>
-              <strong>{overdueInvoices.length} Invoice Jatuh Tempo</strong> senilai{' '}
-              <strong>Rp {(commandSummary?.overdueInvoicesAmount || 0).toLocaleString('id-ID')}</strong> membutuhkan tindak lanjut segera.
+              <strong>
+                {bi(`${overdueInvoices.length} Tagihan Jatuh Tempo`, `${overdueInvoices.length} Overdue Invoices`)}
+              </strong>{' '}
+              {bi('senilai', 'totaling')}{' '}
+              <strong>{formatCurrency(commandSummary?.overdueInvoicesAmount || 0)}</strong>{' '}
+              {bi('membutuhkan tindak lanjut segera.', 'require immediate follow-up.')}
             </span>
           </div>
           <button
@@ -141,7 +167,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
             onClick={() => setActiveTab('outstanding')}
             className="text-xs font-bold text-red-700 hover:underline cursor-pointer self-start sm:self-auto"
           >
-            Tampilkan Tagihan &rarr;
+            {bi('Tampilkan Tagihan', 'View Overdue Invoices')} &rarr;
           </button>
         </div>
       )}
@@ -149,46 +175,63 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       {/* Revenue Summary Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <span className="text-xs font-medium text-slate-500 block">Revenue Diterima</span>
+          <span className="text-xs font-medium text-slate-500 block">
+            {bi('Pendapatan Diterima', 'Collected Revenue')}
+          </span>
           <span className="type-metric-sm font-heading font-extrabold tabular-nums text-emerald-700 mt-1.5 block truncate">
-            Rp {collectedRevenue.toLocaleString('id-ID')}
+            {formatCurrency(collectedRevenue)}
           </span>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            {paidList.length} invoice lunas · {orders.filter((o) => o.status === 'PAID').length} ArtoPay
+            {bi(
+              `${paidList.length} tagihan lunas · ${orders.filter((o) => o.status === 'PAID').length} ArtoPay`,
+              `${paidList.length} paid invoices · ${orders.filter((o) => o.status === 'PAID').length} ArtoPay`
+            )}
           </span>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <span className="text-xs font-medium text-slate-500 block">Outstanding Payments</span>
+          <span className="text-xs font-medium text-slate-500 block">
+            {bi('Tagihan Belum Lunas', 'Outstanding Payments')}
+          </span>
           <span
             className={`type-metric-sm font-heading font-extrabold tabular-nums mt-1.5 block truncate ${
               outstandingAmount > 0 ? 'text-red-600' : 'text-[#171E24]'
             }`}
           >
-            Rp {outstandingAmount.toLocaleString('id-ID')}
+            {formatCurrency(outstandingAmount)}
           </span>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            {outstandingList.length} tagihan ({overdueInvoices.length} jatuh tempo)
+            {bi(
+              `${outstandingList.length} tagihan (${overdueInvoices.length} jatuh tempo)`,
+              `${outstandingList.length} invoices (${overdueInvoices.length} overdue)`
+            )}
           </span>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <span className="text-xs font-medium text-slate-500 block">Nilai Kontrak Aktif</span>
+          <span className="text-xs font-medium text-slate-500 block">
+            {bi('Nilai Kontrak Aktif', 'Active Contract Value')}
+          </span>
           <span className="type-metric-sm font-heading font-extrabold tabular-nums text-[#171E24] mt-1.5 block truncate">
-            Rp {(totalContractValue || collectedRevenue + outstandingAmount).toLocaleString('id-ID')}
+            {formatCurrency(totalContractValue || collectedRevenue + outstandingAmount)}
           </span>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            Akumulasi proyek berjalan
+            {bi('Akumulasi proyek berjalan', 'Accumulated across active projects')}
           </span>
         </div>
 
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <span className="text-xs font-medium text-slate-500 block">Total Transaksi</span>
+          <span className="text-xs font-medium text-slate-500 block">
+            {bi('Total Transaksi', 'Total Transactions')}
+          </span>
           <span className="type-metric-sm font-heading font-extrabold tabular-nums text-[#2F70F2] mt-1.5 block">
             {invoices.length + orders.length}
           </span>
           <span className="text-[11px] text-slate-500 mt-1 block">
-            {invoices.length} invoice · {orders.length} order ArtoPay
+            {bi(
+              `${invoices.length} tagihan · ${orders.length} pesanan ArtoPay`,
+              `${invoices.length} invoices · ${orders.length} ArtoPay orders`
+            )}
           </span>
         </div>
       </div>
@@ -196,14 +239,14 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       {/* Focused Tabs */}
       <div
         role="tablist"
-        aria-label="Filter Keuangan"
+        aria-label={bi('Filter Keuangan', 'Finance Filter')}
         className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full"
       >
         {(
           [
-            ['outstanding', `Outstanding Payments (${outstandingList.length})`],
-            ['all', `All Invoices (${invoices.length})`],
-            ['payments', `Payments & Riwayat (${paidList.length})`],
+            ['outstanding', bi(`Menunggu Pembayaran (${outstandingList.length})`, `Outstanding Payments (${outstandingList.length})`)],
+            ['all', bi(`Semua Tagihan (${invoices.length})`, `All Invoices (${invoices.length})`)],
+            ['payments', bi(`Pembayaran & Riwayat (${paidList.length})`, `Payments & History (${paidList.length})`)],
             ['orders', `ArtoPay Gateway (${orders.length})`],
           ] as Array<[FinanceTab, string]>
         ).map(([key, label]) => (
@@ -229,18 +272,18 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           {orders.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Belum ada transaksi checkout ArtoPay tercatat.
+              {bi('Belum ada transaksi ArtoPay yang tercatat.', 'No ArtoPay checkout transactions recorded yet.')}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead>
                   <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
-                    <th className="py-3 px-4 font-semibold">Order ID</th>
-                    <th className="py-3 px-4 font-semibold">Pelanggan</th>
-                    <th className="py-3 px-4 font-semibold">Nominal</th>
-                    <th className="py-3 px-4 font-semibold">Status</th>
-                    <th className="py-3 px-4 font-semibold">Waktu</th>
+                    <th className="py-3 px-4 font-semibold">{bi('ID Pesanan', 'Order ID')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Pelanggan', 'Customer')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Nominal', 'Amount')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Status', 'Status')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Waktu', 'Timestamp')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -257,7 +300,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                         <p className="text-slate-500">{ord.customerEmail}</p>
                       </td>
                       <td className="py-3 px-4 font-mono font-bold tabular-nums">
-                        Rp {(ord.grossAmount || ord.baseAmount || 0).toLocaleString('id-ID')}
+                        {formatCurrency(ord.grossAmount || ord.baseAmount || 0)}
                       </td>
                       <td className="py-3 px-4">
                         <span
@@ -269,11 +312,19 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                               : 'bg-slate-100 text-slate-700'
                           }`}
                         >
-                          {ord.status}
+                          {translateStatus(ord.status)}
                         </span>
                       </td>
                       <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                        {ord.createdAt ? new Date(ord.createdAt).toLocaleString('id-ID') : '-'}
+                        {ord.createdAt
+                          ? formatDate(ord.createdAt, {
+                              day: '2-digit',
+                              month: 'short',
+                              year: 'numeric',
+                              hour: '2-digit',
+                              minute: '2-digit',
+                            })
+                          : '-'}
                       </td>
                     </tr>
                   ))}
@@ -286,16 +337,16 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
         <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
           {loading ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Memuat data keuangan...
+              {bi('Memuat data keuangan...', 'Loading financial data...')}
             </div>
           ) : displayedList.length === 0 ? (
             <div className="p-10 text-center space-y-2">
               <p className="text-sm font-semibold text-[#171E24]">
                 {activeTab === 'outstanding'
-                  ? 'Tidak ada tagihan yang menunggu pembayaran.'
+                  ? bi('Tidak ada tagihan yang menunggu pembayaran.', 'No invoices awaiting payment.')
                   : activeTab === 'payments'
-                  ? 'Belum ada riwayat pembayaran lunas.'
-                  : 'Belum ada invoice dibuat.'}
+                  ? bi('Belum ada riwayat pembayaran lunas.', 'No paid payment history yet.')
+                  : bi('Belum ada tagihan yang dibuat.', 'No invoices created yet.')}
               </p>
               {activeTab !== 'all' && (
                 <button
@@ -303,7 +354,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                   onClick={() => setActiveTab('all')}
                   className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
                 >
-                  Lihat seluruh invoice
+                  {bi('Lihat seluruh tagihan', 'View all invoices')}
                 </button>
               )}
             </div>
@@ -328,14 +379,16 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                             isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                           }`}
                         >
-                          {inv.status}
+                          {translateStatus(inv.status)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-mono font-bold text-[#171E24]">
-                          Rp {(inv.amount || 0).toLocaleString('id-ID')}
+                          {formatCurrency(inv.amount || 0)}
                         </span>
-                        <span className="text-slate-500">Tempo: {inv.dueDate || '-'}</span>
+                        <span className="text-slate-500">
+                          {bi('Jatuh Tempo:', 'Due:')} {inv.dueDate || '-'}
+                        </span>
                       </div>
                       <div className="flex items-center gap-2 pt-1">
                         {!isPaid && (
@@ -345,7 +398,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                             onClick={() => handleMarkPaid(inv)}
                             className="flex-1 min-h-[38px] px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
                           >
-                            Tandai Lunas
+                            {bi('Tandai Lunas', 'Mark as Paid')}
                           </button>
                         )}
                         <button
@@ -353,7 +406,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                           onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
                           className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-[#171E24] cursor-pointer"
                         >
-                          Detail
+                          {bi('Detail', 'Details')}
                         </button>
                       </div>
                     </div>
@@ -366,12 +419,12 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                 <table className="w-full text-left text-xs">
                   <thead>
                     <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
-                      <th className="py-3 px-4 font-semibold">Invoice</th>
-                      <th className="py-3 px-4 font-semibold">Klien</th>
-                      <th className="py-3 px-4 font-semibold">Tipe / Tempo</th>
-                      <th className="py-3 px-4 font-semibold">Nominal</th>
-                      <th className="py-3 px-4 font-semibold">Status</th>
-                      <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                      <th className="py-3 px-4 font-semibold">{bi('Tagihan', 'Invoice')}</th>
+                      <th className="py-3 px-4 font-semibold">{bi('Klien', 'Client')}</th>
+                      <th className="py-3 px-4 font-semibold">{bi('Tipe / Jatuh Tempo', 'Type / Due Date')}</th>
+                      <th className="py-3 px-4 font-semibold">{bi('Nominal', 'Amount')}</th>
+                      <th className="py-3 px-4 font-semibold">{bi('Status', 'Status')}</th>
+                      <th className="py-3 px-4 font-semibold text-right">{bi('Aksi', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -388,10 +441,12 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                           <td className="py-3 px-4 text-[#171E24]">{inv.clientName}</td>
                           <td className="py-3 px-4 text-slate-600">
                             <span>{inv.type}</span>
-                            <span className="block text-[11px] text-slate-400">Tempo: {inv.dueDate || '-'}</span>
+                            <span className="block text-[11px] text-slate-400">
+                              {bi('Jatuh Tempo:', 'Due:')} {inv.dueDate || '-'}
+                            </span>
                           </td>
                           <td className="py-3 px-4 font-mono font-bold tabular-nums text-[#171E24]">
-                            Rp {(inv.amount || 0).toLocaleString('id-ID')}
+                            {formatCurrency(inv.amount || 0)}
                           </td>
                           <td className="py-3 px-4">
                             <span
@@ -399,7 +454,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                                 isPaid ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
                               }`}
                             >
-                              {inv.status}
+                              {translateStatus(inv.status)}
                             </span>
                           </td>
                           <td className="py-3 px-4 text-right">
@@ -411,7 +466,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                                   onClick={() => handleMarkPaid(inv)}
                                   className="min-h-[34px] px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-semibold cursor-pointer disabled:opacity-60"
                                 >
-                                  Tandai Lunas
+                                  {bi('Tandai Lunas', 'Mark as Paid')}
                                 </button>
                               )}
                               <button
@@ -419,7 +474,7 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
                                 onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
                                 className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[11px] font-semibold cursor-pointer"
                               >
-                                Detail
+                                {bi('Detail', 'Details')}
                               </button>
                             </div>
                           </td>

@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight, Eye, EyeOff, Lock, Mail, Share2 } from 'lucide-react';
 import type { MarketingAccountPublic } from '../../types';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface MarketingLoginProps {
@@ -14,6 +16,7 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
   onNavigate,
   logoVersion,
 }) => {
+  const { bi } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -27,7 +30,12 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !password) {
-      setError('Masukkan email dan password akun Marketing Anda.');
+      setError(
+        bi(
+          'Masukkan alamat email dan kata sandi akun Pemasaran Anda.',
+          'Please enter your Marketing account email and password.'
+        )
+      );
       return;
     }
 
@@ -42,10 +50,21 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
       if (res.ok && json?.success && json.token && json.user) {
         onLoginSuccess(json.token, json.user);
       } else {
-        setError(json?.error || 'Email atau password Marketing tidak valid.');
+        setError(
+          json?.error ||
+            bi(
+              'Email atau kata sandi akun Pemasaran tidak valid.',
+              'Invalid Marketing account email or password.'
+            )
+        );
       }
     } catch {
-      setError('Gagal terhubung ke server Smart Tech. Silakan coba kembali.');
+      setError(
+        bi(
+          'Gagal terhubung ke server Smart Tech. Silakan coba kembali.',
+          'Unable to connect to the Smart Tech server. Please try again.'
+        )
+      );
     } finally {
       setIsLoading(false);
     }
@@ -54,6 +73,9 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
   return (
     <div className="min-h-screen bg-ice flex flex-col justify-center items-center p-4 font-body">
       <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-border p-6 sm:p-8 shadow-md">
+        <div className="flex justify-end mb-2">
+          <LanguageSwitcher variant="light" size="sm" />
+        </div>
         <div className="text-center space-y-3 mb-6">
           <div className="w-14 h-14 rounded-2xl bg-navy flex items-center justify-center p-2.5 mx-auto shadow-sm">
             <img
@@ -69,13 +91,16 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
           <div>
             <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-blue font-semibold">
               <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-              <span>Partner &amp; Referral Portal</span>
+              <span>{bi('Portal Mitra & Referral', 'Partner & Referral Portal')}</span>
             </span>
             <h1 className="font-heading font-extrabold text-2xl text-navy mt-1">
-              Login Marketing Dashboard
+              {bi('Masuk Dashboard Pemasaran', 'Marketing Dashboard Sign In')}
             </h1>
             <p className="text-neutral-muted text-xs leading-relaxed mt-1">
-              Pantau link referral pribadi, calon klien yang masuk, status demo, dan perolehan komisi Anda.
+              {bi(
+                'Pantau tautan referral pribadi, calon klien yang masuk, status demo, dan perolehan komisi Anda.',
+                'Track your personal referral link, incoming prospects, demo status, and earned commissions.'
+              )}
             </p>
           </div>
         </div>
@@ -92,7 +117,7 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
             <label htmlFor="mkt-login-email" className="block text-xs font-semibold text-navy mb-1.5">
-              Email Akun Marketing
+              {bi('Email Akun Pemasaran', 'Marketing Account Email')}
             </label>
             <div className="relative">
               <Mail
@@ -114,7 +139,7 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
 
           <div>
             <label htmlFor="mkt-login-password" className="block text-xs font-semibold text-navy mb-1.5">
-              Password
+              {bi('Kata Sandi', 'Password')}
             </label>
             <div className="relative">
               <Lock
@@ -128,13 +153,17 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
                 autoComplete="current-password"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="Masukkan password Anda"
+                placeholder={bi('Masukkan kata sandi Anda', 'Enter your password')}
                 className="w-full min-h-[46px] pl-10 pr-11 py-2.5 rounded-xl border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((prev) => !prev)}
-                aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                aria-label={
+                  showPassword
+                    ? bi('Sembunyikan kata sandi', 'Hide password')
+                    : bi('Tampilkan kata sandi', 'Show password')
+                }
                 className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1.5 text-slate-400 hover:text-navy cursor-pointer"
               >
                 {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
@@ -147,7 +176,11 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
             disabled={isLoading}
             className="w-full min-h-[48px] bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white font-semibold text-sm rounded-xl shadow-sm transition-colors flex items-center justify-center gap-2 cursor-pointer"
           >
-            <span>{isLoading ? 'Memverifikasi...' : 'Masuk ke Marketing Dashboard'}</span>
+            <span>
+              {isLoading
+                ? bi('Memverifikasi...', 'Verifying...')
+                : bi('Masuk ke Dashboard Pemasaran', 'Sign In to Marketing Dashboard')}
+            </span>
             <ArrowRight className="w-4 h-4" aria-hidden="true" />
           </button>
         </form>
@@ -159,9 +192,11 @@ export const MarketingLogin: React.FC<MarketingLoginProps> = ({
             className="inline-flex items-center gap-1.5 hover:text-navy font-medium cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Kembali ke Website</span>
+            <span>{bi('Kembali ke Website', 'Back to Website')}</span>
           </button>
-          <span className="font-mono text-[11px] text-slate-400">Komisi Standar 10%</span>
+          <span className="font-mono text-[11px] text-slate-400">
+            {bi('Komisi Standar 10%', '10% Standard Commission')}
+          </span>
         </div>
       </div>
     </div>

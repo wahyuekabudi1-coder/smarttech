@@ -12,6 +12,13 @@ import {
 } from '../../data/pricingPackages';
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from '../../data/demoWebsites';
 import { WEBSITE_DEVELOPMENT_FAQ } from '../../data/servicesCatalog';
+import {
+  getLocalizedCommercialTerms,
+  getLocalizedFaqs,
+  getLocalizedPricingComparisonRows,
+  getLocalizedSolutionGuides,
+  localizeWebsitePackage,
+} from '../../data/bilingualCatalogs';
 
 export interface SelectedPricingPayload {
   packageId: PricingTierId | 'custom';
@@ -72,7 +79,21 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
     };
   }, []);
 
-  const visiblePackages = packages.filter((p) => p.isActive !== false);
+  const visiblePackages = packages
+    .filter((p) => p.isActive !== false)
+    .map((p) => localizeWebsitePackage(p, currentLang));
+  const comparisonRows = isId
+    ? PRICING_COMPARISON_ROWS
+    : getLocalizedPricingComparisonRows(currentLang);
+  const solutionGuides = isId
+    ? SOLUTION_GUIDE_ITEMS
+    : getLocalizedSolutionGuides(currentLang);
+  const commercialTerms = isId
+    ? COMMERCIAL_TERMS
+    : getLocalizedCommercialTerms(currentLang);
+  const faqItems = isId
+    ? WEBSITE_DEVELOPMENT_FAQ
+    : getLocalizedFaqs('website-development', currentLang);
   const activePackage: PricingPackageConfig | null = activePackageId
     ? visiblePackages.find((p) => p.id === activePackageId) || null
     : null;
@@ -170,9 +191,9 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           <PageBreadcrumb
             className="mb-6"
             items={[
-              { label: 'Home', href: '/' },
-              { label: 'Pricing', href: '/pricing/website-development' },
-              { label: 'Website Development Pricing' },
+              { label: isId ? 'Beranda' : 'Home', href: '/' },
+              { label: isId ? 'Harga' : 'Pricing', href: '/pricing/website-development' },
+              { label: isId ? 'Harga Pengembangan Website' : 'Website Development Pricing' },
             ]}
             onNavigate={onNavigate}
           />
@@ -190,7 +211,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Website Development Pricing
+                {isId ? 'Harga Pengembangan Website' : 'Website Development Pricing'}
               </a>
               <a
                 href="/pricing/mobile-application-development"
@@ -200,7 +221,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Mobile Application Development Pricing
+                {isId ? 'Harga Pengembangan Aplikasi Mobile' : 'Mobile Application Development Pricing'}
               </a>
               <a
                 href="/pricing/digital-marketing"
@@ -210,7 +231,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Digital Marketing Pricing
+                {isId ? 'Harga Digital Marketing' : 'Digital Marketing Pricing'}
               </a>
             </div>
           </div>
@@ -219,7 +240,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12">
           <div className="flex items-center justify-center gap-2 text-xs font-mono font-semibold text-[#2F70F2] tracking-wider mb-2.5">
-            <span>{isId ? 'Website Development Pricing' : 'Website Development Pricing'}</span>
+            <span>{isId ? 'Harga Pengembangan Website' : 'Website Development Pricing'}</span>
             <span aria-hidden="true" className="text-slate-300">
               ·
             </span>
@@ -227,7 +248,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           </div>
           <HeadingTag className="type-display text-[#171E24]">
             {isId
-              ? 'Website Development Pricing — Paket Transparan untuk Bisnis Anda'
+              ? 'Harga Pengembangan Website — Paket Transparan untuk Bisnis Anda'
               : 'Website Development Pricing — Transparent Project Packages'}
           </HeadingTag>
           <p className="text-slate-600 text-sm sm:text-base mt-3 leading-relaxed">
@@ -352,7 +373,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       </span>
                     </div>
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 mt-1.5">
-                      <span>Biaya satu kali</span>
+                      <span>{isId ? 'Biaya satu kali' : 'One-time fee'}</span>
                       <span aria-hidden="true">·</span>
                       <span>{pkg.timeline}</span>
                     </div>
@@ -409,7 +430,9 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     className="w-full min-h-[40px] py-1.5 text-[12px] font-medium text-slate-500 hover:text-[#2F70F2] transition-colors cursor-pointer flex items-center justify-center gap-1"
                   >
                     <span>
-                      View All Features ({pkg.allFeatures.length})
+                      {isId
+                        ? `Lihat Semua Fitur (${pkg.allFeatures.length})`
+                        : `View All Features (${pkg.allFeatures.length})`}
                     </span>
                     <span className="material-symbols-outlined text-[14px] shrink-0" aria-hidden="true">
                       open_in_new
@@ -427,20 +450,24 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             type="button"
             onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
             disabled={activeMobileIndex === 0}
-            aria-label="Paket sebelumnya"
+            aria-label={isId ? 'Paket sebelumnya' : 'Previous package'}
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5 shrink-0" aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-2" role="tablist" aria-label="Posisi kartu paket">
+          <div
+            className="flex items-center gap-2"
+            role="tablist"
+            aria-label={isId ? 'Posisi kartu paket' : 'Package card indicator'}
+          >
             {visiblePackages.map((pkg, idx) => (
               <button
                 key={pkg.id}
                 type="button"
                 role="tab"
                 aria-selected={activeMobileIndex === idx}
-                aria-label={`Lihat paket ${pkg.name}`}
+                aria-label={isId ? `Lihat paket ${pkg.name}` : `View ${pkg.name} package`}
                 onClick={() => scrollToMobileCard(idx)}
                 className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                   activeMobileIndex === idx ? 'w-7 bg-[#2F70F2]' : 'w-2 bg-slate-300'
@@ -453,7 +480,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             type="button"
             onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
             disabled={activeMobileIndex === visiblePackages.length - 1}
-            aria-label="Paket berikutnya"
+            aria-label={isId ? 'Paket berikutnya' : 'Next package'}
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
             <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -467,13 +494,17 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
             <div className="max-w-2xl">
               <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-                Perbandingan Ruang Lingkup
+                {isId ? 'Perbandingan Ruang Lingkup' : 'Scope Comparison'}
               </p>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-                Perbandingan Fitur Empat Paket Layanan
+                {isId
+                  ? 'Perbandingan Fitur Empat Paket Layanan'
+                  : 'Feature Comparison Across All Four Packages'}
               </h2>
               <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
-                Setiap fitur di bawah ini disesuaikan secara objektif dengan arsitektur dan ruang lingkup masing-masing paket tanpa klaim tanpa batas.
+                {isId
+                  ? 'Setiap fitur di bawah ini disesuaikan secara objektif dengan arsitektur dan ruang lingkup masing-masing paket tanpa klaim tanpa batas.'
+                  : 'Every capability below is aligned objectively with each tier’s architecture and agreed project scope with transparent boundaries.'}
               </p>
             </div>
             <button
@@ -482,7 +513,15 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               aria-expanded={showComparison}
               className="self-start sm:self-auto px-4 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-[#171E24] hover:border-[#2F70F2] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap inline-flex items-center gap-1.5"
             >
-              <span>{showComparison ? 'Sembunyikan Tabel' : 'Tampilkan Tabel Perbandingan'}</span>
+              <span>
+                {showComparison
+                  ? isId
+                    ? 'Sembunyikan Tabel'
+                    : 'Hide Table'
+                  : isId
+                    ? 'Tampilkan Tabel Perbandingan'
+                    : 'Show Comparison Table'}
+              </span>
               <ChevronDown
                 className={`w-4 h-4 shrink-0 transition-transform duration-200 ${
                   showComparison ? 'rotate-180' : 'rotate-0'
@@ -499,7 +538,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   <thead>
                     <tr className="border-b border-slate-200 bg-[#171E24] text-white">
                       <th className="py-4 px-5 text-xs font-heading font-semibold w-[22%]">
-                        Aspek &amp; Fitur
+                        {isId ? 'Aspek & Fitur' : 'Aspect & Feature'}
                       </th>
                       <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%]">
                         <div>Essential</div>
@@ -514,7 +553,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                         </div>
                       </th>
                       <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%] bg-[#2F70F2]">
-                        <div>Business · MOST POPULAR</div>
+                        <div>{isId ? 'Business · PALING POPULER' : 'Business · MOST POPULAR'}</div>
                         <div className="font-mono text-[11px] font-normal text-white/90 tabular-nums mt-0.5">
                           {visiblePackages.find((p) => p.id === 'business')?.priceDisplay || 'Rp11.900.000'}
                         </div>
@@ -522,13 +561,14 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                       <th className="py-4 px-4 text-xs font-heading font-semibold w-[19.5%]">
                         <div>Enterprise</div>
                         <div className="font-mono text-[11px] font-normal text-[#00D2D3] tabular-nums mt-0.5">
-                          {visiblePackages.find((p) => p.id === 'enterprise')?.priceDisplay || 'Mulai Rp25.000.000'}
+                          {visiblePackages.find((p) => p.id === 'enterprise')?.priceDisplay ||
+                            (isId ? 'Mulai Rp25.000.000' : 'From Rp25,000,000')}
                         </div>
                       </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-200 text-xs">
-                    {PRICING_COMPARISON_ROWS.map((row) => (
+                    {comparisonRows.map((row) => (
                       <tr key={row.feature} className="hover:bg-[#F0F7FF]/50 transition-colors">
                         <td className="py-3.5 px-5 align-top">
                           <div className="font-semibold text-[#171E24]">{row.feature}</div>
@@ -561,18 +601,22 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         <div className="mt-14 pt-12 border-t border-slate-200">
           <div className="max-w-3xl mb-7">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              Panduan Memilih Layanan
+              {isId ? 'Panduan Memilih Layanan' : 'Solution Selection Guide'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              Perbedaan Website Company Profile, Website Bisnis, Sistem Custom &amp; Enterprise
+              {isId
+                ? 'Perbedaan Website Company Profile, Website Bisnis, Sistem Custom & Enterprise'
+                : 'Comparing Company Profile, Operational Business, Custom Web & Enterprise Solutions'}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
-              Memahami jenis arsitektur yang tepat membantu bisnis Anda berinvestasi secara efisien sesuai tahap pertumbuhan operasional.
+              {isId
+                ? 'Memahami jenis arsitektur yang tepat membantu bisnis Anda berinvestasi secara efisien sesuai tahap pertumbuhan operasional.'
+                : 'Choosing the right software architecture helps your organization invest efficiently at each stage of operational growth.'}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
-            {SOLUTION_GUIDE_ITEMS.map((item, idx) => (
+            {solutionGuides.map((item, idx) => (
               <div
                 key={item.title}
                 className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between"
@@ -598,19 +642,23 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
         <div className="mt-14 pt-12 border-t border-slate-200">
           <div className="max-w-3xl mb-7">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              Ketentuan Komersial
+              {isId ? 'Ketentuan Komersial' : 'Commercial Terms'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              Ketentuan Harga, Infrastruktur &amp; Ruang Lingkup Proyek
+              {isId
+                ? 'Ketentuan Harga, Infrastruktur & Ruang Lingkup Proyek'
+                : 'Pricing, Infrastructure & Project Scope Terms'}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
-              Seluruh biaya dan batasan layanan disampaikan di muka agar kerja sama berjalan jelas, profesional, dan tanpa biaya tersembunyi.
+              {isId
+                ? 'Seluruh biaya dan batasan layanan disampaikan di muka agar kerja sama berjalan jelas, profesional, dan tanpa biaya tersembunyi.'
+                : 'All costs and scope boundaries are outlined upfront for clear, transparent engagement with zero hidden fees.'}
             </p>
           </div>
 
           <div className="bg-white rounded-2xl border border-slate-200 p-6 sm:p-8">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-x-10 gap-y-6">
-              {COMMERCIAL_TERMS.map((term, idx) => (
+              {commercialTerms.map((term, idx) => (
                 <div key={term.title} className="space-y-1.5">
                   <h3 className="font-heading font-bold text-sm text-[#171E24] flex items-baseline gap-2">
                     <span className="font-mono text-xs text-[#2F70F2]">0{idx + 1}.</span>
@@ -626,15 +674,17 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             {/* Bottom Consultation Guidance Bar */}
             <div className="mt-8 pt-6 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-4 text-center sm:text-left">
               <p className="text-xs sm:text-sm text-slate-600">
-                Belum yakin memilih paket yang paling sesuai? Diskusikan tujuan bisnis Anda bersama konsultan teknis kami.
+                {isId
+                  ? 'Belum yakin memilih paket yang paling sesuai? Diskusikan tujuan bisnis Anda bersama konsultan teknis kami.'
+                  : 'Not sure which package fits best? Discuss your business objectives with our technical consultants.'}
               </p>
               <button
                 type="button"
                 onClick={() =>
                   onSelectPackage({
                     packageId: 'custom',
-                    packageName: 'Konsultasi Pemilihan Paket',
-                    priceDisplay: 'Menyesuaikan Kebutuhan',
+                    packageName: isId ? 'Konsultasi Pemilihan Paket' : 'Package Selection Consultation',
+                    priceDisplay: isId ? 'Menyesuaikan Kebutuhan' : 'Tailored to Scope',
                     category: 'website',
                     serviceInterestLabel: 'Belum tahu, ingin konsultasi',
                     requestType: 'Konsultasi Proyek',
@@ -643,7 +693,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 }
                 className="px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 cursor-pointer"
               >
-                <span>Konsultasikan Proyek Anda</span>
+                <span>{isId ? 'Konsultasikan Proyek Anda' : 'Discuss Your Project'}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
@@ -657,10 +707,10 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-7">
             <div className="max-w-2xl">
               <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-                {isId ? 'Pertanyaan Umum Website Development' : 'Website Development FAQ'}
+                {isId ? 'Pertanyaan Umum Pengembangan Website' : 'Website Development FAQ'}
               </p>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-                FAQ Website Development
+                {isId ? 'FAQ Pengembangan Website' : 'Website Development FAQ'}
               </h2>
             </div>
             {onNavigate && (
@@ -672,14 +722,18 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 }}
                 className="w-full sm:w-auto self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center sm:text-left"
               >
-                <span>Butuh Jasa Google Ads? Lihat Digital Marketing Pricing</span>
+                <span>
+                  {isId
+                    ? 'Butuh Jasa Google Ads? Lihat Harga Digital Marketing'
+                    : 'Need Google Ads Management? View Digital Marketing Pricing'}
+                </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             )}
           </div>
 
           <div className="space-y-3 max-w-4xl">
-            {WEBSITE_DEVELOPMENT_FAQ.map((faq, idx) => {
+            {faqItems.map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div
@@ -754,7 +808,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 <button
                   type="button"
                   onClick={() => setActivePackageId(null)}
-                  aria-label="Tutup detail paket"
+                  aria-label={isId ? 'Tutup detail paket' : 'Close package details'}
                   className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#171E24] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 >
                   <span className="material-symbols-outlined text-lg">close</span>
@@ -778,7 +832,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     id="pricing-detail-title"
                     className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight mt-1"
                   >
-                    Paket {activePackage.name}
+                    {isId ? `Paket ${activePackage.name}` : `${activePackage.name} Package`}
                   </h3>
                   <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-xl">
                     {activePackage.description}
@@ -790,7 +844,8 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     {activePackage.priceDisplay}
                   </div>
                   <div className="text-xs text-slate-500 mt-0.5">
-                    Estimasi pengerjaan: <strong className="text-[#171E24]">{activePackage.timeline}</strong>
+                    {isId ? 'Estimasi pengerjaan:' : 'Estimated delivery:'}{' '}
+                    <strong className="text-[#171E24]">{activePackage.timeline}</strong>
                   </div>
                 </div>
               </div>
@@ -801,7 +856,9 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-7">
                 <div>
                   <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
-                    Seluruh Fitur Termasuk ({activePackage.allFeatures.length})
+                    {isId
+                      ? `Seluruh Fitur Termasuk (${activePackage.allFeatures.length})`
+                      : `All Included Features (${activePackage.allFeatures.length})`}
                   </h4>
                   <ul className="space-y-2.5">
                     {activePackage.allFeatures.map((item) => (
@@ -815,7 +872,10 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   </ul>
                   {activePackage.commercialNote && (
                     <p className="mt-4 p-3 rounded-xl bg-[#F0F7FF] border border-slate-200 text-xs text-slate-700 leading-relaxed">
-                      <strong className="text-[#171E24]">Catatan Harga Enterprise:</strong> {activePackage.commercialNote}
+                      <strong className="text-[#171E24]">
+                        {isId ? 'Catatan Harga Enterprise:' : 'Enterprise Pricing Note:'}
+                      </strong>{' '}
+                      {activePackage.commercialNote}
                     </p>
                   )}
                 </div>
@@ -823,7 +883,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 <div className="space-y-6">
                   <div>
                     <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
-                      Deliverables Utama
+                      {isId ? 'Deliverables Utama' : 'Key Deliverables'}
                     </h4>
                     <ul className="space-y-2">
                       {activePackage.deliverables.map((item) => (
@@ -839,7 +899,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
 
                   <div className="pt-5 border-t border-slate-200">
                     <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
-                      Batasan Layanan &amp; Ruang Lingkup
+                      {isId ? 'Batasan Layanan & Ruang Lingkup' : 'Service Scope & Boundaries'}
                     </h4>
                     <ul className="space-y-2">
                       {activePackage.serviceBoundaries.map((item) => (
@@ -858,7 +918,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
               {/* Add-on Services */}
               <div className="pt-6 border-t border-slate-200">
                 <h4 className="font-heading font-bold text-sm text-[#171E24] mb-3">
-                  Layanan Tambahan (Add-on Services)
+                  {isId ? 'Layanan Tambahan (Add-On)' : 'Optional Add-On Services'}
                 </h4>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-8 gap-y-2.5">
                   {activePackage.addOns.map((addon) => (
@@ -880,10 +940,14 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                 <div className="pt-6 border-t border-slate-200">
                   <div className="flex items-baseline justify-between gap-2 mb-3.5">
                     <h4 className="font-heading font-bold text-sm text-[#171E24]">
-                      Demo Bisnis Relevan untuk Paket {activePackage.name}
+                      {isId
+                        ? `Demo Bisnis Relevan untuk Paket ${activePackage.name}`
+                        : `Relevant Business Demos for ${activePackage.name}`}
                     </h4>
                     <span className="text-[11px] text-slate-500">
-                      Coba langsung pengalaman interaktif
+                      {isId
+                        ? 'Coba langsung pengalaman interaktif'
+                        : 'Try live interactive previews'}
                     </span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
@@ -913,7 +977,23 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
             {/* Modal Sticky Footer CTA */}
             <div className="px-4 sm:px-7 py-4 border-t border-slate-200 bg-[#F0F7FF]/70 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
               <div className="text-xs text-slate-600 text-center sm:text-left">
-                Tertarik dengan <strong className="text-[#171E24]">Paket {activePackage.name} ({activePackage.priceDisplay})</strong>? Lanjutkan ke formulir konsultasi.
+                {isId ? (
+                  <>
+                    Tertarik dengan{' '}
+                    <strong className="text-[#171E24]">
+                      Paket {activePackage.name} ({activePackage.priceDisplay})
+                    </strong>
+                    ? Lanjutkan ke formulir konsultasi.
+                  </>
+                ) : (
+                  <>
+                    Interested in{' '}
+                    <strong className="text-[#171E24]">
+                      {activePackage.name} ({activePackage.priceDisplay})
+                    </strong>
+                    ? Continue to the consultation form.
+                  </>
+                )}
               </div>
               <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
                 <button
@@ -921,7 +1001,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   onClick={() => setActivePackageId(null)}
                   className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer"
                 >
-                  Tutup
+                  {isId ? 'Tutup' : 'Close'}
                 </button>
                 <button
                   type="button"

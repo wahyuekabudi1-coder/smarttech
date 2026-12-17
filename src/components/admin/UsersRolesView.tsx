@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import type { PermissionKey, RolePermissionEntry, StaffRole, StaffUserPublic } from '../../types';
 import { adminFetch, isSuperAdminUser, type AdminUserInfo } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface UsersRolesViewProps {
   adminUser?: AdminUserInfo | null;
@@ -32,6 +33,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
   adminUser,
   onToast,
 }) => {
+  const { bi, formatDate, translateRole } = useLanguage();
   const [activeTab, setActiveTab] = useState<'users' | 'roles'>('users');
   const [users, setUsers] = useState<StaffUserPublic[]>([]);
   const [roleMatrix, setRoleMatrix] = useState<RolePermissionEntry[]>([]);
@@ -73,7 +75,11 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
         setAllPermissions(Array.isArray(rJson.allPermissions) ? rJson.allPermissions : []);
       }
     } catch {
-      onToast('Error Jaringan', 'Gagal memuat data pengguna & hak akses.', 'error');
+      onToast(
+        bi('Kesalahan Jaringan', 'Network Error'),
+        bi('Gagal memuat data pengguna & hak akses.', 'Failed to load user and access control data.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -102,7 +108,13 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('User Ditambahkan', `Akun staff ${email.trim()} (${role}) berhasil dibuat.`);
+        onToast(
+          bi('Pengguna Ditambahkan', 'User Added'),
+          bi(
+            `Akun staf ${email.trim()} (${role}) berhasil dibuat.`,
+            `Staff account ${email.trim()} (${role}) has been created.`
+          )
+        );
         setName('');
         setEmail('');
         setDepartment('');
@@ -111,10 +123,18 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
         setShowCreate(false);
         await fetchAll();
       } else {
-        onToast('Gagal Membuat User', json.error || 'Validasi gagal.', 'error');
+        onToast(
+          bi('Gagal Membuat Pengguna', 'Failed to Create User'),
+          json.error || bi('Validasi gagal.', 'Validation failed.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Koneksi server gagal.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi server gagal.', 'Server connection failed.'),
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -136,15 +156,29 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('User Diperbarui', `Hak akses ${editingUser.email} berhasil diperbarui.`);
+        onToast(
+          bi('Pengguna Diperbarui', 'User Updated'),
+          bi(
+            `Hak akses ${editingUser.email} berhasil diperbarui.`,
+            `Access permissions for ${editingUser.email} have been updated.`
+          )
+        );
         setEditingUser(null);
         setEditPassword('');
         await fetchAll();
       } else {
-        onToast('Gagal Memperbarui', json.error || 'Tidak dapat menyimpan perubahan.', 'error');
+        onToast(
+          bi('Gagal Memperbarui', 'Update Failed'),
+          json.error || bi('Tidak dapat menyimpan perubahan.', 'Unable to save changes.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Koneksi gagal.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi gagal.', 'Connection failed.'),
+        'error'
+      );
     } finally {
       setSubmitting(false);
     }
@@ -158,13 +192,24 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('User Dihapus', `Akun ${u.email} telah dihapus.`);
+        onToast(
+          bi('Pengguna Dihapus', 'User Deleted'),
+          bi(`Akun ${u.email} telah dihapus.`, `Account ${u.email} has been deleted.`)
+        );
         await fetchAll();
       } else {
-        onToast('Gagal Menghapus', json.error || 'Tidak dapat menghapus user.', 'error');
+        onToast(
+          bi('Gagal Menghapus', 'Delete Failed'),
+          json.error || bi('Tidak dapat menghapus pengguna.', 'Unable to delete user.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Koneksi gagal.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi gagal.', 'Connection failed.'),
+        'error'
+      );
     }
   };
 
@@ -195,13 +240,27 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('Permission Tersimpan', `Matriks izin untuk role ${entry.role} berhasil diperbarui.`);
+        onToast(
+          bi('Hak Akses Tersimpan', 'Permissions Saved'),
+          bi(
+            `Matriks izin untuk peran ${entry.role} berhasil diperbarui.`,
+            `Permission matrix for role ${entry.role} has been updated.`
+          )
+        );
         await fetchAll();
       } else {
-        onToast('Gagal Menyimpan Role', json.error || 'Tidak dapat memperbarui izin role.', 'error');
+        onToast(
+          bi('Gagal Menyimpan Peran', 'Failed to Save Role'),
+          json.error || bi('Tidak dapat memperbarui izin peran.', 'Unable to update role permissions.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Koneksi server gagal.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi server gagal.', 'Server connection failed.'),
+        'error'
+      );
     } finally {
       setSavingRole(null);
     }
@@ -213,10 +272,13 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24] flex items-center gap-2">
             <UserCog className="w-6 h-6 text-[#2F70F2]" aria-hidden="true" />
-            <span>User &amp; Role Management (RBAC)</span>
+            <span>{bi('Manajemen Pengguna & Peran (RBAC)', 'User & Role Management (RBAC)')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Kelola akun staff internal, otorisasi berbasis role di backend, dan isolasi penuh terhadap Client Portal.
+            {bi(
+              'Kelola akun staf internal, otorisasi berbasis peran di backend, dan isolasi penuh terhadap Portal Klien.',
+              'Manage internal staff accounts, backend role-based authorization, and full isolation from the Client Portal.'
+            )}
           </p>
         </div>
 
@@ -227,7 +289,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
             className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>Refresh</span>
+            <span>{bi('Muat Ulang', 'Refresh')}</span>
           </button>
           {isSuperAdmin && activeTab === 'users' && (
             <button
@@ -236,7 +298,11 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>{showCreate ? 'Tutup Form' : 'Tambah Staff Internal'}</span>
+              <span>
+                {showCreate
+                  ? bi('Tutup Formulir', 'Close Form')
+                  : bi('Tambah Staf Internal', 'Add Internal Staff')}
+              </span>
             </button>
           )}
         </div>
@@ -247,9 +313,20 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
         <div className="flex items-start gap-2.5">
           <Shield className="w-4 h-4 text-blue-300 shrink-0 mt-0.5" aria-hidden="true" />
           <div>
-            <strong className="font-semibold">Kebijakan Keamanan &amp; Isolasi Role:</strong> Registrasi publik maupun login Client Portal (role{' '}
-            <code className="font-mono bg-white/10 px-1 rounded">CLIENT</code>) tidak pernah mendapatkan akses ke modul Admin atau Command Center. Akun utama{' '}
-            <code className="font-mono bg-white/10 px-1 rounded">SUPER_ADMIN</code> bersifat terlindungi.
+            <strong className="font-semibold">
+              {bi('Kebijakan Keamanan & Isolasi Peran:', 'Security & Role Isolation Policy:')}
+            </strong>{' '}
+            {bi(
+              'Registrasi publik maupun login Portal Klien (peran ',
+              'Public registrations and Client Portal logins (role '
+            )}
+            <code className="font-mono bg-white/10 px-1 rounded">CLIENT</code>
+            {bi(
+              ') tidak pernah mendapatkan akses ke modul Admin atau Central Command Center. Akun utama ',
+              ') never gain access to Admin or Central Command Center modules. The primary '
+            )}
+            <code className="font-mono bg-white/10 px-1 rounded">SUPER_ADMIN</code>
+            {bi(' bersifat terlindungi.', ' account is protected.')}
           </div>
         </div>
       </div>
@@ -263,7 +340,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
             activeTab === 'users' ? 'bg-[#2F70F2] text-white' : 'text-slate-600 hover:text-[#171E24]'
           }`}
         >
-          Daftar Akun Staff ({users.length})
+          {bi(`Daftar Akun Staf (${users.length})`, `Staff Accounts (${users.length})`)}
         </button>
         <button
           type="button"
@@ -272,7 +349,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
             activeTab === 'roles' ? 'bg-[#2F70F2] text-white' : 'text-slate-600 hover:text-[#171E24]'
           }`}
         >
-          Matriks Permission Role ({roleMatrix.length})
+          {bi(`Matriks Izin Peran (${roleMatrix.length})`, `Role Permission Matrix (${roleMatrix.length})`)}
         </button>
       </div>
 
@@ -283,12 +360,14 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
               onSubmit={handleCreateUser}
               className="bg-white rounded-2xl border border-blue-200 p-5 space-y-4"
             >
-              <h2 className="font-heading font-bold text-sm text-[#171E24]">Tambah Akun Staff Baru</h2>
+              <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                {bi('Tambah Akun Staf Baru', 'Add New Staff Account')}
+              </h2>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <input
                   type="text"
                   required
-                  placeholder="Nama Lengkap *"
+                  placeholder={bi('Nama Lengkap *', 'Full Name *')}
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl"
@@ -296,7 +375,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                 <input
                   type="email"
                   required
-                  placeholder="Email Perusahaan *"
+                  placeholder={bi('Email Perusahaan *', 'Company Email *')}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl"
@@ -307,19 +386,21 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                 >
                   {ASSIGNABLE_ROLES.map((r) => (
-                    <option key={r} value={r}>{r}</option>
+                    <option key={r} value={r}>
+                      {translateRole(r)} ({r})
+                    </option>
                   ))}
                 </select>
                 <input
                   type="text"
-                  placeholder="Departemen (opsional)"
+                  placeholder={bi('Departemen (opsional)', 'Department (optional)')}
                   value={department}
                   onChange={(e) => setDepartment(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl"
                 />
                 <input
                   type="text"
-                  placeholder="Nomor Telepon / WA (opsional)"
+                  placeholder={bi('Nomor Telepon / WhatsApp (opsional)', 'Phone / WhatsApp (optional)')}
                   value={phone}
                   onChange={(e) => setPhone(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl"
@@ -328,7 +409,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   type="password"
                   required
                   minLength={8}
-                  placeholder="Password Awal (min. 8 karakter) *"
+                  placeholder={bi('Kata Sandi Awal (min. 8 karakter) *', 'Initial Password (min. 8 chars) *')}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl"
@@ -340,14 +421,16 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   onClick={() => setShowCreate(false)}
                   className="min-h-[38px] px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
                 >
-                  Batal
+                  {bi('Batal', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="min-h-[38px] px-5 py-2 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Menyimpan...' : 'Buat Akun Staff'}
+                  {submitting
+                    ? bi('Menyimpan...', 'Saving...')
+                    : bi('Buat Akun Staf', 'Create Staff Account')}
                 </button>
               </div>
             </form>
@@ -360,7 +443,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
             >
               <div className="flex items-center justify-between">
                 <h3 className="font-heading font-bold text-sm text-[#171E24]">
-                  Ubah Akses Staff: {editingUser.name} ({editingUser.email})
+                  {bi('Ubah Akses Staf:', 'Edit Staff Access:')} {editingUser.name} ({editingUser.email})
                 </h3>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
@@ -370,7 +453,9 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                 >
                   {ASSIGNABLE_ROLES.map((r) => (
-                    <option key={r} value={r}>{r}</option>
+                    <option key={r} value={r}>
+                      {translateRole(r)} ({r})
+                    </option>
                   ))}
                 </select>
                 <select
@@ -378,12 +463,12 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   onChange={(e) => setEditStatus(e.target.value as 'active' | 'inactive')}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
                 >
-                  <option value="active">Active</option>
-                  <option value="inactive">Inactive</option>
+                  <option value="active">{bi('Aktif', 'Active')}</option>
+                  <option value="inactive">{bi('Nonaktif', 'Inactive')}</option>
                 </select>
                 <input
                   type="password"
-                  placeholder="Password Baru (kosongkan jika tetap)"
+                  placeholder={bi('Kata Sandi Baru (kosongkan jika tetap)', 'New Password (leave blank to keep current)')}
                   value={editPassword}
                   onChange={(e) => setEditPassword(e.target.value)}
                   className="min-h-[40px] px-3 py-2 text-xs border border-slate-200 rounded-xl bg-white"
@@ -395,14 +480,16 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                   onClick={() => setEditingUser(null)}
                   className="min-h-[36px] px-4 py-1.5 rounded-xl border border-slate-300 bg-white text-xs font-semibold cursor-pointer"
                 >
-                  Batal
+                  {bi('Batal', 'Cancel')}
                 </button>
                 <button
                   type="submit"
                   disabled={submitting}
                   className="min-h-[36px] px-4 py-1.5 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer disabled:opacity-50"
                 >
-                  {submitting ? 'Menyimpan...' : 'Simpan Perubahan'}
+                  {submitting
+                    ? bi('Menyimpan...', 'Saving...')
+                    : bi('Simpan Perubahan', 'Save Changes')}
                 </button>
               </div>
             </form>
@@ -418,12 +505,12 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
                     <tr className="bg-[#F0F7FF] text-slate-600 border-b border-slate-200">
-                      <th className="py-3 px-4 font-bold">Nama &amp; Email</th>
-                      <th className="py-3 px-4 font-bold">Role</th>
-                      <th className="py-3 px-4 font-bold">Departemen</th>
-                      <th className="py-3 px-4 font-bold">Status</th>
-                      <th className="py-3 px-4 font-bold">Login Terakhir</th>
-                      <th className="py-3 px-4 font-bold text-right">Aksi</th>
+                      <th className="py-3 px-4 font-bold">{bi('Nama & Email', 'Name & Email')}</th>
+                      <th className="py-3 px-4 font-bold">{bi('Peran', 'Role')}</th>
+                      <th className="py-3 px-4 font-bold">{bi('Departemen', 'Department')}</th>
+                      <th className="py-3 px-4 font-bold">{bi('Status', 'Status')}</th>
+                      <th className="py-3 px-4 font-bold">{bi('Login Terakhir', 'Last Login')}</th>
+                      <th className="py-3 px-4 font-bold text-right">{bi('Aksi', 'Actions')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -435,7 +522,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                             {u.isPrimaryOwner && (
                               <span className="inline-flex items-center gap-0.5 text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#172554] text-white">
                                 <Lock className="w-2.5 h-2.5" aria-hidden="true" />
-                                OWNER
+                                {bi('PEMILIK', 'OWNER')}
                               </span>
                             )}
                           </div>
@@ -455,15 +542,22 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                                 : 'bg-slate-100 text-slate-500'
                             }`}
                           >
-                            {u.status}
+                            {u.status === 'active' ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
                           </span>
                         </td>
                         <td className="py-3 px-4 font-mono text-[11px] text-slate-500">
-                          {u.lastLoginAt ? new Date(u.lastLoginAt).toLocaleString('id-ID') : 'Belum pernah'}
+                          {u.lastLoginAt
+                            ? formatDate(u.lastLoginAt, {
+                                dateStyle: 'medium',
+                                timeStyle: 'short',
+                              })
+                            : bi('Belum pernah', 'Never')}
                         </td>
                         <td className="py-3 px-4 text-right">
                           {u.isPrimaryOwner ? (
-                            <span className="text-[11px] text-slate-400 italic">Terlindungi</span>
+                            <span className="text-[11px] text-slate-400 italic">
+                              {bi('Terlindungi', 'Protected')}
+                            </span>
                           ) : isSuperAdmin ? (
                             <div className="inline-flex items-center gap-2">
                               <button
@@ -476,19 +570,21 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                                 }}
                                 className="px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] cursor-pointer"
                               >
-                                Edit
+                                {bi('Ubah', 'Edit')}
                               </button>
                               <button
                                 type="button"
                                 onClick={() => handleDeleteUser(u)}
-                                aria-label={`Hapus ${u.email}`}
+                                aria-label={bi(`Hapus ${u.email}`, `Delete ${u.email}`)}
                                 className="p-1.5 rounded-lg border border-rose-200 text-rose-600 hover:bg-rose-50 cursor-pointer"
                               >
                                 <Trash2 className="w-3.5 h-3.5" aria-hidden="true" />
                               </button>
                             </div>
                           ) : (
-                            <span className="text-[11px] text-slate-400">Hanya SUPER_ADMIN</span>
+                            <span className="text-[11px] text-slate-400">
+                              {bi('Khusus SUPER_ADMIN', 'SUPER_ADMIN Only')}
+                            </span>
                           )}
                         </td>
                       </tr>
@@ -519,7 +615,7 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                       </h3>
                       {locked && (
                         <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#172554] text-white">
-                          IMMUTABLE FULL ACCESS
+                          {bi('AKSES PENUH PERMANEN', 'IMMUTABLE FULL ACCESS')}
                         </span>
                       )}
                     </div>
@@ -533,7 +629,9 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
                       onClick={() => handleSaveRolePermissions(entry)}
                       className="min-h-[36px] px-4 py-1.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer disabled:opacity-50 shrink-0"
                     >
-                      {savingRole === entry.role ? 'Menyimpan...' : `Simpan Izin ${entry.role}`}
+                      {savingRole === entry.role
+                        ? bi('Menyimpan...', 'Saving...')
+                        : bi(`Simpan Izin ${entry.role}`, `Save ${entry.role} Permissions`)}
                     </button>
                   )}
                 </div>
@@ -569,8 +667,16 @@ export const UsersRolesView: React.FC<UsersRolesViewProps> = ({
           <div className="bg-slate-50 rounded-2xl border border-slate-200 p-4 flex items-start gap-2.5 text-xs text-slate-600">
             <ShieldAlert className="w-4 h-4 text-slate-500 shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <strong className="text-[#171E24]">Role CLIENT (Portal Klien):</strong> Terisolasi penuh di endpoint{' '}
-              <code className="font-mono">/portal</code> dan <code className="font-mono">/api/portal/*</code>. Setiap klien hanya bisa membaca proyek, dokumen, invoice, dan tiket miliknya sendiri.
+              <strong className="text-[#171E24]">
+                {bi('Peran CLIENT (Portal Klien):', 'CLIENT Role (Client Portal):')}
+              </strong>{' '}
+              {bi('Terisolasi penuh di endpoint ', 'Fully isolated at endpoints ')}
+              <code className="font-mono">/portal</code> {bi('dan', 'and')}{' '}
+              <code className="font-mono">/api/portal/*</code>.{' '}
+              {bi(
+                'Setiap klien hanya dapat membaca proyek, dokumen, invoice, dan tiket miliknya sendiri.',
+                'Each client can only access their own projects, documents, invoices, and support tickets.'
+              )}
             </div>
           </div>
         </div>

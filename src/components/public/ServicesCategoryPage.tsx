@@ -16,6 +16,12 @@ import {
   type ServiceCatalogItem,
   type ServiceLineCategory,
 } from '../../data/servicesCatalog';
+import {
+  getLocalizedFaqs,
+  getLocalizedServiceHeader,
+  getLocalizedServiceSeoDetail,
+  localizeServiceItem,
+} from '../../data/bilingualCatalogs';
 
 export interface SelectedServicePayload {
   serviceLine:
@@ -45,17 +51,25 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
   const isMobileApp = category === 'mobile-application';
   const isDigitalMarketing = category === 'digital-marketing';
 
+  const localizedHeader = getLocalizedServiceHeader(category, currentLang);
   const headerConfig = isWebDev
-    ? WEBSITE_DEVELOPMENT_HEADER
+    ? { ...WEBSITE_DEVELOPMENT_HEADER, ...localizedHeader }
     : isMobileApp
-      ? MOBILE_APPLICATION_HEADER
-      : DIGITAL_MARKETING_HEADER;
+      ? { ...MOBILE_APPLICATION_HEADER, ...localizedHeader }
+      : { ...DIGITAL_MARKETING_HEADER, ...localizedHeader };
 
-  const subtitleText = isMobileApp ? MOBILE_APPLICATION_HEADER.subtitle : undefined;
-  const scopeDisclaimer = isDigitalMarketing ? DIGITAL_MARKETING_HEADER.scopeDisclaimer : undefined;
-  const positioningHighlights = isMobileApp
-    ? MOBILE_APPLICATION_HEADER.positioningHighlights
-    : undefined;
+  const subtitleText =
+    isMobileApp && 'subtitle' in localizedHeader
+      ? (localizedHeader as { subtitle?: string }).subtitle
+      : undefined;
+  const scopeDisclaimer =
+    isDigitalMarketing && 'scopeDisclaimer' in localizedHeader
+      ? (localizedHeader as { scopeDisclaimer?: string }).scopeDisclaimer
+      : undefined;
+  const positioningHighlights =
+    isMobileApp && 'positioningHighlights' in localizedHeader
+      ? (localizedHeader as { positioningHighlights?: string[] }).positioningHighlights
+      : undefined;
 
   const fallbackServices = isWebDev
     ? WEBSITE_DEVELOPMENT_SERVICES
@@ -63,13 +77,17 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
       ? MOBILE_APPLICATION_SERVICES
       : DIGITAL_MARKETING_SERVICES;
 
-  const faqItems = isWebDev
-    ? WEBSITE_DEVELOPMENT_FAQ
-    : isMobileApp
-      ? MOBILE_APPLICATION_FAQ
-      : DIGITAL_MARKETING_FAQ;
+  const faqItems = isId
+    ? isWebDev
+      ? WEBSITE_DEVELOPMENT_FAQ
+      : isMobileApp
+        ? MOBILE_APPLICATION_FAQ
+        : DIGITAL_MARKETING_FAQ
+    : getLocalizedFaqs(category, currentLang);
 
-  const seoDetail = SERVICE_CATEGORY_SEO_DETAILS[category];
+  const seoDetail = isId
+    ? SERVICE_CATEGORY_SEO_DETAILS[category]
+    : getLocalizedServiceSeoDetail(category, currentLang);
 
   const [services, setServices] = useState<ServiceCatalogItem[]>(fallbackServices);
   const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(0);
@@ -93,11 +111,22 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
     };
   }, [category, fallbackServices]);
 
-  const visibleServices = services.filter((s) => s.isActive !== false);
+  const visibleServices = services
+    .filter((s) => s.isActive !== false)
+    .map((s) => localizeServiceItem(s, currentLang));
   const serviceLineName: SelectedServicePayload['serviceLine'] = isWebDev
     ? 'Website Development'
     : isMobileApp
       ? 'Mobile Application Development'
+      : 'Digital Marketing';
+  const serviceLineDisplay = isWebDev
+    ? isId
+      ? 'Pengembangan Website'
+      : 'Website Development'
+    : isMobileApp
+      ? isId
+        ? 'Pengembangan Aplikasi Mobile'
+        : 'Mobile Application Development'
       : 'Digital Marketing';
 
   const targetPricingRoute = isWebDev
@@ -115,9 +144,9 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             variant="dark"
             className="mb-5"
             items={[
-              { label: 'Home', href: '/' },
-              { label: 'Services', href: '/services/website-development' },
-              { label: serviceLineName },
+              { label: isId ? 'Beranda' : 'Home', href: '/' },
+              { label: isId ? 'Layanan' : 'Services', href: '/services/website-development' },
+              { label: serviceLineDisplay },
             ]}
             onNavigate={onNavigate}
           />
@@ -137,7 +166,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   : 'text-white/85 hover:text-white'
               }`}
             >
-              Website Development
+              {isId ? 'Pengembangan Website' : 'Website Development'}
             </a>
             <a
               href="/services/mobile-application-development"
@@ -152,7 +181,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   : 'text-white/85 hover:text-white'
               }`}
             >
-              Mobile Application Development
+              {isId ? 'Pengembangan Aplikasi Mobile' : 'Mobile Application Development'}
             </a>
             <a
               href="/services/digital-marketing"
@@ -225,10 +254,16 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                 >
                   <span>
                     {isWebDev
-                      ? 'Website Development Pricing'
+                      ? isId
+                        ? 'Harga Pengembangan Website'
+                        : 'Website Development Pricing'
                       : isMobileApp
-                        ? 'Mobile Application Pricing'
-                        : 'Google Ads Management Pricing'}
+                        ? isId
+                          ? 'Harga Aplikasi Mobile'
+                          : 'Mobile Application Pricing'
+                        : isId
+                          ? 'Harga Google Ads Management'
+                          : 'Google Ads Management Pricing'}
                   </span>
                 </a>
               </div>
@@ -363,7 +398,9 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
           {positioningHighlights && (
             <div className="mt-8 pt-6 border-t border-white/15">
               <div className="text-[11px] font-mono font-semibold text-[#00D2D3] tracking-wider mb-3">
-                Standar Rekayasa Aplikasi Smart Tech Digital Indonesia
+                {isId
+                  ? 'Standar Rekayasa Aplikasi Smart Tech Digital Indonesia'
+                  : 'Smart Tech Digital Indonesia Application Engineering Standards'}
               </div>
               <div className="flex flex-wrap gap-x-6 gap-y-2 text-xs text-white/90">
                 {positioningHighlights.map((point) => (
@@ -387,24 +424,42 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <div className="max-w-2xl">
               <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
                 {isWebDev
-                  ? '8 Solusi Pengembangan Web & Sistem'
+                  ? isId
+                    ? '8 Solusi Pengembangan Web & Sistem'
+                    : '8 Web & Custom System Solutions'
                   : isMobileApp
-                    ? '11 Kapabilitas Pengembangan Aplikasi Mobile'
-                    : '8 Solusi Digital Marketing & Periklanan'}
+                    ? isId
+                      ? '11 Kapabilitas Pengembangan Aplikasi Mobile'
+                      : '11 Mobile Application Engineering Capabilities'
+                    : isId
+                      ? '8 Solusi Digital Marketing & Periklanan'
+                      : '8 Digital Marketing & Advertising Solutions'}
               </p>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
                 {isWebDev
-                  ? 'Daftar Layanan Website Development'
+                  ? isId
+                    ? 'Daftar Layanan Pengembangan Website'
+                    : 'Website Development Services'
                   : isMobileApp
-                    ? 'Kapabilitas Mobile Application Development'
-                    : 'Daftar Layanan Digital Marketing'}
+                    ? isId
+                      ? 'Kapabilitas Pengembangan Aplikasi Mobile'
+                      : 'Mobile Application Development Capabilities'
+                    : isId
+                      ? 'Daftar Layanan Digital Marketing'
+                      : 'Digital Marketing Services'}
               </h2>
               <p className="text-slate-600 text-sm mt-2 leading-relaxed">
                 {isWebDev
-                  ? 'Setiap layanan dirancang dengan arsitektur bersih, tampilan responsif, keamanan terukur, dan kepemilikan penuh oleh perusahaan Anda.'
+                  ? isId
+                    ? 'Setiap layanan dirancang dengan arsitektur bersih, tampilan responsif, keamanan terukur, dan kepemilikan penuh oleh perusahaan Anda.'
+                    : 'Every service is engineered with clean architecture, responsive interfaces, measurable security, and full client ownership.'
                   : isMobileApp
-                    ? 'Kami memposisikan pengembangan aplikasi sebagai investasi perangkat lunak jangka panjang yang mencakup desain UI/UX, backend, database, QA, hingga deployment resmi.'
-                    : 'Pendekatan strategis berbasis data dengan transparansi penuh antara Management Fee bulanan dan Advertising Budget langsung ke platform iklan.'}
+                    ? isId
+                      ? 'Kami memposisikan pengembangan aplikasi sebagai investasi perangkat lunak jangka panjang yang mencakup desain UI/UX, backend, database, QA, hingga deployment resmi.'
+                      : 'We approach mobile app development as a long-term software investment covering UI/UX design, backend, database, QA, and official store release.'
+                    : isId
+                      ? 'Pendekatan strategis berbasis data dengan transparansi penuh antara biaya pengelolaan bulanan dan anggaran iklan langsung ke platform iklan.'
+                      : 'Data-driven strategic execution with complete transparency between monthly Management Fees and Advertising Budgets paid directly to ad platforms.'}
               </p>
             </div>
             <a
@@ -417,10 +472,16 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             >
               <span>
                 {isWebDev
-                  ? 'Bandingkan Paket Website'
+                  ? isId
+                    ? 'Bandingkan Paket Website'
+                    : 'Compare Website Packages'
                   : isMobileApp
-                    ? 'Lihat Paket & Harga Platform'
-                    : 'Lihat Paket Google Ads'}
+                    ? isId
+                      ? 'Lihat Paket & Harga Platform'
+                      : 'View Packages & Platform Pricing'
+                    : isId
+                      ? 'Lihat Paket Google Ads'
+                      : 'View Google Ads Packages'}
               </span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
@@ -459,7 +520,13 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   {/* Features / Scope */}
                   <div className="mt-4 pt-4 border-t border-slate-100">
                     <div className="text-[11px] font-mono font-semibold text-slate-500 uppercase tracking-wide mb-2">
-                      {isDigitalMarketing ? 'Ruang Lingkup' : 'Cakupan Utama'}
+                      {isDigitalMarketing
+                        ? isId
+                          ? 'Ruang Lingkup'
+                          : 'Scope of Work'
+                        : isId
+                          ? 'Cakupan Utama'
+                          : 'Key Capabilities'}
                     </div>
                     <ul className="space-y-2">
                       {service.features.map((feat) => (
@@ -483,7 +550,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   {service.benefits && service.benefits.length > 0 && (
                     <div className="mt-4 pt-3 border-t border-slate-100">
                       <div className="text-[11px] font-mono font-semibold text-[#00AEB0] uppercase tracking-wide mb-1.5">
-                        Manfaat Bisnis
+                        {isId ? 'Manfaat Bisnis' : 'Business Benefits'}
                       </div>
                       <ul className="space-y-1.5">
                         {service.benefits.slice(0, 2).map((b) => (
@@ -522,7 +589,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <div className="lg:col-span-7 space-y-5">
               <div>
                 <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-                  Solusi Nyata untuk Bisnis
+                  {isId ? 'Solusi Nyata untuk Bisnis' : 'Practical Business Solutions'}
                 </p>
                 <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
                   {seoDetail.problemsHeading}
@@ -546,7 +613,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <div className="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between gap-6">
               <div>
                 <p className="font-mono text-xs text-[#00AEB0] font-semibold tracking-wider mb-1.5">
-                  Segmen Pengguna
+                  {isId ? 'Segmen Pengguna' : 'Ideal Clients'}
                 </p>
                 <h2 className="font-heading font-bold text-xl sm:text-2xl text-[#171E24] tracking-tight">
                   {seoDetail.audienceHeading}
@@ -578,7 +645,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   }}
                   className="text-[#2F70F2] hover:underline inline-flex items-center gap-1"
                 >
-                  <span>Coba Demo Interaktif</span>
+                  <span>{isId ? 'Coba Demo Interaktif' : 'Explore Interactive Demos'}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <span aria-hidden="true" className="text-slate-300">·</span>
@@ -590,7 +657,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                   }}
                   className="text-[#171E24] hover:text-[#2F70F2] transition-colors"
                 >
-                  Lihat Studi Kasus Portfolio
+                  {isId ? 'Lihat Studi Kasus Portofolio' : 'View Portfolio Case Studies'}
                 </a>
               </div>
             </div>
@@ -600,7 +667,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
           <div className="mt-14 pt-12 border-t border-slate-200">
             <div className="max-w-2xl mb-7">
               <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-                Metodologi Kerja
+                {isId ? 'Metodologi Kerja' : 'Delivery Methodology'}
               </p>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
                 {seoDetail.workflowHeading}
@@ -629,24 +696,42 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
             <div className="max-w-2xl">
               <div className="font-mono text-xs text-[#00D2D3] font-semibold tracking-wider mb-1.5">
                 {isWebDev
-                  ? 'TRANSPARANSI INVESTASI PROYEK WEB'
+                  ? isId
+                    ? 'TRANSPARANSI INVESTASI PROYEK WEB'
+                    : 'TRANSPARENT WEB PROJECT INVESTMENT'
                   : isMobileApp
-                    ? 'TRANSPARANSI INVESTASI APLIKASI MOBILE'
-                    : 'TRANSPARANSI MANAGEMENT FEE'}
+                    ? isId
+                      ? 'TRANSPARANSI INVESTASI APLIKASI MOBILE'
+                      : 'TRANSPARENT MOBILE APP INVESTMENT'
+                    : isId
+                      ? 'TRANSPARANSI BIAYA PENGELOLAAN'
+                      : 'MANAGEMENT FEE TRANSPARENCY'}
               </div>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-white tracking-tight">
                 {isWebDev
-                  ? 'Lihat Struktur Paket Website Development Pricing'
+                  ? isId
+                    ? 'Lihat Struktur Paket Harga Pengembangan Website'
+                    : 'Explore Website Development Pricing Packages'
                   : isMobileApp
-                    ? 'Lihat Paket & Perbandingan Harga Platform Mobile'
-                    : 'Lihat Paket Google Ads Management Pricing'}
+                    ? isId
+                      ? 'Lihat Paket & Perbandingan Harga Platform Mobile'
+                      : 'Explore Mobile Platform Packages & Pricing Comparison'
+                    : isId
+                      ? 'Lihat Paket Harga Google Ads Management'
+                      : 'Explore Google Ads Management Pricing Packages'}
               </h2>
               <p className="text-slate-300 text-sm mt-2 leading-relaxed">
                 {isWebDev
-                  ? 'Empat pilihan paket terstruktur mulai dari Essential (Rp2.900.000) hingga Enterprise (Mulai Rp25.000.000) dengan biaya pengembangan satu kali.'
+                  ? isId
+                    ? 'Empat pilihan paket terstruktur mulai dari Essential (Rp2.900.000) hingga Enterprise (Mulai Rp25.000.000) dengan biaya pengembangan satu kali.'
+                    : 'Four structured tiers from Essential (Rp2,900,000) to Enterprise (From Rp25,000,000) with transparent one-time development fees.'
                   : isMobileApp
-                    ? 'Empat paket pengembangan aplikasi mobile mulai Business Starter (Rp25.000.000) hingga Enterprise Custom Solution (Mulai Rp125.000.000) lengkap dengan perbandingan Android, iOS, dan Android + iOS.'
-                    : 'Empat paket pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (Management Fee Only — Advertising Budget Not Included, dibayarkan langsung oleh klien ke Google).'}
+                    ? isId
+                      ? 'Empat paket pengembangan aplikasi mobile mulai Business Starter (Rp25.000.000) hingga Enterprise Custom Solution (Mulai Rp125.000.000) lengkap dengan perbandingan Android, iOS, dan Android + iOS.'
+                      : 'Four mobile application development tiers from Business Starter (Rp25,000,000) to Enterprise Custom Solution (From Rp125,000,000) with full Android, iOS, and Android + iOS comparisons.'
+                    : isId
+                      ? 'Empat paket pengelolaan Google Ads bulanan mulai Rp1.500.000/bulan (khusus biaya pengelolaan — anggaran iklan tidak termasuk dan dibayarkan langsung oleh klien ke Google).'
+                      : 'Four monthly Google Ads management plans starting from Rp1,500,000/month (Management Fee Only — Advertising Budget Not Included, paid directly by the client to Google).'}
               </p>
             </div>
             <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
@@ -660,10 +745,16 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               >
                 <span>
                   {isWebDev
-                    ? 'Website Development Pricing'
+                    ? isId
+                      ? 'Harga Pengembangan Website'
+                      : 'Website Development Pricing'
                     : isMobileApp
-                      ? 'Mobile Application Pricing'
-                      : 'Digital Marketing Pricing'}
+                      ? isId
+                        ? 'Harga Aplikasi Mobile'
+                        : 'Mobile Application Pricing'
+                      : isId
+                        ? 'Harga Digital Marketing'
+                        : 'Digital Marketing Pricing'}
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
@@ -696,10 +787,16 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               </p>
               <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
                 {isWebDev
-                  ? 'FAQ Website Development'
+                  ? isId
+                    ? 'FAQ Pengembangan Website'
+                    : 'Website Development FAQ'
                   : isMobileApp
-                    ? 'FAQ Mobile Application Development'
-                    : 'FAQ Digital Marketing & Google Ads'}
+                    ? isId
+                      ? 'FAQ Pengembangan Aplikasi Mobile'
+                      : 'Mobile Application Development FAQ'
+                    : isId
+                      ? 'FAQ Digital Marketing & Google Ads'
+                      : 'Digital Marketing & Google Ads FAQ'}
               </h2>
             </div>
 

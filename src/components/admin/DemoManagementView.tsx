@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 import type { ManagedDemo } from '../../types';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
 
@@ -14,7 +15,16 @@ type EnrichedManagedDemo = ManagedDemo & {
   conversionRate: number;
 };
 
-export function buildDemoShareWhatsAppMessage(demoUrl: string): string {
+export function buildDemoShareWhatsAppMessage(demoUrl: string, lang: 'id' | 'en' = 'id'): string {
+  if (lang === 'en') {
+    return (
+      'Hello, we are from Smart Tech Digital Indonesia and would like to share a live website demo tailored to your business needs.\n\n' +
+      'Please open the link below to view the demo:\n\n' +
+      `${demoUrl}\n\n` +
+      'To access the demo, please complete a brief registration form first.\n\n' +
+      'Thank you.'
+    );
+  }
   return (
     'Halo, kami dari Smart Tech Digital Indonesia ingin membagikan demo website yang mungkin sesuai dengan kebutuhan bisnis Anda.\n\n' +
     'Silakan buka link berikut untuk melihat demo:\n\n' +
@@ -28,6 +38,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   onNavigate,
   showToast,
 }) => {
+  const { lang, bi } = useLanguage();
   const [demos, setDemos] = useState<EnrichedManagedDemo[]>([]);
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState('');
@@ -62,14 +73,23 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       if (res.ok && json.success) {
         setDemos(json.data || []);
       } else {
-        showToast(json.error || 'Gagal memuat daftar demo.', 'error');
+        showToast(
+          json.error || bi('Gagal memuat daftar demo.', 'Failed to load demo list.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Terjadi kesalahan jaringan saat memuat daftar demo.', 'error');
+      showToast(
+        bi(
+          'Terjadi kesalahan jaringan saat memuat daftar demo.',
+          'A network error occurred while loading the demo list.'
+        ),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
-  }, [showToast]);
+  }, [showToast, bi]);
 
   useEffect(() => {
     fetchDemos();
@@ -112,13 +132,19 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
 
     const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      const msg = 'Format thumbnail tidak didukung. Gunakan file PNG, JPG, atau WebP.';
+      const msg = bi(
+        'Format thumbnail tidak didukung. Gunakan file PNG, JPG, atau WebP.',
+        'Unsupported thumbnail format. Please use a PNG, JPG, or WebP file.'
+      );
       setThumbnailUploadError(msg);
       showToast(msg, 'error');
       return;
     }
     if (file.size > 5 * 1024 * 1024) {
-      const msg = 'Ukuran file thumbnail melebihi batas maksimal 5 MB.';
+      const msg = bi(
+        'Ukuran file thumbnail melebihi batas maksimal 5 MB.',
+        'Thumbnail file size exceeds the 5 MB maximum limit.'
+      );
       setThumbnailUploadError(msg);
       showToast(msg, 'error');
       return;
@@ -147,17 +173,24 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
         const providerLabel =
           json.storageProvider === 'supabase-storage'
             ? 'Supabase Storage'
-            : 'Mode Lokal Development';
-        const msg = `Upload Berhasil ke ${providerLabel} (WebP${savedKB ? `, ${savedKB} KB` : ''}).`;
+            : bi('Mode Lokal Development', 'Local Development Mode');
+        const msg = bi(
+          `Unggahan berhasil ke ${providerLabel} (WebP${savedKB ? `, ${savedKB} KB` : ''}).`,
+          `Successfully uploaded to ${providerLabel} (WebP${savedKB ? `, ${savedKB} KB` : ''}).`
+        );
         setThumbnailUploadSuccess(msg);
         showToast(msg, 'success');
       } else {
-        const msg = json.error || 'Gagal mengunggah thumbnail demo.';
+        const msg =
+          json.error || bi('Gagal mengunggah thumbnail demo.', 'Failed to upload demo thumbnail.');
         setThumbnailUploadError(msg);
         showToast(msg, 'error');
       }
     } catch {
-      const msg = 'Koneksi ke server gagal saat mengunggah thumbnail demo.';
+      const msg = bi(
+        'Koneksi ke server gagal saat mengunggah thumbnail demo.',
+        'Server connection failed while uploading the demo thumbnail.'
+      );
       setThumbnailUploadError(msg);
       showToast(msg, 'error');
     } finally {
@@ -168,7 +201,13 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   const handleSaveDemo = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim() || !category.trim() || !slug.trim()) {
-      showToast('Nama demo, kategori, dan URL slug wajib diisi.', 'error');
+      showToast(
+        bi(
+          'Nama demo, kategori, dan URL slug wajib diisi.',
+          'Demo name, category, and URL slug are required.'
+        ),
+        'error'
+      );
       return;
     }
     setSaving(true);
@@ -193,16 +232,24 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       const json = await res.json();
       if (res.ok && json.success) {
         showToast(
-          isEdit ? 'Konfigurasi demo berhasil diperbarui.' : 'Demo baru berhasil ditambahkan.',
+          isEdit
+            ? bi('Konfigurasi demo berhasil diperbarui.', 'Demo configuration updated successfully.')
+            : bi('Demo baru berhasil ditambahkan.', 'New demo added successfully.'),
           'success'
         );
         setFormMode('closed');
         fetchDemos();
       } else {
-        showToast(json.error || 'Gagal menyimpan demo.', 'error');
+        showToast(
+          json.error || bi('Gagal menyimpan demo.', 'Failed to save demo.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     } finally {
       setSaving(false);
     }
@@ -217,13 +264,22 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(json.message || 'Status demo diperbarui.', 'success');
+        showToast(
+          json.message || bi('Status demo diperbarui.', 'Demo status updated.'),
+          'success'
+        );
         fetchDemos();
       } else {
-        showToast(json.error || 'Gagal mengubah status demo.', 'error');
+        showToast(
+          json.error || bi('Gagal mengubah status demo.', 'Failed to update demo status.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(
+        bi('Gagal menghubungi server.', 'Unable to reach the server.'),
+        'error'
+      );
     }
   };
 
@@ -234,10 +290,16 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
         await navigator.clipboard.writeText(fullUrl);
       }
       setCopiedId(demo.id);
-      showToast(`Link demo disalin: ${fullUrl}`, 'success');
+      showToast(
+        bi(`Tautan demo disalin: ${fullUrl}`, `Demo link copied: ${fullUrl}`),
+        'success'
+      );
       window.setTimeout(() => setCopiedId(null), 2500);
     } catch {
-      showToast(`Salin link secara manual: ${fullUrl}`, 'info');
+      showToast(
+        bi(`Salin tautan secara manual: ${fullUrl}`, `Copy the link manually: ${fullUrl}`),
+        'info'
+      );
     }
   };
 
@@ -261,13 +323,16 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
         <div>
           <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2F70F2] mb-1">
             <span className="w-2 h-2 rounded-full bg-[#00D2D3]" />
-            Unique Demo Links &amp; Share Center
+            {bi('Tautan Demo Unik & Pusat Berbagi', 'Unique Demo Links & Share Center')}
           </div>
           <h1 className="text-2xl font-extrabold text-[#171E24] tracking-tight">
-            Demo Management
+            {bi('Manajemen Demo', 'Demo Management')}
           </h1>
           <p className="text-sm text-slate-500 mt-0.5">
-            Kelola seluruh demo website, aktifkan/nonaktifkan akses, dan bagikan link demo unik ke calon klien.
+            {bi(
+              'Kelola seluruh demo website, aktifkan atau nonaktifkan akses, dan bagikan tautan demo unik kepada calon klien.',
+              'Manage all website demos, enable or disable access, and share unique demo links with prospective clients.'
+            )}
           </p>
         </div>
 
@@ -275,20 +340,20 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate('/admin/demo-leads')}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#171E24]"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-sm font-semibold text-[#171E24] cursor-pointer"
           >
             <span className="material-symbols-outlined text-base text-[#2F70F2]">
               analytics
             </span>
-            View Demo Leads
+            {bi('Lihat Prospek Demo', 'View Demo Leads')}
           </button>
           <button
             type="button"
             onClick={openCreateForm}
-            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-sm font-semibold shadow-sm"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-sm font-semibold shadow-sm cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">add</span>
-            Add New Demo
+            {bi('Tambah Demo Baru', 'Add New Demo')}
           </button>
         </div>
       </div>
@@ -296,9 +361,15 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       {/* Summary & Search Bar */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="flex items-center gap-4 text-xs font-semibold">
-          <span className="text-[#171E24]">Total: {demos.length} Demos</span>
-          <span className="text-emerald-600">Active: {activeCount}</span>
-          <span className="text-slate-500">Inactive: {demos.length - activeCount}</span>
+          <span className="text-[#171E24]">
+            {bi(`Total: ${demos.length} Demo`, `Total: ${demos.length} Demos`)}
+          </span>
+          <span className="text-emerald-600">
+            {bi(`Aktif: ${activeCount}`, `Active: ${activeCount}`)}
+          </span>
+          <span className="text-slate-500">
+            {bi(`Nonaktif: ${demos.length - activeCount}`, `Inactive: ${demos.length - activeCount}`)}
+          </span>
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
@@ -306,7 +377,10 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari Demo ID, Nama, Kategori, Slug..."
+            placeholder={bi(
+              'Cari ID Demo, Nama, Kategori, atau Slug...',
+              'Search Demo ID, Name, Category, or Slug...'
+            )}
             className="rounded-xl border border-slate-200 px-3.5 py-2 text-sm text-[#171E24] focus:border-[#2F70F2] outline-none w-full sm:w-64"
           />
           <select
@@ -314,9 +388,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             onChange={(e) => setStatusFilter(e.target.value as 'all' | 'active' | 'inactive')}
             className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-[#171E24] outline-none"
           >
-            <option value="all">Semua Status</option>
-            <option value="active">Active</option>
-            <option value="inactive">Inactive</option>
+            <option value="all">{bi('Semua Status', 'All Statuses')}</option>
+            <option value="active">{bi('Aktif', 'Active')}</option>
+            <option value="inactive">{bi('Nonaktif', 'Inactive')}</option>
           </select>
         </div>
       </div>
@@ -329,12 +403,15 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
         >
           <div className="flex items-center justify-between">
             <h2 className="text-base font-bold text-[#171E24]">
-              {formMode === 'edit' ? `Edit Demo (${editingId})` : 'Add New Website Demo'}
+              {formMode === 'edit'
+                ? bi(`Ubah Demo (${editingId})`, `Edit Demo (${editingId})`)
+                : bi('Tambah Demo Website Baru', 'Add New Website Demo')}
             </h2>
             <button
               type="button"
               onClick={() => setFormMode('closed')}
-              className="text-slate-400 hover:text-slate-600"
+              className="text-slate-400 hover:text-slate-600 cursor-pointer"
+              aria-label={bi('Tutup formulir', 'Close form')}
             >
               <span className="material-symbols-outlined">close</span>
             </button>
@@ -343,42 +420,45 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Demo Name *
+                {bi('Nama Demo *', 'Demo Name *')}
               </label>
               <input
                 type="text"
                 required
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. ÉLANE BOUTIQUE — Fashion Rental"
+                placeholder={bi(
+                  'cth. ÉLANE BOUTIQUE — Sewa Busana',
+                  'e.g. ÉLANE BOUTIQUE — Fashion Rental'
+                )}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Demo Category *
+                {bi('Kategori Demo *', 'Demo Category *')}
               </label>
               <input
                 type="text"
                 required
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                placeholder="e.g. Fashion & Boutique"
+                placeholder={bi('cth. Fashion & Butik', 'e.g. Fashion & Boutique')}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
               />
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Unique URL Slug * (/demo/slug)
+                {bi('Slug URL Unik * (/demo/slug)', 'Unique URL Slug * (/demo/slug)')}
               </label>
               <input
                 type="text"
                 required
                 value={slug}
                 onChange={(e) => setSlug(e.target.value)}
-                placeholder="e.g. luxury-watch-store"
+                placeholder={bi('cth. toko-jam-mewah', 'e.g. luxury-watch-store')}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
               />
             </div>
@@ -387,13 +467,16 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
-                Short Description
+                {bi('Deskripsi Singkat', 'Short Description')}
               </label>
               <textarea
                 rows={2}
                 value={shortDescription}
                 onChange={(e) => setShortDescription(e.target.value)}
-                placeholder="Deskripsi singkat yang ditampilkan di Demo Preview Card halaman registrasi..."
+                placeholder={bi(
+                  'Deskripsi singkat yang ditampilkan di kartu pratinjau halaman registrasi demo...',
+                  'Short summary displayed on the demo registration preview card...'
+                )}
                 className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
               />
             </div>
@@ -401,7 +484,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             <div className="space-y-2.5">
               <div>
                 <label className="block text-xs font-bold text-slate-700 mb-1">
-                  Preview Thumbnail URL
+                  {bi('URL Thumbnail Pratinjau', 'Preview Thumbnail URL')}
                 </label>
                 <input
                   type="text"
@@ -410,14 +493,17 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                     setThumbnail(e.target.value);
                     setThumbnailVariants(undefined);
                   }}
-                  placeholder="/images/... or https://..."
+                  placeholder={bi('/images/... atau https://...', '/images/... or https://...')}
                   className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm text-[#171E24]"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Atau Unggah Thumbnail ke Supabase Storage (PNG / JPG / WebP — Maks. 5 MB)
+                  {bi(
+                    'Atau Unggah Thumbnail ke Supabase Storage (PNG / JPG / WebP — Maks. 5 MB)',
+                    'Or Upload Thumbnail to Supabase Storage (PNG / JPG / WebP — Max 5 MB)'
+                  )}
                 </label>
                 <input
                   type="file"
@@ -428,12 +514,15 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                 />
                 {uploadingThumbnail && (
                   <p className="text-[11px] text-[#2F70F2] font-medium mt-1">
-                    Mengonversi ke WebP responsif dan mengunggah thumbnail...
+                    {bi(
+                      'Mengonversi ke WebP responsif dan mengunggah thumbnail...',
+                      'Converting to responsive WebP and uploading thumbnail...'
+                    )}
                   </p>
                 )}
                 {thumbnailUploadError && (
                   <p role="alert" className="text-[11px] text-rose-700 font-medium mt-1">
-                    Gagal upload: {thumbnailUploadError}
+                    {bi('Unggahan gagal:', 'Upload failed:')} {thumbnailUploadError}
                   </p>
                 )}
                 {thumbnailUploadSuccess && (
@@ -450,7 +539,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                   onChange={(e) => setActive(e.target.checked)}
                   className="rounded border-slate-300 text-[#2F70F2]"
                 />
-                Aktifkan akses publik demo ini
+                {bi('Aktifkan akses publik untuk demo ini', 'Enable public access for this demo')}
               </label>
             </div>
           </div>
@@ -459,16 +548,20 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             <button
               type="button"
               onClick={() => setFormMode('closed')}
-              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600"
+              className="px-4 py-2 rounded-xl border border-slate-200 text-sm font-semibold text-slate-600 cursor-pointer"
             >
-              Cancel
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-60 text-white text-sm font-bold"
+              className="px-5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-60 text-white text-sm font-bold cursor-pointer"
             >
-              {saving ? 'Menyimpan...' : formMode === 'edit' ? 'Save Changes' : 'Create Demo'}
+              {saving
+                ? bi('Menyimpan...', 'Saving...')
+                : formMode === 'edit'
+                  ? bi('Simpan Perubahan', 'Save Changes')
+                  : bi('Buat Demo', 'Create Demo')}
             </button>
           </div>
         </form>
@@ -477,17 +570,20 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       {/* Demos List */}
       {loading ? (
         <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-sm text-slate-500">
-          Memuat daftar demo website...
+          {bi('Memuat daftar demo website...', 'Loading website demos...')}
         </div>
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {filteredDemos.map((demo) => {
             const fullShareUrl = `${origin}/demo/${demo.slug}`;
             const waShareHref = `https://wa.me/?text=${encodeURIComponent(
-              buildDemoShareWhatsAppMessage(fullShareUrl)
+              buildDemoShareWhatsAppMessage(fullShareUrl, lang)
             )}`;
-            const emailSubject = `Demo Website ${demo.name} — Smart Tech Digital Indonesia`;
-            const emailBody = buildDemoShareWhatsAppMessage(fullShareUrl);
+            const emailSubject = bi(
+              `Demo Website ${demo.name} — Smart Tech Digital Indonesia`,
+              `Website Demo: ${demo.name} — Smart Tech Digital Indonesia`
+            );
+            const emailBody = buildDemoShareWhatsAppMessage(fullShareUrl, lang);
             const emailShareHref = `mailto:?subject=${encodeURIComponent(
               emailSubject
             )}&body=${encodeURIComponent(emailBody)}`;
@@ -532,13 +628,13 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleToggleActive(demo)}
-                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors ${
+                        className={`shrink-0 px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
                           demo.active
                             ? 'bg-emerald-50 text-emerald-700 border-emerald-200 hover:bg-emerald-100'
                             : 'bg-slate-100 text-slate-600 border-slate-200 hover:bg-slate-200'
                         }`}
                       >
-                        {demo.active ? 'Active' : 'Inactive'}
+                        {demo.active ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
                       </button>
                     </div>
 
@@ -551,14 +647,16 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         /demo/{demo.slug}
                       </span>
                       <span>
-                        Visitors: <strong className="text-[#171E24]">{demo.visitorsCount}</strong>
+                        {bi('Pengunjung:', 'Visitors:')}{' '}
+                        <strong className="text-[#171E24]">{demo.visitorsCount}</strong>
                       </span>
                       <span>
-                        Leads:{' '}
+                        {bi('Prospek:', 'Leads:')}{' '}
                         <strong className="text-[#2F70F2]">{demo.registrationsCount}</strong>
                       </span>
                       <span>
-                        Conv: <strong className="text-emerald-600">{demo.conversionRate}%</strong>
+                        {bi('Konversi:', 'Conv:')}{' '}
+                        <strong className="text-emerald-600">{demo.conversionRate}%</strong>
                       </span>
                     </div>
 
@@ -569,26 +667,26 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         onClick={() =>
                           setShareDemoId(isShareOpen ? null : demo.id)
                         }
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-semibold cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">share</span>
-                        Share Demo Link
+                        {bi('Bagikan Tautan Demo', 'Share Demo Link')}
                       </button>
                       <button
                         type="button"
                         onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2] text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2] text-xs font-semibold cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">visibility</span>
-                        Open Preview
+                        {bi('Buka Pratinjau', 'Open Preview')}
                       </button>
                       <button
                         type="button"
                         onClick={() => openEditForm(demo)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold"
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">edit</span>
-                        Edit
+                        {bi('Ubah', 'Edit')}
                       </button>
                     </div>
                   </div>
@@ -598,7 +696,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                 {isShareOpen && (
                   <div className="bg-[#F0F7FF] border-t border-blue-100 px-5 py-4 space-y-3">
                     <div className="text-xs font-bold text-[#171E24]">
-                      Shareable Lead-Capture Demo URL
+                      {bi('URL Demo Publik untuk Registrasi Prospek', 'Shareable Lead-Capture Demo URL')}
                     </div>
                     <div className="flex items-center gap-2">
                       <input
@@ -610,9 +708,11 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                       <button
                         type="button"
                         onClick={() => handleCopyLink(demo)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold shrink-0"
+                        className="px-3.5 py-1.5 rounded-lg bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
                       >
-                        {copiedId === demo.id ? 'Copied!' : 'Copy Link'}
+                        {copiedId === demo.id
+                          ? bi('Tersalin!', 'Copied!')
+                          : bi('Salin Tautan', 'Copy Link')}
                       </button>
                     </div>
 
@@ -624,7 +724,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
                       >
                         <span className="material-symbols-outlined text-sm">chat</span>
-                        Share via WhatsApp
+                        {bi('Bagikan via WhatsApp', 'Share via WhatsApp')}
                       </a>
                       <a
                         href={emailShareHref}
@@ -633,15 +733,15 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         <span className="material-symbols-outlined text-sm text-[#2F70F2]">
                           mail
                         </span>
-                        Share via Email
+                        {bi('Bagikan via Email', 'Share via Email')}
                       </a>
                       <button
                         type="button"
                         onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#2F70F2] text-xs font-semibold"
+                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#2F70F2] text-xs font-semibold cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">open_in_new</span>
-                        Open Preview
+                        {bi('Buka Pratinjau', 'Open Preview')}
                       </button>
                     </div>
                   </div>

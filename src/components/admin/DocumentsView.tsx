@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import type { DocumentItem } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface DocumentsViewProps {
   onToast: (title: string, msg: string) => void;
 }
 
 export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
+  const { bi } = useLanguage();
   const [docs, setDocs] = useState<DocumentItem[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -16,6 +18,18 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
   const [clientName, setClientName] = useState('');
   const [size, setSize] = useState('2.4 MB');
   const [version, setVersion] = useState('v1.0');
+
+  const docTypeLabel = (rawType: string) => {
+    const map: Record<string, [string, string]> = {
+      'FSD & SRS': ['FSD & SRS', 'FSD & SRS'],
+      'Kontrak / PKS': ['Kontrak / PKS', 'Contract / Service Agreement'],
+      NDA: ['NDA', 'NDA'],
+      'Arsitektur Teknis': ['Arsitektur Teknis', 'Technical Architecture'],
+      'BAST Serah Terima': ['BAST Serah Terima', 'Handover Certificate (BAST)'],
+    };
+    const entry = map[rawType];
+    return entry ? bi(entry[0], entry[1]) : rawType;
+  };
 
   const fetchDocs = async () => {
     setLoading(true);
@@ -53,29 +67,35 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Dokumen Diarsipkan', 'Dokumen berhasil tersimpan di repositori.');
+        onToast(
+          bi('Dokumen Diarsipkan', 'Document Archived'),
+          bi('Dokumen berhasil tersimpan di repositori.', 'Document has been saved to the repository.')
+        );
         setTitle('');
         setClientName('');
         fetchDocs();
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
   const handleDeleteDoc = async (docId: string) => {
-    if (!confirm('Hapus dokumen ini dari arsip?')) return;
+    if (!confirm(bi('Hapus dokumen ini dari arsip?', 'Delete this document from the archive?'))) return;
     try {
       const res = await adminFetch(`/api/admin/documents/${docId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Dokumen telah dihapus.');
+        onToast(
+          bi('Terhapus', 'Deleted'),
+          bi('Dokumen telah dihapus.', 'Document has been deleted.')
+        );
         fetchDocs();
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -91,10 +111,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
     <div className="max-w-6xl mx-auto space-y-6">
       <div>
         <h2 className="font-heading font-extrabold text-2xl text-navy">
-          Repositori Dokumen Legal &amp; Teknis
+          {bi('Repositori Dokumen Legal & Teknis', 'Legal & Technical Document Repository')}
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Arsip FSD, NDA resmi, Kontrak Kerja Sama (PKS), diagram arsitektur, dan Berita Acara Serah Terima (BAST).
+          {bi(
+            'Arsip FSD, NDA resmi, Kontrak Kerja Sama (PKS), diagram arsitektur, dan Berita Acara Serah Terima (BAST).',
+            'Archive of FSDs, official NDAs, Service Agreements, architecture diagrams, and Handover Certificates (BAST).'
+          )}
         </p>
       </div>
 
@@ -102,11 +125,13 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
         {/* Left: Add Form */}
         <div className="md:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-heading font-bold text-base text-navy">
-            Arsipkan Dokumen Baru
+            {bi('Arsipkan Dokumen Baru', 'Archive New Document')}
           </h3>
           <form onSubmit={handleAddDoc} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Judul Dokumen *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Judul Dokumen *', 'Document Title *')}
+              </label>
               <input
                 type="text"
                 required
@@ -118,33 +143,39 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Kategori Dokumen</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Kategori Dokumen', 'Document Category')}
+              </label>
               <select
                 value={type}
                 onChange={(e) => setType(e.target.value as any)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none bg-white cursor-pointer"
               >
-                <option value="FSD & SRS">FSD &amp; SRS</option>
-                <option value="Kontrak / PKS">Kontrak / PKS</option>
-                <option value="NDA">NDA</option>
-                <option value="Arsitektur Teknis">Arsitektur Teknis</option>
-                <option value="BAST Serah Terima">BAST Serah Terima</option>
+                <option value="FSD & SRS">{docTypeLabel('FSD & SRS')}</option>
+                <option value="Kontrak / PKS">{docTypeLabel('Kontrak / PKS')}</option>
+                <option value="NDA">{docTypeLabel('NDA')}</option>
+                <option value="Arsitektur Teknis">{docTypeLabel('Arsitektur Teknis')}</option>
+                <option value="BAST Serah Terima">{docTypeLabel('BAST Serah Terima')}</option>
               </select>
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Nama Klien</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Nama Klien', 'Client Name')}
+                </label>
                 <input
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  placeholder="e.g. PT Nusantara"
+                  placeholder={bi('Contoh: PT Nusantara', 'e.g. PT Nusantara')}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Versi</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Versi', 'Version')}
+                </label>
                 <input
                   type="text"
                   value={version}
@@ -156,7 +187,9 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Ukuran File</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Ukuran Berkas', 'File Size')}
+              </label>
               <input
                 type="text"
                 value={size}
@@ -170,7 +203,7 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
               type="submit"
               className="w-full bg-blue hover:bg-blue-hover text-white text-xs font-semibold py-2.5 rounded-lg shadow-xs cursor-pointer"
             >
-              Simpan ke Repositori
+              {bi('Simpan ke Repositori', 'Save to Repository')}
             </button>
           </form>
         </div>
@@ -178,12 +211,14 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
         {/* Right: Document List */}
         <div className="md:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-heading font-bold text-base text-navy">
-            Daftar Dokumen Tersimpan ({docs.length})
+            {bi('Daftar Dokumen Tersimpan', 'Archived Documents')} ({docs.length})
           </h3>
 
           <div className="divide-y divide-slate-100">
             {docs.length === 0 ? (
-              <p className="text-xs text-slate-400 py-6 text-center">Belum ada dokumen tersimpan.</p>
+              <p className="text-xs text-slate-400 py-6 text-center">
+                {bi('Belum ada dokumen tersimpan.', 'No documents archived yet.')}
+              </p>
             ) : (
               docs.map((d) => (
                 <div key={d.id} className="py-3 flex items-center justify-between gap-4">
@@ -194,21 +229,26 @@ export const DocumentsView: React.FC<DocumentsViewProps> = ({ onToast }) => {
                     <div>
                       <span className="font-semibold text-sm text-navy block">{d.title}</span>
                       <span className="font-mono text-xs text-slate-400">
-                        {d.type} • {d.clientName} • {d.version} ({d.size})
+                        {docTypeLabel(d.type)} • {d.clientName} • {d.version} ({d.size})
                       </span>
                     </div>
                   </div>
                   <div className="flex items-center gap-2">
                     <button
-                      onClick={() => onToast('Info', `Mengunduh berkas ${d.title}`)}
+                      onClick={() =>
+                        onToast(
+                          bi('Informasi', 'Info'),
+                          bi(`Mengunduh berkas ${d.title}`, `Downloading file ${d.title}`)
+                        )
+                      }
                       className="px-2.5 py-1.5 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-mono text-navy transition-colors cursor-pointer"
                     >
-                      Unduh
+                      {bi('Unduh', 'Download')}
                     </button>
                     <button
                       onClick={() => handleDeleteDoc(d.id)}
                       className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                      title="Hapus"
+                      title={bi('Hapus', 'Delete')}
                     >
                       <span className="material-symbols-outlined text-base">delete</span>
                     </button>

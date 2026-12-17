@@ -15,6 +15,8 @@ import type {
   MarketingCommission,
   MarketingCommissionPayment,
 } from '../../types';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface MarketingClientRow {
@@ -84,6 +86,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
   onToast,
   logoVersion,
 }) => {
+  const { bi, formatDate, translateStatus } = useLanguage();
   const [data, setData] = useState<MarketingDashboardPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [copiedLink, setCopiedLink] = useState(false);
@@ -100,7 +103,14 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
         },
       });
       if (res.status === 401 || res.status === 403) {
-        onToast('Sesi Berakhir', 'Silakan login kembali ke Marketing Dashboard.', 'error');
+        onToast(
+          bi('Sesi Berakhir', 'Session Expired'),
+          bi(
+            'Silakan masuk kembali ke Dashboard Pemasaran.',
+            'Please sign in again to the Marketing Dashboard.'
+          ),
+          'error'
+        );
         onLogout();
         return;
       }
@@ -108,14 +118,22 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
       if (res.ok && json?.success && json.data) {
         setData(json.data);
       } else {
-        onToast('Gagal Memuat', json?.error || 'Tidak dapat memuat data dashboard.', 'error');
+        onToast(
+          bi('Gagal Memuat', 'Load Failed'),
+          json?.error || bi('Tidak dapat memuat data dashboard.', 'Unable to load dashboard data.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error Jaringan', 'Gagal terhubung ke server Smart Tech.', 'error');
+      onToast(
+        bi('Kesalahan Jaringan', 'Network Error'),
+        bi('Gagal terhubung ke server Smart Tech.', 'Unable to connect to the Smart Tech server.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
-  }, [token, onLogout, onToast]);
+  }, [token, onLogout, onToast, bi]);
 
   useEffect(() => {
     fetchDashboard();
@@ -143,10 +161,10 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
     try {
       await navigator.clipboard?.writeText(referralLink);
       setCopiedLink(true);
-      onToast('Link Referral Disalin', referralLink);
+      onToast(bi('Tautan Referral Disalin', 'Referral Link Copied'), referralLink);
       setTimeout(() => setCopiedLink(false), 2500);
     } catch {
-      onToast('Salin Manual', referralLink, 'info');
+      onToast(bi('Salin Manual', 'Copy Manually'), referralLink, 'info');
     }
   };
 
@@ -154,10 +172,10 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
     try {
       await navigator.clipboard?.writeText(profile.referralCode);
       setCopiedCode(true);
-      onToast('Kode Referral Disalin', profile.referralCode);
+      onToast(bi('Kode Referral Disalin', 'Referral Code Copied'), profile.referralCode);
       setTimeout(() => setCopiedCode(false), 2500);
     } catch {
-      onToast('Kode Referral', profile.referralCode, 'info');
+      onToast(bi('Kode Referral', 'Referral Code'), profile.referralCode, 'info');
     }
   };
 
@@ -210,7 +228,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
             </div>
             <div className="min-w-0">
               <span className="font-heading font-bold text-sm sm:text-base text-white block truncate">
-                Marketing Dashboard
+                {bi('Dashboard Pemasaran', 'Marketing Dashboard')}
               </span>
               <span className="text-[11px] text-slate-400 block truncate">
                 Smart Tech Digital Indonesia
@@ -219,6 +237,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           </button>
 
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher variant="dark" size="sm" />
             <div className="hidden sm:block text-right">
               <p className="text-xs font-semibold text-white">{profile.name}</p>
               <p className="text-[11px] font-mono text-blue-soft">{profile.referralCode}</p>
@@ -227,11 +246,11 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
               type="button"
               onClick={fetchDashboard}
               disabled={loading}
-              aria-label="Muat ulang data"
+              aria-label={bi('Muat ulang data', 'Refresh data')}
               className="min-h-[40px] px-3 py-2 rounded-lg bg-white/10 hover:bg-white/15 text-xs font-medium text-white inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-              <span className="hidden md:inline">Refresh</span>
+              <span className="hidden md:inline">{bi('Muat Ulang', 'Refresh')}</span>
             </button>
             <button
               type="button"
@@ -239,7 +258,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
               className="min-h-[40px] px-3 py-2 rounded-lg bg-white/10 hover:bg-rose-500/80 text-xs font-semibold text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>Keluar</span>
+              <span>{bi('Keluar', 'Sign Out')}</span>
             </button>
           </div>
         </div>
@@ -252,13 +271,21 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
             <div className="space-y-2 max-w-2xl">
               <span className="inline-flex items-center gap-1.5 font-mono text-[11px] uppercase tracking-wider text-[#00D2D3] font-semibold">
                 <Share2 className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Link Referral Pribadi · Komisi {metrics.commissionRate}%</span>
+                <span>
+                  {bi(
+                    `Tautan Referral Pribadi · Komisi ${metrics.commissionRate}%`,
+                    `Personal Referral Link · ${metrics.commissionRate}% Commission`
+                  )}
+                </span>
               </span>
               <h1 className="font-heading font-extrabold text-xl sm:text-2xl text-white">
-                Halo, {profile.name}
+                {bi(`Halo, ${profile.name}`, `Hello, ${profile.name}`)}
               </h1>
               <p className="text-xs sm:text-sm text-slate-300 leading-relaxed">
-                Bagikan link referral di bawah kepada calon klien. Sistem otomatis mencatat atribusi referral selama 30 hari di setiap formulir demo, konsultasi, penawaran, dan layanan.
+                {bi(
+                  'Bagikan tautan referral di bawah kepada calon klien. Sistem otomatis mencatat atribusi referral selama 30 hari di setiap formulir demo, konsultasi, penawaran, dan layanan.',
+                  'Share your referral link below with prospective clients. The system automatically tracks referral attribution for 30 days across all demo, consultation, quotation, and service forms.'
+                )}
               </p>
             </div>
 
@@ -266,7 +293,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
               <div className="flex items-center justify-between gap-2">
                 <div>
                   <span className="text-[10px] font-mono uppercase text-slate-400 block">
-                    Kode Referral Unik
+                    {bi('Kode Referral Unik', 'Unique Referral Code')}
                   </span>
                   <span className="font-mono font-extrabold text-lg text-white tracking-wider">
                     {profile.referralCode}
@@ -278,7 +305,9 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                   className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   {copiedCode ? <Check className="w-3.5 h-3.5 text-emerald-400" /> : <Copy className="w-3.5 h-3.5" />}
-                  <span>{copiedCode ? 'Tersalin' : 'Salin Kode'}</span>
+                  <span>
+                    {copiedCode ? bi('Tersalin', 'Copied') : bi('Salin Kode', 'Copy Code')}
+                  </span>
                 </button>
               </div>
 
@@ -287,7 +316,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                   type="text"
                   readOnly
                   value={referralLink}
-                  aria-label="Link Referral Pribadi"
+                  aria-label={bi('Tautan Referral Pribadi', 'Personal Referral Link')}
                   className="flex-1 bg-slate-900/70 border border-white/15 rounded-lg px-3 py-2 text-xs font-mono text-blue-soft select-all focus:outline-none"
                 />
                 <button
@@ -296,7 +325,11 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                   className="min-h-[38px] px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                 >
                   {copiedLink ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-                  <span>{copiedLink ? 'Link Tersalin' : 'Copy Referral Link'}</span>
+                  <span>
+                    {copiedLink
+                      ? bi('Tautan Tersalin', 'Link Copied')
+                      : bi('Salin Tautan Referral', 'Copy Referral Link')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -307,7 +340,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
         <section className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 sm:gap-4">
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-              Total Klik Referral
+              {bi('Total Klik Referral', 'Total Referral Clicks')}
             </span>
             <span className="font-heading font-bold text-2xl text-navy tabular-nums">
               {metrics.totalClicks}
@@ -315,7 +348,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-              Total Lead Masuk
+              {bi('Total Prospek Masuk', 'Total Incoming Leads')}
             </span>
             <span className="font-heading font-bold text-2xl text-navy tabular-nums">
               {metrics.totalLeads}
@@ -323,7 +356,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-              Permintaan Demo
+              {bi('Permintaan Demo', 'Demo Requests')}
             </span>
             <span className="font-heading font-bold text-2xl text-blue tabular-nums">
               {metrics.totalDemoRequests}
@@ -331,7 +364,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           </div>
           <div className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-              Klien Dikonversi
+              {bi('Klien Terkonversi', 'Converted Clients')}
             </span>
             <span className="font-heading font-bold text-2xl text-emerald-600 tabular-nums">
               {metrics.totalConvertedClients}
@@ -339,7 +372,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           </div>
           <div className="col-span-2 sm:col-span-2 lg:col-span-1 bg-white rounded-xl border border-slate-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-slate-500 block mb-1">
-              Nilai Transaksi Klien
+              {bi('Nilai Transaksi Klien', 'Client Transaction Value')}
             </span>
             <span className="font-heading font-bold text-lg sm:text-xl text-navy tabular-nums">
               {formatIdr(metrics.totalTransactionValue)}
@@ -351,41 +384,50 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
         <section className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
           <div className="bg-white rounded-xl border border-blue-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-blue font-semibold block mb-1">
-              Total Komisi ({metrics.commissionRate}%)
+              {bi('Total Komisi', 'Total Commission')} ({metrics.commissionRate}%)
             </span>
             <span className="font-heading font-extrabold text-xl text-navy tabular-nums">
               {formatIdr(metrics.totalCommission)}
             </span>
             <span className="text-[11px] text-slate-500 block mt-1">
-              Dari pembayaran bersih diterima perusahaan
+              {bi(
+                'Dari pembayaran bersih yang diterima perusahaan',
+                'Based on net payments received by the company'
+              )}
             </span>
           </div>
           <div className="bg-white rounded-xl border border-amber-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-amber-700 font-semibold block mb-1">
-              Komisi Pending
+              {bi('Komisi Menunggu', 'Pending Commission')}
             </span>
             <span className="font-heading font-extrabold text-xl text-amber-700 tabular-nums">
               {formatIdr(metrics.pendingCommission)}
             </span>
-            <span className="text-[11px] text-slate-500 block mt-1">Menunggu approval Admin</span>
+            <span className="text-[11px] text-slate-500 block mt-1">
+              {bi('Menunggu persetujuan Admin', 'Awaiting Admin approval')}
+            </span>
           </div>
           <div className="bg-white rounded-xl border border-indigo-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-indigo-700 font-semibold block mb-1">
-              Komisi Approved
+              {bi('Komisi Disetujui', 'Approved Commission')}
             </span>
             <span className="font-heading font-extrabold text-xl text-indigo-700 tabular-nums">
               {formatIdr(metrics.approvedCommission)}
             </span>
-            <span className="text-[11px] text-slate-500 block mt-1">Siap masuk jadwal pencairan</span>
+            <span className="text-[11px] text-slate-500 block mt-1">
+              {bi('Siap masuk jadwal pencairan', 'Ready for payout schedule')}
+            </span>
           </div>
           <div className="bg-white rounded-xl border border-emerald-200 p-4 shadow-xs">
             <span className="font-mono text-[10px] uppercase text-emerald-700 font-semibold block mb-1">
-              Komisi Paid (Dibayarkan)
+              {bi('Komisi Dibayarkan', 'Paid Commission')}
             </span>
             <span className="font-heading font-extrabold text-xl text-emerald-700 tabular-nums">
               {formatIdr(metrics.paidCommission)}
             </span>
-            <span className="text-[11px] text-slate-500 block mt-1">Sudah ditransfer ke Anda</span>
+            <span className="text-[11px] text-slate-500 block mt-1">
+              {bi('Sudah ditransfer ke rekening Anda', 'Transferred to your account')}
+            </span>
           </div>
         </section>
 
@@ -403,7 +445,9 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                 }`}
               >
                 <Users className="w-3.5 h-3.5" />
-                <span>Calon Klien &amp; Prospek ({data?.clientRows.length || 0})</span>
+                <span>
+                  {bi('Calon Klien & Prospek', 'Prospects & Leads')} ({data?.clientRows.length || 0})
+                </span>
               </button>
               <button
                 type="button"
@@ -415,7 +459,9 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                 }`}
               >
                 <Wallet className="w-3.5 h-3.5" />
-                <span>Rincian Komisi ({data?.commissions.length || 0})</span>
+                <span>
+                  {bi('Rincian Komisi', 'Commission Details')} ({data?.commissions.length || 0})
+                </span>
               </button>
               <button
                 type="button"
@@ -426,7 +472,9 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                     : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                 }`}
               >
-                <span>Riwayat Pencairan ({data?.payments.length || 0})</span>
+                <span>
+                  {bi('Riwayat Pencairan', 'Payout History')} ({data?.payments.length || 0})
+                </span>
               </button>
             </div>
 
@@ -437,7 +485,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Cari nama klien atau layanan..."
+                  placeholder={bi('Cari nama klien atau layanan...', 'Search client name or service...')}
                   className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-slate-200 text-xs text-navy focus:outline-none focus:border-blue"
                 />
               </div>
@@ -446,12 +494,15 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
 
           {loading && !data ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Memuat data performa referral Anda...
+              {bi('Memuat data performa referral Anda...', 'Loading your referral performance data...')}
             </div>
           ) : activeTab === 'clients' ? (
             filteredClients.length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada calon klien yang masuk melalui link referral Anda.
+                {bi(
+                  'Belum ada calon klien yang masuk melalui tautan referral Anda.',
+                  'No prospects have signed up via your referral link yet.'
+                )}
               </div>
             ) : (
               <>
@@ -468,14 +519,14 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                             row.commissionStatus
                           )}`}
                         >
-                          {row.commissionStatus}
+                          {translateStatus(row.commissionStatus)}
                         </span>
                       </div>
                       <div className="flex items-center justify-between text-[11px] text-slate-600">
-                        <span className="font-mono">
-                          {new Date(row.date).toLocaleDateString('id-ID')}
+                        <span className="font-mono">{formatDate(row.date)}</span>
+                        <span>
+                          {bi('Status:', 'Status:')} {translateStatus(row.status)}
                         </span>
-                        <span>Status: {row.status}</span>
                         <span className="font-mono font-bold text-navy">
                           {row.commissionAmount > 0 ? formatIdr(row.commissionAmount) : '-'}
                         </span>
@@ -487,22 +538,18 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[11px] text-slate-500">
                       <tr>
-                        <th className="px-4 py-3">Tanggal</th>
-                        <th className="px-4 py-3">Nama Klien</th>
-                        <th className="px-4 py-3">Layanan</th>
-                        <th className="px-4 py-3">Status</th>
-                        <th className="px-4 py-3 text-right">Komisi</th>
+                        <th className="px-4 py-3">{bi('Tanggal', 'Date')}</th>
+                        <th className="px-4 py-3">{bi('Nama Klien', 'Client Name')}</th>
+                        <th className="px-4 py-3">{bi('Layanan', 'Service')}</th>
+                        <th className="px-4 py-3">{bi('Status', 'Status')}</th>
+                        <th className="px-4 py-3 text-right">{bi('Komisi', 'Commission')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100">
                       {filteredClients.map((row) => (
                         <tr key={row.id} className="hover:bg-slate-50/70">
                           <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
-                            {new Date(row.date).toLocaleDateString('id-ID', {
-                              day: 'numeric',
-                              month: 'short',
-                              year: 'numeric',
-                            })}
+                            {formatDate(row.date)}
                           </td>
                           <td className="px-4 py-3">
                             <span className="font-semibold text-navy block">{row.clientName}</span>
@@ -511,7 +558,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                           <td className="px-4 py-3 text-slate-700">{row.service}</td>
                           <td className="px-4 py-3">
                             <span className="px-2.5 py-1 rounded-md bg-slate-100 text-slate-700 font-semibold text-[11px]">
-                              {row.status}
+                              {translateStatus(row.status)}
                             </span>
                           </td>
                           <td className="px-4 py-3 text-right whitespace-nowrap">
@@ -526,7 +573,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                                   row.commissionStatus
                                 )}`}
                               >
-                                {row.commissionStatus}
+                                {translateStatus(row.commissionStatus)}
                               </span>
                             </div>
                           </td>
@@ -540,26 +587,29 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
           ) : activeTab === 'commissions' ? (
             (data?.commissions || []).length === 0 ? (
               <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada komisi tercatat. Komisi otomatis dihitung ketika pembayaran klien diterima perusahaan.
+                {bi(
+                  'Belum ada komisi tercatat. Komisi otomatis dihitung ketika pembayaran klien diterima perusahaan.',
+                  'No commissions recorded yet. Commissions are automatically calculated when client payments are received.'
+                )}
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[11px] text-slate-500">
                     <tr>
-                      <th className="px-4 py-3">Tanggal</th>
-                      <th className="px-4 py-3">Klien &amp; Transaksi</th>
-                      <th className="px-4 py-3 text-right">Pembayaran Bersih</th>
-                      <th className="px-4 py-3 text-right">Rate</th>
-                      <th className="px-4 py-3 text-right">Komisi</th>
-                      <th className="px-4 py-3">Status</th>
+                      <th className="px-4 py-3">{bi('Tanggal', 'Date')}</th>
+                      <th className="px-4 py-3">{bi('Klien & Transaksi', 'Client & Transaction')}</th>
+                      <th className="px-4 py-3 text-right">{bi('Pembayaran Bersih', 'Net Payment')}</th>
+                      <th className="px-4 py-3 text-right">{bi('Tarif', 'Rate')}</th>
+                      <th className="px-4 py-3 text-right">{bi('Komisi', 'Commission')}</th>
+                      <th className="px-4 py-3">{bi('Status', 'Status')}</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
                     {(data?.commissions || []).map((c) => (
                       <tr key={c.id} className="hover:bg-slate-50/70">
                         <td className="px-4 py-3 font-mono text-slate-600 whitespace-nowrap">
-                          {new Date(c.createdAt).toLocaleDateString('id-ID')}
+                          {formatDate(c.createdAt)}
                         </td>
                         <td className="px-4 py-3">
                           <span className="font-semibold text-navy block">
@@ -582,7 +632,7 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
                               c.status
                             )}`}
                           >
-                            {c.status}
+                            {translateStatus(c.status)}
                           </span>
                         </td>
                       </tr>
@@ -593,17 +643,20 @@ export const MarketingDashboard: React.FC<MarketingDashboardProps> = ({
             )
           ) : (data?.payments || []).length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Belum ada riwayat pencairan komisi ke akun Anda.
+              {bi(
+                'Belum ada riwayat pencairan komisi ke akun Anda.',
+                'No commission payout history recorded for your account yet.'
+              )}
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 font-mono uppercase text-[11px] text-slate-500">
                   <tr>
-                    <th className="px-4 py-3">ID Pencairan</th>
-                    <th className="px-4 py-3">Tanggal</th>
-                    <th className="px-4 py-3">Metode &amp; Referensi</th>
-                    <th className="px-4 py-3 text-right">Jumlah Dibayar</th>
+                    <th className="px-4 py-3">{bi('ID Pencairan', 'Payout ID')}</th>
+                    <th className="px-4 py-3">{bi('Tanggal', 'Date')}</th>
+                    <th className="px-4 py-3">{bi('Metode & Referensi', 'Method & Reference')}</th>
+                    <th className="px-4 py-3 text-right">{bi('Jumlah Dibayar', 'Amount Paid')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">

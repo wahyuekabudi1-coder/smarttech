@@ -15,6 +15,10 @@ import { recordLeadTouchpoint } from '../../lib/leadTracking';
 import { DemoImage } from '../demo/shared/DemoPrimitives';
 import { ELANE_IMAGES } from '../../data/elaneBoutique';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import {
+  localizeDemoCategory,
+  localizeMobileShowcaseItem,
+} from '../../data/bilingualCatalogs';
 
 interface DemoShowcaseSectionProps {
   currentLang: Language;
@@ -48,9 +52,20 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
   compactHomepage = true,
   asPage = false,
 }) => {
+  const isId = currentLang === 'id';
   const [primaryCategory, setPrimaryCategory] = useState<PrimaryShowcaseCategory>('both');
   const [activeIndustry, setActiveIndustry] = useState<DemoCategoryId | 'all'>('all');
   const [searchQuery, setSearchQuery] = useState<string>('');
+
+  const localizedCategories = useMemo(
+    () => DEMO_CATEGORIES.map((cat) => localizeDemoCategory(cat, currentLang)),
+    [currentLang]
+  );
+
+  const localizedMobileApps = useMemo(
+    () => MOBILE_APP_SHOWCASE_ITEMS.map((app) => localizeMobileShowcaseItem(app, currentLang)),
+    [currentLang]
+  );
 
   const categoryCounts = useMemo(() => {
     const counts: Record<string, number> = { all: DEMO_LIST.length };
@@ -77,8 +92,8 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
 
   const filteredMobileApps = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
-    if (!q) return MOBILE_APP_SHOWCASE_ITEMS;
-    return MOBILE_APP_SHOWCASE_ITEMS.filter(
+    if (!q) return localizedMobileApps;
+    return localizedMobileApps.filter(
       (app) =>
         app.name.toLowerCase().includes(q) ||
         app.subtitle.toLowerCase().includes(q) ||
@@ -86,7 +101,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         app.shortDescription.toLowerCase().includes(q) ||
         app.highlights.some((h) => h.toLowerCase().includes(q))
     );
-  }, [searchQuery]);
+  }, [localizedMobileApps, searchQuery]);
 
   const isCompactView =
     compactHomepage && activeIndustry === 'all' && searchQuery.trim().length === 0;
@@ -133,8 +148,8 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         {asPage && (
           <PageBreadcrumb
             items={[
-              { label: 'Home', href: '/' },
-              { label: 'Demo Website & Aplikasi' },
+              { label: isId ? 'Beranda' : 'Home', href: '/' },
+              { label: isId ? 'Demo Website & Aplikasi' : 'Website & App Demos' },
             ]}
             onNavigate={onNavigate}
             className="mb-5"
@@ -172,7 +187,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
           {/* Search Input */}
           <div className="w-full lg:w-72 shrink-0">
             <label htmlFor="demo-search" className="sr-only">
-              Cari demo website atau demo aplikasi
+              {isId ? 'Cari demo website atau demo aplikasi' : 'Search website or mobile app demos'}
             </label>
             <div className="relative">
               <span
@@ -186,14 +201,18 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 type="search"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari website, TumpangGo, marketplace..."
+                placeholder={
+                  isId
+                    ? 'Cari website, TumpangGo, marketplace...'
+                    : 'Search websites, TumpangGo, marketplace...'
+                }
                 className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white border border-neutral-border text-sm text-navy placeholder:text-slate-400 focus:outline-none focus:border-blue transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
-                  aria-label="Hapus pencarian"
+                  aria-label={isId ? 'Hapus pencarian' : 'Clear search'}
                   className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-navy p-1 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">close</span>
@@ -207,7 +226,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         <div className="mb-10 flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-between gap-3 pb-4 border-b border-neutral-border">
           <div
             role="tablist"
-            aria-label="Kategori Utama Showcase Demo"
+            aria-label={isId ? 'Kategori Utama Showcase Demo' : 'Primary Demo Showcase Categories'}
             className="grid grid-cols-2 sm:inline-flex items-center gap-1.5 p-1 bg-white border border-neutral-border rounded-xl w-full sm:w-auto"
           >
             <button
@@ -224,7 +243,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
               <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
                 language
               </span>
-              <span className="truncate">Demo Website</span>
+              <span className="truncate">{isId ? 'Demo Website' : 'Website Demos'}</span>
               <span className="text-[11px] opacity-75 tabular-nums shrink-0">({DEMO_LIST.length + 1})</span>
             </button>
 
@@ -242,7 +261,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
               <span className="material-symbols-outlined text-[17px] shrink-0" aria-hidden="true">
                 smartphone
               </span>
-              <span className="truncate">Demo Aplikasi</span>
+              <span className="truncate">{isId ? 'Demo Aplikasi' : 'Mobile App Demos'}</span>
               <span className="text-[11px] opacity-75 tabular-nums shrink-0">
                 ({MOBILE_APP_SHOWCASE_ITEMS.length})
               </span>
@@ -256,10 +275,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 onClick={() => setPrimaryCategory('both')}
                 className="min-h-[36px] font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
               >
-                Tampilkan Kedua Kategori
+                {isId ? 'Tampilkan Kedua Kategori' : 'Show Both Categories'}
               </button>
             ) : (
-              <span>Akses demo berlaku 7 × 24 jam setelah registrasi singkat</span>
+              <span>
+                {isId
+                  ? 'Akses demo berlaku 7 × 24 jam setelah registrasi singkat'
+                  : 'Demo access remains active for 7 × 24 hours after brief registration'}
+              </span>
             )}
           </div>
         </div>
@@ -272,13 +295,17 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
               <div>
                 <p className="text-xs font-mono text-blue font-semibold">
-                  01. Kategori Utama · Koleksi Website Bisnis
+                  {isId
+                    ? '01. Kategori Utama · Koleksi Website Bisnis'
+                    : '01. Primary Category · Business Website Collection'}
                 </p>
                 <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy mt-0.5">
-                  Demo Website
+                  {isId ? 'Demo Website' : 'Website Demos'}
                 </h3>
                 <p className="text-xs sm:text-sm text-neutral-muted mt-1">
-                  Seluruh koleksi demo website industri (E-Commerce, Fashion Rental, F&amp;B, Hotel, Klinik, Properti, hingga Otomotif).
+                  {isId
+                    ? 'Seluruh koleksi demo website industri (E-Commerce, Fashion Rental, F&B, Hotel, Klinik, Properti, hingga Otomotif).'
+                    : 'Complete industry website demo showcase covering E-Commerce, Fashion Rental, F&B, Hospitality, Clinics, Real Estate, and Automotive.'}
                 </p>
               </div>
             </div>
@@ -287,7 +314,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             <div className="mb-6">
               <div className="md:hidden">
                 <label htmlFor="mobile-demo-cat" className="sr-only">
-                  Filter Bisnis Demo Website
+                  {isId ? 'Filter Bisnis Demo Website' : 'Filter Website Demo Industry'}
                 </label>
                 <select
                   id="mobile-demo-cat"
@@ -297,10 +324,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 >
                   <option value="all">
                     {compactHomepage
-                      ? `Pilihan Utama (6 dari ${categoryCounts.all})`
-                      : `Semua Bidang Usaha (${categoryCounts.all})`}
+                      ? isId
+                        ? `Pilihan Utama (6 dari ${categoryCounts.all})`
+                        : `Featured Picks (6 of ${categoryCounts.all})`
+                      : isId
+                        ? `Semua Bidang Usaha (${categoryCounts.all})`
+                        : `All Industries (${categoryCounts.all})`}
                   </option>
-                  {DEMO_CATEGORIES.map((cat) => (
+                  {localizedCategories.map((cat) => (
                     <option key={cat.id} value={cat.id}>
                       {cat.name} ({categoryCounts[cat.id]})
                     </option>
@@ -318,9 +349,15 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                       : 'bg-white border border-neutral-border text-slate-600 hover:text-navy hover:border-slate-300'
                   }`}
                 >
-                  {compactHomepage ? 'Unggulan' : `Semua (${categoryCounts.all})`}
+                  {compactHomepage
+                    ? isId
+                      ? 'Unggulan'
+                      : 'Featured'
+                    : isId
+                      ? `Semua (${categoryCounts.all})`
+                      : `All (${categoryCounts.all})`}
                 </button>
-                {DEMO_CATEGORIES.map((cat) => {
+                {localizedCategories.map((cat) => {
                   const isActive = activeIndustry === cat.id;
                   return (
                     <button
@@ -402,9 +439,9 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           Fashion Rental &amp; Boutique Website
                         </h4>
                         <p className="text-neutral-muted text-sm leading-relaxed">
-                          Website butik fashion kustom dengan tiga koleksi terpisah (Wedding
-                          Collection, Party Wear &amp; Family, Chinese Traditional Wear), pembelian
-                          online, dan sistem jadwal fitting penyewaan.
+                          {isId
+                            ? 'Website butik fashion kustom dengan tiga koleksi terpisah (Wedding Collection, Party Wear & Family, Chinese Traditional Wear), pembelian online, dan sistem jadwal fitting penyewaan.'
+                            : 'Custom luxury fashion boutique website featuring three independent collections (Wedding Collection, Party Wear & Family, Chinese Traditional Wear), online checkout, and 3-session fitting booking.'}
                         </p>
                       </div>
 
@@ -413,10 +450,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate('/demo/fashion-boutique')}
-                            aria-label="Lihat Demo Fashion Rental & Boutique Website"
+                            aria-label={
+                              isId
+                                ? 'Lihat Demo Fashion Rental & Boutique Website'
+                                : 'View Fashion Rental & Boutique Website Demo'
+                            }
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-5 rounded-lg bg-[#6D263D] hover:bg-[#531C2E] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
-                            <span>View Demo</span>
+                            <span>{isId ? 'Lihat Demo' : 'View Demo'}</span>
                             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                           </button>
 
@@ -425,7 +466,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             onClick={() => onNavigate('/demo/fashion-boutique')}
                             className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start px-3 sm:px-0 rounded-lg border border-[#6D263D]/25 sm:border-0 text-xs font-semibold text-[#6D263D] hover:underline cursor-pointer"
                           >
-                            Ajukan Akses Demo
+                            {isId ? 'Ajukan Akses Demo' : 'Request Demo Access'}
                           </button>
                         </div>
 
@@ -464,10 +505,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             {displayedDemos.length === 0 ? (
               <div className="bg-white rounded-2xl border border-neutral-border p-10 text-center space-y-2.5">
                 <h4 className="font-heading font-bold text-base text-navy">
-                  Tidak ditemukan demo website untuk &quot;{searchQuery}&quot;
+                  {isId
+                    ? `Tidak ditemukan demo website untuk "${searchQuery}"`
+                    : `No website demos found for "${searchQuery}"`}
                 </h4>
                 <p className="text-xs text-neutral-muted">
-                  Coba kata kunci seperti hotel, bengkel, klinik, kopi, properti, atau reset filter.
+                  {isId
+                    ? 'Coba kata kunci seperti hotel, bengkel, klinik, kopi, properti, atau reset filter.'
+                    : 'Try keywords like hotel, workshop, clinic, coffee, property, or reset the filter.'}
                 </p>
                 <button
                   type="button"
@@ -477,7 +522,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                   }}
                   className="mt-2 px-4 py-2 rounded-lg bg-navy text-white text-xs font-semibold hover:bg-blue transition-colors cursor-pointer"
                 >
-                  Reset Filter
+                  {isId ? 'Atur Ulang Filter' : 'Reset Filter'}
                 </button>
               </div>
             ) : (
@@ -540,10 +585,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                            aria-label={`Lihat Demo ${demo.businessName}`}
+                            aria-label={
+                              isId
+                                ? `Lihat Demo ${demo.businessName}`
+                                : `View Demo ${demo.businessName}`
+                            }
                             className="inline-flex items-center justify-center gap-1.5 min-h-[44px] py-2 px-4 rounded-lg bg-navy hover:bg-blue text-white text-xs font-semibold transition-colors cursor-pointer"
                           >
-                            <span>View Demo</span>
+                            <span>{isId ? 'Lihat Demo' : 'View Demo'}</span>
                             <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
 
@@ -552,7 +601,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             onClick={() => handleConsultWebsite(demo)}
                             className="min-h-[44px] text-xs font-medium text-neutral-muted hover:text-blue transition-colors cursor-pointer py-2 px-2"
                           >
-                            Konsultasikan
+                            {isId ? 'Konsultasikan' : 'Consult Us'}
                           </button>
                         </div>
 
@@ -561,7 +610,11 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           onClick={() => onNavigate(`/demo/${demo.slug}`)}
                           className="min-h-[36px] text-[11px] font-medium text-blue hover:text-blue-hover transition-colors cursor-pointer inline-flex items-center gap-1 text-left"
                         >
-                          <span>Ajukan Akses Demo (7 Hari)</span>
+                          <span>
+                            {isId
+                              ? 'Ajukan Akses Demo (7 Hari)'
+                              : 'Request Demo Access (7 Days)'}
+                          </span>
                           <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                         </button>
                       </div>
@@ -581,13 +634,17 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 mb-6">
               <div>
                 <p className="text-xs font-mono text-blue font-semibold">
-                  02. Kategori Utama · Contoh Aplikasi Mobile Android &amp; iOS
+                  {isId
+                    ? '02. Kategori Utama · Contoh Aplikasi Mobile Android & iOS'
+                    : '02. Primary Category · Android & iOS Mobile Application Demos'}
                 </p>
                 <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy mt-0.5">
-                  Demo Aplikasi
+                  {isId ? 'Demo Aplikasi' : 'Mobile App Demos'}
                 </h3>
                 <p className="text-xs sm:text-sm text-neutral-muted mt-1 max-w-2xl">
-                  Simulasi aplikasi mobile interaktif yang nyaman dicoba langsung melalui smartphone maupun komputer, terhubung penuh dengan sistem registrasi akses demo 7 hari.
+                  {isId
+                    ? 'Simulasi aplikasi mobile interaktif yang nyaman dicoba langsung melalui smartphone maupun komputer, terhubung penuh dengan sistem registrasi akses demo 7 hari.'
+                    : 'Interactive mobile app simulations built for smooth preview on both smartphones and desktop browsers, protected by our 7-day registered demo access system.'}
                 </p>
               </div>
             </div>
@@ -595,7 +652,9 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             {filteredMobileApps.length === 0 ? (
               <div className="bg-white rounded-2xl border border-neutral-border p-8 text-center">
                 <p className="text-sm font-semibold text-navy">
-                  Tidak ditemukan demo aplikasi untuk &quot;{searchQuery}&quot;
+                  {isId
+                    ? `Tidak ditemukan demo aplikasi untuk "${searchQuery}"`
+                    : `No mobile app demos found for "${searchQuery}"`}
                 </p>
               </div>
             ) : (
@@ -649,10 +708,12 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate(`/demo/${app.slug}`)}
-                            aria-label={`Lihat Demo ${app.name}`}
+                            aria-label={
+                              isId ? `Lihat Demo ${app.name}` : `View Demo ${app.name}`
+                            }
                             className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-navy hover:bg-blue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
-                            <span>View Demo</span>
+                            <span>{isId ? 'Lihat Demo' : 'View Demo'}</span>
                             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                           </button>
 
@@ -661,7 +722,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                             onClick={() => onNavigate(`/demo/${app.slug}`)}
                             className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start gap-1 px-3 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
                           >
-                            <span>Ajukan Akses Demo</span>
+                            <span>{isId ? 'Ajukan Akses Demo' : 'Request Demo Access'}</span>
                             <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                           </button>
                         </div>
@@ -671,7 +732,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           onClick={() => handleConsultApp(app)}
                           className="min-h-[40px] sm:min-h-[36px] text-xs font-medium text-neutral-muted hover:text-navy transition-colors cursor-pointer text-center sm:text-right"
                         >
-                          Konsultasikan
+                          {isId ? 'Konsultasikan' : 'Consult Us'}
                         </button>
                       </div>
                     </div>
@@ -694,8 +755,9 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
               className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
             >
               <span>
-                Lihat Semua Demo ({DEMO_LIST.length + 1} Website &amp;{' '}
-                {MOBILE_APP_SHOWCASE_ITEMS.length} Aplikasi)
+                {isId
+                  ? `Lihat Semua Demo (${DEMO_LIST.length + 1} Website & ${MOBILE_APP_SHOWCASE_ITEMS.length} Aplikasi)`
+                  : `View All Demos (${DEMO_LIST.length + 1} Websites & ${MOBILE_APP_SHOWCASE_ITEMS.length} Mobile Apps)`}
               </span>
               <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 grid_view
@@ -703,12 +765,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             </a>
           ) : (
             <div className="text-xs text-neutral-muted">
-              Menampilkan{' '}
+              {isId ? 'Menampilkan ' : 'Showing '}
               <strong className="text-navy tabular-nums">
                 {(showWebsiteSection ? displayedDemos.length + 1 : 0) +
                   (showAppSection ? filteredMobileApps.length : 0)}
               </strong>{' '}
-              demo interaktif dalam 2 kategori utama (Demo Website &amp; Demo Aplikasi).
+              {isId
+                ? 'demo interaktif dalam 2 kategori utama (Demo Website & Demo Aplikasi).'
+                : 'interactive demos across 2 primary categories (Website Demos & Mobile App Demos).'}
             </div>
           )}
 
@@ -724,7 +788,11 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
             }}
             className="w-full sm:w-auto min-h-[44px] text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center justify-center sm:justify-end gap-1.5 cursor-pointer text-center sm:text-right"
           >
-            <span>Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus</span>
+            <span>
+              {isId
+                ? 'Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus'
+                : 'Need a custom demo tailored to your workflow? Request Custom Demo'}
+            </span>
             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
         </div>

@@ -117,6 +117,82 @@ export const FOLLOWUP_PREFERENCE_OPTIONS = [
   'Tidak ingin dihubungi dahulu, hanya meminta informasi',
 ] as const;
 
+const OPTION_LABEL_EN: Record<string, string> = {
+  // Ad budgets
+  'Rp3–5 juta / bulan': 'IDR 3–5M / month',
+  'Rp5–10 juta / bulan': 'IDR 5–10M / month',
+  'Rp10–25 juta / bulan': 'IDR 10–25M / month',
+  'Rp25–50 juta / bulan': 'IDR 25–50M / month',
+  'Di atas Rp50 juta / bulan': 'Above IDR 50M / month',
+  'Belum menentukan': 'Not decided yet',
+  // Addons
+  'Domain & Hosting': 'Domain & Hosting',
+  'Multi-Bahasa (ID / EN)': 'Multilingual (ID / EN)',
+  'Integrasi Payment Gateway': 'Payment Gateway Integration',
+  'Integrasi Ongkir / Kurir': 'Shipping & Courier Integration',
+  'Copywriting Konten': 'Content Copywriting',
+  'Kontrak Maintenance Berkala': 'Ongoing Maintenance Retainer',
+  // Industries
+  'Retail / E-commerce': 'Retail / E-Commerce',
+  'Food & Beverage': 'Food & Beverage',
+  'Travel & Tourism': 'Travel & Tourism',
+  Property: 'Property & Real Estate',
+  'Professional Services': 'Professional Services',
+  Education: 'Education',
+  Healthcare: 'Healthcare',
+  Other: 'Other',
+  // Service interests
+  'Website Company Profile': 'Company Profile Website',
+  'Custom Website / Web Application': 'Custom Website / Web Application',
+  'E-commerce Website': 'E-Commerce Website',
+  'Mobile Application Development': 'Mobile Application Development',
+  'Sistem Informasi / Dashboard': 'Information System / Dashboard',
+  'Digital Marketing': 'Digital Marketing',
+  'SEO Optimization': 'SEO Optimization',
+  'Website Redesign': 'Website Redesign',
+  'Belum tahu, ingin konsultasi': 'Not sure yet — need consultation',
+  // Request types
+  'Minta Demo': 'Request a Demo',
+  'Konsultasi Proyek': 'Project Consultation',
+  'Minta Penawaran Harga': 'Request a Quote',
+  'Informasi Layanan': 'Service Information',
+  // Budgets
+  'Di bawah Rp3 juta': 'Under IDR 3M',
+  'Rp3–5 juta': 'IDR 3–5M',
+  'Rp5–10 juta': 'IDR 5–10M',
+  'Rp10–20 juta': 'IDR 10–20M',
+  'Rp20–50 juta': 'IDR 20–50M',
+  'Rp50–100 juta': 'IDR 50–100M',
+  'Di atas Rp50 juta': 'Above IDR 50M',
+  'Di atas Rp100 juta': 'Above IDR 100M',
+  // Timelines
+  Secepatnya: 'As soon as possible',
+  'Dalam 1 bulan': 'Within 1 month',
+  'Dalam 1–3 bulan': 'Within 1–3 months',
+  'Masih tahap perencanaan': 'Still in planning stage',
+  // Follow-up
+  WhatsApp: 'WhatsApp',
+  Email: 'Email',
+  'Tidak ingin dihubungi dahulu, hanya meminta informasi':
+    'Do not contact yet — requesting information only',
+};
+
+const OPTION_LABEL_ID: Record<string, string> = {
+  'Retail / E-commerce': 'Ritel / E-Commerce',
+  'Food & Beverage': 'Kuliner (Food & Beverage)',
+  'Travel & Tourism': 'Perjalanan & Pariwisata',
+  Property: 'Properti & Real Estat',
+  'Professional Services': 'Jasa Profesional',
+  Education: 'Pendidikan',
+  Healthcare: 'Kesehatan',
+  Other: 'Lainnya',
+};
+
+function getOptionLabel(value: string, isId: boolean): string {
+  if (isId) return OPTION_LABEL_ID[value] || value;
+  return OPTION_LABEL_EN[value] || value;
+}
+
 function mapCategoryToService(category?: string): string {
   switch (category) {
     case 'website':
@@ -174,6 +250,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
   onSuccessToast,
 }) => {
   const t = translations[currentLang];
+  const isId = currentLang === 'id';
+  const bi = (idText: string, enText: string) => (isId ? idText : enText);
   const [step, setStep] = useState<1 | 2>(1);
   const [availablePackages, setAvailablePackages] = useState<PricingPackageConfig[]>(PRICING_PACKAGES);
   const [availableMobilePackages, setAvailableMobilePackages] =
@@ -457,24 +535,41 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
   const validateStep1 = (): boolean => {
     const errors: FieldErrors = {};
     if (!formData.name.trim() || formData.name.trim().length < 2) {
-      errors.name = 'Nama lengkap wajib diisi (minimal 2 karakter).';
+      errors.name = bi(
+        'Nama lengkap wajib diisi (minimal 2 karakter).',
+        'Full name is required (at least 2 characters).'
+      );
     }
     if (!formData.company.trim() || formData.company.trim().length < 2) {
-      errors.company = 'Nama perusahaan atau bisnis wajib diisi.';
+      errors.company = bi(
+        'Nama perusahaan atau bisnis wajib diisi.',
+        'Company or business name is required.'
+      );
     }
     if (!formData.industry) {
-      errors.industry = 'Silakan pilih bidang usaha Anda.';
+      errors.industry = bi('Silakan pilih bidang usaha Anda.', 'Please select your industry.');
     }
     if (!formData.serviceInterest) {
-      errors.serviceInterest = 'Silakan pilih layanan yang diminati.';
+      errors.serviceInterest = bi(
+        'Silakan pilih layanan yang diminati.',
+        'Please select the service you are interested in.'
+      );
     }
     if (!formData.requestType) {
-      errors.requestType = 'Silakan pilih jenis permintaan.';
+      errors.requestType = bi(
+        'Silakan pilih jenis permintaan.',
+        'Please select a request type.'
+      );
     }
 
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      setErrorMessage('Mohon lengkapi informasi bisnis dan kebutuhan pada Tahap 1.');
+      setErrorMessage(
+        bi(
+          'Mohon lengkapi informasi bisnis dan kebutuhan pada Tahap 1.',
+          'Please complete all required business and project fields in Step 1.'
+        )
+      );
       return false;
     }
     setErrorMessage('');
@@ -489,37 +584,62 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
 
     if (requiresWhatsApp) {
       if (!cleanWA || cleanWA.length < 9 || cleanWA.length > 16) {
-        errors.whatsapp = 'Nomor WhatsApp wajib diisi dengan format valid (9–16 digit, misal 08123456789).';
+        errors.whatsapp = bi(
+          'Nomor WhatsApp wajib diisi dengan format valid (9–16 digit, misal 08123456789).',
+          'A valid WhatsApp number is required (9–16 digits, e.g. +628123456789).'
+        );
       }
     } else if (formData.whatsapp.trim() && (cleanWA.length < 9 || cleanWA.length > 16)) {
-      errors.whatsapp = 'Format nomor WhatsApp tidak valid (9–16 digit).';
+      errors.whatsapp = bi(
+        'Format nomor WhatsApp tidak valid (9–16 digit).',
+        'Invalid WhatsApp number format (9–16 digits).'
+      );
     }
 
     const emailTrim = formData.email.trim();
     if (!emailTrim || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(emailTrim)) {
-      errors.email = 'Email aktif wajib diisi dengan format yang valid.';
+      errors.email = bi(
+        'Email aktif wajib diisi dengan format yang valid.',
+        'Please enter a valid active email address.'
+      );
     }
 
     if (!formData.budget) {
-      errors.budget = 'Silakan pilih estimasi anggaran proyek.';
+      errors.budget = bi(
+        'Silakan pilih estimasi anggaran proyek.',
+        'Please select an estimated project budget.'
+      );
     }
 
     if (!formData.timeline) {
-      errors.timeline = 'Silakan pilih target pengerjaan.';
+      errors.timeline = bi(
+        'Silakan pilih target pengerjaan.',
+        'Please select your target timeline.'
+      );
     }
 
     if (!formData.followUpPreference) {
-      errors.followUpPreference = 'Silakan pilih preferensi follow-up.';
+      errors.followUpPreference = bi(
+        'Silakan pilih preferensi follow-up.',
+        'Please select your preferred follow-up method.'
+      );
     }
 
     if (!formData.communicationConsent) {
-      errors.communicationConsent =
-        'Anda wajib menyetujui penggunaan data untuk menindaklanjuti permintaan ini.';
+      errors.communicationConsent = bi(
+        'Anda wajib menyetujui penggunaan data untuk menindaklanjuti permintaan ini.',
+        'You must agree to data usage so our team can follow up on your request.'
+      );
     }
 
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) {
-      setErrorMessage('Mohon periksa kembali informasi kontak, kualifikasi, dan persetujuan komunikasi.');
+      setErrorMessage(
+        bi(
+          'Mohon periksa kembali informasi kontak, kualifikasi, dan persetujuan komunikasi.',
+          'Please review your contact details, qualification answers, and communication consent.'
+        )
+      );
       return false;
     }
     setErrorMessage('');
@@ -658,14 +778,28 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           confirmationEmailSent: data.data?.confirmationEmailSent,
         });
         onSuccessToast(
-          'Permintaan Berhasil Dikirim',
-          data.message || 'Tim Smart Tech telah menerima permintaan Anda dan akan menindaklanjuti sesuai preferensi Anda.'
+          bi('Permintaan Berhasil Dikirim', 'Request Submitted Successfully'),
+          isId
+            ? data.message ||
+                'Tim Smart Tech telah menerima permintaan Anda dan akan menindaklanjuti sesuai preferensi Anda.'
+            : 'Our team has received your inquiry and will follow up according to your preferred channel.'
         );
       } else {
-        setErrorMessage(data.message || 'Gagal mengirim formulir. Silakan periksa kembali data Anda.');
+        setErrorMessage(
+          data.message ||
+            bi(
+              'Gagal mengirim formulir. Silakan periksa kembali data Anda.',
+              'Failed to submit the form. Please review your details and try again.'
+            )
+        );
       }
     } catch {
-      setErrorMessage('Terjadi kendala jaringan saat mengirim data. Silakan coba kembali.');
+      setErrorMessage(
+        bi(
+          'Terjadi kendala jaringan saat mengirim data. Silakan coba kembali.',
+          'A network error occurred while submitting your request. Please try again.'
+        )
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -718,27 +852,33 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           {/* Left Column: Heading, Structured Process & Official Email Only (No Public WhatsApp) */}
           <div className="lg:col-span-5 space-y-6">
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block">
-              Project Consultation
+              {bi('Konsultasi Proyek', 'Project Consultation')}
             </span>
             <h1 className="font-heading font-bold text-3xl sm:text-4xl text-navy tracking-tight leading-tight text-balance">
-              Let&apos;s Discuss Your Project
+              {isId ? 'Diskusikan Proyek Anda Bersama Kami' : <>Let&apos;s Discuss Your Project</>}
             </h1>
             <p className="text-neutral-muted text-base leading-relaxed">
-              Tell us about your business needs and the digital solution you&apos;re looking for. Our team will review your requirements and get back to you.
+              {isId ? (
+                'Ceritakan kebutuhan bisnis dan solusi digital yang Anda cari. Tim kami akan meninjau kebutuhan Anda dan segera menghubungi Anda kembali.'
+              ) : (
+                <>
+                  Tell us about your business needs and the digital solution you&apos;re looking for. Our team will review your requirements and get back to you.
+                </>
+              )}
             </p>
             <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs font-medium text-slate-600">
-              <span>Website Development</span>
+              <span>{bi('Pengembangan Website', 'Website Development')}</span>
               <span aria-hidden="true" className="text-blue">·</span>
-              <span>Mobile Application Development</span>
+              <span>{bi('Pengembangan Aplikasi Mobile', 'Mobile Application Development')}</span>
               <span aria-hidden="true" className="text-blue">·</span>
-              <span>Digital Marketing</span>
+              <span>{bi('Pemasaran Digital', 'Digital Marketing')}</span>
             </div>
 
             {/* Structured Consultation Assurance */}
             <div className="bg-white rounded-2xl border border-neutral-border p-5 space-y-3.5 shadow-xs">
               <div className="flex items-center gap-2 text-xs font-mono uppercase tracking-wider text-blue font-semibold">
                 <span className="material-symbols-outlined text-base">verified_user</span>
-                <span>Alur Konsultasi Profesional</span>
+                <span>{bi('Alur Konsultasi Profesional', 'Structured Consultation Process')}</span>
               </div>
               <ul className="space-y-2.5 text-xs text-slate-600 leading-relaxed">
                 <li className="flex items-start gap-2.5">
@@ -746,7 +886,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     1
                   </span>
                   <span>
-                    Lengkapi kebutuhan bisnis dan kualifikasi singkat Anda melalui formulir 2 tahap di samping.
+                    {bi(
+                      'Lengkapi kebutuhan bisnis dan kualifikasi singkat Anda melalui formulir 2 tahap di samping.',
+                      'Share your business objectives and brief project qualification through the 2-step form.'
+                    )}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -754,7 +897,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     2
                   </span>
                   <span>
-                    Anda langsung menerima email konfirmasi otomatis beserta ID permintaan resmi.
+                    {bi(
+                      'Anda langsung menerima email konfirmasi otomatis beserta ID permintaan resmi.',
+                      'Receive an immediate automated confirmation email along with your official inquiry ID.'
+                    )}
                   </span>
                 </li>
                 <li className="flex items-start gap-2.5">
@@ -762,7 +908,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     3
                   </span>
                   <span>
-                    Tim konsultan digital Smart Tech akan menghubungi Anda sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.
+                    {bi(
+                      'Tim konsultan digital Smart Tech akan menghubungi Anda sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.',
+                      'Our digital consultants will follow up via your preferred communication channel within one business day.'
+                    )}
                   </span>
                 </li>
               </ul>
@@ -776,7 +925,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 </div>
                 <div>
                   <span className="block font-mono text-[11px] text-neutral-muted uppercase">
-                    Email Resmi Perusahaan
+                    {bi('Email Resmi Perusahaan', 'Official Corporate Email')}
                   </span>
                   <a
                     href="mailto:halo@smarttech.id"
@@ -793,10 +942,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 </div>
                 <div>
                   <span className="block font-mono text-[11px] text-neutral-muted uppercase">
-                    Lokasi Studio
+                    {bi('Lokasi Studio', 'Studio Location')}
                   </span>
                   <span className="font-medium text-navy">
-                    Malang, Jawa Timur, Indonesia
+                    {bi('Malang, Jawa Timur, Indonesia', 'Malang, East Java, Indonesia')}
                   </span>
                 </div>
               </div>
@@ -807,27 +956,51 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 </div>
                 <div>
                   <span className="block font-mono text-[11px] text-neutral-muted uppercase">
-                    Privasi &amp; Keamanan Data
+                    {bi('Privasi & Keamanan Data', 'Data Privacy & Security')}
                   </span>
                   <span className="text-xs text-slate-600">
-                    Data kontak Anda tersimpan privat dan tidak dibagikan ke pihak ketiga.
+                    {bi(
+                      'Data kontak Anda tersimpan privat dan tidak dibagikan ke pihak ketiga.',
+                      'Your contact information is kept strictly confidential and never shared with third parties.'
+                    )}
                   </span>
                 </div>
               </div>
 
               <div className="pt-4 border-t border-neutral-border">
                 <span className="block font-mono text-[11px] text-neutral-muted uppercase mb-2.5">
-                  Eksplorasi Layanan &amp; Harga
+                  {bi('Eksplorasi Layanan & Harga', 'Explore Services & Pricing')}
                 </span>
                 <div className="flex flex-wrap gap-2 text-xs font-medium">
                   {[
-                    { label: 'Layanan Website', href: '/services/website-development' },
-                    { label: 'Layanan Mobile App', href: '/services/mobile-application-development' },
-                    { label: 'Layanan Digital Marketing', href: '/services/digital-marketing' },
-                    { label: 'Harga Website', href: '/pricing/website-development' },
-                    { label: 'Harga Mobile App', href: '/pricing/mobile-application-development' },
-                    { label: 'Harga Google Ads', href: '/pricing/digital-marketing' },
-                    { label: 'Demo Website & Aplikasi', href: '/demos' },
+                    {
+                      label: bi('Layanan Website', 'Website Services'),
+                      href: '/services/website-development',
+                    },
+                    {
+                      label: bi('Layanan Aplikasi Mobile', 'Mobile App Services'),
+                      href: '/services/mobile-application-development',
+                    },
+                    {
+                      label: bi('Layanan Pemasaran Digital', 'Digital Marketing Services'),
+                      href: '/services/digital-marketing',
+                    },
+                    {
+                      label: bi('Harga Website', 'Website Pricing'),
+                      href: '/pricing/website-development',
+                    },
+                    {
+                      label: bi('Harga Aplikasi Mobile', 'Mobile App Pricing'),
+                      href: '/pricing/mobile-application-development',
+                    },
+                    {
+                      label: bi('Harga Google Ads', 'Google Ads Pricing'),
+                      href: '/pricing/digital-marketing',
+                    },
+                    {
+                      label: bi('Demo Website & Aplikasi', 'Website & App Demos'),
+                      href: '/demos',
+                    },
                   ].map((link) => (
                     <a
                       key={link.href}
@@ -857,13 +1030,19 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 </div>
                 <div className="space-y-2">
                   <span className="inline-block font-mono text-[11px] uppercase tracking-wider px-3 py-1 rounded-full bg-blue-soft text-blue font-semibold">
-                    Permintaan Terdaftar • {submittedSummary?.leadId}
+                    {bi('Permintaan Terdaftar', 'Inquiry Registered')} • {submittedSummary?.leadId}
                   </span>
                   <h2 className="font-heading font-bold text-2xl text-navy">
-                    Terima Kasih! Permintaan Anda Telah Kami Terima
+                    {bi(
+                      'Terima Kasih! Permintaan Anda Telah Kami Terima',
+                      'Thank You! We Have Received Your Request'
+                    )}
                   </h2>
                   <p className="text-neutral-muted text-sm max-w-md mx-auto leading-relaxed">
-                    Tim Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti melalui kanal yang Anda pilih dalam 1x24 jam kerja.
+                    {bi(
+                      'Tim Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti melalui kanal yang Anda pilih dalam 1x24 jam kerja.',
+                      'Our team is reviewing your requirements and will follow up via your preferred channel within one business day.'
+                    )}
                   </p>
                 </div>
 
@@ -871,7 +1050,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                   <div className="w-full max-w-md bg-ice rounded-xl border border-neutral-border p-4 text-left text-xs space-y-2">
                     {submittedSummary.selectedPackage && (
                       <div className="flex justify-between gap-2">
-                        <span className="text-slate-500">Paket Terpilih:</span>
+                        <span className="text-slate-500">
+                          {bi('Paket Terpilih:', 'Selected Package:')}
+                        </span>
                         <span className="font-semibold text-navy tabular-nums">
                           {submittedSummary.selectedPackage}
                           {submittedSummary.selectedPackagePrice
@@ -882,28 +1063,45 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     )}
                     {submittedSummary.selectedPlatform && (
                       <div className="flex justify-between gap-2">
-                        <span className="text-slate-500">Platform Aplikasi:</span>
+                        <span className="text-slate-500">
+                          {bi('Platform Aplikasi:', 'App Platform:')}
+                        </span>
                         <span className="font-semibold text-navy">
                           {submittedSummary.selectedPlatform}
                         </span>
                       </div>
                     )}
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Jenis Permintaan:</span>
-                      <span className="font-semibold text-navy">{submittedSummary.requestType}</span>
+                      <span className="text-slate-500">
+                        {bi('Jenis Permintaan:', 'Request Type:')}
+                      </span>
+                      <span className="font-semibold text-navy">
+                        {getOptionLabel(submittedSummary.requestType, isId)}
+                      </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Layanan Diminati:</span>
-                      <span className="font-semibold text-navy">{submittedSummary.serviceInterest}</span>
+                      <span className="text-slate-500">
+                        {bi('Layanan Diminati:', 'Service of Interest:')}
+                      </span>
+                      <span className="font-semibold text-navy">
+                        {getOptionLabel(submittedSummary.serviceInterest, isId)}
+                      </span>
                     </div>
                     <div className="flex justify-between gap-2">
-                      <span className="text-slate-500">Preferensi Follow-up:</span>
-                      <span className="font-semibold text-blue">{submittedSummary.followUpPreference}</span>
+                      <span className="text-slate-500">
+                        {bi('Preferensi Follow-up:', 'Follow-Up Preference:')}
+                      </span>
+                      <span className="font-semibold text-blue">
+                        {getOptionLabel(submittedSummary.followUpPreference, isId)}
+                      </span>
                     </div>
                     <div className="pt-2 border-t border-neutral-border flex items-center gap-2 text-emerald-700">
                       <span className="material-symbols-outlined text-base">mail</span>
                       <span>
-                        Konfirmasi penerimaan telah dicatat untuk email aktif Anda.
+                        {bi(
+                          'Konfirmasi penerimaan telah dicatat untuk email aktif Anda.',
+                          'A receipt confirmation has been logged for your active email address.'
+                        )}
                       </span>
                     </div>
                   </div>
@@ -914,7 +1112,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                   onClick={handleReset}
                   className="mt-2 px-6 py-2.5 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
                 >
-                  Ajukan Permintaan Lainnya
+                  {bi('Ajukan Permintaan Lainnya', 'Submit Another Request')}
                 </button>
               </div>
             ) : (
@@ -923,12 +1121,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                 <div className="space-y-3 pb-4 border-b border-neutral-border">
                   <div className="flex items-center justify-between text-xs">
                     <span className="font-mono font-semibold text-blue uppercase tracking-wider">
-                      Tahap {step} dari 2
+                      {isId ? `Tahap ${step} dari 2` : `Step ${step} of 2`}
                     </span>
                     <span className="text-slate-500 font-medium">
                       {step === 1
-                        ? 'Informasi Bisnis & Kebutuhan'
-                        : 'Informasi Kontak & Kualifikasi'}
+                        ? bi('Informasi Bisnis & Kebutuhan', 'Business & Project Details')
+                        : bi('Informasi Kontak & Kualifikasi', 'Contact & Qualification')}
                     </span>
                   </div>
 
@@ -954,10 +1152,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       </span>
                       <div className="min-w-0">
                         <span className="block text-[11px] font-bold truncate">
-                          Bisnis &amp; Kebutuhan
+                          {bi('Bisnis & Kebutuhan', 'Business & Needs')}
                         </span>
                         <span className="block text-[10px] text-slate-500 truncate">
-                          Profil &amp; jenis layanan
+                          {bi('Profil & jenis layanan', 'Profile & service scope')}
                         </span>
                       </div>
                     </button>
@@ -980,10 +1178,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       </span>
                       <div className="min-w-0">
                         <span className="block text-[11px] font-bold truncate">
-                          Kontak &amp; Kualifikasi
+                          {bi('Kontak & Kualifikasi', 'Contact & Qualification')}
                         </span>
                         <span className="block text-[10px] text-slate-500 truncate">
-                          Anggaran, jadwal &amp; persetujuan
+                          {bi('Anggaran, jadwal & persetujuan', 'Budget, timeline & consent')}
                         </span>
                       </div>
                     </div>
@@ -997,7 +1195,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       auto_awesome
                     </span>
                     <div>
-                      <span className="font-bold block text-blue-950">Referensi Minat Solusi:</span>
+                      <span className="font-bold block text-blue-950">
+                        {bi('Referensi Minat Solusi:', 'Selected Solution Reference:')}
+                      </span>
                       <span className="text-slate-700 leading-relaxed">{prefillMessage}</span>
                     </div>
                   </div>
@@ -1039,7 +1239,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-name"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Nama Lengkap <span className="text-red-500">*</span>
+                          {bi('Nama Lengkap', 'Full Name')} <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="lead-name"
@@ -1048,7 +1248,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           required
                           value={formData.name}
                           onChange={handleChange}
-                          placeholder="Contoh: Budi Santoso"
+                          placeholder={bi('Contoh: Budi Santoso', 'e.g. Alex Morgan')}
                           className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-navy bg-white focus:outline-none focus:border-blue ${
                             fieldErrors.name ? 'border-red-400 bg-red-50/30' : 'border-neutral-border'
                           }`}
@@ -1064,7 +1264,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-company"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Nama Perusahaan / Bisnis <span className="text-red-500">*</span>
+                          {bi('Nama Perusahaan / Bisnis', 'Company / Business Name')}{' '}
+                          <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="lead-company"
@@ -1073,7 +1274,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           required
                           value={formData.company}
                           onChange={handleChange}
-                          placeholder="Contoh: PT Nusantara Digital"
+                          placeholder={bi('Contoh: PT Nusantara Digital', 'e.g. Acme Digital Corp')}
                           className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-navy bg-white focus:outline-none focus:border-blue ${
                             fieldErrors.company ? 'border-red-400 bg-red-50/30' : 'border-neutral-border'
                           }`}
@@ -1091,7 +1292,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-industry"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Bidang Usaha <span className="text-red-500">*</span>
+                          {bi('Bidang Usaha', 'Industry')} <span className="text-red-500">*</span>
                         </label>
                         <select
                           id="lead-industry"
@@ -1103,10 +1304,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             fieldErrors.industry ? 'border-red-400 bg-red-50/30' : 'border-neutral-border'
                           }`}
                         >
-                          <option value="">-- Pilih Bidang Usaha --</option>
+                          <option value="">
+                            {bi('-- Pilih Bidang Usaha --', '-- Select Industry --')}
+                          </option>
                           {INDUSTRY_OPTIONS.map((opt) => (
                             <option key={opt} value={opt}>
-                              {opt}
+                              {getOptionLabel(opt, isId)}
                             </option>
                           ))}
                         </select>
@@ -1121,7 +1324,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-service"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Layanan yang Diminati <span className="text-red-500">*</span>
+                          {bi('Layanan yang Diminati', 'Service of Interest')}{' '}
+                          <span className="text-red-500">*</span>
                         </label>
                         <select
                           id="lead-service"
@@ -1135,10 +1339,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               : 'border-neutral-border'
                           }`}
                         >
-                          <option value="">-- Pilih Layanan --</option>
+                          <option value="">
+                            {bi('-- Pilih Layanan --', '-- Select Service --')}
+                          </option>
                           {SERVICE_INTEREST_OPTIONS.map((opt) => (
                             <option key={opt} value={opt}>
-                              {opt}
+                              {getOptionLabel(opt, isId)}
                             </option>
                           ))}
                         </select>
@@ -1153,7 +1359,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     {/* 5. Jenis Permintaan */}
                     <div>
                       <span className="block text-xs font-semibold text-navy mb-2">
-                        Jenis Permintaan <span className="text-red-500">*</span>
+                        {bi('Jenis Permintaan', 'Request Type')}{' '}
+                        <span className="text-red-500">*</span>
                       </span>
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         {REQUEST_TYPE_OPTIONS.map((opt) => {
@@ -1174,7 +1381,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                   : 'bg-white border-neutral-border text-slate-600 hover:border-slate-300'
                               }`}
                             >
-                              <span>{opt}</span>
+                              <span>{getOptionLabel(opt, isId)}</span>
                               <span
                                 className={`w-4 h-4 rounded-full border flex items-center justify-center ${
                                   selected
@@ -1200,7 +1407,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       {/* Service Line Switcher (3 Business Lines) */}
                       <div>
                         <span className="block text-xs font-semibold text-[#171E24] mb-1.5">
-                          Kategori Layanan Utama
+                          {bi('Kategori Layanan Utama', 'Primary Service Category')}
                         </span>
                         <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                           <button
@@ -1212,7 +1419,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
                             }`}
                           >
-                            Website Development
+                            {bi('Pengembangan Website', 'Website Development')}
                           </button>
                           <button
                             type="button"
@@ -1223,7 +1430,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
                             }`}
                           >
-                            Mobile Application
+                            {bi('Aplikasi Mobile', 'Mobile Application')}
                           </button>
                           <button
                             type="button"
@@ -1234,7 +1441,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
                             }`}
                           >
-                            Digital Marketing
+                            {bi('Pemasaran Digital', 'Digital Marketing')}
                           </button>
                         </div>
                       </div>
@@ -1247,7 +1454,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Paket Mobile Application Development
+                                {bi(
+                                  'Paket Pengembangan Aplikasi Mobile',
+                                  'Mobile Application Development Package'
+                                )}
                               </label>
                               <select
                                 id="lead-package"
@@ -1256,7 +1466,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 onChange={(e) => handleSelectPackageOption(e.target.value)}
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                               >
-                                <option value="">-- Belum menentukan paket --</option>
+                                <option value="">
+                                  {bi('-- Belum menentukan paket --', '-- Not decided on a package yet --')}
+                                </option>
                                 {availableMobilePackages.map((pkg) => (
                                   <option key={pkg.id} value={pkg.name}>
                                     {pkg.name} ({pkg.priceDisplay} · {pkg.defaultPlatform})
@@ -1270,7 +1482,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package-price"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Estimasi Biaya Pengembangan
+                                {bi('Estimasi Biaya Pengembangan', 'Estimated Development Fee')}
                               </label>
                               <input
                                 id="lead-package-price"
@@ -1278,7 +1490,11 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 name="selectedPackagePrice"
                                 readOnly
                                 value={
-                                  formData.selectedPackagePrice || 'Mulai Rp25.000.000 (sesuai platform)'
+                                  formData.selectedPackagePrice ||
+                                  bi(
+                                    'Mulai Rp25.000.000 (sesuai platform)',
+                                    'Starting from Rp25,000,000 (depends on platform)'
+                                  )
                                 }
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-[#2F70F2] tabular-nums"
                               />
@@ -1287,7 +1503,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
 
                           <div>
                             <span className="block text-xs font-semibold text-[#171E24] mb-1.5">
-                              Platform Aplikasi Target
+                              {bi('Platform Aplikasi Target', 'Target App Platform')}
                             </span>
                             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                               {MOBILE_PLATFORM_OPTIONS.map((platform) => {
@@ -1311,9 +1527,14 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             </div>
                             <p className="text-[11px] text-slate-600 mt-2 leading-relaxed">
                               <strong className="text-[#171E24]">
-                                Development Fee Only — Third-Party Costs Not Included.
+                                {isId
+                                  ? 'Biaya Pengembangan Saja — Tidak Termasuk Biaya Pihak Ketiga.'
+                                  : 'Development Fee Only — Third-Party Costs Not Included.'}
                               </strong>{' '}
-                              Akun Google Play, Apple Developer, cloud server, dan layanan pihak ketiga didaftarkan atas nama klien.
+                              {bi(
+                                'Akun Google Play, Apple Developer, cloud server, dan layanan pihak ketiga didaftarkan atas nama klien.',
+                                'Google Play, Apple Developer, cloud hosting, and third-party accounts are registered under the client’s own name.'
+                              )}
                             </p>
                           </div>
                         </div>
@@ -1325,7 +1546,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Paket Google Ads Management
+                                {bi('Paket Google Ads Management', 'Google Ads Management Package')}
                               </label>
                               <select
                                 id="lead-package"
@@ -1334,7 +1555,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 onChange={(e) => handleSelectPackageOption(e.target.value)}
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                               >
-                                <option value="">-- Belum menentukan paket --</option>
+                                <option value="">
+                                  {bi('-- Belum menentukan paket --', '-- Not decided on a package yet --')}
+                                </option>
                                 {availableDmPackages.map((pkg) => (
                                   <option key={pkg.id} value={pkg.name}>
                                     {pkg.name} ({pkg.priceDisplay} {pkg.billingPeriod} · {pkg.campaignQuota})
@@ -1348,7 +1571,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package-price"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Management Fee (Bulanan)
+                                {bi('Biaya Pengelolaan (Bulanan)', 'Monthly Management Fee')}
                               </label>
                               <input
                                 id="lead-package-price"
@@ -1358,7 +1581,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 value={
                                   formData.selectedPackagePrice
                                     ? `${formData.selectedPackagePrice}${formData.campaignQuota ? ` · ${formData.campaignQuota}` : ''}`
-                                    : 'Mulai Rp1.500.000 / bulan'
+                                    : bi('Mulai Rp1.500.000 / bulan', 'Starting from Rp1,500,000 / month')
                                 }
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-[#2F70F2] tabular-nums"
                               />
@@ -1370,7 +1593,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               htmlFor="lead-ad-budget"
                               className="block text-xs font-semibold text-[#171E24] mb-1.5"
                             >
-                              Estimasi Advertising Budget Bulanan (Terpisah dari Management Fee)
+                              {bi(
+                                'Estimasi Anggaran Iklan Bulanan (Terpisah dari Biaya Pengelolaan)',
+                                'Estimated Monthly Advertising Budget (Separate from Management Fee)'
+                              )}
                             </label>
                             <select
                               id="lead-ad-budget"
@@ -1379,16 +1605,28 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               onChange={handleChange}
                               className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-medium text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                             >
-                              <option value="">-- Pilih Estimasi Budget Iklan ke Google --</option>
+                              <option value="">
+                                {bi(
+                                  '-- Pilih Estimasi Anggaran Iklan ke Google --',
+                                  '-- Select Estimated Google Ad Spend --'
+                                )}
+                              </option>
                               {AD_BUDGET_OPTIONS.map((opt) => (
                                 <option key={opt} value={opt}>
-                                  {opt}
+                                  {getOptionLabel(opt, isId)}
                                 </option>
                               ))}
                             </select>
                             <p className="text-[11px] text-slate-600 mt-1.5 leading-relaxed">
-                              <strong className="text-[#171E24]">Management Fee Only — Advertising Budget Not Included.</strong>{' '}
-                              Saldo iklan dibayarkan langsung oleh klien ke akun Google Ads milik klien sendiri.
+                              <strong className="text-[#171E24]">
+                                {isId
+                                  ? 'Biaya Pengelolaan Saja — Tidak Termasuk Anggaran Iklan.'
+                                  : 'Management Fee Only — Advertising Budget Not Included.'}
+                              </strong>{' '}
+                              {bi(
+                                'Saldo iklan dibayarkan langsung oleh klien ke akun Google Ads milik klien sendiri.',
+                                'Advertising spend is paid directly by the client to their own Google Ads account.'
+                              )}
                             </p>
                           </div>
                         </div>
@@ -1400,7 +1638,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Paket Website Development Referensi
+                                {bi(
+                                  'Paket Pengembangan Website Referensi',
+                                  'Reference Website Development Package'
+                                )}
                               </label>
                               <select
                                 id="lead-package"
@@ -1409,7 +1650,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 onChange={(e) => handleSelectPackageOption(e.target.value)}
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                               >
-                                <option value="">-- Belum menentukan paket --</option>
+                                <option value="">
+                                  {bi('-- Belum menentukan paket --', '-- Not decided on a package yet --')}
+                                </option>
                                 {availablePackages.map((pkg) => (
                                   <option key={pkg.id} value={pkg.name}>
                                     {pkg.name} ({pkg.priceDisplay})
@@ -1423,14 +1666,17 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 htmlFor="lead-package-price"
                                 className="block text-xs font-semibold text-[#171E24] mb-1.5"
                               >
-                                Harga Paket Referensi (One-Time)
+                                {bi('Harga Paket Referensi (Sekali Bayar)', 'Reference Package Price (One-Time)')}
                               </label>
                               <input
                                 id="lead-package-price"
                                 type="text"
                                 name="selectedPackagePrice"
                                 readOnly
-                                value={formData.selectedPackagePrice || 'Menyesuaikan ruang lingkup'}
+                                value={
+                                  formData.selectedPackagePrice ||
+                                  bi('Menyesuaikan ruang lingkup', 'Tailored to project scope')
+                                }
                                 className="w-full px-3 py-2 rounded-lg border border-slate-200 bg-slate-50 text-xs font-mono font-bold text-[#2F70F2] tabular-nums"
                               />
                             </div>
@@ -1439,11 +1685,15 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           {/* Fitur Tambahan Opsional */}
                           <div>
                             <span className="block text-[11px] font-semibold text-slate-600 mb-2">
-                              Kebutuhan / Fitur Tambahan (opsional)
+                              {bi(
+                                'Kebutuhan / Fitur Tambahan (opsional)',
+                                'Additional Requirements / Add-Ons (optional)'
+                              )}
                             </span>
                             <div className="flex flex-wrap gap-1.5">
                               {OPTIONAL_ADDON_FEATURES.map((feat) => {
                                 const active = formData.additionalFeatures.includes(feat);
+                                const featLabel = getOptionLabel(feat, isId);
                                 return (
                                   <button
                                     key={feat}
@@ -1455,7 +1705,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                         : 'bg-white border-slate-200 text-slate-600 hover:border-[#2F70F2]/50'
                                     }`}
                                   >
-                                    {active ? `✓ ${feat}` : `+ ${feat}`}
+                                    {active ? `✓ ${featLabel}` : `+ ${featLabel}`}
                                   </button>
                                 );
                               })}
@@ -1470,14 +1720,17 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       <div className="p-4 rounded-xl bg-[#171E24] text-white space-y-3.5">
                         <div className="flex items-center justify-between gap-2">
                           <span className="font-mono text-[11px] font-semibold text-[#00D2D3] tracking-wider">
-                            KONSULTASI KHUSUS ENTERPRISE
+                            {bi('KONSULTASI KHUSUS ENTERPRISE', 'DEDICATED ENTERPRISE CONSULTATION')}
                           </span>
                           <span className="text-[11px] text-slate-300 font-mono tabular-nums">
-                            {formData.selectedPackagePrice || 'Mulai Rp25.000.000'}
+                            {formData.selectedPackagePrice || bi('Mulai Rp25.000.000', 'From Rp25,000,000')}
                           </span>
                         </div>
                         <p className="text-xs text-slate-300 leading-relaxed">
-                          Harga final Enterprise ditentukan setelah analisis kebutuhan, kompleksitas fitur, integrasi, dan estimasi waktu pengerjaan.
+                          {bi(
+                            'Harga final Enterprise ditentukan setelah analisis kebutuhan, kompleksitas fitur, integrasi, dan estimasi waktu pengerjaan.',
+                            'Final Enterprise pricing is determined after scoping requirements, feature complexity, system integrations, and delivery timeline.'
+                          )}
                         </p>
                         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                           <div>
@@ -1485,7 +1738,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               htmlFor="enterprise-system-needs"
                               className="block text-xs font-semibold text-white mb-1"
                             >
-                              Kebutuhan Sistem Utama
+                              {bi('Kebutuhan Sistem Utama', 'Core System Requirements')}
                             </label>
                             <input
                               id="enterprise-system-needs"
@@ -1493,7 +1746,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               name="enterpriseSystemNeeds"
                               value={formData.enterpriseSystemNeeds}
                               onChange={handleChange}
-                              placeholder="Contoh: ERP, CRM, Portal Multi-Cabang, Workflow"
+                              placeholder={bi(
+                                'Contoh: ERP, CRM, Portal Multi-Cabang, Workflow',
+                                'e.g. ERP, CRM, Multi-Branch Portal, Workflow'
+                              )}
                               className="w-full px-3 py-2 rounded-lg border border-white/15 bg-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00D2D3]"
                             />
                           </div>
@@ -1502,7 +1758,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               htmlFor="enterprise-integrations"
                               className="block text-xs font-semibold text-white mb-1"
                             >
-                              Jenis Integrasi yang Dibutuhkan
+                              {bi('Jenis Integrasi yang Dibutuhkan', 'Required Integrations')}
                             </label>
                             <input
                               id="enterprise-integrations"
@@ -1510,7 +1766,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               name="enterpriseIntegrations"
                               value={formData.enterpriseIntegrations}
                               onChange={handleChange}
-                              placeholder="Contoh: API Akuntansi, Payment Gateway, SSO, ERP"
+                              placeholder={bi(
+                                'Contoh: API Akuntansi, Payment Gateway, SSO, ERP',
+                                'e.g. Accounting API, Payment Gateway, SSO, ERP'
+                              )}
                               className="w-full px-3 py-2 rounded-lg border border-white/15 bg-white/10 text-xs text-white placeholder:text-slate-400 focus:outline-none focus:border-[#00D2D3]"
                             />
                           </div>
@@ -1524,8 +1783,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         htmlFor="lead-description"
                         className="block text-xs font-semibold text-navy mb-1.5"
                       >
-                        {isEnterpriseSelected ? 'Gambaran Proyek & Skala Pengguna' : 'Deskripsi Kebutuhan'}{' '}
-                        <span className="text-slate-400 font-normal">(opsional)</span>
+                        {isEnterpriseSelected
+                          ? bi('Gambaran Proyek & Skala Pengguna', 'Project Overview & User Scale')
+                          : bi('Deskripsi Kebutuhan', 'Project Requirements')}{' '}
+                        <span className="text-slate-400 font-normal">
+                          ({bi('opsional', 'optional')})
+                        </span>
                       </label>
                       <textarea
                         id="lead-description"
@@ -1535,8 +1798,14 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         onChange={handleChange}
                         placeholder={
                           isEnterpriseSelected
-                            ? 'Jelaskan gambaran proyek, jumlah user/cabang, alur kerja bisnis utama, dan target SLA yang diharapkan...'
-                            : 'Ceritakan singkat tujuan bisnis, fitur yang diinginkan, atau kendala yang ingin diselesaikan...'
+                            ? bi(
+                                'Jelaskan gambaran proyek, jumlah user/cabang, alur kerja bisnis utama, dan target SLA yang diharapkan...',
+                                'Describe your project overview, number of users/branches, core workflows, and expected SLA...'
+                              )
+                            : bi(
+                                'Ceritakan singkat tujuan bisnis, fitur yang diinginkan, atau kendala yang ingin diselesaikan...',
+                                'Briefly describe your business goals, desired features, or challenges you want to solve...'
+                              )
                         }
                         className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border bg-white text-sm text-navy focus:outline-none focus:border-blue"
                       />
@@ -1549,7 +1818,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         onClick={handleNextStep}
                         className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-7 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
                       >
-                        <span>Lanjutkan</span>
+                        <span>{bi('Lanjutkan', 'Continue')}</span>
                         <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                       </button>
                     </div>
@@ -1568,14 +1837,16 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         <span>•</span>
                         <span>{formData.company}</span>
                         <span>•</span>
-                        <span className="text-blue font-medium">{formData.serviceInterest}</span>
+                        <span className="text-blue font-medium">
+                          {getOptionLabel(formData.serviceInterest, isId)}
+                        </span>
                       </div>
                       <button
                         type="button"
                         onClick={handlePrevStep}
                         className="text-blue hover:underline font-semibold text-[11px] cursor-pointer"
                       >
-                        Ubah Tahap 1
+                        {bi('Ubah Tahap 1', 'Edit Step 1')}
                       </button>
                     </div>
 
@@ -1586,11 +1857,13 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-whatsapp"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Nomor WhatsApp{' '}
+                          {bi('Nomor WhatsApp', 'WhatsApp Number')}{' '}
                           {requiresWhatsApp ? (
                             <span className="text-red-500">*</span>
                           ) : (
-                            <span className="text-slate-400 font-normal">(opsional)</span>
+                            <span className="text-slate-400 font-normal">
+                              ({bi('opsional', 'optional')})
+                            </span>
                           )}
                         </label>
                         <input
@@ -1600,7 +1873,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           required={requiresWhatsApp}
                           value={formData.whatsapp}
                           onChange={handleChange}
-                          placeholder="Contoh: 08123456789"
+                          placeholder={bi('Contoh: 08123456789', 'e.g. +628123456789')}
                           className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-navy bg-white focus:outline-none focus:border-blue ${
                             fieldErrors.whatsapp
                               ? 'border-red-400 bg-red-50/30'
@@ -1617,7 +1890,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-email"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Email Aktif <span className="text-red-500">*</span>
+                          {bi('Email Aktif', 'Active Email')} <span className="text-red-500">*</span>
                         </label>
                         <input
                           id="lead-email"
@@ -1626,7 +1899,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           required
                           value={formData.email}
                           onChange={handleChange}
-                          placeholder="Contoh: budi@perusahaan.com"
+                          placeholder={bi('Contoh: budi@perusahaan.com', 'e.g. alex@company.com')}
                           className={`w-full px-3.5 py-2.5 rounded-lg border text-sm text-navy bg-white focus:outline-none focus:border-blue ${
                             fieldErrors.email
                               ? 'border-red-400 bg-red-50/30'
@@ -1646,7 +1919,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-budget"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Estimasi Anggaran <span className="text-red-500">*</span>
+                          {bi('Estimasi Anggaran', 'Estimated Budget')}{' '}
+                          <span className="text-red-500">*</span>
                         </label>
                         <select
                           id="lead-budget"
@@ -1660,10 +1934,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               : 'border-neutral-border'
                           }`}
                         >
-                          <option value="">-- Pilih Estimasi Anggaran --</option>
+                          <option value="">
+                            {bi('-- Pilih Estimasi Anggaran --', '-- Select Estimated Budget --')}
+                          </option>
                           {BUDGET_OPTIONS.map((opt) => (
                             <option key={opt} value={opt}>
-                              {opt}
+                              {getOptionLabel(opt, isId)}
                             </option>
                           ))}
                         </select>
@@ -1677,7 +1953,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-timeline"
                           className="block text-xs font-semibold text-navy mb-1.5"
                         >
-                          Target Pengerjaan <span className="text-red-500">*</span>
+                          {bi('Target Pengerjaan', 'Target Timeline')}{' '}
+                          <span className="text-red-500">*</span>
                         </label>
                         <select
                           id="lead-timeline"
@@ -1691,10 +1968,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                               : 'border-neutral-border'
                           }`}
                         >
-                          <option value="">-- Pilih Target Pengerjaan --</option>
+                          <option value="">
+                            {bi('-- Pilih Target Pengerjaan --', '-- Select Target Timeline --')}
+                          </option>
                           {TIMELINE_OPTIONS.map((opt) => (
                             <option key={opt} value={opt}>
-                              {opt}
+                              {getOptionLabel(opt, isId)}
                             </option>
                           ))}
                         </select>
@@ -1707,7 +1986,8 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     {/* 5. Preferensi Follow-up */}
                     <div>
                       <span className="block text-xs font-semibold text-navy mb-2">
-                        Preferensi Follow-up <span className="text-red-500">*</span>
+                        {bi('Preferensi Follow-up', 'Follow-Up Preference')}{' '}
+                        <span className="text-red-500">*</span>
                       </span>
                       <div className="space-y-2">
                         {FOLLOWUP_PREFERENCE_OPTIONS.map((opt) => {
@@ -1729,7 +2009,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                                 onChange={handleChange}
                                 className="h-4 w-4 text-blue focus:ring-blue"
                               />
-                              <span>{opt}</span>
+                              <span>{getOptionLabel(opt, isId)}</span>
                             </label>
                           );
                         })}
@@ -1748,12 +2028,15 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           htmlFor="lead-referral-code"
                           className="block text-xs font-semibold text-navy"
                         >
-                          Kode Referral Marketing{' '}
-                          <span className="text-slate-400 font-normal">(opsional)</span>
+                          {bi('Kode Referral Marketing', 'Marketing Referral Code')}{' '}
+                          <span className="text-slate-400 font-normal">
+                            ({bi('opsional', 'optional')})
+                          </span>
                         </label>
                         {formData.referralCode && (
                           <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                            Terhubung ke Kode: {formData.referralCode.toUpperCase()}
+                            {bi('Terhubung ke Kode:', 'Linked to Code:')}{' '}
+                            {formData.referralCode.toUpperCase()}
                           </span>
                         )}
                       </div>
@@ -1766,7 +2049,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                           const nextVal = e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, '');
                           setFormData((prev) => ({ ...prev, referralCode: nextVal }));
                         }}
-                        placeholder="Contoh: BUDI10 (otomatis terisi jika membuka link referral)"
+                        placeholder={bi(
+                          'Contoh: BUDI10 (otomatis terisi jika membuka link referral)',
+                          'e.g. PARTNER10 (auto-filled when opening a referral link)'
+                        )}
                         className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border bg-white text-sm font-mono uppercase text-navy focus:outline-none focus:border-blue"
                       />
                     </div>
@@ -1789,7 +2075,17 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             className="mt-0.5 h-5 w-5 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
                           />
                           <span className="text-xs text-slate-700 leading-relaxed">
-                            <strong className="text-navy">Persetujuan Komunikasi Permintaan *</strong> — Saya menyetujui bahwa data di atas digunakan oleh tim Smart Tech untuk memproses dan menindaklanjuti permintaan konsultasi, demo, atau penawaran saya.
+                            <strong className="text-navy">
+                              {bi(
+                                'Persetujuan Komunikasi Permintaan *',
+                                'Inquiry Communication Consent *'
+                              )}
+                            </strong>{' '}
+                            —{' '}
+                            {bi(
+                              'Saya menyetujui bahwa data di atas digunakan oleh tim Smart Tech untuk memproses dan menindaklanjuti permintaan konsultasi, demo, atau penawaran saya.',
+                              'I agree that the information above may be used by the Smart Tech team to process and follow up on my consultation, demo, or quotation request.'
+                            )}
                           </span>
                         </label>
                         {fieldErrors.communicationConsent && (
@@ -1809,7 +2105,17 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             className="mt-0.5 h-5 w-5 rounded border-neutral-border text-blue focus:ring-blue shrink-0"
                           />
                           <span className="text-xs text-slate-600 leading-relaxed">
-                            <strong className="text-navy">Persetujuan Informasi Pemasaran (Opsional)</strong> — Saya bersedia menerima informasi promo, studi kasus, dan pembaruan layanan digital dari Smart Tech secara berkala.
+                            <strong className="text-navy">
+                              {bi(
+                                'Persetujuan Informasi Pemasaran (Opsional)',
+                                'Marketing Updates Consent (Optional)'
+                              )}
+                            </strong>{' '}
+                            —{' '}
+                            {bi(
+                              'Saya bersedia menerima informasi promo, studi kasus, dan pembaruan layanan digital dari Smart Tech secara berkala.',
+                              'I would like to occasionally receive promotional offers, case studies, and digital service updates from Smart Tech.'
+                            )}
                           </span>
                         </label>
                       </div>
@@ -1824,7 +2130,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                         className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                        <span>Kembali</span>
+                        <span>{bi('Kembali', 'Back')}</span>
                       </button>
 
                       <button
@@ -1837,11 +2143,11 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                             <span className="material-symbols-outlined animate-spin text-base shrink-0">
                               progress_activity
                             </span>
-                            <span>Mengirim Permintaan...</span>
+                            <span>{bi('Mengirim Permintaan...', 'Submitting Request...')}</span>
                           </>
                         ) : (
                           <>
-                            <span>Kirim Permintaan</span>
+                            <span>{bi('Kirim Permintaan', 'Submit Request')}</span>
                             <span className="material-symbols-outlined text-base shrink-0">send</span>
                           </>
                         )}

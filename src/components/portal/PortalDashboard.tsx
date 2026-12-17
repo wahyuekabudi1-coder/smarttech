@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { Eye, LifeBuoy, Lock, LogOut, ShieldAlert } from 'lucide-react';
 import type { Project, Invoice, ProjectFile, SupportTicketRecord, SupportTicketCategory } from '../../types';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 export interface PortalImpersonationMeta {
@@ -52,6 +54,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
   onToast,
   logoVersion,
 }) => {
+  const { bi, lang, translateStatus } = useLanguage();
   const isImpersonation = mode === 'impersonation' || Boolean(impersonation?.active);
 
   const [projects, setProjects] = useState<Project[]>(
@@ -154,7 +157,10 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
         onNavigate(`/admin/clients/${client.id}`);
       }
     } catch {
-      onToast('Error', 'Gagal mengakhiri sesi View as Client.');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal mengakhiri sesi Lihat sebagai Klien.', 'Failed to exit View as Client session.')
+      );
     } finally {
       setExitingView(false);
     }
@@ -163,7 +169,13 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
   const handleSendFeedback = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isImpersonation) {
-      onToast('Mode View as Client (Baca-Saja)', 'Pengajuan revisi atas nama klien diblokir saat mode pengawasan.');
+      onToast(
+        bi('Mode Lihat sebagai Klien (Baca-Saja)', 'View as Client Mode (Read-Only)'),
+        bi(
+          'Pengajuan revisi atas nama klien diblokir saat mode pengawasan.',
+          'Submitting revisions on behalf of the client is disabled during audit mode.'
+        )
+      );
       return;
     }
     if (!project?.id || !feedbackTitle.trim()) return;
@@ -187,15 +199,24 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Masukan Diterima', 'Catatan revisi telah dikirim ke Technical Lead Smart Tech.');
+        onToast(
+          bi('Masukan Diterima', 'Feedback Received'),
+          bi(
+            'Catatan revisi telah dikirim ke Technical Lead Smart Tech.',
+            'Your revision notes have been sent to the Smart Tech Technical Lead.'
+          )
+        );
         setFeedbackTitle('');
         setFeedbackDesc('');
         fetchProjectDetails(project.id);
       } else {
-        onToast('Peringatan', data.error || 'Gagal mengirim revisi.');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal mengirim revisi.', 'Failed to submit revision.')
+        );
       }
     } catch (err: any) {
-      onToast('Peringatan', err.message);
+      onToast(bi('Peringatan', 'Warning'), err.message);
     } finally {
       setFeedbackSending(false);
     }
@@ -204,11 +225,23 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
   const handleCreateSupportTicket = async (e: React.FormEvent) => {
     e.preventDefault();
     if (isImpersonation) {
-      onToast('Mode View as Client (Baca-Saja)', 'Pembuatan tiket atas nama klien diblokir saat mode pengawasan.');
+      onToast(
+        bi('Mode Lihat sebagai Klien (Baca-Saja)', 'View as Client Mode (Read-Only)'),
+        bi(
+          'Pembuatan tiket atas nama klien diblokir saat mode pengawasan.',
+          'Creating support tickets on behalf of the client is disabled during audit mode.'
+        )
+      );
       return;
     }
     if (!ticketSubject.trim() || ticketDescription.trim().length < 10) {
-      onToast('Validasi', 'Subjek wajib diisi dan deskripsi minimal 10 karakter.');
+      onToast(
+        bi('Validasi', 'Validation'),
+        bi(
+          'Subjek wajib diisi dan deskripsi minimal 10 karakter.',
+          'Subject is required and description must be at least 10 characters.'
+        )
+      );
       return;
     }
 
@@ -230,15 +263,27 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        onToast('Tiket Dibuat', `Tiket ${json.data?.ticketNumber || ''} telah dikirim ke Support Center.`);
+        onToast(
+          bi('Tiket Dibuat', 'Ticket Created'),
+          bi(
+            `Tiket ${json.data?.ticketNumber || ''} telah dikirim ke Layanan Bantuan.`,
+            `Ticket ${json.data?.ticketNumber || ''} has been submitted to Customer Support.`
+          )
+        );
         setTicketSubject('');
         setTicketDescription('');
         await refreshPortalSession();
       } else {
-        onToast('Peringatan', json.error || 'Gagal mengirim tiket support.');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          json.error || bi('Gagal mengirim tiket bantuan.', 'Failed to submit support ticket.')
+        );
       }
     } catch (err: any) {
-      onToast('Peringatan', err?.message || 'Gagal menghubungi server.');
+      onToast(
+        bi('Peringatan', 'Warning'),
+        err?.message || bi('Gagal menghubungi server.', 'Unable to connect to the server.')
+      );
     } finally {
       setTicketSending(false);
     }
@@ -260,21 +305,29 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               </div>
               <div>
                 <div className="flex flex-wrap items-center gap-2 font-heading font-extrabold text-xs sm:text-sm">
-                  <span>VIEW AS CLIENT MODE ACTIVE</span>
+                  <span>{bi('MODE LIHAT SEBAGAI KLIEN AKTIF', 'VIEW AS CLIENT MODE ACTIVE')}</span>
                   <span className="px-2 py-0.5 rounded bg-[#0B1433] text-white font-mono text-[10px]">
-                    READ-ONLY AUDIT
+                    {bi('AUDIT BACA-SAJA', 'READ-ONLY AUDIT')}
                   </span>
                 </div>
                 <p className="text-[11px] font-medium text-[#0B1433]/90">
-                  Melihat portal milik <strong>{client.company || client.name}</strong> ({client.email}) sebagai{' '}
+                  {bi('Melihat portal milik', 'Viewing portal for')}{' '}
+                  <strong>{client.company || client.name}</strong> ({client.email}){' '}
+                  {bi('sebagai', 'as')}{' '}
                   <strong>{impersonation?.superAdminEmail || 'SUPER_ADMIN'}</strong>.
                   {impersonation?.expiresAt
-                    ? ` Berlaku s.d. ${new Date(impersonation.expiresAt).toLocaleTimeString('id-ID', {
-                        hour: '2-digit',
-                        minute: '2-digit',
-                      })} WIB.`
+                    ? ` ${bi('Berlaku s.d.', 'Valid until')} ${new Date(impersonation.expiresAt).toLocaleTimeString(
+                        lang === 'id' ? 'id-ID' : 'en-US',
+                        {
+                          hour: '2-digit',
+                          minute: '2-digit',
+                        }
+                      )} WIB.`
                     : ''}{' '}
-                  Perubahan sensitif, pembayaran, dan pengajuan atas nama klien diblokir otomatis.
+                  {bi(
+                    'Perubahan sensitif, pembayaran, dan pengajuan atas nama klien diblokir otomatis.',
+                    'Sensitive changes, payments, and submissions on behalf of the client are automatically blocked.'
+                  )}
                 </p>
               </div>
             </div>
@@ -285,14 +338,18 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               className="min-h-[38px] px-4 py-2 rounded-lg bg-[#0B1433] hover:bg-[#172554] text-white text-xs font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer disabled:opacity-60"
             >
               <LogOut className="w-3.5 h-3.5" />
-              <span>{exitingView ? 'Mengakhiri...' : 'Exit View Mode'}</span>
+              <span>
+                {exitingView
+                  ? bi('Mengakhiri...', 'Exiting...')
+                  : bi('Keluar Mode Pengawasan', 'Exit View Mode')}
+              </span>
             </button>
           </div>
         </div>
       )}
 
       {/* Portal Top Bar */}
-      <header className="bg-navy text-white px-6 py-4 flex items-center justify-between border-b border-white/10 shadow-md">
+      <header className="bg-navy text-white px-4 sm:px-6 py-4 flex items-center justify-between gap-3 border-b border-white/10 shadow-md">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center p-1.5 shrink-0">
             <img
@@ -307,15 +364,20 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
           </div>
           <div>
             <span className="font-heading font-extrabold text-lg text-white">Smart Tech</span>
-            <span className="block font-mono text-[10px] text-blue-soft uppercase">Client Workspace</span>
+            <span className="block font-mono text-[10px] text-blue-soft uppercase">
+              {bi('Ruang Kerja Klien', 'Client Workspace')}
+            </span>
           </div>
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-2.5 sm:gap-4">
+          <LanguageSwitcher variant="dark" size="sm" />
           <div className="hidden sm:block text-right">
             <span className="block text-xs font-bold text-white">{client.company || client.name}</span>
             <span className="block font-mono text-[10px] text-blue-soft">
-              {isImpersonation ? 'Super Admin View Mode' : `Akses: ${accessCode}`}
+              {isImpersonation
+                ? bi('Mode Pengawasan Super Admin', 'Super Admin View Mode')
+                : `${bi('Akses', 'Access')}: ${accessCode}`}
             </span>
           </div>
           {isImpersonation ? (
@@ -325,7 +387,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               disabled={exitingView}
               className="px-3 py-1.5 rounded-lg bg-amber-400 text-[#0B1433] hover:bg-amber-300 text-xs font-bold transition-colors cursor-pointer"
             >
-              Exit View Mode
+              {bi('Keluar Mode', 'Exit View Mode')}
             </button>
           ) : (
             <button
@@ -333,7 +395,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               onClick={onLogout}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-mono text-slate-200 hover:text-white transition-colors cursor-pointer"
             >
-              Keluar Portal
+              {bi('Keluar Portal', 'Sign Out')}
             </button>
           )}
         </div>
@@ -344,7 +406,9 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
         {/* Multi-project Selector when client owns > 1 projects */}
         {projects.length > 1 && (
           <div className="bg-white rounded-xl border border-slate-200 p-3 flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-navy px-2">Proyek Anda ({projects.length}):</span>
+            <span className="text-xs font-semibold text-navy px-2">
+              {bi('Proyek Anda', 'Your Projects')} ({projects.length}):
+            </span>
             {projects.map((p) => {
               const active = project?.id === p.id;
               return (
@@ -376,20 +440,24 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                       {project.id}
                     </span>
                     <span className="font-mono text-xs text-neutral-muted">
-                      {project.stage || project.status}
+                      {translateStatus(project.stage || project.status)}
                     </span>
                   </div>
                   <h1 className="type-h1 text-navy">{project.title || project.name}</h1>
                 </div>
                 <div className="text-left sm:text-right sm:self-center">
-                  <span className="block text-xs text-neutral-muted">Estimasi Rilis</span>
+                  <span className="block text-xs text-neutral-muted">
+                    {bi('Estimasi Rilis', 'Estimated Launch')}
+                  </span>
                   <span className="font-metric font-bold text-base text-navy">{project.deadline || '-'}</span>
                 </div>
               </div>
 
               <div>
                 <div className="flex justify-between items-baseline text-xs mb-1.5">
-                  <span className="text-neutral-muted">Progres Pengembangan Keseluruhan</span>
+                  <span className="text-neutral-muted">
+                    {bi('Progres Pengembangan Keseluruhan', 'Overall Development Progress')}
+                  </span>
                   <span className="font-metric text-sm text-blue font-extrabold">{project.progressPercentage}%</span>
                 </div>
                 <div className="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
@@ -403,7 +471,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               {project.techStack && project.techStack.length > 0 && (
                 <div className="flex flex-wrap gap-2 pt-2 border-t border-neutral-border">
                   <span className="text-xs font-mono text-neutral-muted self-center mr-1">
-                    Arsitektur Stack:
+                    {bi('Arsitektur Teknologi:', 'Technology Stack:')}
                   </span>
                   {project.techStack.map((st, i) => (
                     <span
@@ -428,7 +496,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     : 'text-neutral-muted hover:text-navy'
                 }`}
               >
-                Milestones &amp; Jadwal
+                {bi('Tahapan & Jadwal', 'Milestones & Schedule')}
               </button>
               <button
                 type="button"
@@ -439,7 +507,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     : 'text-neutral-muted hover:text-navy'
                 }`}
               >
-                Dokumen &amp; Berkas Spesifikasi ({documents.length})
+                {bi('Dokumen & Spesifikasi', 'Documents & Specifications')} ({documents.length})
               </button>
               <button
                 type="button"
@@ -450,7 +518,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     : 'text-neutral-muted hover:text-navy'
                 }`}
               >
-                Tagihan &amp; Pembayaran ({invoices.length})
+                {bi('Tagihan & Pembayaran', 'Invoices & Payments')} ({invoices.length})
               </button>
               <button
                 type="button"
@@ -461,7 +529,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     : 'text-neutral-muted hover:text-navy'
                 }`}
               >
-                Kirim Revisi / Masukan
+                {bi('Kirim Revisi / Masukan', 'Submit Revision / Feedback')}
               </button>
               <button
                 type="button"
@@ -473,7 +541,9 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 }`}
               >
                 <LifeBuoy className="w-4 h-4" />
-                <span>Support Center ({supportTickets.length})</span>
+                <span>
+                  {bi('Layanan Bantuan', 'Support Center')} ({supportTickets.length})
+                </span>
               </button>
             </div>
 
@@ -481,7 +551,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
             {activeTab === 'milestones' && (
               <div className="bg-white rounded-2xl border border-neutral-border p-6 shadow-xs space-y-4">
                 <h3 className="font-heading font-bold text-lg text-navy">
-                  Tahapan Pengerjaan (Milestones)
+                  {bi('Tahapan Pengerjaan (Milestones)', 'Project Milestones')}
                 </h3>
                 <div className="space-y-4">
                   {(project.milestones || []).map((m, idx) => (
@@ -520,7 +590,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                               : 'bg-slate-100 text-slate-600'
                           }`}
                         >
-                          {m.status}
+                          {translateStatus(m.status)}
                         </span>
                         {m.dueDate && (
                           <span className="block font-mono text-[11px] text-neutral-muted mt-1">
@@ -538,10 +608,12 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
             {activeTab === 'documents' && (
               <div className="bg-white rounded-2xl border border-neutral-border p-6 shadow-xs space-y-4">
                 <h3 className="font-heading font-bold text-lg text-navy">
-                  Berkas &amp; Spesifikasi Proyek
+                  {bi('Berkas & Spesifikasi Proyek', 'Project Files & Specifications')}
                 </h3>
                 {documents.length === 0 ? (
-                  <p className="text-neutral-muted text-xs">Belum ada berkas yang diunggah.</p>
+                  <p className="text-neutral-muted text-xs">
+                    {bi('Belum ada berkas yang diunggah.', 'No files have been uploaded yet.')}
+                  </p>
                 ) : (
                   <div className="divide-y divide-neutral-border">
                     {documents.map((doc, i) => (
@@ -563,7 +635,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                           className="px-3 py-1.5 rounded-lg bg-ice hover:bg-neutral-subtle border border-neutral-border text-xs font-mono text-navy transition-colors inline-flex items-center gap-1"
                         >
                           <span className="material-symbols-outlined text-sm">download</span>
-                          <span>Unduh</span>
+                          <span>{bi('Unduh', 'Download')}</span>
                         </a>
                       </div>
                     ))}
@@ -578,19 +650,24 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 <div className="flex items-center justify-between pb-2 border-b border-neutral-border">
                   <div>
                     <h3 className="font-heading font-bold text-lg text-navy">
-                      Daftar Tagihan &amp; Termin
+                      {bi('Daftar Tagihan & Termin', 'Invoices & Payment Milestones')}
                     </h3>
                     <p className="text-xs text-neutral-muted mt-0.5">
-                      Catatan tagihan termin kontrak proyek. Pembayaran diproses via transfer bank resmi.
+                      {bi(
+                        'Catatan tagihan termin kontrak proyek. Pembayaran diproses melalui transfer bank resmi.',
+                        'Project contract installment records. Payments are processed via official bank transfer.'
+                      )}
                     </p>
                   </div>
                   <span className="text-[11px] font-mono text-slate-500 bg-ice px-2.5 py-1 rounded-md border border-neutral-border">
-                    Transfer Bank Manual
+                    {bi('Transfer Bank Manual', 'Manual Bank Transfer')}
                   </span>
                 </div>
 
                 {invoices.length === 0 ? (
-                  <p className="text-xs text-neutral-muted">Belum ada tagihan pada proyek ini.</p>
+                  <p className="text-xs text-neutral-muted">
+                    {bi('Belum ada tagihan pada proyek ini.', 'No invoices found for this project.')}
+                  </p>
                 ) : (
                   <div className="space-y-4">
                     {invoices.map((inv) => (
@@ -608,22 +685,29 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                                   : 'bg-amber-100 text-amber-800'
                               }`}
                             >
-                              {inv.status}
+                              {translateStatus(inv.status)}
                             </span>
                           </div>
                           <h4 className="font-heading font-bold text-base text-navy mt-1">
                             {inv.title}
                           </h4>
                           <div className="flex items-center gap-3 text-xs font-mono text-neutral-muted mt-0.5">
-                            <span>Jatuh Tempo: {inv.dueDate || '-'}</span>
+                            <span>
+                              {bi('Jatuh Tempo:', 'Due Date:')} {inv.dueDate || '-'}
+                            </span>
                             <span>•</span>
-                            <span>Metode: {inv.paymentMethod || 'Transfer Bank Manual'}</span>
+                            <span>
+                              {bi('Metode:', 'Method:')}{' '}
+                              {inv.paymentMethod || bi('Transfer Bank Manual', 'Manual Bank Transfer')}
+                            </span>
                           </div>
                         </div>
 
                         <div className="flex flex-col sm:flex-row sm:items-center gap-4 sm:text-right">
                           <div>
-                            <span className="font-mono text-xs text-neutral-muted block">Jumlah</span>
+                            <span className="font-mono text-xs text-neutral-muted block">
+                              {bi('Jumlah', 'Amount')}
+                            </span>
                             <span className="font-heading font-extrabold text-lg text-navy">
                               Rp {(inv.amount || 0).toLocaleString('id-ID')}
                             </span>
@@ -636,13 +720,13 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                                 <span>Transfer: BCA 8820-192-888</span>
                               </div>
                               <span className="text-[10px] text-amber-700 block mt-0.5">
-                                a.n PT SMART TECH REKAYASA DIGITAL
+                                {bi('a.n.', 'Account Name:')} PT SMART TECH REKAYASA DIGITAL
                               </span>
                             </div>
                           ) : (
                             <div className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
                               <span className="material-symbols-outlined text-sm">check_circle</span>
-                              <span>Lunas</span>
+                              <span>{bi('Lunas', 'Paid')}</span>
                             </div>
                           )}
                         </div>
@@ -657,13 +741,19 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
             {activeTab === 'feedback' && (
               <div className="bg-white rounded-2xl border border-neutral-border p-6 shadow-xs space-y-4">
                 <h3 className="font-heading font-bold text-lg text-navy">
-                  Catat Revisi / Masukan untuk Tim Smart Tech
+                  {bi(
+                    'Catat Revisi / Masukan untuk Tim Smart Tech',
+                    'Submit Revision Notes / Feedback to Smart Tech Team'
+                  )}
                 </h3>
                 {isImpersonation && (
                   <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-center gap-2">
                     <Lock className="w-4 h-4 text-amber-700 shrink-0" />
                     <span>
-                      Anda sedang berada di mode <strong>View as Client</strong>. Pengiriman revisi atas nama klien diblokir untuk menjaga integritas audit.
+                      {bi(
+                        'Anda sedang berada di mode Lihat sebagai Klien. Pengiriman revisi atas nama klien diblokir untuk menjaga integritas audit.',
+                        'You are currently in View as Client mode. Submitting revisions on behalf of the client is disabled to preserve audit integrity.'
+                      )}
                     </span>
                   </div>
                 )}
@@ -671,7 +761,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                 <form onSubmit={handleSendFeedback} className="space-y-4 pt-2">
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Judul / Topik Revisi *
+                      {bi('Judul / Topik Revisi *', 'Revision Title / Topic *')}
                     </label>
                     <input
                       type="text"
@@ -679,21 +769,27 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                       disabled={isImpersonation}
                       value={feedbackTitle}
                       onChange={(e) => setFeedbackTitle(e.target.value)}
-                      placeholder="Contoh: Perubahan warna tombol CTA & copy formulir registrasi"
+                      placeholder={bi(
+                        'Contoh: Perubahan warna tombol CTA & teks formulir registrasi',
+                        'Example: Update CTA button color & registration form copy'
+                      )}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border bg-white text-sm text-navy focus:outline-none focus:border-blue disabled:bg-slate-50"
                     />
                   </div>
 
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Detail Masukan &amp; Lampiran Link
+                      {bi('Detail Masukan & Lampiran Tautan', 'Feedback Details & Reference Links')}
                     </label>
                     <textarea
                       rows={4}
                       disabled={isImpersonation}
                       value={feedbackDesc}
                       onChange={(e) => setFeedbackDesc(e.target.value)}
-                      placeholder="Jelaskan secara spesifik halaman dan komponen yang membutuhkan penyesuaian..."
+                      placeholder={bi(
+                        'Jelaskan secara spesifik halaman dan komponen yang membutuhkan penyesuaian...',
+                        'Specify the exact pages and components that need adjustment...'
+                      )}
                       className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border bg-white text-sm text-navy focus:outline-none focus:border-blue disabled:bg-slate-50"
                     ></textarea>
                   </div>
@@ -708,10 +804,10 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                     </span>
                     <span>
                       {isImpersonation
-                        ? 'Terkunci pada Mode View as Client'
+                        ? bi('Terkunci pada Mode Pengawasan', 'Locked in View as Client Mode')
                         : feedbackSending
-                        ? 'Mengirim Masukan...'
-                        : 'Kirim Masukan Revisi'}
+                        ? bi('Mengirim Masukan...', 'Submitting Feedback...')
+                        : bi('Kirim Masukan Revisi', 'Submit Revision Feedback')}
                     </span>
                   </button>
                 </form>
@@ -723,11 +819,14 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-border p-6 shadow-xs space-y-4">
                   <h3 className="font-heading font-bold text-lg text-navy">
-                    Riwayat Tiket Bantuan Anda ({supportTickets.length})
+                    {bi('Riwayat Tiket Bantuan Anda', 'Your Support Ticket History')} ({supportTickets.length})
                   </h3>
                   {supportTickets.length === 0 ? (
                     <p className="text-xs text-neutral-muted py-6 text-center">
-                      Belum ada tiket bantuan yang tercatat untuk akun Anda.
+                      {bi(
+                        'Belum ada tiket bantuan yang tercatat untuk akun Anda.',
+                        'No support tickets have been recorded for your account yet.'
+                      )}
                     </p>
                   ) : (
                     <div className="space-y-3">
@@ -740,7 +839,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                                 {t.category}
                               </span>
                               <span className="px-2 py-0.5 rounded-full bg-[#2F70F2] text-white text-[11px] font-semibold">
-                                {t.status}
+                                {translateStatus(t.status)}
                               </span>
                             </div>
                           </div>
@@ -764,52 +863,75 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
 
                 <div className="lg:col-span-5 bg-white rounded-2xl border border-neutral-border p-6 shadow-xs space-y-4">
                   <h3 className="font-heading font-bold text-base text-navy">
-                    Buat Tiket Support Baru
+                    {bi('Buat Tiket Bantuan Baru', 'Create New Support Ticket')}
                   </h3>
                   {isImpersonation && (
                     <div className="rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900 flex items-start gap-2">
                       <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
                       <span>
-                        Pembuatan tiket atas nama klien diblokir selama mode View as Client.
+                        {bi(
+                          'Pembuatan tiket atas nama klien diblokir selama mode Lihat sebagai Klien.',
+                          'Creating tickets on behalf of the client is blocked in View as Client mode.'
+                        )}
                       </span>
                     </div>
                   )}
                   <form onSubmit={handleCreateSupportTicket} className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Kategori</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Kategori', 'Category')}
+                      </label>
                       <select
                         value={ticketCategory}
                         disabled={isImpersonation}
                         onChange={(e) => setTicketCategory(e.target.value as SupportTicketCategory)}
                         className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-neutral-border text-xs bg-white disabled:bg-slate-50"
                       >
-                        <option value="Technical Support">Technical Support</option>
-                        <option value="Project Revision">Project Revision</option>
-                        <option value="Billing & Payment">Billing &amp; Payment</option>
-                        <option value="General Inquiry">General Inquiry</option>
+                        <option value="Technical Support">
+                          {bi('Dukungan Teknis', 'Technical Support')}
+                        </option>
+                        <option value="Project Revision">
+                          {bi('Revisi Proyek', 'Project Revision')}
+                        </option>
+                        <option value="Billing & Payment">
+                          {bi('Tagihan & Pembayaran', 'Billing & Payment')}
+                        </option>
+                        <option value="General Inquiry">
+                          {bi('Pertanyaan Umum', 'General Inquiry')}
+                        </option>
                       </select>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Subjek *</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Subjek *', 'Subject *')}
+                      </label>
                       <input
                         type="text"
                         required
                         disabled={isImpersonation}
                         value={ticketSubject}
                         onChange={(e) => setTicketSubject(e.target.value)}
-                        placeholder="Ringkasan kendala atau permintaan"
+                        placeholder={bi(
+                          'Ringkasan kendala atau permintaan',
+                          'Brief summary of the issue or request'
+                        )}
                         className="w-full min-h-[40px] px-3 py-2 rounded-lg border border-neutral-border text-xs bg-white disabled:bg-slate-50"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Deskripsi * (min. 10 karakter)</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Deskripsi * (min. 10 karakter)', 'Description * (min. 10 characters)')}
+                      </label>
                       <textarea
                         rows={3}
                         required
                         disabled={isImpersonation}
                         value={ticketDescription}
                         onChange={(e) => setTicketDescription(e.target.value)}
-                        placeholder="Jelaskan detail kendala atau pertanyaan Anda..."
+                        placeholder={bi(
+                          'Jelaskan detail kendala atau pertanyaan Anda...',
+                          'Describe your issue or question in detail...'
+                        )}
                         className="w-full px-3 py-2 rounded-lg border border-neutral-border text-xs bg-white disabled:bg-slate-50"
                       />
                     </div>
@@ -819,10 +941,10 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
                       className="w-full min-h-[42px] bg-[#172554] hover:bg-[#1E3A8A] text-white font-semibold text-xs rounded-lg cursor-pointer disabled:opacity-60"
                     >
                       {isImpersonation
-                        ? 'Terkunci (View Mode)'
+                        ? bi('Terkunci (Mode Pengawasan)', 'Locked (View Mode)')
                         : ticketSending
-                        ? 'Mengirim...'
-                        : 'Kirim Tiket Support'}
+                        ? bi('Mengirim...', 'Submitting...')
+                        : bi('Kirim Tiket Bantuan', 'Submit Support Ticket')}
                     </button>
                   </form>
                 </div>
@@ -831,7 +953,12 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
           </>
         ) : (
           <div className="bg-white rounded-2xl border border-neutral-border p-12 text-center text-neutral-muted">
-            {loading ? 'Memuat data proyek...' : 'Tidak ada proyek aktif yang ditemukan untuk akun klien ini.'}
+            {loading
+              ? bi('Memuat data proyek...', 'Loading project data...')
+              : bi(
+                  'Tidak ada proyek aktif yang ditemukan untuk akun klien ini.',
+                  'No active projects were found for this client account.'
+                )}
           </div>
         )}
       </main>

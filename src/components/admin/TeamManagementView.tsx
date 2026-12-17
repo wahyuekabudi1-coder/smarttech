@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { Briefcase, CheckCircle2, Clock, RefreshCw, Users } from 'lucide-react';
+import { Briefcase, CheckCircle2, RefreshCw, Users } from 'lucide-react';
 import type { MarketingAccountPublic, StaffRole, StaffUserPublic } from '../../types';
 import { adminFetch, isSuperAdminUser, type AdminUserInfo } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface TeamWorkloadMember {
   name: string;
@@ -36,6 +37,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, translateStatus, translateRole } = useLanguage();
   const [staffUsers, setStaffUsers] = useState<StaffUserPublic[]>([]);
   const [studioMembers, setStudioMembers] = useState<StudioMember[]>([]);
   const [marketingAccounts, setMarketingAccounts] = useState<MarketingAccountPublic[]>([]);
@@ -55,10 +57,18 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         setMarketingAccounts(Array.isArray(json.data.marketingAccounts) ? json.data.marketingAccounts : []);
         setWorkload(Array.isArray(json.data.workload) ? json.data.workload : []);
       } else {
-        onToast('Gagal Memuat Tim', json.error || 'Tidak dapat memuat data tim.', 'error');
+        onToast(
+          bi('Gagal Memuat Tim', 'Failed to Load Team'),
+          json.error || bi('Tidak dapat memuat data tim.', 'Unable to load team data.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error Jaringan', 'Koneksi gagal saat memuat Team Management.', 'error');
+      onToast(
+        bi('Kesalahan Jaringan', 'Network Error'),
+        bi('Koneksi gagal saat memuat Manajemen Tim.', 'Connection failed while loading Team Management.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -78,10 +88,13 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24] flex items-center gap-2">
             <Users className="w-6 h-6 text-[#2F70F2]" aria-hidden="true" />
-            <span>Team Performance &amp; Workload</span>
+            <span>{bi('Kinerja & Beban Kerja Tim', 'Team Performance & Workload')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Pantau kapasitas staff internal, proyek yang ditangani, tugas tertunda, tiket support, dan jaringan marketing referral.
+            {bi(
+              'Pantau kapasitas staf internal, proyek yang ditangani, tugas tertunda, tiket bantuan, dan jaringan pemasaran rujukan.',
+              'Monitor internal staff capacity, assigned projects, pending tasks, support tickets, and referral marketing partners.'
+            )}
           </p>
         </div>
 
@@ -92,7 +105,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
             className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            <span>Refresh</span>
+            <span>{bi('Muat Ulang', 'Refresh')}</span>
           </button>
           {isSuperAdmin && (
             <button
@@ -100,7 +113,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
               onClick={() => onNavigate('/admin/users-roles')}
               className="min-h-[40px] px-4 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
             >
-              Kelola Akun Staff &amp; Role
+              {bi('Kelola Akun Staf & Peran', 'Manage Staff Accounts & Roles')}
             </button>
           )}
         </div>
@@ -109,25 +122,33 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-[11px] font-semibold text-slate-500 block">Akun Staff Terdaftar</span>
+          <span className="text-[11px] font-semibold text-slate-500 block">
+            {bi('Akun Staf Terdaftar', 'Registered Staff Accounts')}
+          </span>
           <span className="font-heading font-extrabold text-2xl text-[#171E24] tabular-nums">
             {staffUsers.length}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-[11px] font-semibold text-slate-500 block">Tugas Selesai</span>
+          <span className="text-[11px] font-semibold text-slate-500 block">
+            {bi('Tugas Selesai', 'Completed Tasks')}
+          </span>
           <span className="font-heading font-extrabold text-2xl text-emerald-600 tabular-nums">
             {totalCompletedTasks}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-slate-200">
-          <span className="text-[11px] font-semibold text-slate-500 block">Tugas Tertunda</span>
+          <span className="text-[11px] font-semibold text-slate-500 block">
+            {bi('Tugas Tertunda', 'Pending Tasks')}
+          </span>
           <span className="font-heading font-extrabold text-2xl text-[#2F70F2] tabular-nums">
             {totalPendingTasks}
           </span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-rose-200">
-          <span className="text-[11px] font-semibold text-rose-700 block">Melewati Tenggat</span>
+          <span className="text-[11px] font-semibold text-rose-700 block">
+            {bi('Melewati Tenggat', 'Overdue Tasks')}
+          </span>
           <span className="font-heading font-extrabold text-2xl text-rose-600 tabular-nums">
             {totalOverdueTasks}
           </span>
@@ -138,7 +159,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
         <div className="px-5 py-4 border-b border-slate-100 flex items-center justify-between">
           <h2 className="font-heading font-bold text-sm text-[#171E24]">
-            Matriks Beban Kerja &amp; Produktivitas Staff ({workload.length})
+            {bi('Matriks Beban Kerja & Produktivitas Staf', 'Staff Workload & Productivity Matrix')} ({workload.length})
           </h2>
         </div>
 
@@ -148,22 +169,22 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
           </div>
         ) : workload.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Belum ada aktivitas beban kerja staff tercatat.
+            {bi('Belum ada aktivitas beban kerja staf yang tercatat.', 'No staff workload activity recorded yet.')}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse text-xs">
               <thead>
                 <tr className="bg-[#F0F7FF] text-slate-600 border-b border-slate-200">
-                  <th className="py-3 px-4 font-bold">Anggota Tim</th>
-                  <th className="py-3 px-4 font-bold">Role</th>
-                  <th className="py-3 px-4 font-bold text-right">Proyek</th>
-                  <th className="py-3 px-4 font-bold text-right">Task Selesai</th>
-                  <th className="py-3 px-4 font-bold text-right">Tertunda</th>
-                  <th className="py-3 px-4 font-bold text-right">Overdue</th>
-                  <th className="py-3 px-4 font-bold text-right">Update Proyek</th>
-                  <th className="py-3 px-4 font-bold text-right">Tiket Support</th>
-                  <th className="py-3 px-4 font-bold text-right">Leads CRM</th>
+                  <th className="py-3 px-4 font-bold">{bi('Anggota Tim', 'Team Member')}</th>
+                  <th className="py-3 px-4 font-bold">{bi('Peran', 'Role')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Proyek', 'Projects')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Tugas Selesai', 'Completed')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Tertunda', 'Pending')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Terlambat', 'Overdue')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Pembaruan Proyek', 'Project Updates')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Tiket Bantuan', 'Support Tickets')}</th>
+                  <th className="py-3 px-4 font-bold text-right">{bi('Prospek CRM', 'CRM Leads')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -175,7 +196,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                     </td>
                     <td className="py-3 px-4">
                       <span className="font-mono text-[10px] font-bold px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                        {m.role}
+                        {translateRole(m.role)}
                       </span>
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold">
@@ -196,7 +217,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                       {m.projectUpdatesCount}
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums">
-                      {m.assignedTickets} ({m.resolvedTickets} selesai)
+                      {m.assignedTickets} ({bi(`${m.resolvedTickets} selesai`, `${m.resolvedTickets} resolved`)})
                     </td>
                     <td className="py-3 px-4 text-right font-mono tabular-nums font-semibold">
                       {m.assignedLeads}
@@ -215,18 +236,22 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="font-heading font-bold text-sm text-[#171E24] flex items-center gap-2">
               <Briefcase className="w-4 h-4 text-[#2F70F2]" aria-hidden="true" />
-              <span>Tim Studio Operasional ({studioMembers.length})</span>
+              <span>{bi('Tim Studio Operasional', 'Operational Studio Team')} ({studioMembers.length})</span>
             </h2>
           </div>
           {studioMembers.length === 0 ? (
-            <p className="text-xs text-slate-500">Belum ada data anggota studio pada konfigurasi.</p>
+            <p className="text-xs text-slate-500">
+              {bi('Belum ada data anggota studio pada konfigurasi.', 'No studio team members configured yet.')}
+            </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {studioMembers.map((sm, idx) => (
                 <div key={sm.id || idx} className="py-2.5 flex items-center justify-between gap-2 text-xs">
                   <div>
                     <p className="font-semibold text-[#171E24]">{sm.name}</p>
-                    <p className="text-[11px] text-slate-500">{sm.role || 'Engineering / Operations'}</p>
+                    <p className="text-[11px] text-slate-500">
+                      {sm.role || bi('Rekayasa / Operasional', 'Engineering / Operations')}
+                    </p>
                   </div>
                   {sm.email && <span className="font-mono text-[11px] text-slate-400">{sm.email}</span>}
                 </div>
@@ -239,18 +264,20 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
           <div className="flex items-center justify-between">
             <h2 className="font-heading font-bold text-sm text-[#171E24] flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" aria-hidden="true" />
-              <span>Mitra Marketing &amp; Referral ({marketingAccounts.length})</span>
+              <span>{bi('Mitra Pemasaran & Rujukan', 'Marketing & Referral Partners')} ({marketingAccounts.length})</span>
             </h2>
             <button
               type="button"
               onClick={() => onNavigate('/admin/marketing')}
               className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
             >
-              Kelola Marketing
+              {bi('Kelola Pemasaran', 'Manage Marketing')}
             </button>
           </div>
           {marketingAccounts.length === 0 ? (
-            <p className="text-xs text-slate-500">Belum ada akun marketing referral terdaftar.</p>
+            <p className="text-xs text-slate-500">
+              {bi('Belum ada akun pemasaran rujukan yang terdaftar.', 'No referral marketing accounts registered yet.')}
+            </p>
           ) : (
             <div className="divide-y divide-slate-100">
               {marketingAccounts.map((mk) => (
@@ -258,7 +285,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                   <div>
                     <p className="font-semibold text-[#171E24]">{mk.name}</p>
                     <p className="text-[11px] text-slate-500 font-mono">
-                      Kode: {mk.referralCode} · {mk.email}
+                      {bi('Kode:', 'Code:')} {mk.referralCode} · {mk.email}
                     </p>
                   </div>
                   <span
@@ -268,7 +295,7 @@ export const TeamManagementView: React.FC<TeamManagementViewProps> = ({
                         : 'bg-slate-100 text-slate-500'
                     }`}
                   >
-                    {mk.status}
+                    {translateStatus(mk.status)}
                   </span>
                 </div>
               ))}

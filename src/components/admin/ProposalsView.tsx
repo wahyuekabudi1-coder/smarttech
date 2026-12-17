@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Proposal, Client } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface ProposalsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -15,6 +16,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, translateStatus, formatCurrency } = useLanguage();
   const [list, setList] = useState<Proposal[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [selected, setSelected] = useState<Proposal | null>(null);
@@ -104,7 +106,15 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
 
   const handleConvertToProject = async () => {
     if (!selected) return;
-    if (!confirm('Konversi proposal ini menjadi Proyek Aktif dan buat tagihan DP otomatis?')) return;
+    if (
+      !confirm(
+        bi(
+          'Konversi proposal ini menjadi Proyek Aktif dan buat tagihan DP otomatis?',
+          'Convert this proposal into an Active Project and automatically generate a down payment invoice?'
+        )
+      )
+    )
+      return;
 
     try {
       const res = await adminFetch(`/api/admin/proposals/${selected.id}/convert-to-project`, {
@@ -112,13 +122,19 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil Dikonversi!', 'Proposal disetujui, proyek baru dan invoice DP telah dibuat.');
+        onToast(
+          bi('Berhasil Dikonversi', 'Successfully Converted'),
+          bi(
+            'Proposal disetujui, proyek baru dan faktur DP telah dibuat.',
+            'Proposal approved; a new project and down payment invoice have been created.'
+          )
+        );
         onNavigate(`/admin/projects/${data.data.project.id}`);
       } else {
-        onToast('Gagal', data.error || 'Terjadi kesalahan.');
+        onToast(bi('Gagal', 'Failed'), data.error || bi('Terjadi kesalahan.', 'Something went wrong.'));
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -136,23 +152,28 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil', mode === 'edit' ? 'Proposal diperbarui' : 'Proposal penawaran dibuat');
+        onToast(
+          bi('Berhasil', 'Success'),
+          mode === 'edit'
+            ? bi('Proposal diperbarui', 'Proposal updated')
+            : bi('Proposal penawaran dibuat', 'Quotation proposal created')
+        );
         onNavigate('/admin/proposals');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
   const handleDelete = async (proposalId: string) => {
-    if (!confirm('Hapus proposal penawaran ini?')) return;
+    if (!confirm(bi('Hapus proposal penawaran ini?', 'Delete this quotation proposal?'))) return;
     try {
       const res = await adminFetch(`/api/admin/proposals/${proposalId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Proposal telah dihapus');
+        onToast(bi('Terhapus', 'Deleted'), bi('Proposal telah dihapus', 'Proposal has been deleted'));
         if (mode === 'detail') {
           onNavigate('/admin/proposals');
         } else {
@@ -160,7 +181,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
         }
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -178,20 +199,24 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            {mode === 'new' ? 'Buat Proposal Penawaran Harga Baru' : `Edit Proposal ${formData.title}`}
+            {mode === 'new'
+              ? bi('Buat Proposal Penawaran Harga Baru', 'Create New Quotation Proposal')
+              : bi(`Edit Proposal ${formData.title}`, `Edit Proposal ${formData.title}`)}
           </h2>
           <button
             onClick={() => onNavigate('/admin/proposals')}
             className="text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
           >
-            &larr; Batal &amp; Kembali
+            &larr; {bi('Batal & Kembali', 'Cancel & Back')}
           </button>
         </div>
 
         <form onSubmit={handleSaveForm} className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Pilih Klien Sasaran *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Pilih Klien Sasaran *', 'Select Target Client *')}
+              </label>
               <select
                 required
                 value={formData.clientId || ''}
@@ -206,7 +231,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="">-- Pilih Klien Terdaftar --</option>
+                <option value="">{bi('-- Pilih Klien Terdaftar --', '-- Select Registered Client --')}</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company} (PIC: {c.name})
@@ -215,32 +240,41 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Judul Penawaran / Proyek *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Judul Penawaran / Proyek *', 'Proposal / Project Title *')}
+              </label>
               <input
                 type="text"
                 required
                 value={formData.title || ''}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g. OmniCommerce Platform Revamp"
+                placeholder={bi('Contoh: Pembaruan Platform OmniCommerce', 'e.g. OmniCommerce Platform Revamp')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-navy mb-1">Ringkasan Eksekutif</label>
+            <label className="block text-xs font-semibold text-navy mb-1">
+              {bi('Ringkasan Eksekutif', 'Executive Summary')}
+            </label>
             <textarea
               rows={3}
               value={formData.summary || ''}
               onChange={(e) => setFormData({ ...formData, summary: e.target.value })}
-              placeholder="Jelaskan value proposition dan arsitektur inti solusi..."
+              placeholder={bi(
+                'Jelaskan nilai tambah dan arsitektur inti solusi...',
+                'Describe the value proposition and core solution architecture...'
+              )}
               className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
             ></textarea>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Total Nilai Kontrak (Rp)</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Total Nilai Kontrak (Rp)', 'Total Contract Value (IDR)')}
+              </label>
               <input
                 type="number"
                 required
@@ -265,52 +299,65 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Estimasi Timeline</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Estimasi Waktu Pengerjaan', 'Estimated Timeline')}
+              </label>
               <input
                 type="text"
                 value={formData.timeline || ''}
                 onChange={(e) => setFormData({ ...formData, timeline: e.target.value })}
-                placeholder="Contoh: 30 Hari Kerja"
+                placeholder={bi('Contoh: 30 Hari Kerja', 'e.g. 30 Business Days')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Status Penawaran</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Status Penawaran', 'Proposal Status')}
+              </label>
               <select
                 value={formData.status || 'Terkirim'}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="Draft">Draft</option>
-                <option value="Terkirim">Terkirim</option>
-                <option value="Revisi Klien">Revisi Klien</option>
-                <option value="Disetujui">Disetujui</option>
-                <option value="Dikonversi ke Proyek">Dikonversi ke Proyek</option>
+                <option value="Draft">{translateStatus('Draft')}</option>
+                <option value="Terkirim">{translateStatus('Terkirim')}</option>
+                <option value="Revisi Klien">{translateStatus('Revisi Klien')}</option>
+                <option value="Disetujui">{translateStatus('Disetujui')}</option>
+                <option value="Dikonversi ke Proyek">{translateStatus('Dikonversi ke Proyek')}</option>
               </select>
             </div>
           </div>
 
           <div className="p-4 bg-ice rounded-xl border border-slate-200 space-y-2">
             <span className="text-xs font-mono font-semibold text-navy block">
-              Skema Termin Pembayaran Otomatis (50% / 30% / 20%)
+              {bi(
+                'Skema Termin Pembayaran Otomatis (50% / 30% / 20%)',
+                'Automated Payment Milestone Terms (50% / 30% / 20%)'
+              )}
             </span>
             <div className="grid grid-cols-3 gap-3 text-xs font-mono">
               <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                <span className="text-slate-400 block text-[10px]">DP Tahap 1 (50%)</span>
+                <span className="text-slate-400 block text-[10px]">
+                  {bi('Uang Muka Tahap 1 (50%)', 'Down Payment Stage 1 (50%)')}
+                </span>
                 <span className="font-bold text-navy">
-                  Rp {(formData.totalPrice ? formData.totalPrice * 0.5 : 0).toLocaleString('id-ID')}
+                  {formatCurrency(formData.totalPrice ? formData.totalPrice * 0.5 : 0)}
                 </span>
               </div>
               <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                <span className="text-slate-400 block text-[10px]">Termin 2 (30%)</span>
+                <span className="text-slate-400 block text-[10px]">
+                  {bi('Termin 2 (30%)', 'Installment 2 (30%)')}
+                </span>
                 <span className="font-bold text-navy">
-                  Rp {(formData.totalPrice ? formData.totalPrice * 0.3 : 0).toLocaleString('id-ID')}
+                  {formatCurrency(formData.totalPrice ? formData.totalPrice * 0.3 : 0)}
                 </span>
               </div>
               <div className="bg-white p-2.5 rounded-lg border border-slate-200">
-                <span className="text-slate-400 block text-[10px]">Pelunasan Akhir (20%)</span>
+                <span className="text-slate-400 block text-[10px]">
+                  {bi('Pelunasan Akhir (20%)', 'Final Settlement (20%)')}
+                </span>
                 <span className="font-bold text-navy">
-                  Rp {(formData.totalPrice ? formData.totalPrice * 0.2 : 0).toLocaleString('id-ID')}
+                  {formatCurrency(formData.totalPrice ? formData.totalPrice * 0.2 : 0)}
                 </span>
               </div>
             </div>
@@ -322,13 +369,13 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
               onClick={() => onNavigate('/admin/proposals')}
               className="px-4 py-2 rounded-lg text-xs font-mono text-slate-500 hover:text-navy cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
               className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-6 py-2.5 rounded-lg shadow-xs cursor-pointer"
             >
-              Simpan Proposal Penawaran
+              {bi('Simpan Proposal Penawaran', 'Save Quotation Proposal')}
             </button>
           </div>
         </form>
@@ -347,14 +394,14 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                 {selected.id}
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-amber-50 text-amber-700 border border-amber-200">
-                {selected.status}
+                {translateStatus(selected.status)}
               </span>
             </div>
             <h2 className="font-heading font-extrabold text-2xl text-navy">
               {selected.title}
             </h2>
             <span className="text-xs text-slate-500">
-              Klien: {selected.clientCompany} ({selected.clientName})
+              {bi('Klien:', 'Client:')} {selected.clientCompany} ({selected.clientName})
             </span>
           </div>
 
@@ -365,56 +412,66 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                 className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg shadow-xs cursor-pointer flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-sm">rocket_launch</span>
-                <span>Setujui &amp; Konversi ke Proyek Aktif</span>
+                <span>{bi('Setujui & Konversi ke Proyek Aktif', 'Approve & Convert to Active Project')}</span>
               </button>
             )}
             <button
               onClick={() => onNavigate(`/admin/proposals/${selected.id}/edit`)}
               className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-navy hover:bg-slate-50 cursor-pointer"
             >
-              Edit
+              {bi('Ubah', 'Edit')}
             </button>
             <button
               onClick={() => handleDelete(selected.id)}
               className="px-3 py-2 rounded-lg bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 cursor-pointer"
             >
-              Hapus
+              {bi('Hapus', 'Delete')}
             </button>
             <button
               onClick={() => onNavigate('/admin/proposals')}
               className="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
             >
-              &larr; Kembali
+              &larr; {bi('Kembali', 'Back')}
             </button>
           </div>
         </div>
 
         {/* Financial Highlights */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
-          <h3 className="font-heading font-bold text-base text-navy">Struktur Pembiayaan &amp; Termin</h3>
+          <h3 className="font-heading font-bold text-base text-navy">
+            {bi('Struktur Pembiayaan & Termin', 'Pricing & Payment Terms Structure')}
+          </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
             <div className="p-3 bg-blue-50 rounded-xl border border-blue-200">
-              <span className="text-blue block uppercase text-[10px] font-bold">Total Penawaran</span>
+              <span className="text-blue block uppercase text-[10px] font-bold">
+                {bi('Total Penawaran', 'Total Quotation')}
+              </span>
               <span className="text-navy font-extrabold text-base block mt-0.5">
-                Rp {(selected.totalPrice || 0).toLocaleString('id-ID')}
+                {formatCurrency(selected.totalPrice || 0)}
               </span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">DP Kickoff (50%)</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Uang Muka Awal (50%)', 'Kickoff Deposit (50%)')}
+              </span>
               <span className="text-navy font-bold block mt-0.5">
-                Rp {(selected.paymentTerms?.dpAmount || selected.totalPrice * 0.5).toLocaleString('id-ID')}
+                {formatCurrency(selected.paymentTerms?.dpAmount || selected.totalPrice * 0.5)}
               </span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Termin 2 (30%)</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Termin 2 (30%)', 'Installment 2 (30%)')}
+              </span>
               <span className="text-navy font-bold block mt-0.5">
-                Rp {(selected.paymentTerms?.terminAmount || selected.totalPrice * 0.3).toLocaleString('id-ID')}
+                {formatCurrency(selected.paymentTerms?.terminAmount || selected.totalPrice * 0.3)}
               </span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Pelunasan BAST (20%)</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Pelunasan BAST (20%)', 'Handover Settlement (20%)')}
+              </span>
               <span className="text-navy font-bold block mt-0.5">
-                Rp {(selected.paymentTerms?.settlementAmount || selected.totalPrice * 0.2).toLocaleString('id-ID')}
+                {formatCurrency(selected.paymentTerms?.settlementAmount || selected.totalPrice * 0.2)}
               </span>
             </div>
           </div>
@@ -423,7 +480,9 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
         {/* Scope of Work & Deliverables */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-            <h3 className="font-heading font-bold text-base text-navy">Scope of Work (Lingkup Kerja)</h3>
+            <h3 className="font-heading font-bold text-base text-navy">
+              {bi('Ruang Lingkup Kerja', 'Scope of Work')}
+            </h3>
             <ul className="space-y-2 text-xs text-slate-700">
               {(selected.scopeOfWork || []).map((s, i) => (
                 <li key={i} className="flex items-start gap-2">
@@ -435,7 +494,9 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
           </div>
 
           <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-            <h3 className="font-heading font-bold text-base text-navy">Deliverables Utama</h3>
+            <h3 className="font-heading font-bold text-base text-navy">
+              {bi('Hasil Kerja Utama', 'Key Deliverables')}
+            </h3>
             <ul className="space-y-2 text-xs text-slate-700">
               {(selected.deliverables || []).map((d, i) => (
                 <li key={i} className="flex items-start gap-2">
@@ -456,10 +517,13 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            Proposal &amp; Penawaran Harga
+            {bi('Proposal & Penawaran Harga', 'Proposals & Quotations')}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Dokumen penawaran teknis, struktur biaya, dan kesepakatan termin.
+            {bi(
+              'Dokumen penawaran teknis, struktur biaya, dan kesepakatan termin.',
+              'Technical proposal documents, pricing structures, and payment milestone agreements.'
+            )}
           </p>
         </div>
         <button
@@ -467,7 +531,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
           className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer"
         >
           <span className="material-symbols-outlined text-base">add</span>
-          <span>Buat Proposal</span>
+          <span>{bi('Buat Proposal', 'Create Proposal')}</span>
         </button>
       </div>
 
@@ -477,18 +541,18 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
             <thead className="bg-ice border-b border-slate-200 text-slate-500 font-mono uppercase text-[10px]">
               <tr>
                 <th className="p-3.5">ID</th>
-                <th className="p-3.5">Judul &amp; Klien</th>
-                <th className="p-3.5">Nilai Penawaran</th>
-                <th className="p-3.5">Timeline</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5 text-right">Aksi</th>
+                <th className="p-3.5">{bi('Judul & Klien', 'Title & Client')}</th>
+                <th className="p-3.5">{bi('Nilai Penawaran', 'Proposal Value')}</th>
+                <th className="p-3.5">{bi('Estimasi Waktu', 'Timeline')}</th>
+                <th className="p-3.5">{bi('Status', 'Status')}</th>
+                <th className="p-3.5 text-right">{bi('Aksi', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="p-8 text-center text-slate-400">
-                    Belum ada proposal penawaran dibuat.
+                    {bi('Belum ada proposal penawaran yang dibuat.', 'No quotation proposals created yet.')}
                   </td>
                 </tr>
               ) : (
@@ -504,7 +568,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                       </span>
                     </td>
                     <td className="p-3.5 font-mono font-bold text-navy">
-                      Rp {(p.totalPrice || 0).toLocaleString('id-ID')}
+                      {formatCurrency(p.totalPrice || 0)}
                     </td>
                     <td className="p-3.5 text-slate-700">{p.timeline}</td>
                     <td className="p-3.5">
@@ -515,7 +579,7 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                             : 'bg-blue-soft text-blue border border-blue-border'
                         }`}
                       >
-                        {p.status}
+                        {translateStatus(p.status)}
                       </span>
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap">
@@ -523,12 +587,12 @@ export const ProposalsView: React.FC<ProposalsViewProps> = ({
                         onClick={() => onNavigate(`/admin/proposals/${p.id}`)}
                         className="px-2.5 py-1.5 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-semibold text-navy transition-colors cursor-pointer mr-1"
                       >
-                        Detail
+                        {bi('Detail', 'Details')}
                       </button>
                       <button
                         onClick={() => handleDelete(p.id)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus"
+                        title={bi('Hapus', 'Delete')}
                       >
                         <span className="material-symbols-outlined text-base">delete</span>
                       </button>

@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Eye, FileText, RefreshCw, ShieldCheck } from 'lucide-react';
 import type { ActivityLog, ImpersonationSessionRecord } from '../../types';
 import { adminFetch, type AdminUserInfo } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 type SafeImpersonationHistory = Omit<ImpersonationSessionRecord, 'tokenHash'>;
 
@@ -12,6 +13,7 @@ interface AuditLogsViewProps {
 }
 
 export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
+  const { bi, formatDate } = useLanguage();
   const [activeTab, setActiveTab] = useState<'impersonation' | 'system'>('impersonation');
   const [activityLogs, setActivityLogs] = useState<ActivityLog[]>([]);
   const [impersonationHistory, setImpersonationHistory] = useState<SafeImpersonationHistory[]>([]);
@@ -31,10 +33,18 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
         );
         setActiveCount(Number(json.data.impersonationSessions) || 0);
       } else {
-        onToast('Gagal Memuat Audit Logs', json.error || 'Tidak dapat memuat audit log.', 'error');
+        onToast(
+          bi('Gagal Memuat Log Audit', 'Failed to Load Audit Logs'),
+          json.error || bi('Tidak dapat memuat log audit.', 'Unable to load audit logs.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error Jaringan', 'Koneksi gagal saat memuat Audit Logs.', 'error');
+      onToast(
+        bi('Kesalahan Jaringan', 'Network Error'),
+        bi('Koneksi gagal saat memuat Log Audit.', 'Connection failed while loading Audit Logs.'),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
@@ -50,10 +60,13 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24] flex items-center gap-2">
             <FileText className="w-6 h-6 text-[#2F70F2]" aria-hidden="true" />
-            <span>Audit Logs &amp; Security Trail</span>
+            <span>{bi('Log Audit & Jejak Keamanan', 'Audit Logs & Security Trail')}</span>
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Rekam jejak tak terbantahkan atas sesi View as Client, perubahan RBAC, login, dan aktivitas penting sistem.
+            {bi(
+              'Rekam jejak yang dapat diverifikasi atas sesi Lihat sebagai Klien, perubahan RBAC, masuk akun, dan aktivitas penting sistem.',
+              'Verifiable audit trail of View as Client sessions, RBAC changes, sign-ins, and critical system events.'
+            )}
           </p>
         </div>
 
@@ -63,7 +76,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
           className="min-h-[40px] px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 inline-flex items-center gap-1.5 self-start cursor-pointer"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-          <span>Refresh</span>
+          <span>{bi('Muat Ulang', 'Refresh')}</span>
         </button>
       </div>
 
@@ -79,7 +92,12 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
           }`}
         >
           <Eye className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Audit View as Client ({impersonationHistory.length}) · Aktif: {activeCount}</span>
+          <span>
+            {bi(
+              `Audit Lihat sebagai Klien (${impersonationHistory.length}) · Aktif: ${activeCount}`,
+              `View as Client Audit (${impersonationHistory.length}) · Active: ${activeCount}`
+            )}
+          </span>
         </button>
         <button
           type="button"
@@ -91,7 +109,9 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
           }`}
         >
           <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-          <span>Audit Aktivitas Sistem ({activityLogs.length})</span>
+          <span>
+            {bi(`Audit Aktivitas Sistem (${activityLogs.length})`, `System Activity Audit (${activityLogs.length})`)}
+          </span>
         </button>
       </div>
 
@@ -103,7 +123,10 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           {impersonationHistory.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Belum ada riwayat sesi View as Client yang tercatat.
+              {bi(
+                'Belum ada riwayat sesi Lihat sebagai Klien yang tercatat.',
+                'No View as Client session history recorded yet.'
+              )}
             </div>
           ) : (
             <div className="divide-y divide-slate-100">
@@ -123,15 +146,33 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
                                 : 'bg-slate-100 text-slate-600'
                             }`}
                           >
-                            {isActive ? 'AKTIF' : s.endedReason || 'SELESAI'}
+                            {isActive
+                              ? bi('AKTIF', 'ACTIVE')
+                              : s.endedReason || bi('SELESAI', 'ENDED')}
                           </span>
                         </div>
                         <p className="font-bold text-[#171E24]">
                           {s.superAdminName} ({s.superAdminEmail}) → {s.clientCompany || s.clientName} ({s.clientId})
                         </p>
                         <p className="font-mono text-[11px] text-slate-500">
-                          Mulai: {new Date(s.startedAt).toLocaleString('id-ID')} · Selesai:{' '}
-                          {s.endedAt ? new Date(s.endedAt).toLocaleString('id-ID') : 'Berjalan / Kedaluwarsa Otomatis'}
+                          {bi('Mulai:', 'Started:')}{' '}
+                          {formatDate(s.startedAt, {
+                            day: '2-digit',
+                            month: 'short',
+                            year: 'numeric',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}{' '}
+                          · {bi('Selesai:', 'Ended:')}{' '}
+                          {s.endedAt
+                            ? formatDate(s.endedAt, {
+                                day: '2-digit',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })
+                            : bi('Berjalan / Kedaluwarsa Otomatis', 'Active / Auto-Expiring')}
                         </p>
                       </div>
 
@@ -141,15 +182,20 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
                         className="min-h-[34px] px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] font-semibold text-[#171E24] self-start sm:self-center cursor-pointer"
                       >
                         {isExpanded
-                          ? 'Tutup Rincian'
-                          : `Lihat ${(s.activities || []).length} Log Aksi`}
+                          ? bi('Tutup Rincian', 'Hide Details')
+                          : bi(
+                              `Lihat ${(s.activities || []).length} Log Aksi`,
+                              `View ${(s.activities || []).length} Action Logs`
+                            )}
                       </button>
                     </div>
 
                     {isExpanded && (
                       <div className="mt-2 p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5 max-h-60 overflow-y-auto">
                         {(s.activities || []).length === 0 ? (
-                          <p className="text-slate-500">Tidak ada aksi terperinci pada sesi ini.</p>
+                          <p className="text-slate-500">
+                            {bi('Tidak ada aksi terperinci pada sesi ini.', 'No detailed actions recorded in this session.')}
+                          </p>
                         ) : (
                           s.activities.map((act) => (
                             <div
@@ -162,7 +208,13 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
                                 [{act.action}] {act.details || act.path || ''}
                               </span>
                               <span className="font-mono text-[10px] text-slate-400">
-                                {new Date(act.timestamp).toLocaleString('id-ID')}
+                                {formatDate(act.timestamp, {
+                                  day: '2-digit',
+                                  month: 'short',
+                                  year: 'numeric',
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                })}
                               </span>
                             </div>
                           ))
@@ -179,7 +231,7 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
         <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
           {activityLogs.length === 0 ? (
             <div className="p-10 text-center text-xs text-slate-500">
-              Belum ada audit aktivitas sistem.
+              {bi('Belum ada audit aktivitas sistem.', 'No system activity logs recorded yet.')}
             </div>
           ) : (
             <div className="divide-y divide-slate-100 max-h-[620px] overflow-y-auto">
@@ -198,7 +250,13 @@ export const AuditLogsView: React.FC<AuditLogsViewProps> = ({ onToast }) => {
                   <div className="sm:text-right shrink-0">
                     <span className="block font-semibold text-[#171E24]">{log.user}</span>
                     <span className="font-mono text-[11px] text-slate-400">
-                      {new Date(log.timestamp).toLocaleString('id-ID')}
+                      {formatDate(log.timestamp, {
+                        day: '2-digit',
+                        month: 'short',
+                        year: 'numeric',
+                        hour: '2-digit',
+                        minute: '2-digit',
+                      })}
                     </span>
                   </div>
                 </div>

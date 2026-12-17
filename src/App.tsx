@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { ArrowLeft, ArrowRight, ShieldAlert } from 'lucide-react';
-import type { Language } from './i18n';
+import { LanguageProvider, useLanguage } from './i18n';
 import type { AdminNotification, LeadSourceCategory, PermissionKey } from './types';
 import { initLeadAttribution, recordLeadTouchpoint } from './lib/leadTracking';
 import { applyRouteSeoToDocument } from './lib/seo';
@@ -61,14 +61,19 @@ const MarketplaceApp = React.lazy(() =>
   import('./components/mobile-demos/MarketplaceApp').then((m) => ({ default: m.MarketplaceApp }))
 );
 
-const DemoBundleLoadingFallback: React.FC = () => (
-  <div className="min-h-screen bg-[#F0F7FF] flex items-center justify-center p-6 font-sans">
-    <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center">
-      <div className="w-10 h-10 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto mb-4" />
-      <div className="text-sm font-bold text-[#171E24]">Memuat Private Demo...</div>
+const DemoBundleLoadingFallback: React.FC = () => {
+  const { bi } = useLanguage();
+  return (
+    <div className="min-h-screen bg-[#F0F7FF] flex items-center justify-center p-6 font-sans">
+      <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center">
+        <div className="w-10 h-10 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto mb-4" />
+        <div className="text-sm font-bold text-[#171E24]">
+          {bi('Memuat Private Demo...', 'Loading Private Demo...')}
+        </div>
+      </div>
     </div>
-  </div>
-);
+  );
+};
 import type { MobileAppShowcaseItem } from './data/mobileDemos';
 import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
 
@@ -114,11 +119,11 @@ import {
 } from './lib/imageOptimization';
 import type { MarketingAccountPublic, PortfolioMediaOverride } from './types';
 
-export const App: React.FC = () => {
+const AppContent: React.FC = () => {
   const [currentPath, setCurrentPath] = useState(
     `${window.location.pathname || '/'}${window.location.search || ''}`
   );
-  const [currentLang, setCurrentLang] = useState<Language>('id');
+  const { lang: currentLang, setLang: setCurrentLang, bi, t } = useLanguage();
   const [logoVersion, setLogoVersion] = useState<number>(() => getInitialLogoVersion());
   const [portfolioImages, setPortfolioImages] = useState<Record<string, PortfolioMediaOverride>>({});
 
@@ -265,8 +270,8 @@ export const App: React.FC = () => {
 
   // Route-level SEO metadata (Title, Meta Description, Canonical, Robots, OpenGraph, Twitter & JSON-LD)
   useEffect(() => {
-    applyRouteSeoToDocument(currentPath);
-  }, [currentPath]);
+    applyRouteSeoToDocument(currentPath, currentLang);
+  }, [currentPath, currentLang]);
 
   const verifyCurrentAdminSession = useCallback(async (options?: { background?: boolean }) => {
     const isBackground = Boolean(options?.background);
@@ -332,12 +337,16 @@ export const App: React.FC = () => {
         setAdminSessionNotice(event.message);
       }
       addToast(
-        'Sesi Admin Berakhir',
-        event.message || 'Silakan login kembali untuk mengakses dashboard admin.',
+        bi('Sesi Admin Berakhir', 'Admin Session Ended'),
+        event.message ||
+          bi(
+            'Silakan masuk kembali untuk mengakses dashboard admin.',
+            'Please sign in again to access the admin dashboard.'
+          ),
         'info'
       );
     });
-  }, [addToast]);
+  }, [addToast, bi]);
 
   // Fetch & poll admin notifications while authenticated on /admin/*
   const fetchAdminNotifications = useCallback(async () => {
@@ -396,8 +405,12 @@ export const App: React.FC = () => {
       setPortalMode('client');
       setPortalImpersonation(undefined);
     }
-    addToast('Mode View as Client Diakhiri', 'Anda kembali ke SmartTech Central Command.', 'info');
-  }, [addToast, portalMode]);
+    addToast(
+      bi('Mode View as Client Diakhiri', 'View as Client Mode Ended'),
+      bi('Anda kembali ke SmartTech Central Command.', 'You have returned to SmartTech Central Command.'),
+      'info'
+    );
+  }, [addToast, bi, portalMode]);
 
   useEffect(() => {
     const clean = currentPath.split('?')[0];
@@ -461,15 +474,23 @@ export const App: React.FC = () => {
     setAdminUnreadCount(0);
     setPendingDemoApprovalsCount(0);
     setActiveAdminImpersonation(null);
-    addToast('Logout Berhasil', 'Sesi administrator telah diakhiri dengan aman.', 'info');
+    addToast(
+      bi('Berhasil Keluar', 'Signed Out'),
+      bi('Sesi administrator telah diakhiri dengan aman.', 'Your administrator session has been safely ended.'),
+      'info'
+    );
   };
 
   const handleAdminLockout = async (): Promise<boolean> => {
     const result = await lockoutAdminSession();
     if (!result.success) {
       addToast(
-        'Gagal Mengunci Dashboard',
-        result.message || 'Server atau database sementara tidak tersedia. Silakan coba lagi.',
+        bi('Gagal Mengunci Dashboard', 'Failed to Lock Dashboard'),
+        result.message ||
+          bi(
+            'Server atau database sementara tidak tersedia. Silakan coba lagi.',
+            'The server or database is temporarily unavailable. Please try again.'
+          ),
         'error'
       );
       return false;
@@ -480,14 +501,21 @@ export const App: React.FC = () => {
     setAdminAuthState('unauthenticated');
     setAdminSessionNotice(
       result.message ||
-        'Dashboard Admin telah dikunci (Lockout). Silakan login kembali untuk membuka akses.'
+        bi(
+          'Dashboard Admin telah dikunci (Lockout). Silakan masuk kembali untuk membuka akses.',
+          'The Admin Dashboard has been locked. Please sign in again to restore access.'
+        )
     );
     setAdminSessionError('');
     setAdminNotifications([]);
     setAdminUnreadCount(0);
     setPendingDemoApprovalsCount(0);
     setActiveAdminImpersonation(null);
-    addToast('Dashboard Dikunci', 'Akses Dashboard Admin telah dikunci secara manual.', 'info');
+    addToast(
+      bi('Dashboard Dikunci', 'Dashboard Locked'),
+      bi('Akses Dashboard Admin telah dikunci secara manual.', 'Admin Dashboard access has been manually locked.'),
+      'info'
+    );
     return true;
   };
 
@@ -512,7 +540,10 @@ export const App: React.FC = () => {
     setPrefillLeadSource(source);
     setPrefillInterestSource(packageName);
     setPrefillMessage(
-      `Saya tertarik dengan ${packageName}. Mohon informasi estimasi jadwal pengerjaan dan detail scope.`
+      bi(
+        `Saya tertarik dengan ${packageName}. Mohon informasi estimasi jadwal pengerjaan dan detail scope.`,
+        `I am interested in ${packageName}. Please share the estimated timeline and scope details.`
+      )
     );
     navigate('/konsultasi');
   };
@@ -539,10 +570,19 @@ export const App: React.FC = () => {
     setPrefillInterestSource(label);
     setPrefillMessage(
       selection.isEnterprise
-        ? `Permintaan Penawaran Enterprise Website Development (${selection.priceDisplay}). Silakan lengkapi kebutuhan sistem, jenis integrasi, dan gambaran proyek perusahaan Anda di bawah ini.`
+        ? bi(
+            `Permintaan Penawaran Enterprise Website Development (${selection.priceDisplay}). Silakan lengkapi kebutuhan sistem, jenis integrasi, dan gambaran proyek perusahaan Anda di bawah ini.`,
+            `Enterprise Website Development Quotation Request (${selection.priceDisplay}). Please provide your system requirements, integration needs, and project overview below.`
+          )
         : isCustomConsult
-        ? 'Permintaan konsultasi pemilihan paket Website Development yang paling sesuai dengan kebutuhan bisnis.'
-        : `Website Development — Paket ${selection.packageName} (${selection.priceDisplay}). Anda tetap dapat menyesuaikan layanan atau menambahkan fitur tambahan di bawah ini.`
+        ? bi(
+            'Permintaan konsultasi pemilihan paket Website Development yang paling sesuai dengan kebutuhan bisnis.',
+            'Consultation request to select the most suitable Website Development package for our business needs.'
+          )
+        : bi(
+            `Website Development — Paket ${selection.packageName} (${selection.priceDisplay}). Anda tetap dapat menyesuaikan layanan atau menambahkan fitur tambahan di bawah ini.`,
+            `Website Development — ${selection.packageName} Package (${selection.priceDisplay}). You may still customize services or add optional features below.`
+          )
     );
     navigate('/konsultasi');
   };
@@ -569,8 +609,14 @@ export const App: React.FC = () => {
     setPrefillInterestSource(label);
     setPrefillMessage(
       isCustomConsult
-        ? `Konsultasi Mobile Application Development (${selection.selectedPlatform}). Mohon jelaskan alur bisnis, integrasi sistem, dan platform target perusahaan Anda.`
-        : `Mobile Application Development — ${selection.packageName} untuk platform ${selection.selectedPlatform} (${selection.priceDisplay}). Catatan: Development Fee Only — Third-Party Costs Not Included.`
+        ? bi(
+            `Konsultasi Mobile Application Development (${selection.selectedPlatform}). Mohon jelaskan alur bisnis, integrasi sistem, dan platform target perusahaan Anda.`,
+            `Mobile Application Development Consultation (${selection.selectedPlatform}). Please describe your business workflow, system integrations, and target platforms.`
+          )
+        : bi(
+            `Mobile Application Development — ${selection.packageName} untuk platform ${selection.selectedPlatform} (${selection.priceDisplay}). Catatan: Biaya Pengembangan Saja — Biaya Pihak Ketiga Tidak Termasuk.`,
+            `Mobile Application Development — ${selection.packageName} for ${selection.selectedPlatform} (${selection.priceDisplay}). Note: Development Fee Only — Third-Party Costs Not Included.`
+          )
     );
     navigate('/konsultasi');
   };
@@ -607,8 +653,14 @@ export const App: React.FC = () => {
     setPrefillInterestSource(label);
     setPrefillMessage(
       isCustomConsult
-        ? 'Konsultasi strategi Digital Marketing & Google Ads Management. Management Fee Only — Advertising Budget dibayarkan langsung ke Google oleh klien.'
-        : `Google Ads Management — Paket ${selection.packageName} (${selection.priceDisplay}, ${selection.campaignQuota}). Catatan: Management Fee Only — Advertising Budget Not Included (dibayarkan terpisah langsung ke Google).`
+        ? bi(
+            'Konsultasi strategi Digital Marketing & Google Ads Management. Hanya Biaya Manajemen — Anggaran Iklan dibayarkan langsung ke Google oleh klien.',
+            'Digital Marketing & Google Ads Management strategy consultation. Management Fee Only — Advertising budget is paid directly to Google by the client.'
+          )
+        : bi(
+            `Google Ads Management — Paket ${selection.packageName} (${selection.priceDisplay}, ${selection.campaignQuota}). Catatan: Hanya Biaya Manajemen — Anggaran Iklan Tidak Termasuk (dibayarkan terpisah langsung ke Google).`,
+            `Google Ads Management — ${selection.packageName} Package (${selection.priceDisplay}, ${selection.campaignQuota}). Note: Management Fee Only — Advertising Budget Not Included (paid directly to Google).`
+          )
     );
     navigate('/konsultasi');
   };
@@ -639,10 +691,19 @@ export const App: React.FC = () => {
     setPrefillInterestSource(label);
     setPrefillMessage(
       payload.serviceLine === 'Digital Marketing'
-        ? `Konsultasi layanan ${payload.serviceSubcategory} (Digital Marketing). Mohon lengkapi detail bisnis dan estimasi advertising budget terpisah di bawah ini.`
+        ? bi(
+            `Konsultasi layanan ${payload.serviceSubcategory} (Digital Marketing). Mohon lengkapi detail bisnis dan estimasi anggaran iklan terpisah di bawah ini.`,
+            `${payload.serviceSubcategory} (Digital Marketing) consultation. Please share your business details and estimated separate advertising budget below.`
+          )
         : payload.serviceLine === 'Mobile Application Development'
-          ? `Konsultasi layanan ${payload.serviceSubcategory} (Mobile Application Development). Mohon pilih platform target (Android, iOS, atau Android + iOS) dan jelaskan kebutuhan bisnis Anda.`
-          : `Konsultasi layanan ${payload.serviceSubcategory} (Website Development). Mohon ceritakan gambaran proyek dan kebutuhan utama perusahaan Anda.`
+          ? bi(
+              `Konsultasi layanan ${payload.serviceSubcategory} (Mobile Application Development). Mohon pilih platform target (Android, iOS, atau Android + iOS) dan jelaskan kebutuhan bisnis Anda.`,
+              `${payload.serviceSubcategory} (Mobile Application Development) consultation. Please select your target platform (Android, iOS, or Android + iOS) and describe your business requirements.`
+            )
+          : bi(
+              `Konsultasi layanan ${payload.serviceSubcategory} (Website Development). Mohon ceritakan gambaran proyek dan kebutuhan utama perusahaan Anda.`,
+              `${payload.serviceSubcategory} (Website Development) consultation. Please tell us about your project overview and core business requirements.`
+            )
     );
     navigate('/konsultasi');
   };
@@ -757,7 +818,10 @@ export const App: React.FC = () => {
                     setPrefillLeadSource('Demo Showcase');
                     setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
                     setPrefillMessage(
-                      `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`
+                      bi(
+                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`,
+                        `Interested in developing a mobile application similar to ${appName} (Android & iOS) for our business.`
+                      )
                     );
                     navigate('/konsultasi');
                   }}
@@ -776,7 +840,10 @@ export const App: React.FC = () => {
                     setPrefillLeadSource('Demo Showcase');
                     setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
                     setPrefillMessage(
-                      `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`
+                      bi(
+                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`,
+                        `Interested in developing a mobile application similar to ${appName} (Android & iOS) complete with Seller & Admin Dashboards.`
+                      )
                     );
                     navigate('/konsultasi');
                   }}
@@ -799,7 +866,7 @@ export const App: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center space-y-3">
               <div className="w-10 h-10 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto" />
               <div className="font-heading font-bold text-sm text-[#171E24]">
-                Memuat Client Portal...
+                {bi('Memuat Portal Klien...', 'Loading Client Portal...')}
               </div>
             </div>
           </div>
@@ -863,7 +930,10 @@ export const App: React.FC = () => {
             setPortalAccessCode(code);
             setPortalMode('client');
             setPortalImpersonation(undefined);
-            addToast('Login Berhasil', `Selamat datang, ${client.name || client.company}!`);
+            addToast(
+              bi('Berhasil Masuk', 'Sign In Successful'),
+              bi(`Selamat datang, ${client.name || client.company}!`, `Welcome, ${client.name || client.company}!`)
+            );
           }}
           onNavigate={navigate}
           logoVersion={logoVersion}
@@ -900,7 +970,10 @@ export const App: React.FC = () => {
           onLoginSuccess={(token, user) => {
             setMarketingToken(token);
             setMarketingUser(user);
-            addToast('Login Berhasil', `Selamat datang, ${user.name}!`);
+            addToast(
+              bi('Berhasil Masuk', 'Sign In Successful'),
+              bi(`Selamat datang, ${user.name}!`, `Welcome, ${user.name}!`)
+            );
             navigate('/marketing');
           }}
           onNavigate={navigate}
@@ -959,7 +1032,10 @@ export const App: React.FC = () => {
                       setPrefillLeadSource('Demo Showcase');
                       setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
                       setPrefillMessage(
-                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`
+                        bi(
+                          `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) untuk bisnis kami.`,
+                          `Interested in developing a mobile application similar to ${appName} (Android & iOS) for our business.`
+                        )
                       );
                       navigate('/konsultasi');
                     }}
@@ -984,7 +1060,10 @@ export const App: React.FC = () => {
                       setPrefillLeadSource('Demo Showcase');
                       setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
                       setPrefillMessage(
-                        `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`
+                        bi(
+                          `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`,
+                          `Interested in developing a mobile application similar to ${appName} (Android & iOS) complete with Seller & Admin Dashboards.`
+                        )
                       );
                       navigate('/konsultasi');
                     }}
@@ -1011,8 +1090,14 @@ export const App: React.FC = () => {
                     setPrefillInterestSource(demoInterestLabel);
                     setPrefillMessage(
                       requestType === 'Minta Demo'
-                        ? `Permintaan Demo Khusus terinspirasi dari ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Bisnis'}).`
-                        : `Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`
+                        ? bi(
+                            `Permintaan Demo Khusus terinspirasi dari ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Bisnis'}).`,
+                            `Custom Demo Request inspired by ${categoryTitle} (${businessName} — ${cfg?.industryLabel || 'Business'}).`
+                          )
+                        : bi(
+                            `Tertarik mengembangkan website full-stack seperti Demo: ${categoryTitle} (${businessName}) dengan integrasi transaksi & database otomatis.`,
+                            `Interested in building a full-stack website like Demo: ${categoryTitle} (${businessName}) with automated transaction and database integration.`
+                          )
                     );
                     navigate('/konsultasi');
                   }}
@@ -1036,10 +1121,13 @@ export const App: React.FC = () => {
             <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-9 max-w-sm w-full text-center space-y-3">
               <div className="w-11 h-11 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto" />
               <div className="font-heading font-bold text-sm text-[#171E24]">
-                Memeriksa Sesi Administrator...
+                {bi('Memeriksa Sesi Administrator...', 'Verifying Administrator Session...')}
               </div>
               <p className="text-xs text-slate-500">
-                Memvalidasi sesi aman Anda dengan server Smart Tech.
+                {bi(
+                  'Memvalidasi sesi aman Anda dengan server Smart Tech.',
+                  'Validating your secure session with the Smart Tech server.'
+                )}
               </p>
             </div>
           </div>
@@ -1058,11 +1146,14 @@ export const App: React.FC = () => {
               </div>
               <div className="space-y-1.5">
                 <h2 className="font-heading font-extrabold text-lg text-[#171E24]">
-                  Verifikasi Sesi Terganggu
+                  {bi('Verifikasi Sesi Terganggu', 'Session Verification Interrupted')}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
                   {adminSessionError ||
-                    'Server sementara tidak merespons saat memeriksa sesi admin Anda.'}
+                    bi(
+                      'Server sementara tidak merespons saat memeriksa sesi admin Anda.',
+                      'The server is temporarily unresponsive while checking your admin session.'
+                    )}
                 </p>
               </div>
               <div className="flex flex-col gap-2 pt-1">
@@ -1071,7 +1162,7 @@ export const App: React.FC = () => {
                   onClick={() => verifyCurrentAdminSession()}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                 >
-                  Coba Lagi
+                  {bi('Coba Lagi', 'Try Again')}
                 </button>
                 <button
                   type="button"
@@ -1081,7 +1172,7 @@ export const App: React.FC = () => {
                   }}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Buka Halaman Login
+                  {bi('Buka Halaman Login', 'Open Sign-In Page')}
                 </button>
               </div>
             </div>
@@ -1101,7 +1192,10 @@ export const App: React.FC = () => {
               setAdminAuthState('authenticated');
               setAdminSessionNotice('');
               setAdminSessionError('');
-              addToast('Login Berhasil', `Selamat datang di Smart Tech CRM, ${user.name}.`);
+              addToast(
+                bi('Berhasil Masuk', 'Sign In Successful'),
+                bi(`Selamat datang di Smart Tech CRM, ${user.name}.`, `Welcome to Smart Tech CRM, ${user.name}.`)
+              );
             }}
             onNavigate={navigate}
             logoVersion={logoVersion}
@@ -1113,7 +1207,7 @@ export const App: React.FC = () => {
     }
 
     let adminView: AdminPrimarySection = 'overview';
-    let breadcrumbs = [{ label: 'Control Center', path: '/admin/dashboard' }];
+    let breadcrumbs = [{ label: bi('Pusat Kendali', 'Control Center'), path: '/admin/dashboard' }];
     let subContent: React.ReactNode = null;
     let requiredPerm: PermissionKey | null = null;
     const queryParams = new URLSearchParams(currentPath.includes('?') ? currentPath.split('?')[1] : '');
@@ -1122,7 +1216,7 @@ export const App: React.FC = () => {
     if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
       adminView = 'overview';
       requiredPerm = 'command.overview';
-      breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
+      breadcrumbs.push({ label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' });
       subContent = (
         <DashboardView
           initialTab="summary"
@@ -1134,8 +1228,8 @@ export const App: React.FC = () => {
       adminView = 'overview';
       requiredPerm = 'command.overview';
       breadcrumbs.push(
-        { label: 'Overview', path: '/admin/dashboard' },
-        { label: 'Jadwal Penting', path: '/admin/calendar' }
+        { label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' },
+        { label: bi('Jadwal Penting', 'Important Schedule'), path: '/admin/calendar' }
       );
       subContent = (
         <DashboardView
@@ -1148,8 +1242,8 @@ export const App: React.FC = () => {
       adminView = 'overview';
       requiredPerm = 'command.overview';
       breadcrumbs.push(
-        { label: 'Overview', path: '/admin/dashboard' },
-        { label: 'Laporan Bisnis', path: '/admin/reports' }
+        { label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' },
+        { label: bi('Laporan Bisnis', 'Business Reports'), path: '/admin/reports' }
       );
       subContent = (
         <DashboardView
@@ -1161,7 +1255,7 @@ export const App: React.FC = () => {
     } else if (cleanPath === '/admin/crm-leads') {
       adminView = 'crm-leads';
       requiredPerm = 'crm.view';
-      breadcrumbs.push({ label: 'CRM & Leads', path: '/admin/crm-leads' });
+      breadcrumbs.push({ label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' });
       subContent = (
         <LeadsView
           mode="list"
@@ -1174,8 +1268,8 @@ export const App: React.FC = () => {
       adminView = 'crm-leads';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'CRM & Leads', path: '/admin/crm-leads' },
-        { label: 'Tambah Lead', path: cleanPath }
+        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
+        { label: bi('Tambah Prospek', 'Add Lead'), path: cleanPath }
       );
       subContent = (
         <LeadsView
@@ -1190,9 +1284,9 @@ export const App: React.FC = () => {
       adminView = 'crm-leads';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'CRM & Leads', path: '/admin/crm-leads' },
+        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
         { label: match[1], path: `/admin/crm-leads/${match[1]}` },
-        { label: 'Edit Lead', path: cleanPath }
+        { label: bi('Ubah Prospek', 'Edit Lead'), path: cleanPath }
       );
       subContent = (
         <LeadsView
@@ -1208,7 +1302,7 @@ export const App: React.FC = () => {
       adminView = 'crm-leads';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'CRM & Leads', path: '/admin/crm-leads' },
+        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = (
@@ -1229,11 +1323,11 @@ export const App: React.FC = () => {
           : leadFilterParam === 'followup'
           ? 'followup'
           : 'all-leads';
-      breadcrumbs.push({ label: 'Leads & Sales', path: '/admin/leads' });
+      breadcrumbs.push({ label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' });
       if (activeSalesTab === 'new-leads') {
-        breadcrumbs.push({ label: 'New Leads', path: '/admin/leads?filter=new' });
+        breadcrumbs.push({ label: bi('Prospek Baru', 'New Leads'), path: '/admin/leads?filter=new' });
       } else if (activeSalesTab === 'followup') {
-        breadcrumbs.push({ label: 'Follow-up', path: '/admin/leads?filter=followup' });
+        breadcrumbs.push({ label: bi('Tindak Lanjut', 'Follow-up'), path: '/admin/leads?filter=followup' });
       }
       subContent = (
         <LeadsSalesHubView
@@ -1248,8 +1342,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Lead Baru', path: cleanPath }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Prospek Baru', 'New Lead'), path: cleanPath }
       );
       subContent = <LeadsView mode="new" basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)) {
@@ -1257,9 +1351,9 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
         { label: match[1], path: `/admin/leads/${match[1]}` },
-        { label: 'Edit Lead', path: cleanPath }
+        { label: bi('Ubah Prospek', 'Edit Lead'), path: cleanPath }
       );
       subContent = <LeadsView mode="edit" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)$/)) {
@@ -1267,7 +1361,7 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
@@ -1275,8 +1369,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Demo Requests', path: '/admin/demo-approvals' }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Permintaan Demo', 'Demo Requests'), path: '/admin/demo-approvals' }
       );
       subContent = (
         <LeadsSalesHubView
@@ -1291,8 +1385,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Sales Pipeline', path: '/admin/demo-leads' }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Pipeline Penjualan', 'Sales Pipeline'), path: '/admin/demo-leads' }
       );
       subContent = (
         <LeadsSalesHubView
@@ -1307,8 +1401,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Consultations', path: '/admin/consultations' }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Konsultasi', 'Consultations'), path: '/admin/consultations' }
       );
       subContent = (
         <LeadsSalesHubView
@@ -1323,8 +1417,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Konsultasi Baru', path: cleanPath }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Konsultasi Baru', 'New Consultation'), path: cleanPath }
       );
       subContent = <ConsultationsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)\/edit$/)) {
@@ -1332,8 +1426,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Edit Konsultasi', path: cleanPath }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Ubah Konsultasi', 'Edit Consultation'), path: cleanPath }
       );
       subContent = <ConsultationsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/consultations\/([^/]+)$/)) {
@@ -1341,14 +1435,14 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = <ConsultationsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/clients') {
       adminView = 'clients-command';
       requiredPerm = 'clients.view';
-      breadcrumbs.push({ label: 'Client Management', path: '/admin/clients' });
+      breadcrumbs.push({ label: bi('Manajemen Klien', 'Client Management'), path: '/admin/clients' });
       subContent = (
         <ClientsView
           mode="list"
@@ -1361,8 +1455,8 @@ export const App: React.FC = () => {
       adminView = 'clients-command';
       requiredPerm = 'clients.manage';
       breadcrumbs.push(
-        { label: 'Client Management', path: '/admin/clients' },
-        { label: 'Klien Baru', path: cleanPath }
+        { label: bi('Manajemen Klien', 'Client Management'), path: '/admin/clients' },
+        { label: bi('Klien Baru', 'New Client'), path: cleanPath }
       );
       subContent = (
         <ClientsView
@@ -1377,8 +1471,8 @@ export const App: React.FC = () => {
       adminView = 'clients-command';
       requiredPerm = 'clients.manage';
       breadcrumbs.push(
-        { label: 'Client Management', path: '/admin/clients' },
-        { label: 'Edit Klien', path: cleanPath }
+        { label: bi('Manajemen Klien', 'Client Management'), path: '/admin/clients' },
+        { label: bi('Ubah Klien', 'Edit Client'), path: cleanPath }
       );
       subContent = (
         <ClientsView
@@ -1394,7 +1488,7 @@ export const App: React.FC = () => {
       adminView = 'clients-command';
       requiredPerm = 'clients.view';
       breadcrumbs.push(
-        { label: 'Client Management', path: '/admin/clients' },
+        { label: bi('Manajemen Klien', 'Client Management'), path: '/admin/clients' },
         { label: match[1], path: cleanPath }
       );
       subContent = (
@@ -1410,8 +1504,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/leads' },
-        { label: 'Proposals', path: '/admin/proposals' }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Proposal', 'Proposals'), path: '/admin/proposals' }
       );
       subContent = (
         <LeadsSalesHubView
@@ -1426,8 +1520,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/proposals' },
-        { label: 'Proposal Baru', path: cleanPath }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/proposals' },
+        { label: bi('Proposal Baru', 'New Proposal'), path: cleanPath }
       );
       subContent = <ProposalsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)\/edit$/)) {
@@ -1435,8 +1529,8 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/proposals' },
-        { label: 'Edit Proposal', path: cleanPath }
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/proposals' },
+        { label: bi('Ubah Proposal', 'Edit Proposal'), path: cleanPath }
       );
       subContent = <ProposalsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/proposals\/([^/]+)$/)) {
@@ -1444,21 +1538,21 @@ export const App: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: 'Leads & Sales', path: '/admin/proposals' },
+        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/proposals' },
         { label: match[1], path: cleanPath }
       );
       subContent = <ProposalsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects') {
       adminView = 'projects';
       requiredPerm = 'projects.view';
-      breadcrumbs.push({ label: 'Projects', path: '/admin/projects' });
+      breadcrumbs.push({ label: bi('Proyek', 'Projects'), path: '/admin/projects' });
       subContent = <ProjectsHubView activeTab="projects" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/monitor') {
       adminView = 'project-monitor';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
-        { label: 'Project Monitor', path: '/admin/projects/monitor' }
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
+        { label: bi('Pemantauan Proyek', 'Project Monitor'), path: '/admin/projects/monitor' }
       );
       subContent = (
         <ProjectMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
@@ -1467,24 +1561,24 @@ export const App: React.FC = () => {
       adminView = 'projects';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
-        { label: 'Klien Proyek', path: '/admin/projects/clients' }
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
+        { label: bi('Klien Proyek', 'Project Clients'), path: '/admin/projects/clients' }
       );
       subContent = <ProjectsHubView activeTab="clients" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/documents') {
       adminView = 'projects';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
-        { label: 'Dokumen Proyek', path: '/admin/documents' }
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
+        { label: bi('Dokumen Proyek', 'Project Documents'), path: '/admin/documents' }
       );
       subContent = <ProjectsHubView activeTab="documents" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/new') {
       adminView = 'projects';
       requiredPerm = 'projects.manage';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
-        { label: 'Proyek Baru', path: cleanPath }
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
+        { label: bi('Proyek Baru', 'New Project'), path: cleanPath }
       );
       subContent = <ProjectsView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)\/edit$/)) {
@@ -1492,8 +1586,8 @@ export const App: React.FC = () => {
       adminView = 'projects';
       requiredPerm = 'projects.manage';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
-        { label: 'Edit Proyek', path: cleanPath }
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
+        { label: bi('Ubah Proyek', 'Edit Project'), path: cleanPath }
       );
       subContent = <ProjectsView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/projects\/([^/]+)$/)) {
@@ -1501,21 +1595,21 @@ export const App: React.FC = () => {
       adminView = 'projects';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: 'Projects', path: '/admin/projects' },
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
         { label: match[1], path: cleanPath }
       );
       subContent = <ProjectsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/finance' || cleanPath === '/admin/invoices') {
       adminView = 'finance';
       requiredPerm = 'finance.view';
-      breadcrumbs.push({ label: 'Finance', path: '/admin/finance' });
+      breadcrumbs.push({ label: bi('Keuangan', 'Finance'), path: '/admin/finance' });
       subContent = <FinanceHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/invoices/new') {
       adminView = 'finance';
       requiredPerm = 'finance.manage';
       breadcrumbs.push(
-        { label: 'Finance', path: '/admin/finance' },
-        { label: 'Invoice Baru', path: cleanPath }
+        { label: bi('Keuangan', 'Finance'), path: '/admin/finance' },
+        { label: bi('Invoice Baru', 'New Invoice'), path: cleanPath }
       );
       subContent = <InvoicesView mode="new" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)\/edit$/)) {
@@ -1523,8 +1617,8 @@ export const App: React.FC = () => {
       adminView = 'finance';
       requiredPerm = 'finance.manage';
       breadcrumbs.push(
-        { label: 'Finance', path: '/admin/finance' },
-        { label: 'Edit Invoice', path: cleanPath }
+        { label: bi('Keuangan', 'Finance'), path: '/admin/finance' },
+        { label: bi('Ubah Invoice', 'Edit Invoice'), path: cleanPath }
       );
       subContent = <InvoicesView mode="edit" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/invoices\/([^/]+)$/)) {
@@ -1532,14 +1626,14 @@ export const App: React.FC = () => {
       adminView = 'finance';
       requiredPerm = 'finance.view';
       breadcrumbs.push(
-        { label: 'Finance', path: '/admin/finance' },
+        { label: bi('Keuangan', 'Finance'), path: '/admin/finance' },
         { label: match[1], path: cleanPath }
       );
       subContent = <InvoicesView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/website-demo' || cleanPath === '/admin/demos') {
       adminView = 'website-demo';
       requiredPerm = 'demo.view';
-      breadcrumbs.push({ label: 'Website & Demo', path: '/admin/website-demo' });
+      breadcrumbs.push({ label: bi('Website & Demo', 'Website & Demo'), path: '/admin/website-demo' });
       subContent = (
         <WebsiteDemoHubView
           onNavigate={navigate}
@@ -1550,33 +1644,33 @@ export const App: React.FC = () => {
     } else if (cleanPath === '/admin/marketing') {
       adminView = 'marketing';
       requiredPerm = 'crm.view';
-      breadcrumbs.push({ label: 'Marketing & Referral', path: '/admin/marketing' });
+      breadcrumbs.push({ label: bi('Pemasaran & Referral', 'Marketing & Referral'), path: '/admin/marketing' });
       subContent = <MarketingHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/support') {
       adminView = 'support-center';
       requiredPerm = 'support.view';
-      breadcrumbs.push({ label: 'Support Center', path: '/admin/support' });
+      breadcrumbs.push({ label: bi('Layanan Bantuan', 'Support Center'), path: '/admin/support' });
       subContent = (
         <SupportCenterView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/team') {
       adminView = 'team-management';
       requiredPerm = 'team.view';
-      breadcrumbs.push({ label: 'Team Performance', path: '/admin/team' });
+      breadcrumbs.push({ label: bi('Performa Tim', 'Team Performance'), path: '/admin/team' });
       subContent = (
         <TeamManagementView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/activity') {
       adminView = 'activity-monitor';
       requiredPerm = 'activity.view';
-      breadcrumbs.push({ label: 'Activity Monitor', path: '/admin/activity' });
+      breadcrumbs.push({ label: bi('Pemantauan Aktivitas', 'Activity Monitor'), path: '/admin/activity' });
       subContent = (
         <ActivityMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/notifications') {
       adminView = 'notification-center';
       requiredPerm = 'notifications.view';
-      breadcrumbs.push({ label: 'Notification Center', path: '/admin/notifications' });
+      breadcrumbs.push({ label: bi('Pusat Notifikasi', 'Notification Center'), path: '/admin/notifications' });
       subContent = (
         <NotificationCenterView
           adminUser={adminUser}
@@ -1588,28 +1682,28 @@ export const App: React.FC = () => {
     } else if (cleanPath === '/admin/system-health') {
       adminView = 'system-health';
       requiredPerm = 'system_health.view';
-      breadcrumbs.push({ label: 'System Health', path: '/admin/system-health' });
+      breadcrumbs.push({ label: bi('Kesehatan Sistem', 'System Health'), path: '/admin/system-health' });
       subContent = (
         <SystemHealthView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/users-roles') {
       adminView = 'users-roles';
       requiredPerm = 'users_roles.manage';
-      breadcrumbs.push({ label: 'Users & Roles', path: '/admin/users-roles' });
+      breadcrumbs.push({ label: bi('Pengguna & Peran', 'Users & Roles'), path: '/admin/users-roles' });
       subContent = (
         <UsersRolesView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/audit-logs') {
       adminView = 'audit-logs';
       requiredPerm = 'audit_logs.view';
-      breadcrumbs.push({ label: 'Audit Logs', path: '/admin/audit-logs' });
+      breadcrumbs.push({ label: bi('Log Audit', 'Audit Logs'), path: '/admin/audit-logs' });
       subContent = (
         <AuditLogsView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
       requiredPerm = 'settings.manage';
-      breadcrumbs.push({ label: 'Settings', path: '/admin/settings' });
+      breadcrumbs.push({ label: bi('Pengaturan', 'Settings'), path: '/admin/settings' });
       subContent = (
         <SettingsView
           sectionMode="settings"
@@ -1621,7 +1715,13 @@ export const App: React.FC = () => {
             }
             persistLogoVersion(v);
             setLogoVersion(v);
-            addToast('Logo Diperbarui', 'Logo resmi Smart Tech baru berhasil diterapkan.');
+            addToast(
+              bi('Logo Diperbarui', 'Logo Updated'),
+              bi(
+                'Logo resmi Smart Tech baru berhasil diterapkan.',
+                'The new official Smart Tech logo has been applied.'
+              )
+            );
           }}
           onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
           onNavigate={navigate}
@@ -1632,7 +1732,7 @@ export const App: React.FC = () => {
       // Fallback for any unknown /admin/* route -> Overview Control Center
       adminView = 'overview';
       requiredPerm = 'command.overview';
-      breadcrumbs.push({ label: 'Overview', path: '/admin/dashboard' });
+      breadcrumbs.push({ label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' });
       subContent = (
         <DashboardView
           initialTab="summary"
@@ -1649,18 +1749,22 @@ export const App: React.FC = () => {
             <ShieldAlert className="w-6 h-6" aria-hidden="true" />
           </div>
           <h2 className="font-heading font-extrabold text-lg text-[#171E24]">
-            Akses Ditolak (403)
+            {bi('Akses Ditolak (403)', 'Access Denied (403)')}
           </h2>
           <p className="text-xs sm:text-sm text-slate-600 leading-relaxed">
-            Role akun Anda (<code className="font-mono font-bold">{adminUser.role}</code>) tidak memiliki izin{' '}
-            <code className="font-mono font-bold">{requiredPerm}</code> untuk membuka halaman ini.
+            {bi(
+              'Peran akun Anda tidak memiliki izin yang diperlukan untuk membuka halaman ini:',
+              'Your account role does not have the required permission to view this page:'
+            )}{' '}
+            <code className="font-mono font-bold">{adminUser.role}</code> /{' '}
+            <code className="font-mono font-bold">{requiredPerm}</code>.
           </p>
           <button
             type="button"
             onClick={() => navigate('/admin/dashboard')}
             className="min-h-[40px] px-5 py-2 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
           >
-            Kembali ke Control Center
+            {bi('Kembali ke Control Center', 'Return to Control Center')}
           </button>
         </div>
       );
@@ -1706,8 +1810,8 @@ export const App: React.FC = () => {
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-4">
             <PageBreadcrumb
               items={[
-                { label: 'Home', href: '/' },
-                { label: 'Portfolio' },
+                { label: t.nav_home, href: '/' },
+                { label: t.nav_portfolio },
               ]}
               onNavigate={navigate}
             />
@@ -1722,13 +1826,16 @@ export const App: React.FC = () => {
             <div className="bg-navy rounded-3xl p-8 sm:p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
               <div>
                 <span className="font-mono text-xs uppercase tracking-wider text-blue-soft font-semibold block mb-1">
-                  Arsitektur Siap Kustom
+                  {bi('Arsitektur Siap Kustom', 'Custom-Ready Architecture')}
                 </span>
                 <h3 className="font-heading font-bold text-2xl sm:text-3xl text-white">
-                  Tertarik Membangun Sistem Serupa?
+                  {bi('Tertarik Membangun Sistem Serupa?', 'Interested in Building a Similar System?')}
                 </h3>
                 <p className="text-slate-300 text-sm mt-1 max-w-xl">
-                  Diskusikan kebutuhan sistem digital bisnis Anda bersama Technical Lead Smart Tech. Kami siapkan estimasi arsitektur, timeline, dan transparansi ruang lingkup.
+                  {bi(
+                    'Diskusikan kebutuhan sistem digital bisnis Anda bersama Technical Lead Smart Tech. Kami siapkan estimasi arsitektur, jadwal pengerjaan, dan transparansi ruang lingkup.',
+                    'Discuss your business digital requirements with our Technical Lead. We provide clear architecture planning, delivery timelines, and transparent project scope.'
+                  )}
                 </p>
               </div>
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
@@ -1740,7 +1847,7 @@ export const App: React.FC = () => {
                   }}
                   className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm px-5 py-3.5 rounded-xl transition-all shrink-0 cursor-pointer"
                 >
-                  <span>Lihat Demo Interaktif</span>
+                  <span>{bi('Lihat Demo Interaktif', 'Explore Interactive Demos')}</span>
                 </a>
                 <a
                   href="/konsultasi"
@@ -1751,12 +1858,17 @@ export const App: React.FC = () => {
                     setPrefillRequestType('Konsultasi Proyek');
                     setPrefillLeadSource('Portfolio');
                     setPrefillInterestSource('Portfolio Smart Tech');
-                    setPrefillMessage('Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portfolio Smart Tech.');
+                    setPrefillMessage(
+                      bi(
+                        'Tertarik mendiskusikan implementasi sistem serupa dengan arsitektur portofolio Smart Tech.',
+                        'Interested in discussing a custom system similar to Smart Tech portfolio architectures.'
+                      )
+                    );
                     navigate('/konsultasi');
                   }}
                   className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
                 >
-                  <span>Diskusikan Kebutuhan Anda</span>
+                  <span>{bi('Diskusikan Kebutuhan Anda', 'Discuss Your Requirements')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </a>
               </div>
@@ -1776,7 +1888,12 @@ export const App: React.FC = () => {
             setPrefillRequestType('Konsultasi Proyek');
             setPrefillLeadSource('Portfolio');
             setPrefillInterestSource(label);
-            setPrefillMessage(`Tertarik mendiskusikan implementasi sistem serupa dengan ${label}.`);
+            setPrefillMessage(
+              bi(
+                `Tertarik mendiskusikan implementasi sistem serupa dengan ${label}.`,
+                `Interested in discussing a similar system implementation to ${label}.`
+              )
+            );
             navigate('/konsultasi');
           }}
         />
@@ -1817,7 +1934,10 @@ export const App: React.FC = () => {
               setPrefillLeadSource('Consultation');
               setPrefillInterestSource(interestContext);
               setPrefillMessage(
-                'Saya ingin berdiskusi dengan tim Smart Tech Digital Indonesia mengenai kebutuhan solusi digital bisnis kami.'
+                bi(
+                  'Saya ingin berdiskusi dengan tim Smart Tech Digital Indonesia mengenai kebutuhan solusi digital bisnis kami.',
+                  'I would like to discuss our business digital solution needs with the Smart Tech Digital Indonesia team.'
+                )
               );
               navigate('/konsultasi');
             }}
@@ -2001,8 +2121,8 @@ export const App: React.FC = () => {
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pb-4">
             <PageBreadcrumb
               items={[
-                { label: 'Home', href: '/' },
-                { label: 'Consultation' },
+                { label: t.nav_home, href: '/' },
+                { label: t.nav_consultation },
               ]}
               onNavigate={navigate}
             />
@@ -2044,7 +2164,10 @@ export const App: React.FC = () => {
     setPrefillLeadSource('Demo Showcase');
     setPrefillInterestSource(demoInterestLabel);
     setPrefillMessage(
-      `Tertarik mengembangkan website bisnis seperti Demo #${String(demo.demoNumber).padStart(2, '0')}: ${demo.categoryTitle} (${demo.businessName}).`
+      bi(
+        `Tertarik mengembangkan website bisnis seperti Demo #${String(demo.demoNumber).padStart(2, '0')}: ${demo.categoryTitle} (${demo.businessName}).`,
+        `Interested in developing a business website like Demo #${String(demo.demoNumber).padStart(2, '0')}: ${demo.categoryTitle} (${demo.businessName}).`
+      )
     );
     navigate('/konsultasi');
   };
@@ -2057,7 +2180,10 @@ export const App: React.FC = () => {
     setPrefillLeadSource('Demo Showcase');
     setPrefillInterestSource('Permintaan Demo Khusus — Demo Showcase');
     setPrefillMessage(
-      'Saya ingin meminta demo website khusus yang disesuaikan dengan alur bisnis kami.'
+      bi(
+        'Saya ingin meminta demo website khusus yang disesuaikan dengan alur bisnis kami.',
+        'I would like to request a custom website demo tailored to our business workflows.'
+      )
     );
     navigate('/konsultasi');
   };
@@ -2073,7 +2199,10 @@ export const App: React.FC = () => {
     setPrefillLeadSource('Demo Showcase');
     setPrefillInterestSource(`Demo Aplikasi: ${app.name}`);
     setPrefillMessage(
-      `Tertarik mengembangkan aplikasi mobile seperti ${app.name} (${app.subtitle}).`
+      bi(
+        `Tertarik mengembangkan aplikasi mobile seperti ${app.name} (${app.subtitle}).`,
+        `Interested in developing a mobile application like ${app.name} (${app.subtitle}).`
+      )
     );
     navigate('/konsultasi');
   };
@@ -2189,10 +2318,13 @@ export const App: React.FC = () => {
             Error 404
           </p>
           <h1 className="type-display text-navy">
-            Halaman Tidak Ditemukan
+            {bi('Halaman Tidak Ditemukan', 'Page Not Found')}
           </h1>
           <p className="text-sm sm:text-base text-neutral-muted leading-relaxed">
-            Alamat halaman yang Anda buka tidak tersedia atau telah dipindahkan. Anda dapat kembali ke beranda atau menjelajahi layanan Smart Tech Digital Indonesia di bawah ini.
+            {bi(
+              'Alamat halaman yang Anda buka tidak tersedia atau telah dipindahkan. Anda dapat kembali ke beranda atau menjelajahi layanan Smart Tech Digital Indonesia di bawah ini.',
+              'The page you requested is unavailable or has been moved. You can return to the homepage or explore Smart Tech Digital Indonesia services below.'
+            )}
           </p>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
             <a
@@ -2204,7 +2336,7 @@ export const App: React.FC = () => {
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-blue hover:bg-blue-hover text-white text-sm font-semibold transition-colors"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kembali ke Beranda</span>
+              <span>{bi('Kembali ke Beranda', 'Back to Home')}</span>
             </a>
             <a
               href="/services/website-development"
@@ -2214,7 +2346,7 @@ export const App: React.FC = () => {
               }}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-ice hover:bg-slate-100 border border-neutral-border text-navy text-sm font-semibold transition-colors"
             >
-              <span>Lihat Layanan</span>
+              <span>{bi('Lihat Layanan', 'View Services')}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
             </a>
             <a
@@ -2225,7 +2357,7 @@ export const App: React.FC = () => {
               }}
               className="min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-ice hover:bg-slate-100 border border-neutral-border text-navy text-sm font-semibold transition-colors"
             >
-              <span>Konsultasi</span>
+              <span>{t.nav_consultation}</span>
             </a>
           </div>
         </div>
@@ -2236,3 +2368,9 @@ export const App: React.FC = () => {
     </div>
   );
 };
+
+export const App: React.FC = () => (
+  <LanguageProvider>
+    <AppContent />
+  </LanguageProvider>
+);

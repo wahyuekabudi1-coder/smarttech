@@ -7,6 +7,8 @@ import {
   normalizeAdminRole,
   type AdminUserInfo,
 } from '../../lib/adminAuthClient';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface BreadcrumbItem {
@@ -94,6 +96,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   onExitImpersonation,
   children,
 }) => {
+  const { bi, lang, translateRole } = useLanguage();
   const [sidebarOpen, setSidebarOpen] = useState(false);
   const [notifDropdownOpen, setNotifDropdownOpen] = useState(false);
   const [confirmLockoutOpen, setConfirmLockoutOpen] = useState(false);
@@ -101,6 +104,33 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
 
   const normalizedRole = normalizeAdminRole(adminUser?.role);
   const superAdmin = isSuperAdminUser(adminUser);
+
+  const navLabelMapId: Record<AdminPrimarySection, string> = {
+    overview: 'Ringkasan',
+    'crm-leads': 'CRM & Prospek',
+    'leads-sales': 'Prospek & Penjualan',
+    projects: 'Proyek',
+    finance: 'Keuangan',
+    'website-demo': 'Website & Demo',
+    marketing: 'Pemasaran & Referral',
+    settings: 'Pengaturan',
+    'clients-command': 'Manajemen Klien',
+    'project-monitor': 'Pemantauan Proyek',
+    'support-center': 'Layanan Bantuan',
+    'team-management': 'Manajemen Tim',
+    'activity-monitor': 'Pemantauan Aktivitas',
+    'notification-center': 'Notifikasi & Peringatan',
+    'system-health': 'Kesehatan Sistem',
+    'users-roles': 'Pengguna & Hak Akses',
+    'audit-logs': 'Log Audit',
+  };
+
+  const navLabelMapEn: Partial<Record<AdminPrimarySection, string>> = {
+    'notification-center': 'Alerts & Notifications',
+  };
+
+  const getLocalizedNavLabel = (id: AdminPrimarySection, fallbackEn: string) =>
+    lang === 'id' ? navLabelMapId[id] || fallbackEn : navLabelMapEn[id] || fallbackEn;
 
   // Close mobile drawer or Lockout confirmation on Escape
   useEffect(() => {
@@ -301,7 +331,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               Smart Tech
             </span>
             <span className="text-[11px] text-[#93C5FD] font-semibold block truncate">
-              {superAdmin ? 'Central Command' : 'Control Center'}
+              {superAdmin
+                ? bi('Pusat Komando', 'Central Command')
+                : bi('Pusat Kendali', 'Control Center')}
             </span>
           </div>
         </button>
@@ -310,7 +342,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <button
             type="button"
             onClick={() => setSidebarOpen(false)}
-            aria-label="Tutup navigasi admin"
+            aria-label={bi('Tutup navigasi admin', 'Close admin navigation')}
             className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg text-slate-300 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
           >
             <X className="w-5 h-5" aria-hidden="true" />
@@ -319,10 +351,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </div>
 
       {/* Scrollable Navigation */}
-      <nav aria-label="Menu Utama Admin" className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+      <nav aria-label={bi('Menu Utama Admin', 'Admin Main Menu')} className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
         <div className="space-y-1">
           <div className="px-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-            Workspace Utama
+            {bi('Ruang Kerja Utama', 'Main Workspace')}
           </div>
           {visiblePrimaryItems.map((item) => {
             const isActive = currentView === item.id;
@@ -350,7 +382,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   >
                     {item.icon}
                   </span>
-                  <span className="truncate whitespace-nowrap">{item.label}</span>
+                  <span className="truncate whitespace-nowrap">
+                    {getLocalizedNavLabel(item.id, item.label)}
+                  </span>
                 </span>
                 {item.counter && item.counter > 0 ? (
                   <span
@@ -370,7 +404,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <div className="space-y-1 pt-2 border-t border-white/10">
             <div className="px-3 pb-1 flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#93C5FD]">
               <Shield className="w-3 h-3 shrink-0" />
-              <span>Central Command</span>
+              <span>{bi('Pusat Komando', 'Central Command')}</span>
             </div>
             {visibleCommandItems.map((item) => {
               const isActive = currentView === item.id;
@@ -398,7 +432,9 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     >
                       {item.icon}
                     </span>
-                    <span className="truncate whitespace-nowrap">{item.label}</span>
+                    <span className="truncate whitespace-nowrap">
+                      {getLocalizedNavLabel(item.id, item.label)}
+                    </span>
                   </span>
                 </button>
               );
@@ -420,7 +456,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <span className="material-symbols-outlined text-base text-slate-400" aria-hidden="true">
             lock_open
           </span>
-          <span className="truncate">Client Portal</span>
+          <span className="truncate">{bi('Portal Klien', 'Client Portal')}</span>
         </button>
         <button
           type="button"
@@ -433,7 +469,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           <span className="material-symbols-outlined text-base text-slate-400" aria-hidden="true">
             open_in_new
           </span>
-          <span className="truncate">Website Publik</span>
+          <span className="truncate">{bi('Website Publik', 'Public Website')}</span>
         </button>
 
         <div className="pt-2 mt-1 border-t border-white/10 flex items-center justify-between gap-2 px-2">
@@ -448,7 +484,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 </p>
               </div>
               <p className="text-[10px] font-mono text-[#93C5FD] truncate">
-                {normalizedRole}
+                {translateRole(normalizedRole)}
               </p>
             </div>
           </div>
@@ -460,8 +496,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   setSidebarOpen(false);
                   setConfirmLockoutOpen(true);
                 }}
-                title="Lockout — Kunci Dashboard Admin"
-                aria-label="Lockout Dashboard Admin"
+                title={bi('Kunci Dashboard Admin', 'Lockout — Lock Admin Dashboard')}
+                aria-label={bi('Kunci Dashboard Admin', 'Lockout Admin Dashboard')}
                 className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-amber-300 hover:text-amber-200 hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <span className="material-symbols-outlined text-lg">lock</span>
@@ -471,8 +507,8 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <button
                 type="button"
                 onClick={onLogout}
-                title="Keluar dari Admin"
-                aria-label="Keluar dari Admin"
+                title={bi('Keluar dari Admin', 'Sign Out from Admin')}
+                aria-label={bi('Keluar dari Admin', 'Sign Out from Admin')}
                 className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 transition-colors cursor-pointer shrink-0"
               >
                 <span className="material-symbols-outlined text-lg">logout</span>
@@ -505,14 +541,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               Smart Tech
             </span>
             <span className="text-[11px] text-slate-400 block truncate">
-              {breadcrumbs[breadcrumbs.length - 1]?.label || 'Overview'}
+              {breadcrumbs[breadcrumbs.length - 1]?.label || bi('Ringkasan', 'Overview')}
             </span>
           </div>
         </div>
         <button
           type="button"
           onClick={() => setSidebarOpen((prev) => !prev)}
-          aria-label={sidebarOpen ? 'Tutup menu admin' : 'Buka menu admin'}
+          aria-label={
+            sidebarOpen
+              ? bi('Tutup menu admin', 'Close admin menu')
+              : bi('Buka menu admin', 'Open admin menu')
+          }
           aria-expanded={sidebarOpen}
           className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg bg-white/10 hover:bg-white/20 text-white cursor-pointer shrink-0"
         >
@@ -551,7 +591,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             <span className="inline-flex items-center gap-2">
               <Eye className="w-4 h-4 shrink-0" />
               <span>
-                Sesi <strong>View as Client</strong> aktif untuk{' '}
+                {bi('Sesi Lihat sebagai Klien aktif untuk', 'Active View as Client session for')}{' '}
                 <strong>{activeImpersonation.clientCompany || activeImpersonation.clientName}</strong>
               </span>
             </span>
@@ -561,7 +601,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 onClick={() => onNavigate('/portal')}
                 className="px-2.5 py-1 rounded bg-[#0B1433] text-white text-[11px] font-semibold cursor-pointer"
               >
-                Buka Portal Klien
+                {bi('Buka Portal Klien', 'Open Client Portal')}
               </button>
               {onExitImpersonation && (
                 <button
@@ -569,7 +609,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onClick={onExitImpersonation}
                   className="px-2.5 py-1 rounded bg-white/80 hover:bg-white text-[#0B1433] text-[11px] font-bold cursor-pointer"
                 >
-                  Exit View Mode
+                  {bi('Keluar Mode', 'Exit View Mode')}
                 </button>
               )}
             </div>
@@ -605,13 +645,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           </nav>
 
           <div className="flex items-center gap-2 shrink-0">
+            <LanguageSwitcher variant="light" size="sm" />
+
             {/* Notification Center Bell */}
             <div className="relative">
               <button
                 type="button"
                 onClick={() => setNotifDropdownOpen((prev) => !prev)}
                 className="relative inline-flex items-center justify-center min-w-[44px] min-h-[44px] rounded-lg border border-slate-200 bg-white hover:bg-[#F0F7FF] text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer"
-                aria-label="Notification Center"
+                aria-label={bi('Pusat Notifikasi', 'Notification Center')}
                 aria-expanded={notifDropdownOpen}
               >
                 <span className="material-symbols-outlined text-xl block">notifications</span>
@@ -633,10 +675,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-[#F0F7FF]/60">
                       <div>
                         <h4 className="font-heading font-bold text-xs text-[#171E24]">
-                          Notification Center
+                          {bi('Pusat Notifikasi', 'Notification Center')}
                         </h4>
                         <span className="text-[11px] text-slate-500 tabular-nums">
-                          {unreadCount} belum dibaca
+                          {unreadCount} {bi('belum dibaca', 'unread')}
                         </span>
                       </div>
                       <div className="flex items-center gap-2">
@@ -646,7 +688,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                             onClick={() => onMarkAllRead()}
                             className="text-[11px] font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
                           >
-                            Tandai dibaca
+                            {bi('Tandai dibaca', 'Mark all read')}
                           </button>
                         )}
                         <button
@@ -657,7 +699,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           }}
                           className="text-[11px] font-semibold text-[#172554] hover:underline cursor-pointer whitespace-nowrap"
                         >
-                          Semua
+                          {bi('Semua', 'View All')}
                         </button>
                       </div>
                     </div>
@@ -665,7 +707,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
                         <div className="p-6 text-center text-xs text-slate-500">
-                          Tidak ada notifikasi baru.
+                          {bi('Tidak ada notifikasi baru.', 'No new notifications.')}
                         </div>
                       ) : (
                         notifications.slice(0, 15).map((n) => {
@@ -680,7 +722,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           const isDemoAlert =
                             isExpiring || isExpired || isDemoAccessed || isApprovalAlert;
                           const expLabel = n.expiresAt
-                            ? new Intl.DateTimeFormat('id-ID', {
+                            ? new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-US', {
                                 timeZone: 'Asia/Jakarta',
                                 day: '2-digit',
                                 month: 'short',
@@ -702,11 +744,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                   {n.title}
                                 </span>
                                 <span className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0">
-                                  {new Date(n.createdAt).toLocaleTimeString('id-ID', {
-                                    timeZone: 'Asia/Jakarta',
-                                    hour: '2-digit',
-                                    minute: '2-digit',
-                                  })}
+                                  {new Date(n.createdAt).toLocaleTimeString(
+                                    lang === 'id' ? 'id-ID' : 'en-US',
+                                    {
+                                      timeZone: 'Asia/Jakarta',
+                                      hour: '2-digit',
+                                      minute: '2-digit',
+                                    }
+                                  )}
                                 </span>
                               </div>
                               <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
@@ -726,7 +771,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                           : 'text-amber-700 font-semibold'
                                       }
                                     >
-                                      Exp: {expLabel}
+                                      {bi('Berakhir:', 'Exp:')} {expLabel}
                                     </span>
                                   )}
                                 </div>
@@ -761,10 +806,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                                   }`}
                                 >
                                   {isPendingApproval
-                                    ? 'Review Demo Request'
+                                    ? bi('Tinjau Pengajuan Demo', 'Review Demo Request')
                                     : isExpiring || isExpired
-                                    ? 'Follow Up'
-                                    : 'Lihat Detail'}
+                                    ? bi('Tindak Lanjuti', 'Follow Up')
+                                    : bi('Lihat Detail', 'View Details')}
                                 </button>
                                 {isDemoAlert && n.whatsapp && (
                                   <a
@@ -793,14 +838,14 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               <button
                 type="button"
                 onClick={() => setConfirmLockoutOpen(true)}
-                aria-label="Lockout"
+                aria-label={bi('Kunci Sesi', 'Lockout')}
                 data-testid="admin-lockout-btn"
                 className="inline-flex items-center justify-center gap-1.5 min-h-[44px] border border-amber-200 bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-semibold px-3 py-2 rounded-lg transition-colors cursor-pointer whitespace-nowrap shrink-0"
               >
                 <span className="material-symbols-outlined text-base" aria-hidden="true">
                   lock
                 </span>
-                <span className="hidden sm:inline">Lockout</span>
+                <span className="hidden sm:inline">{bi('Kunci', 'Lockout')}</span>
               </button>
             )}
 
@@ -813,7 +858,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 <span className="material-symbols-outlined text-base" aria-hidden="true">
                   person_add
                 </span>
-                <span className="hidden sm:inline">Lead Baru</span>
+                <span className="hidden sm:inline">{bi('Prospek Baru', 'New Lead')}</span>
               </button>
             )}
           </div>
@@ -842,13 +887,19 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     id="lockout-dialog-title"
                     className="font-heading font-bold text-base text-[#171E24]"
                   >
-                    Lockout Dashboard Admin
+                    {bi('Kunci Dashboard Admin', 'Lockout Admin Dashboard')}
                   </h3>
                   <p className="text-sm font-medium text-[#171E24]">
-                    Apakah Anda yakin ingin mengunci Dashboard Admin?
+                    {bi(
+                      'Apakah Anda yakin ingin mengunci Dashboard Admin?',
+                      'Are you sure you want to lock the Admin Dashboard?'
+                    )}
                   </p>
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    Sesi administrator aktif akan diakhiri dan Anda harus memasukkan kembali email serta password untuk membuka dashboard.
+                    {bi(
+                      'Sesi administrator aktif akan diakhiri dan Anda harus memasukkan kembali email serta kata sandi untuk membuka dashboard.',
+                      'Your active administrator session will end and you will need to re-enter your email and password to unlock the dashboard.'
+                    )}
                   </p>
                 </div>
               </div>
@@ -860,7 +911,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   onClick={() => setConfirmLockoutOpen(false)}
                   className="min-h-[42px] px-4 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-colors cursor-pointer disabled:opacity-50"
                 >
-                  Batal
+                  {bi('Batal', 'Cancel')}
                 </button>
                 <button
                   type="button"
@@ -871,7 +922,11 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                   <span className="material-symbols-outlined text-base">
                     {lockoutSubmitting ? 'progress_activity' : 'lock'}
                   </span>
-                  <span>{lockoutSubmitting ? 'Mengunci...' : 'Ya, Kunci Dashboard'}</span>
+                  <span>
+                    {lockoutSubmitting
+                      ? bi('Mengunci...', 'Locking...')
+                      : bi('Ya, Kunci Dashboard', 'Yes, Lock Dashboard')}
+                  </span>
                 </button>
               </div>
             </div>

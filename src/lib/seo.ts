@@ -213,11 +213,14 @@ function buildServiceOffersSchema(
   };
 }
 
-export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
+export function getRouteSeoMetadata(rawPath: string, lang: 'id' | 'en' = 'id'): RouteSeoMetadata {
   const clean = normalizePathname(rawPath);
+  const isEn = lang === 'en';
 
   if (isPrivateOrGatedRoute(clean)) {
-    let privateTitle = `Akses Terbatas | ${BRAND_NAME}`;
+    let privateTitle = isEn
+      ? `Restricted Access | ${BRAND_NAME}`
+      : `Akses Terbatas | ${BRAND_NAME}`;
     if (clean.startsWith('/admin')) {
       privateTitle = `Admin Portal | ${BRAND_NAME}`;
     } else if (clean.startsWith('/portal')) {
@@ -227,16 +230,22 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     } else if (clean.startsWith('/elane-boutique')) {
       privateTitle = `ÉLANE BOUTIQUE Demo | ${BRAND_NAME}`;
     } else if (clean.startsWith('/app-demo')) {
-      privateTitle = `Demo Aplikasi Mobile | ${BRAND_NAME}`;
+      privateTitle = isEn
+        ? `Mobile App Demo | ${BRAND_NAME}`
+        : `Demo Aplikasi Mobile | ${BRAND_NAME}`;
     } else if (clean.startsWith('/demo')) {
-      privateTitle = `Demo Website Bisnis | ${BRAND_NAME}`;
+      privateTitle = isEn
+        ? `Business Website Demo | ${BRAND_NAME}`
+        : `Demo Website Bisnis | ${BRAND_NAME}`;
     }
 
     return {
       canonicalPath: clean,
       canonicalUrl: buildCanonicalUrl(clean),
       title: privateTitle,
-      description: `Halaman portal dan preview demo privat milik ${BRAND_NAME}.`,
+      description: isEn
+        ? `Private portal and interactive demo preview by ${BRAND_NAME}.`
+        : `Halaman portal dan preview demo privat milik ${BRAND_NAME}.`,
       robots: 'noindex, nofollow',
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -252,8 +261,12 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     return {
       canonicalPath: clean,
       canonicalUrl: buildCanonicalUrl(clean),
-      title: `Halaman Tidak Ditemukan (404) | ${BRAND_NAME}`,
-      description: `Halaman yang Anda cari tidak tersedia di situs resmi ${BRAND_NAME}.`,
+      title: isEn
+        ? `Page Not Found (404) | ${BRAND_NAME}`
+        : `Halaman Tidak Ditemukan (404) | ${BRAND_NAME}`,
+      description: isEn
+        ? `The page you are looking for is not available on the official website of ${BRAND_NAME}.`
+        : `Halaman yang Anda cari tidak tersedia di situs resmi ${BRAND_NAME}.`,
       robots: 'noindex, nofollow',
       ogType: 'website',
       ogImage: DEFAULT_OG_IMAGE,
@@ -270,9 +283,12 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
 
   switch (canonicalPath) {
     case '/': {
-      const title = `${BRAND_NAME} — Jasa Website, Aplikasi & IT Solutions`;
-      const description =
-        'Smart Tech Digital Indonesia menyediakan jasa pembuatan website profesional, custom software development, aplikasi mobile Android & iOS, dan digital marketing.';
+      const title = isEn
+        ? `${BRAND_NAME} — Website, Mobile App & IT Solutions`
+        : `${BRAND_NAME} — Jasa Website, Aplikasi & IT Solutions`;
+      const description = isEn
+        ? 'Smart Tech Digital Indonesia provides professional website development, custom software development, Android & iOS mobile applications, and measurable digital marketing.'
+        : 'Smart Tech Digital Indonesia menyediakan jasa pembuatan website profesional, custom software development, aplikasi mobile Android & iOS, dan digital marketing.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -576,9 +592,12 @@ export function getRouteSeoMetadata(rawPath: string): RouteSeoMetadata {
     }
 
     case '/about': {
-      const title = `About Us — Software & IT Solutions | ${BRAND_NAME}`;
-      const description =
-        'Partner IT consulting dan custom software development di Indonesia untuk pembuatan website, web application, aplikasi mobile Android & iOS, dan digital marketing.';
+      const title = isEn
+        ? `About Us — Software & IT Solutions | ${BRAND_NAME}`
+        : `Tentang Kami — Solusi Software & IT | ${BRAND_NAME}`;
+      const description = isEn
+        ? 'Your IT consulting and custom software development partner in Indonesia for websites, web applications, Android & iOS mobile apps, and digital marketing.'
+        : 'Partner IT consulting dan custom software development di Indonesia untuk pembuatan website, web application, aplikasi mobile Android & iOS, dan digital marketing.';
       return {
         canonicalPath,
         canonicalUrl,
@@ -775,10 +794,14 @@ function upsertJsonLdScript(data: Record<string, unknown> | null): void {
   script.textContent = JSON.stringify(data);
 }
 
-export function applyRouteSeoToDocument(rawPath: string): RouteSeoMetadata {
-  const seo = getRouteSeoMetadata(rawPath);
+export function applyRouteSeoToDocument(
+  rawPath: string,
+  lang: 'id' | 'en' = 'id'
+): RouteSeoMetadata {
+  const seo = getRouteSeoMetadata(rawPath, lang);
   if (typeof document === 'undefined') return seo;
 
+  document.documentElement.lang = lang;
   document.title = seo.title;
   upsertMetaTag('name', 'description', seo.description);
   upsertMetaTag('name', 'robots', seo.robots);
@@ -786,7 +809,7 @@ export function applyRouteSeoToDocument(rawPath: string): RouteSeoMetadata {
 
   upsertMetaTag('property', 'og:type', seo.ogType);
   upsertMetaTag('property', 'og:site_name', BRAND_NAME);
-  upsertMetaTag('property', 'og:locale', 'id_ID');
+  upsertMetaTag('property', 'og:locale', lang === 'en' ? 'en_US' : 'id_ID');
   upsertMetaTag('property', 'og:title', seo.title);
   upsertMetaTag('property', 'og:description', seo.description);
   upsertMetaTag('property', 'og:url', seo.canonicalUrl);

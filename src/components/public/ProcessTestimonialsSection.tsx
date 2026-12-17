@@ -10,9 +10,11 @@ interface VerifiedTestimonial {
   id: string;
   clientName: string;
   role: string;
+  roleEn: string;
   company: string;
   project: string;
   quote: string;
+  quoteEn: string;
 }
 
 const VERIFIED_TESTIMONIALS: VerifiedTestimonial[] = [
@@ -20,55 +22,73 @@ const VERIFIED_TESTIMONIALS: VerifiedTestimonial[] = [
     id: 'TST-01',
     clientName: 'Budi Santoso',
     role: 'Managing Director',
+    roleEn: 'Managing Director',
     company: 'PT Nusantara Retailindo',
     project: 'OmniCommerce Headless Platform',
     quote:
       'Arsitektur headless dan performa sub-detik terbukti tangguh melayani transaksi retail harian kami. Waktu muat katalog belanja terpangkas signifikan di perangkat mobile.',
+    quoteEn:
+      'The headless architecture and sub-second performance reliably handle our daily retail transactions. Catalog load times dropped significantly on mobile devices.',
   },
   {
     id: 'TST-02',
     clientName: 'Siti Rahmawati',
     role: 'Operations Director',
+    roleEn: 'Operations Director',
     company: 'Karya Creative Agency',
     project: 'Custom SaaS & Asset Approval',
     quote:
       'Sistem approval aset kustom mempercepat alur kerja revisi tim desainer dan klien eksternal. Struktur hak akses RBAC dan notifikasi otomatis berjalan rapi.',
+    quoteEn:
+      'The custom asset approval system accelerated revision workflows between our design team and external clients. Role-based permissions and automated notifications run seamlessly.',
   },
   {
     id: 'TST-03',
     clientName: 'dr. Hendra Gunawan',
     role: 'Direktur Medis',
+    roleEn: 'Medical Director',
     company: 'PT Medika Inovasi Digital',
     project: 'HealthFlow Clinic Platform',
     quote:
       'Keamanan data rekam medis terenkripsi dan integrasi antrean poli klinik berjalan sesuai regulasi. Mengeliminasi antrean fisik dan mempermudah reservasi pasien.',
+    quoteEn:
+      'Encrypted medical record security and clinic queue integration operate in full regulatory compliance, eliminating physical wait lines and simplifying patient reservations.',
   },
   {
     id: 'TST-04',
     clientName: 'Dewi Lestari',
     role: 'Head of Logistics',
+    roleEn: 'Head of Logistics',
     company: 'PT Logix Global Solusindo',
     project: 'Logix ERP Core',
     quote:
       'Sinkronisasi mutasi barang multi-gudang secara realtime memangkas waktu rekonsiliasi stok harian dari 4 jam menjadi hanya 15 menit dengan akurasi tinggi.',
+    quoteEn:
+      'Real-time multi-warehouse stock synchronization cut our daily inventory reconciliation time from 4 hours down to just 15 minutes with high accuracy.',
   },
   {
     id: 'TST-05',
     clientName: 'Hendra Wijaya',
     role: 'Technical Lead',
+    roleEn: 'Technical Lead',
     company: 'PT FinTekno Pratama',
     project: 'FinPay Gateway Portal',
     quote:
       'Dashboard verifikasi kriptografis HMAC webhook dan rekonsiliasi status transaksi perbankan bekerja presisi tanpa kendala kegagalan mutasi ganda.',
+    quoteEn:
+      'The cryptographic HMAC webhook verification dashboard and banking transaction reconciliation run accurately without duplicate settlement issues.',
   },
   {
     id: 'TST-06',
     clientName: 'Ahmad Fauzi',
     role: 'Head of Operations',
+    roleEn: 'Head of Operations',
     company: 'PT Mega Solusi',
     project: 'Multi-Branch Inventory System',
     quote:
       'Sistem pencatatan persediaan multi-cabang terintegrasi langsung dengan operasional tim gudang lapangan, transparan dari approval hingga serah terima.',
+    quoteEn:
+      'Our multi-branch inventory tracking integrates directly with field warehouse operations, delivering full transparency from approval through handover.',
   },
 ];
 
@@ -84,22 +104,22 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
     ? [
         {
           number: '01',
-          title: 'Consultation',
+          title: 'Konsultasi',
           desc: 'Diskusi tujuan bisnis, pemetaan kebutuhan fitur, serta penyusunan ruang lingkup proyek yang transparan.',
         },
         {
           number: '02',
-          title: 'Planning & Design',
+          title: 'Perencanaan & Desain',
           desc: 'Merancang arsitektur informasi, tampilan antarmuka modern, dan alur pengguna sebelum tahap pengkodean.',
         },
         {
           number: '03',
-          title: 'Development & Testing',
+          title: 'Pengembangan & Pengujian',
           desc: 'Membangun sistem modular yang cepat dan aman disertai pengujian kualitas menyeluruh di berbagai perangkat.',
         },
         {
           number: '04',
-          title: 'Launch & Support',
+          title: 'Peluncuran & Dukungan',
           desc: 'Deploy ke domain produksi, serah terima penuh hak milik kode, serta pendampingan teknis sesuai paket.',
         },
       ]
@@ -223,7 +243,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                 onClick={() =>
                   setPageIndex((prev) => (prev - 1 + totalPages) % totalPages)
                 }
-                aria-label="Testimoni sebelumnya"
+                aria-label={isId ? 'Testimoni sebelumnya' : 'Previous testimonials'}
                 className="w-11 h-11 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronLeft className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -231,7 +251,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
               <button
                 type="button"
                 onClick={() => setPageIndex((prev) => (prev + 1) % totalPages)}
-                aria-label="Testimoni berikutnya"
+                aria-label={isId ? 'Testimoni berikutnya' : 'Next testimonials'}
                 className="w-11 h-11 rounded-lg border border-neutral-border bg-white hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors cursor-pointer"
               >
                 <ChevronRight className="w-5 h-5 shrink-0" aria-hidden="true" />
@@ -247,7 +267,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                 className="rounded-xl bg-ice/60 border border-neutral-border p-6 flex flex-col justify-between gap-5"
               >
                 <p className="text-navy text-sm sm:text-[15px] leading-relaxed">
-                  “{item.quote}”
+                  “{isId ? item.quote : item.quoteEn}”
                 </p>
 
                 <footer className="pt-4 border-t border-neutral-border/80 flex items-center justify-between gap-3">
@@ -256,7 +276,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                       {item.clientName}
                     </div>
                     <div className="text-xs text-neutral-muted truncate">
-                      {item.role} · {item.company}
+                      {isId ? item.role : item.roleEn} · {item.company}
                     </div>
                   </div>
                   <span className="font-mono text-[11px] text-neutral-muted shrink-0 hidden sm:inline">
@@ -274,7 +294,7 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
                 key={idx}
                 type="button"
                 onClick={() => setPageIndex(idx)}
-                aria-label={`Halaman testimoni ${idx + 1}`}
+                aria-label={isId ? `Halaman testimoni ${idx + 1}` : `Testimonials page ${idx + 1}`}
                 className={`h-1.5 rounded-full transition-all duration-200 cursor-pointer ${
                   safePageIndex === idx ? 'w-6 bg-blue' : 'w-1.5 bg-slate-300 hover:bg-slate-400'
                 }`}

@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
+import { useLanguage } from '../../i18n';
 
 interface PrivacyPolicyViewProps {
   onNavigate: (path: string) => void;
@@ -12,6 +14,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
   onNavigate,
   logoVersion = 1,
 }) => {
+  const { bi, isId } = useLanguage();
   const [email, setEmail] = useState('');
   const [whatsapp, setWhatsapp] = useState('');
   const [reason, setReason] = useState('');
@@ -26,7 +29,12 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
 
     const cleanEmail = email.trim();
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(cleanEmail)) {
-      setErrorMsg('Please enter a valid email address so we can locate and verify your record.');
+      setErrorMsg(
+        bi(
+          'Masukkan alamat email yang valid agar kami dapat menemukan dan memverifikasi data Anda.',
+          'Please enter a valid email address so we can locate and verify your record.'
+        )
+      );
       return;
     }
 
@@ -44,7 +52,13 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setErrorMsg(json.error || 'Unable to submit your request right now. Please try again.');
+        setErrorMsg(
+          json.error ||
+            bi(
+              'Tidak dapat mengirim permintaan saat ini. Silakan coba lagi.',
+              'Unable to submit your request right now. Please try again.'
+            )
+        );
       } else {
         setSubmittedRef(json.data?.id || 'DEL-REQ');
         setEmail('');
@@ -52,7 +66,12 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
         setReason('');
       }
     } catch {
-      setErrorMsg('Connection error. Please try submitting again.');
+      setErrorMsg(
+        bi(
+          'Terjadi gangguan koneksi. Silakan coba kirim ulang permintaan Anda.',
+          'Connection error. Please try submitting again.'
+        )
+      );
     } finally {
       setSubmitting(false);
     }
@@ -83,80 +102,101 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
                 Smart Tech Digital Indonesia
               </div>
               <div className="text-[11px] text-slate-500 hidden sm:block">
-                Privacy &amp; Data Protection
+                {bi('Privasi & Perlindungan Data', 'Privacy & Data Protection')}
               </div>
             </div>
           </button>
 
-          <button
-            type="button"
-            onClick={() => onNavigate('/')}
-            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] transition-colors shrink-0 cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span>Back</span>
-          </button>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <LanguageSwitcher variant="light" size="sm" />
+            <button
+              type="button"
+              onClick={() => onNavigate('/')}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] transition-colors shrink-0 cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span>{bi('Kembali', 'Back')}</span>
+            </button>
+          </div>
         </div>
       </header>
 
       <main className="max-w-5xl mx-auto px-4 sm:px-6 py-8 sm:py-12 space-y-6">
         <PageBreadcrumb
           items={[
-            { label: 'Home', href: '/' },
-            { label: 'Privacy Policy' },
+            { label: bi('Beranda', 'Home'), href: '/' },
+            { label: bi('Kebijakan Privasi', 'Privacy Policy') },
           ]}
           onNavigate={onNavigate}
         />
         <section className="bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-10">
           <div className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-[#2F70F2] mb-3">
             <span className="w-2 h-2 rounded-full bg-[#00D2D3]" />
-            Privacy Policy &amp; Data Governance
+            {bi('Kebijakan Privasi & Tata Kelola Data', 'Privacy Policy & Data Governance')}
           </div>
           <h1 className="text-2xl sm:text-3xl font-extrabold text-[#171E24] tracking-tight mb-4">
-            How Smart Tech Digital Indonesia Protects Your Information
+            {bi(
+              'Bagaimana Smart Tech Digital Indonesia Melindungi Informasi Anda',
+              'How Smart Tech Digital Indonesia Protects Your Information'
+            )}
           </h1>
           <p className="text-slate-600 leading-relaxed max-w-3xl mb-8">
-            Smart Tech Digital Indonesia respects your privacy and processes personal business contact details responsibly in accordance with Indonesian Personal Data Protection principles (UU PDP).
+            {bi(
+              'Smart Tech Digital Indonesia menghormati privasi Anda dan memproses data kontak bisnis secara bertanggung jawab sesuai prinsip Perlindungan Data Pribadi di Indonesia (UU PDP).',
+              'Smart Tech Digital Indonesia respects your privacy and processes personal business contact details responsibly in accordance with Indonesian Personal Data Protection principles (UU PDP).'
+            )}
           </p>
 
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="p-5 rounded-xl bg-[#F0F7FF]/70 border border-blue-100">
               <h2 className="text-base font-bold text-[#171E24] mb-2 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#2F70F2] text-xl">verified_user</span>
-                1. Purpose of Collection
+                {bi('1. Tujuan Pengumpulan Data', '1. Purpose of Collection')}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                When you register to explore an interactive website demo or request a consultation, we collect your name, business email, WhatsApp number, and business context solely to grant demo access and follow up on your digital project inquiry.
+                {bi(
+                  'Saat Anda mendaftar untuk mencoba demo website interaktif atau mengajukan konsultasi, kami mengumpulkan nama, email bisnis, nomor WhatsApp, dan konteks usaha Anda semata-mata untuk memberikan akses demo dan menindaklanjuti kebutuhan proyek digital Anda.',
+                  'When you register to explore an interactive website demo or request a consultation, we collect your name, business email, WhatsApp number, and business context solely to grant demo access and follow up on your digital project inquiry.'
+                )}
               </p>
             </div>
 
             <div className="p-5 rounded-xl bg-[#F0F7FF]/70 border border-blue-100">
               <h2 className="text-base font-bold text-[#171E24] mb-2 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#2F70F2] text-xl">shield_lock</span>
-                2. Data Minimization &amp; No Passwords
+                {bi('2. Minimalisasi Data & Tanpa Kata Sandi', '2. Data Minimization & No Passwords')}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                We only request essential business contact details. Visitors accessing demos are never asked to create passwords or connect personal Google/social accounts. Demo access sessions are protected using signed server-side tokens.
+                {bi(
+                  'Kami hanya meminta informasi kontak bisnis yang esensial. Pengunjung yang mengakses demo tidak pernah diminta membuat kata sandi atau menautkan akun Google/media sosial pribadi. Sesi akses demo dilindungi menggunakan token bertanda tangan sisi server.',
+                  'We only request essential business contact details. Visitors accessing demos are never asked to create passwords or connect personal Google/social accounts. Demo access sessions are protected using signed server-side tokens.'
+                )}
               </p>
             </div>
 
             <div className="p-5 rounded-xl bg-[#F0F7FF]/70 border border-blue-100">
               <h2 className="text-base font-bold text-[#171E24] mb-2 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#2F70F2] text-xl">lock</span>
-                3. Confidentiality &amp; No Third-Party Sale
+                {bi('3. Kerahasiaan & Tidak Dijual ke Pihak Ketiga', '3. Confidentiality & No Third-Party Sale')}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                Your contact information is stored securely within Smart Tech Digital Indonesia&apos;s internal CRM and is accessible only to authorized team members. We never sell, rent, or distribute your data to unrelated third parties without your explicit consent.
+                {bi(
+                  'Informasi kontak Anda disimpan dengan aman di dalam CRM internal Smart Tech Digital Indonesia dan hanya dapat diakses oleh tim yang berwenang. Kami tidak pernah menjual, menyewakan, atau membagikan data Anda kepada pihak ketiga yang tidak berkepentingan tanpa persetujuan eksplisit Anda.',
+                  "Your contact information is stored securely within Smart Tech Digital Indonesia's internal CRM and is accessible only to authorized team members. We never sell, rent, or distribute your data to unrelated third parties without your explicit consent."
+                )}
               </p>
             </div>
 
             <div className="p-5 rounded-xl bg-[#F0F7FF]/70 border border-blue-100">
               <h2 className="text-base font-bold text-[#171E24] mb-2 flex items-center gap-2">
                 <span className="material-symbols-outlined text-[#2F70F2] text-xl">delete_forever</span>
-                4. Your Rights &amp; Data Deletion
+                {bi('4. Hak Anda & Penghapusan Data', '4. Your Rights & Data Deletion')}
               </h2>
               <p className="text-sm text-slate-600 leading-relaxed">
-                You may request access, correction, withdrawal of communication consent, or complete deletion of your CRM record at any time using the Data Deletion Request form below or by emailing{' '}
+                {bi(
+                  'Anda dapat meminta akses, koreksi, pencabutan persetujuan komunikasi, atau penghapusan menyeluruh atas data CRM Anda kapan saja melalui formulir Permintaan Penghapusan Data di bawah ini atau melalui email ',
+                  'You may request access, correction, withdrawal of communication consent, or complete deletion of your CRM record at any time using the Data Deletion Request form below or by emailing '
+                )}
                 <a href="mailto:halo@smarttech.id" className="font-semibold text-[#171E24] hover:text-[#2F70F2] underline">halo@smarttech.id</a>.
               </p>
             </div>
@@ -169,10 +209,13 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
         >
           <div className="max-w-2xl">
             <h2 className="text-xl font-bold text-[#171E24] mb-2">
-              Request Personal Data Deletion
+              {bi('Ajukan Penghapusan Data Pribadi', 'Request Personal Data Deletion')}
             </h2>
             <p className="text-sm text-slate-600 mb-6">
-              Submit the email address (and optional WhatsApp number) you previously used on our website. Our team will verify and process your deletion request within 7 business days.
+              {bi(
+                'Masukkan alamat email (serta nomor WhatsApp opsional) yang sebelumnya Anda gunakan di website kami. Tim kami akan memverifikasi dan memproses permintaan penghapusan data Anda dalam 7 hari kerja.',
+                'Submit the email address (and optional WhatsApp number) you previously used on our website. Our team will verify and process your deletion request within 7 business days.'
+              )}
             </p>
 
             {submittedRef ? (
@@ -181,10 +224,15 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
                   <span className="material-symbols-outlined text-emerald-600 text-2xl">check_circle</span>
                   <div>
                     <div className="font-bold text-base mb-1">
-                      Deletion Request Recorded ({submittedRef})
+                      {isId
+                        ? `Permintaan Penghapusan Tercatat (${submittedRef})`
+                        : `Deletion Request Recorded (${submittedRef})`}
                     </div>
                     <p className="text-sm text-emerald-800 leading-relaxed">
-                      Thank you. Your data deletion request has been logged with Smart Tech Digital Indonesia&apos;s privacy team and will be processed promptly.
+                      {bi(
+                        'Terima kasih. Permintaan penghapusan data Anda telah dicatat oleh tim privasi Smart Tech Digital Indonesia dan akan segera diproses.',
+                        "Thank you. Your data deletion request has been logged with Smart Tech Digital Indonesia's privacy team and will be processed promptly."
+                      )}
                     </p>
                   </div>
                 </div>
@@ -211,20 +259,20 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-sm font-semibold text-[#171E24] mb-1.5">
-                      Email Address <span className="text-red-500">*</span>
+                      {bi('Alamat Email', 'Email Address')} <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="email"
                       required
                       value={email}
                       onChange={(e) => setEmail(e.target.value)}
-                      placeholder="name@company.com"
+                      placeholder={bi('nama@perusahaan.com', 'name@company.com')}
                       className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none"
                     />
                   </div>
                   <div>
                     <label className="block text-sm font-semibold text-[#171E24] mb-1.5">
-                      WhatsApp Number (Optional)
+                      {bi('Nomor WhatsApp (Opsional)', 'WhatsApp Number (Optional)')}
                     </label>
                     <input
                       type="tel"
@@ -238,13 +286,16 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
 
                 <div>
                   <label className="block text-sm font-semibold text-[#171E24] mb-1.5">
-                    Additional Details (Optional)
+                    {bi('Keterangan Tambahan (Opsional)', 'Additional Details (Optional)')}
                   </label>
                   <textarea
                     rows={3}
                     value={reason}
                     onChange={(e) => setReason(e.target.value)}
-                    placeholder="Optional notes regarding your request..."
+                    placeholder={bi(
+                      'Catatan opsional terkait permintaan Anda...',
+                      'Optional notes regarding your request...'
+                    )}
                     className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-sm text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none"
                   />
                 </div>
@@ -254,7 +305,9 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
                   disabled={submitting}
                   className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#171E24] hover:bg-slate-800 disabled:opacity-60 text-white font-semibold text-sm px-6 py-3 transition-colors"
                 >
-                  {submitting ? 'Submitting Request...' : 'Submit Data Deletion Request'}
+                  {submitting
+                    ? bi('Mengirim Permintaan...', 'Submitting Request...')
+                    : bi('Kirim Permintaan Penghapusan Data', 'Submit Data Deletion Request')}
                 </button>
               </form>
             )}

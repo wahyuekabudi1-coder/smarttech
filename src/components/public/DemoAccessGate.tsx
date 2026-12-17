@@ -7,6 +7,8 @@ import {
   getStoredReferralAttribution,
   saveReferralAttribution,
 } from '../../lib/leadTracking';
+import { useLanguage, type Language } from '../../i18n';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
 
 export interface PublicDemoPreview {
   id: string;
@@ -102,21 +104,49 @@ const BUSINESS_CATEGORIES = [
 
 const PENDING_MESSAGE =
   'Terima kasih telah mengajukan akses demo Smart Tech Digital Indonesia. Pengajuan Anda sedang ditinjau oleh tim kami. Setelah disetujui, tim kami akan menghubungi Anda melalui WhatsApp untuk memberikan kode akses demo.';
+const PENDING_MESSAGE_EN =
+  'Thank you for requesting Private Demo access from Smart Tech Digital Indonesia. Your request is currently under review by our team. Once approved, we will contact you via WhatsApp with your private access code.';
 
 const AWAITING_REDEMPTION_MESSAGE =
   'Pengajuan akses demo Anda telah disetujui oleh Smart Tech Digital Indonesia. Masukkan kode akses khusus yang dikirimkan melalui WhatsApp untuk mulai menggunakan demo.';
+const AWAITING_REDEMPTION_MESSAGE_EN =
+  'Your demo access request has been approved by Smart Tech Digital Indonesia. Enter the private access code sent to your WhatsApp to launch the demo.';
 
 const APPROVED_MESSAGE =
   'Akses demo berhasil diaktifkan! Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.';
+const APPROVED_MESSAGE_EN =
+  'Demo access activated! Your private demo session is active for up to 7 × 24 hours (168 hours) starting now.';
 
 const REJECTED_MESSAGE =
   'Terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo Anda belum dapat kami setujui. Silakan hubungi tim kami jika ingin mendapatkan informasi lebih lanjut.';
+const REJECTED_MESSAGE_EN =
+  'Thank you for your interest in Smart Tech Digital Indonesia. We are unable to approve your demo access request at this time. Please contact our team if you would like more information.';
 
-function formatJakartaTime(isoUtc?: string): string {
+const DEMO_OPTION_LABELS_ID: Record<string, string> = {
+  'Website Development': 'Pengembangan Website',
+  'Mobile Application Development': 'Pengembangan Aplikasi Mobile',
+  'E-Commerce Website': 'Website E-Commerce',
+  'Custom Web Application': 'Aplikasi Web Kustom',
+  'Digital Marketing': 'Pemasaran Digital',
+  Other: 'Lainnya',
+  'Fashion & Retail': 'Fashion & Ritel',
+  'Culinary & Restaurant': 'Kuliner & Restoran',
+  'Hospitality & Travel': 'Perhotelan & Wisata',
+  'Wedding & Event Organizer': 'Pernikahan & Event Organizer',
+  'Healthcare & Clinic': 'Kesehatan & Klinik',
+  'Property & Real Estate': 'Properti & Real Estat',
+  'Education & Course': 'Pendidikan & Kursus',
+  'Corporate & Consulting': 'Korporat & Konsultasi',
+  'Automotive & Logistics': 'Otomotif & Logistik',
+  'Beauty, Spa & Wellness': 'Kecantikan, Spa & Kebugaran',
+  'Technology & SaaS': 'Teknologi & SaaS',
+};
+
+function formatJakartaTime(isoUtc?: string, lang: Language = 'id'): string {
   if (!isoUtc) return '-';
   try {
     return (
-      new Intl.DateTimeFormat('id-ID', {
+      new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-GB', {
         timeZone: 'Asia/Jakarta',
         day: '2-digit',
         month: 'short',
@@ -131,15 +161,21 @@ function formatJakartaTime(isoUtc?: string): string {
   }
 }
 
-function formatRemainingTime(ms: number): string {
-  if (ms <= 0) return 'Berakhir';
+function formatRemainingTime(ms: number, lang: Language = 'id'): string {
+  const isId = lang === 'id';
+  if (ms <= 0) return isId ? 'Berakhir' : 'Expired';
   const totalMinutes = Math.floor(ms / 60000);
   const days = Math.floor(totalMinutes / (60 * 24));
   const hours = Math.floor((totalMinutes % (60 * 24)) / 60);
   const minutes = totalMinutes % 60;
-  if (days > 0) return `${days} hari ${hours} jam tersisa`;
-  if (hours > 0) return `${hours} jam ${minutes} menit tersisa`;
-  return `${Math.max(1, minutes)} menit tersisa`;
+  if (days > 0) {
+    return isId ? `${days} hari ${hours} jam tersisa` : `${days}d ${hours}h remaining`;
+  }
+  if (hours > 0) {
+    return isId ? `${hours} jam ${minutes} menit tersisa` : `${hours}h ${minutes}m remaining`;
+  }
+  const m = Math.max(1, minutes);
+  return isId ? `${m} menit tersisa` : `${m}m remaining`;
 }
 
 function getOrCreateTabVisitorKey(): string {
@@ -157,62 +193,71 @@ function getOrCreateTabVisitorKey(): string {
 function getRedeemErrorPresentation(
   errorCode: string,
   fallbackMessage: string,
-  reason?: string
+  reason?: string,
+  isId = true
 ): { title: string; detail: string; icon: string } {
   const key = reason === 'not_found' ? 'not_found' : errorCode;
   switch (key) {
     case 'not_found':
       return {
-        title: 'Kode Akses Tidak Ditemukan',
-        detail:
-          fallbackMessage ||
-          'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.',
+        title: isId ? 'Kode Akses Tidak Ditemukan' : 'Access Code Not Found',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode akses tidak ditemukan di sistem. Pastikan kode yang Anda masukkan sama persis dengan kode yang dikirim tim Smart Tech melalui WhatsApp.'
+          : 'This access code was not found. Please ensure it matches the exact code sent by our team via WhatsApp.',
         icon: 'search_off',
       };
     case 'wrong_demo':
       return {
-        title: 'Kode Tidak Cocok dengan Demo Ini',
-        detail:
-          fallbackMessage ||
-          'Kode akses ini diterbitkan untuk demo yang berbeda. Pastikan Anda membuka link demo yang sesuai dengan kode dari tim Smart Tech.',
+        title: isId ? 'Kode Tidak Cocok dengan Demo Ini' : 'Code Does Not Match This Demo',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode akses ini diterbitkan untuk demo yang berbeda. Pastikan Anda membuka link demo yang sesuai dengan kode dari tim Smart Tech.'
+          : 'This access code was issued for a different demo. Please open the demo link corresponding to the code provided by Smart Tech.',
         icon: 'link_off',
       };
     case 'already_used':
       return {
-        title: 'Kode Akses Sudah Digunakan',
-        detail:
-          fallbackMessage ||
-          'Kode akses ini bersifat sekali pakai dan telah diaktifkan sebelumnya. Hubungi tim Sales kami jika membutuhkan bantuan.',
+        title: isId ? 'Kode Akses Sudah Digunakan' : 'Access Code Already Used',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode akses ini bersifat sekali pakai dan telah diaktifkan sebelumnya. Hubungi tim Sales kami jika membutuhkan bantuan.'
+          : 'This access code is single-use and has already been redeemed. Please contact our Sales team if you need assistance.',
         icon: 'task_alt',
       };
     case 'expired':
       return {
-        title: 'Kode Akses Kedaluwarsa',
-        detail:
-          fallbackMessage ||
-          'Masa berlaku kode akses telah berakhir. Hubungi tim Sales Smart Tech untuk menerbitkan kode baru.',
+        title: isId ? 'Kode Akses Kedaluwarsa' : 'Access Code Expired',
+        detail: isId
+          ? fallbackMessage ||
+            'Masa berlaku kode akses telah berakhir. Hubungi tim Sales Smart Tech untuk menerbitkan kode baru.'
+          : 'This access code has expired. Please contact Smart Tech Sales to request a new code.',
         icon: 'timer_off',
       };
     case 'revoked':
       return {
-        title: 'Kode Tidak Aktif / Dicabut',
-        detail:
-          fallbackMessage ||
-          'Kode akses ini telah dicabut atau digantikan dengan kode baru oleh administrator.',
+        title: isId ? 'Kode Tidak Aktif / Dicabut' : 'Code Inactive or Revoked',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode akses ini telah dicabut atau digantikan dengan kode baru oleh administrator.'
+          : 'This access code has been revoked or replaced with a newer code by an administrator.',
         icon: 'gpp_bad',
       };
     case 'rate_limited':
       return {
-        title: 'Terlalu Banyak Percobaan',
-        detail: fallbackMessage || 'Silakan tunggu beberapa saat sebelum mencoba memasukkan kode kembali.',
+        title: isId ? 'Terlalu Banyak Percobaan' : 'Too Many Attempts',
+        detail: isId
+          ? fallbackMessage || 'Silakan tunggu beberapa saat sebelum mencoba memasukkan kode kembali.'
+          : 'Please wait a moment before trying to enter your access code again.',
         icon: 'hourglass_disabled',
       };
-      default:
+    default:
       return {
-        title: 'Format Kode Akses Tidak Valid',
-        detail:
-          fallbackMessage ||
-          'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX).',
+        title: isId ? 'Format Kode Akses Tidak Valid' : 'Invalid Access Code Format',
+        detail: isId
+          ? fallbackMessage ||
+            'Periksa kembali kode akses yang diberikan oleh tim Smart Tech melalui WhatsApp (contoh: ST-XXXX-XXXX-XXXX).'
+          : 'Please verify the access code provided by Smart Tech via WhatsApp (example: ST-XXXX-XXXX-XXXX).',
         icon: 'error',
       };
   }
@@ -295,6 +340,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   logoVersion = 1,
   children,
 }) => {
+  const { lang, isId, bi } = useLanguage();
   const [status, setStatus] = useState<
     | 'verifying'
     | 'gated'
@@ -686,26 +732,44 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   const validateForm = (): boolean => {
     const errors: Record<string, string> = {};
     if (fullName.trim().length < 2) {
-      errors.fullName = 'Masukkan nama lengkap Anda (minimal 2 karakter).';
+      errors.fullName = bi(
+        'Masukkan nama lengkap Anda (minimal 2 karakter).',
+        'Please enter your full name (at least 2 characters).'
+      );
     }
     if (!email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email.trim())) {
-      errors.email = 'Masukkan alamat email aktif yang valid.';
+      errors.email = bi(
+        'Masukkan alamat email aktif yang valid.',
+        'Please enter a valid active email address.'
+      );
     }
     const digits = whatsapp.replace(/\D/g, '');
     if (digits.length < 9 || digits.length > 16) {
-      errors.whatsapp = 'Masukkan nomor WhatsApp aktif (9–16 digit angka).';
+      errors.whatsapp = bi(
+        'Masukkan nomor WhatsApp aktif (9–16 digit angka).',
+        'Please enter an active WhatsApp number (9–16 digits).'
+      );
     }
     if (businessName.trim().length < 2) {
-      errors.businessName = 'Masukkan nama bisnis atau perusahaan Anda.';
+      errors.businessName = bi(
+        'Masukkan nama bisnis atau perusahaan Anda.',
+        'Please enter your business or company name.'
+      );
     }
     if (businessWebsite.trim()) {
       const val = businessWebsite.trim();
       if (/^(javascript|data|vbscript|file):/i.test(val) || !val.includes('.')) {
-        errors.businessWebsite = 'Masukkan URL website yang valid (contoh: bisnisanda.co.id).';
+        errors.businessWebsite = bi(
+          'Masukkan URL website yang valid (contoh: bisnisanda.co.id).',
+          'Please enter a valid website URL (e.g. yourcompany.com).'
+        );
       }
     }
     if (!consent) {
-      errors.consent = 'Anda wajib menyetujui Kebijakan Privasi untuk melanjutkan.';
+      errors.consent = bi(
+        'Anda wajib menyetujui Kebijakan Privasi untuk melanjutkan.',
+        'You must agree to the Privacy Policy to proceed.'
+      );
     }
 
     setFormErrors(errors);
@@ -773,7 +837,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
       if (!isJson || !json || !res.ok || !json.success || !json.data) {
         setSubmitError(
-          json?.error || 'Pengajuan akses demo belum dapat diproses. Mohon periksa kembali data Anda.'
+          json?.error ||
+            bi(
+              'Pengajuan akses demo belum dapat diproses. Mohon periksa kembali data Anda.',
+              'Your demo access request could not be processed. Please review your details and try again.'
+            )
         );
         return;
       }
@@ -808,8 +876,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     } catch (err: any) {
       setSubmitError(
         err?.isTimeout
-          ? 'Permintaan melebihi batas waktu. Silakan coba mengirim ulang.'
-          : 'Gangguan koneksi. Silakan periksa internet Anda dan coba kembali.'
+          ? bi(
+              'Permintaan melebihi batas waktu. Silakan coba mengirim ulang.',
+              'The request timed out. Please try submitting again.'
+            )
+          : bi(
+              'Gangguan koneksi. Silakan periksa internet Anda dan coba kembali.',
+              'Connection error. Please check your internet connection and try again.'
+            )
       );
     } finally {
       setSubmitting(false);
@@ -825,8 +899,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     if (!cleanedCode) {
       setRedeemError({
         code: 'invalid',
-        title: 'Kode Akses Belum Diisi',
-        detail: 'Masukkan kode akses khusus yang dikirimkan oleh tim Smart Tech melalui WhatsApp.',
+        title: bi('Kode Akses Belum Diisi', 'Access Code Required'),
+        detail: bi(
+          'Masukkan kode akses khusus yang dikirimkan oleh tim Smart Tech melalui WhatsApp.',
+          'Please enter the private access code sent by our team via WhatsApp.'
+        ),
         icon: 'vpn_key',
       });
       return;
@@ -857,17 +934,23 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         if (!isJson || res.status >= 500) {
           setRedeemError({
             code: 'network',
-            title: 'Gangguan Server Verifikasi',
-            detail:
-              json.error ||
-              'Server sedang sibuk atau sementara tidak dapat memvalidasi kode akses. Silakan coba lagi.',
+            title: bi('Gangguan Server Verifikasi', 'Verification Server Issue'),
+            detail: isId
+              ? json.error ||
+                'Server sedang sibuk atau sementara tidak dapat memvalidasi kode akses. Silakan coba lagi.'
+              : 'The server is temporarily busy and could not validate your access code. Please try again.',
             icon: 'cloud_off',
           });
           return;
         }
         const errCode = String(json.errorCode || 'invalid');
         const errReason = typeof json.reason === 'string' ? json.reason : undefined;
-        const presentation = getRedeemErrorPresentation(errCode, json.error || '', errReason);
+        const presentation = getRedeemErrorPresentation(
+          errCode,
+          json.error || '',
+          errReason,
+          isId
+        );
         setRedeemError({ code: errReason || errCode, ...presentation });
         return;
       }
@@ -882,7 +965,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       }
       setAccessMode('registered');
       setGrantInfo(json.grant || null);
-      setApprovedNoticeText(json.message || APPROVED_MESSAGE);
+      setApprovedNoticeText(isId ? json.message || APPROVED_MESSAGE : APPROVED_MESSAGE_EN);
       setAccessCodeInput('');
       setJustGrantedBanner(true);
       setStatus('granted');
@@ -890,10 +973,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     } catch (err: any) {
       setRedeemError({
         code: 'network',
-        title: err?.isTimeout ? 'Batas Waktu Verifikasi Habis' : 'Gangguan Koneksi',
+        title: err?.isTimeout
+          ? bi('Batas Waktu Verifikasi Habis', 'Verification Timed Out')
+          : bi('Gangguan Koneksi', 'Connection Error'),
         detail: err?.isTimeout
-          ? 'Permintaan aktivasi kode memakan waktu terlalu lama. Silakan coba lagi.'
-          : 'Tidak dapat terhubung ke server verifikasi. Periksa koneksi Anda dan coba kembali.',
+          ? bi(
+              'Permintaan aktivasi kode memakan waktu terlalu lama. Silakan coba lagi.',
+              'Code activation took too long. Please try again.'
+            )
+          : bi(
+              'Tidak dapat terhubung ke server verifikasi. Periksa koneksi Anda dan coba kembali.',
+              'Unable to connect to the verification server. Please check your connection and try again.'
+            ),
         icon: 'wifi_off',
       });
     } finally {
@@ -907,7 +998,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     setLookupError('');
 
     if (!lookupRequestId.trim() || !lookupEmail.trim()) {
-      setLookupError('Masukkan ID Pengajuan dan Email bisnis Anda.');
+      setLookupError(
+        bi(
+          'Masukkan ID Pengajuan dan Email bisnis Anda.',
+          'Please enter your Request ID and business email.'
+        )
+      );
       return;
     }
 
@@ -928,7 +1024,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         }),
       });
       if (!isJson || !json || !res.ok || !json.success) {
-        setLookupError(json?.error || 'Pengajuan tidak ditemukan.');
+        setLookupError(
+          json?.error || bi('Pengajuan tidak ditemukan.', 'Request not found.')
+        );
         return;
       }
       if (json.token) {
@@ -965,8 +1063,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
     } catch (err: any) {
       setLookupError(
         err?.isTimeout
-          ? 'Permintaan pemeriksaan status melebihi batas waktu. Silakan coba lagi.'
-          : 'Gagal menghubungi server untuk memeriksa status pengajuan.'
+          ? bi(
+              'Permintaan pemeriksaan status melebihi batas waktu. Silakan coba lagi.',
+              'Status check timed out. Please try again.'
+            )
+          : bi(
+              'Gagal menghubungi server untuk memeriksa status pengajuan.',
+              'Unable to contact the server to check your request status.'
+            )
       );
     } finally {
       setLookupLoading(false);
@@ -1003,18 +1107,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               Smart Tech Digital Indonesia
             </div>
             <div className="text-[11px] text-slate-500 hidden sm:block">
-              Private Demo Access Portal
+              {bi('Portal Akses Private Demo', 'Private Demo Access Portal')}
             </div>
           </div>
         </button>
-        <button
-          type="button"
-          onClick={() => onNavigate('/demos')}
-          className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-          <span>Semua Demo</span>
-        </button>
+        <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+          <LanguageSwitcher variant="light" size="sm" />
+          <button
+            type="button"
+            onClick={() => onNavigate('/demos')}
+            className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] shrink-0 cursor-pointer"
+          >
+            <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
+            <span>{bi('Semua Demo', 'All Demos')}</span>
+          </button>
+        </div>
       </div>
     </header>
   );
@@ -1025,13 +1132,16 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
       <div className="bg-[#171E24] text-white p-5 sm:p-7">
         <div className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#00D2D3] mb-2">
           <span className="material-symbols-outlined text-base">vpn_key</span>
-          <span>Private Access Verification</span>
+          <span>{bi('Verifikasi Akses Privat', 'Private Access Verification')}</span>
         </div>
         <h2 className="text-xl sm:text-2xl font-extrabold tracking-tight leading-snug">
-          Your Private Demo Access
+          {bi('Akses Private Demo Anda', 'Your Private Demo Access')}
         </h2>
         <p className="text-xs sm:text-sm text-slate-300 mt-1.5 leading-relaxed">
-          Masukkan kode akses yang diberikan oleh tim Smart Tech untuk mulai menggunakan demo.
+          {bi(
+            'Masukkan kode akses yang diberikan oleh tim Smart Tech untuk mulai menggunakan demo.',
+            'Enter the private access code provided by the Smart Tech team to launch this demo.'
+          )}
         </p>
       </div>
 
@@ -1043,7 +1153,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             </div>
             <div className="min-w-0 flex-1">
               <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-                Demo Terkunci ({demoInfo.id})
+                {bi('Demo Terkunci', 'Locked Demo')} ({demoInfo.id})
               </div>
               <div className="text-sm font-bold text-[#171E24] truncate">{demoInfo.name}</div>
             </div>
@@ -1054,14 +1164,19 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 text-xs text-emerald-900 space-y-1">
             <div className="font-bold flex items-center gap-1.5">
               <span className="material-symbols-outlined text-emerald-600 text-base">verified</span>
-              <span>Pengajuan Disetujui ({requestInfo.requestId})</span>
+              <span>
+                {bi('Pengajuan Disetujui', 'Request Approved')} ({requestInfo.requestId})
+              </span>
             </div>
             <p className="leading-relaxed">
-              {requestInfo.customerNotificationMessage || AWAITING_REDEMPTION_MESSAGE}
+              {isId
+                ? requestInfo.customerNotificationMessage || AWAITING_REDEMPTION_MESSAGE
+                : AWAITING_REDEMPTION_MESSAGE_EN}
             </p>
             {requestInfo.codeExpiresAt && (
               <p className="text-[11px] text-emerald-800 font-medium pt-0.5">
-                Batas penukaran kode: {formatJakartaTime(requestInfo.codeExpiresAt)}
+                {bi('Batas penukaran kode:', 'Code redemption deadline:')}{' '}
+                {formatJakartaTime(requestInfo.codeExpiresAt, lang)}
               </p>
             )}
           </div>
@@ -1088,7 +1203,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               htmlFor="private-demo-access-code"
               className="block text-sm font-bold text-[#171E24] mb-1.5"
             >
-              Demo Access Code <span className="text-red-500">*</span>
+              {bi('Kode Akses Demo', 'Demo Access Code')} <span className="text-red-500">*</span>
             </label>
             <input
               id="private-demo-access-code"
@@ -1107,7 +1222,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               className="w-full min-h-[52px] rounded-xl border-2 border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 px-4 py-3 text-base sm:text-lg font-mono font-bold tracking-[0.14em] text-center uppercase text-[#171E24] placeholder:text-slate-400 placeholder:font-normal placeholder:tracking-normal outline-none transition"
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
-              Kode bersifat unik untuk demo ini, hanya berlaku satu kali aktivasi, dan memulai durasi penggunaan 7 × 24 jam (168 jam) saat berhasil diaktifkan.
+              {bi(
+                'Kode bersifat unik untuk demo ini, hanya berlaku satu kali aktivasi, dan memulai durasi penggunaan 7 × 24 jam (168 jam) saat berhasil diaktifkan.',
+                'This code is unique to this demo, valid for single activation, and starts your 7 × 24-hour (168-hour) access window once redeemed.'
+              )}
             </p>
           </div>
 
@@ -1119,12 +1237,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             {redeeming ? (
               <>
                 <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                <span>Memvalidasi Kode Akses...</span>
+                <span>{bi('Memvalidasi Kode Akses...', 'Validating Access Code...')}</span>
               </>
             ) : (
               <>
                 <span className="material-symbols-outlined text-lg shrink-0">lock_open</span>
-                <span>Activate Demo</span>
+                <span>{bi('Aktifkan Demo', 'Activate Demo')}</span>
               </>
             )}
           </button>
@@ -1142,17 +1260,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               className="min-h-[44px] px-3 rounded-lg text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-base">edit_document</span>
-              <span>Belum punya kode? Ajukan Akses Demo</span>
+              <span>
+                {bi('Belum punya kode? Ajukan Akses Demo', "Don't have a code? Request Demo Access")}
+              </span>
             </button>
           ) : (
-            <span className="text-slate-500">Belum menerima kode melalui WhatsApp?</span>
+            <span className="text-slate-500">
+              {bi('Belum menerima kode melalui WhatsApp?', 'Haven’t received your code via WhatsApp yet?')}
+            </span>
           )}
           <button
             type="button"
             onClick={() => onNavigate('/konsultasi')}
             className="min-h-[44px] px-3 rounded-lg border border-slate-200 hover:bg-slate-50 text-[#171E24] font-semibold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
-            <span>Hubungi Tim Smart Tech</span>
+            <span>{bi('Hubungi Tim Smart Tech', 'Contact Smart Tech Team')}</span>
           </button>
         </div>
       </div>
@@ -1172,11 +1294,15 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               verified
             </span>
             <div className="text-xs leading-relaxed min-w-0 flex-1 space-y-1">
-              <div className="font-bold text-sm text-white">Akses Demo Diaktifkan</div>
-              <div className="text-slate-200">{approvedNoticeText}</div>
+              <div className="font-bold text-sm text-white">
+                {bi('Akses Demo Diaktifkan', 'Demo Access Activated')}
+              </div>
+              <div className="text-slate-200">
+                {isId ? approvedNoticeText : APPROVED_MESSAGE_EN}
+              </div>
               {grantInfo?.expiresAt && (
                 <div className="text-[11px] text-[#00D2D3] font-mono">
-                  Berlaku hingga {formatJakartaTime(grantInfo.expiresAt)}
+                  {bi('Berlaku hingga', 'Valid until')} {formatJakartaTime(grantInfo.expiresAt, lang)}
                 </div>
               )}
             </div>
@@ -1184,7 +1310,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               type="button"
               onClick={() => setJustGrantedBanner(false)}
               className="text-slate-400 hover:text-white ml-1 min-w-[36px] min-h-[36px] flex items-center justify-center shrink-0 cursor-pointer"
-              aria-label="Close confirmation"
+              aria-label={bi('Tutup konfirmasi', 'Close confirmation')}
             >
               <span className="material-symbols-outlined text-base">close</span>
             </button>
@@ -1194,7 +1320,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           <div className="bg-[#171E24] text-white text-xs px-4 py-2 flex flex-wrap items-center justify-between gap-2 border-b border-white/10">
             <div className="flex items-center gap-2 min-w-0">
               <span className="w-2 h-2 rounded-full bg-[#00D2D3] shrink-0" />
-              <span className="font-semibold truncate">Smart Tech Admin Preview Mode</span>
+              <span className="font-semibold truncate">
+                {bi('Mode Pratinjau Admin Smart Tech', 'Smart Tech Admin Preview Mode')}
+              </span>
               <span className="text-slate-400 hidden sm:inline">
                 ({demoInfo.id} · /demo/{demoInfo.slug})
               </span>
@@ -1204,7 +1332,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               onClick={() => onNavigate('/admin/demo-approvals')}
               className="text-[#00D2D3] hover:underline font-semibold min-h-[36px] inline-flex items-center cursor-pointer"
             >
-              Kelola Demo Access
+              {bi('Kelola Akses Demo', 'Manage Demo Access')}
             </button>
           </div>
         )}
@@ -1222,13 +1350,15 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   isExpiringSoon ? 'bg-amber-400 animate-pulse' : 'bg-[#00D2D3]'
                 }`}
               />
-              <span className="font-bold text-white">Private Demo Aktif</span>
+              <span className="font-bold text-white">
+                {bi('Private Demo Aktif', 'Private Demo Active')}
+              </span>
               <span className="font-semibold text-[#00D2D3]">
-                {formatRemainingTime(liveRemainingMs || grantInfo.remainingMs)}
+                {formatRemainingTime(liveRemainingMs || grantInfo.remainingMs, lang)}
               </span>
               {grantInfo.expiresAt && (
                 <span className="opacity-80 hidden sm:inline">
-                  (berakhir {formatJakartaTime(grantInfo.expiresAt)})
+                  ({bi('berakhir', 'expires')} {formatJakartaTime(grantInfo.expiresAt, lang)})
                 </span>
               )}
             </div>
@@ -1238,13 +1368,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 onClick={() => onNavigate('/konsultasi')}
                 className="text-[#00D2D3] hover:underline font-semibold min-h-[32px] inline-flex items-center cursor-pointer"
               >
-                Konsultasi &amp; Penawaran
+                {bi('Konsultasi & Penawaran', 'Consultation & Quote')}
               </button>
               <button
                 type="button"
                 onClick={() => setHidePreviewBar(true)}
                 className="text-slate-400 hover:text-white min-w-[32px] min-h-[32px] flex items-center justify-center cursor-pointer"
-                aria-label="Sembunyikan bar status preview"
+                aria-label={bi('Sembunyikan bar status preview', 'Hide preview status bar')}
               >
                 <span className="material-symbols-outlined text-sm block">close</span>
               </button>
@@ -1263,10 +1393,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         <div className="bg-white rounded-2xl border border-slate-200 shadow-sm px-8 py-10 max-w-md w-full text-center">
           <div className="w-12 h-12 rounded-full border-4 border-[#2F70F2]/20 border-t-[#2F70F2] animate-spin mx-auto mb-5" />
           <div className="text-base font-bold text-[#171E24] mb-1">
-            Memverifikasi Akses Private Demo
+            {bi('Memverifikasi Akses Private Demo', 'Verifying Private Demo Access')}
           </div>
           <p className="text-sm text-slate-500">
-            Memeriksa status sesi dan otorisasi akses pada server Smart Tech Digital Indonesia...
+            {bi(
+              'Memeriksa status sesi dan otorisasi akses pada server Smart Tech Digital Indonesia...',
+              'Checking your session status and access authorization on the Smart Tech Digital Indonesia server...'
+            )}
           </p>
         </div>
       </div>
@@ -1299,41 +1432,59 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <span className="material-symbols-outlined text-base">
                   {isUnderReview ? 'fact_check' : 'hourglass_top'}
                 </span>
-                <span>{isUnderReview ? 'Under Review' : 'Pending Approval'}</span>
+                <span>
+                  {isUnderReview
+                    ? bi('Sedang Ditinjau', 'Under Review')
+                    : bi('Menunggu Persetujuan', 'Pending Approval')}
+                </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug mb-3">
-                Pengajuan Akses Demo Diterima
+                {bi('Pengajuan Akses Demo Diterima', 'Demo Access Request Received')}
               </h1>
               <p className="text-sm text-slate-200 leading-relaxed">
-                {requestInfo?.customerNotificationMessage || PENDING_MESSAGE}
+                {isId
+                  ? requestInfo?.customerNotificationMessage || PENDING_MESSAGE
+                  : PENDING_MESSAGE_EN}
               </p>
             </div>
 
             <div className="p-6 sm:p-9 space-y-6">
               <div className="rounded-2xl bg-[#F0F7FF] border border-blue-100 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                 <div>
-                  <div className="text-slate-500 font-medium">ID Pengajuan</div>
+                  <div className="text-slate-500 font-medium">
+                    {bi('ID Pengajuan', 'Request ID')}
+                  </div>
                   <div className="text-sm font-mono font-bold text-[#2F70F2] mt-0.5 select-all">
                     {requestInfo?.requestId || '-'}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500 font-medium">Status Persetujuan</div>
+                  <div className="text-slate-500 font-medium">
+                    {bi('Status Persetujuan', 'Approval Status')}
+                  </div>
                   <div className="inline-flex items-center gap-1.5 mt-1 px-2.5 py-0.5 rounded-md bg-amber-100 text-amber-900 font-bold text-xs">
                     <span className="w-1.5 h-1.5 rounded-full bg-amber-600" />
-                    <span>{isUnderReview ? 'Under Review' : 'Pending Approval'}</span>
+                    <span>
+                      {isUnderReview
+                        ? bi('Sedang Ditinjau', 'Under Review')
+                        : bi('Menunggu Persetujuan', 'Pending Approval')}
+                    </span>
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500 font-medium">Demo yang Diajukan</div>
+                  <div className="text-slate-500 font-medium">
+                    {bi('Demo yang Diajukan', 'Requested Demo')}
+                  </div>
                   <div className="text-sm font-bold text-[#171E24] mt-0.5">
                     {requestInfo?.demoName || demoInfo?.name}
                   </div>
                 </div>
                 <div>
-                  <div className="text-slate-500 font-medium">Waktu Pengajuan</div>
+                  <div className="text-slate-500 font-medium">
+                    {bi('Waktu Pengajuan', 'Submitted At')}
+                  </div>
                   <div className="font-semibold text-[#171E24] mt-0.5">
-                    {formatJakartaTime(requestInfo?.submittedAt)}
+                    {formatJakartaTime(requestInfo?.submittedAt, lang)}
                   </div>
                 </div>
               </div>
@@ -1343,10 +1494,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   <span className="material-symbols-outlined text-[#2F70F2] text-base">
                     verified_user
                   </span>
-                  <span>Langkah Selanjutnya</span>
+                  <span>{bi('Langkah Selanjutnya', 'Next Steps')}</span>
                 </div>
                 <p>
-                  Setelah admin menyetujui pengajuan Anda, tim Smart Tech akan menghubungi Anda melalui <strong>WhatsApp</strong> untuk memberikan <strong>Kode Akses Khusus</strong>. Masa penggunaan demo <strong>7 × 24 jam (168 jam)</strong> akan mulai dihitung saat Anda mengaktifkan kode tersebut.
+                  {isId ? (
+                    <>
+                      Setelah admin menyetujui pengajuan Anda, tim Smart Tech akan menghubungi Anda melalui <strong>WhatsApp</strong> untuk memberikan <strong>Kode Akses Khusus</strong>. Masa penggunaan demo <strong>7 × 24 jam (168 jam)</strong> akan mulai dihitung saat Anda mengaktifkan kode tersebut.
+                    </>
+                  ) : (
+                    <>
+                      Once our administrator approves your request, our team will contact you via <strong>WhatsApp</strong> with your <strong>Private Access Code</strong>. Your <strong>7 × 24-hour (168-hour)</strong> demo window begins as soon as you activate the code.
+                    </>
+                  )}
                 </p>
               </div>
 
@@ -1357,7 +1516,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">vpn_key</span>
-                  <span>Sudah Terima Kode? Masukkan Kode Akses</span>
+                  <span>
+                    {bi(
+                      'Sudah Terima Kode? Masukkan Kode Akses',
+                      'Already Have a Code? Enter Access Code'
+                    )}
+                  </span>
                 </button>
                 <button
                   type="button"
@@ -1372,7 +1536,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   >
                     {recheckingStatus ? 'progress_activity' : 'refresh'}
                   </span>
-                  <span>{recheckingStatus ? 'Memeriksa...' : 'Cek Status'}</span>
+                  <span>
+                    {recheckingStatus
+                      ? bi('Memeriksa...', 'Checking...')
+                      : bi('Cek Status', 'Check Status')}
+                  </span>
                 </button>
               </div>
             </div>
@@ -1393,13 +1561,15 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <div className="bg-[#171E24] text-white p-6 sm:p-9">
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-rose-300 mb-3">
                 <span className="material-symbols-outlined text-base">cancel</span>
-                <span>Pengajuan Belum Disetujui</span>
+                <span>{bi('Pengajuan Belum Disetujui', 'Request Not Approved')}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug mb-3">
-                Status Pengajuan Akses Demo
+                {bi('Status Pengajuan Akses Demo', 'Demo Access Request Status')}
               </h1>
               <p className="text-sm text-slate-200 leading-relaxed">
-                {requestInfo?.customerNotificationMessage || REJECTED_MESSAGE}
+                {isId
+                  ? requestInfo?.customerNotificationMessage || REJECTED_MESSAGE
+                  : REJECTED_MESSAGE_EN}
               </p>
             </div>
 
@@ -1407,7 +1577,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               {requestInfo && (
                 <div className="rounded-2xl bg-slate-50 border border-slate-200 p-5 grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                   <div>
-                    <div className="text-slate-500 font-medium">ID Pengajuan</div>
+                    <div className="text-slate-500 font-medium">
+                      {bi('ID Pengajuan', 'Request ID')}
+                    </div>
                     <div className="text-sm font-mono font-bold text-[#171E24] mt-0.5">
                       {requestInfo.requestId}
                     </div>
@@ -1420,15 +1592,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   </div>
                   {requestInfo.rejectedAt && (
                     <div>
-                      <div className="text-slate-500 font-medium">Waktu Peninjauan</div>
+                      <div className="text-slate-500 font-medium">
+                        {bi('Waktu Peninjauan', 'Reviewed At')}
+                      </div>
                       <div className="font-semibold text-[#171E24] mt-0.5">
-                        {formatJakartaTime(requestInfo.rejectedAt)}
+                        {formatJakartaTime(requestInfo.rejectedAt, lang)}
                       </div>
                     </div>
                   )}
                   <div>
-                    <div className="text-slate-500 font-medium">Status Akses</div>
-                    <div className="font-semibold text-rose-700 mt-0.5">Not Granted</div>
+                    <div className="text-slate-500 font-medium">
+                      {bi('Status Akses', 'Access Status')}
+                    </div>
+                    <div className="font-semibold text-rose-700 mt-0.5">
+                      {bi('Tidak Diberikan', 'Not Granted')}
+                    </div>
                   </div>
                 </div>
               )}
@@ -1439,7 +1617,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   onClick={() => onNavigate('/konsultasi')}
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
                 >
-                  <span>Hubungi Tim Smart Tech</span>
+                  <span>{bi('Hubungi Tim Smart Tech', 'Contact Smart Tech Team')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <button
@@ -1447,7 +1625,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   onClick={() => onNavigate('/')}
                   className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
                 >
-                  <span>Kembali ke Beranda</span>
+                  <span>{bi('Kembali ke Beranda', 'Back to Home')}</span>
                 </button>
               </div>
             </div>
@@ -1471,17 +1649,33 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <span className="material-symbols-outlined text-base">
                   {isRevoked ? 'gpp_bad' : 'schedule'}
                 </span>
-                <span>{isRevoked ? 'Demo Access Revoked' : 'Demo Access Expired'}</span>
+                <span>
+                  {isRevoked
+                    ? bi('Akses Demo Dicabut', 'Demo Access Revoked')
+                    : bi('Masa Akses Demo Berakhir', 'Demo Access Expired')}
+                </span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug mb-2">
                 {isRevoked
-                  ? 'Akses Demo Anda Telah Dinonaktifkan'
-                  : 'Masa Penggunaan Demo 7 Hari Telah Berakhir'}
+                  ? bi(
+                      'Akses Demo Anda Telah Dinonaktifkan',
+                      'Your Demo Access Has Been Deactivated'
+                    )
+                  : bi(
+                      'Masa Penggunaan Demo 7 Hari Telah Berakhir',
+                      'Your 7-Day Demo Access Period Has Ended'
+                    )}
               </h1>
               <p className="text-sm text-slate-300 leading-relaxed">
                 {isRevoked
-                  ? 'Akses preview untuk demo ini telah dicabut oleh tim Smart Tech Digital Indonesia. Hubungi konsultan kami jika Anda membutuhkan peninjauan lanjutan.'
-                  : 'Masa penggunaan demo privat Smart Tech berlaku maksimal 7 × 24 jam (168 jam) sejak kode diaktifkan. Tim Sales kami siap membantu mendiskusikan kebutuhan implementasi untuk bisnis Anda.'}
+                  ? bi(
+                      'Akses preview untuk demo ini telah dicabut oleh tim Smart Tech Digital Indonesia. Hubungi konsultan kami jika Anda membutuhkan peninjauan lanjutan.',
+                      'Preview access for this demo has been revoked by Smart Tech Digital Indonesia. Please contact our consultants if you require further evaluation.'
+                    )
+                  : bi(
+                      'Masa penggunaan demo privat Smart Tech berlaku maksimal 7 × 24 jam (168 jam) sejak kode diaktifkan. Tim Sales kami siap membantu mendiskusikan kebutuhan implementasi untuk bisnis Anda.',
+                      'Smart Tech private demo access is valid for up to 7 × 24 hours (168 hours) from code activation. Our Sales team is ready to discuss custom implementation for your business.'
+                    )}
               </p>
             </div>
 
@@ -1496,7 +1690,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   </div>
                   {expiredInfo?.requestId && (
                     <div>
-                      <div className="text-slate-500 font-medium">Request ID</div>
+                      <div className="text-slate-500 font-medium">
+                        {bi('ID Pengajuan', 'Request ID')}
+                      </div>
                       <div className="text-sm font-mono font-bold text-[#2F70F2] mt-0.5">
                         {expiredInfo.requestId}
                       </div>
@@ -1504,17 +1700,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   )}
                   {expiredInfo?.grantedAt && (
                     <div>
-                      <div className="text-slate-500 font-medium">Akses Dimulai</div>
+                      <div className="text-slate-500 font-medium">
+                        {bi('Akses Dimulai', 'Access Started')}
+                      </div>
                       <div className="font-semibold text-[#171E24] mt-0.5">
-                        {formatJakartaTime(expiredInfo.grantedAt)}
+                        {formatJakartaTime(expiredInfo.grantedAt, lang)}
                       </div>
                     </div>
                   )}
                   {expiredInfo?.expiresAt && (
                     <div>
-                      <div className="text-slate-500 font-medium">Waktu Kedaluwarsa</div>
+                      <div className="text-slate-500 font-medium">
+                        {bi('Waktu Kedaluwarsa', 'Expired At')}
+                      </div>
                       <div className="font-semibold text-red-600 mt-0.5">
-                        {formatJakartaTime(expiredInfo.expiresAt)}
+                        {formatJakartaTime(expiredInfo.expiresAt, lang)}
                       </div>
                     </div>
                   )}
@@ -1523,10 +1723,16 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
               <div className="space-y-2 text-sm text-slate-600 leading-relaxed">
                 <p className="font-semibold text-[#171E24]">
-                  Ingin melanjutkan proyek atau sudah menerima kode akses baru?
+                  {bi(
+                    'Ingin melanjutkan proyek atau sudah menerima kode akses baru?',
+                    'Ready to move forward or already received a new access code?'
+                  )}
                 </p>
                 <p>
-                  Tim Smart Tech Digital Indonesia dapat menyiapkan proposal penawaran, jadwal pengerjaan, atau kode akses baru sesuai kebutuhan evaluasi bisnis Anda.
+                  {bi(
+                    'Tim Smart Tech Digital Indonesia dapat menyiapkan proposal penawaran, jadwal pengerjaan, atau kode akses baru sesuai kebutuhan evaluasi bisnis Anda.',
+                    'Smart Tech Digital Indonesia can prepare a tailored proposal, delivery timeline, or fresh access code for your business evaluation.'
+                  )}
                 </p>
               </div>
 
@@ -1536,7 +1742,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   onClick={() => onNavigate('/konsultasi')}
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-md shadow-[#2F70F2]/20 transition-colors cursor-pointer"
                 >
-                  <span>Konsultasi &amp; Minta Penawaran</span>
+                  <span>{bi('Konsultasi & Minta Penawaran', 'Consultation & Request Quote')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <button
@@ -1545,7 +1751,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">vpn_key</span>
-                  <span>Punya Kode Baru?</span>
+                  <span>{bi('Punya Kode Baru?', 'Have a New Code?')}</span>
                 </button>
               </div>
             </div>
@@ -1571,12 +1777,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           </div>
           <h1 className="text-xl font-bold text-[#171E24] mb-2">
             {status === 'inactive'
-              ? 'Demo Sedang Tidak Tersedia'
+              ? bi('Demo Sedang Tidak Tersedia', 'Demo Currently Unavailable')
               : status === 'not_found'
-              ? 'Link Demo Tidak Ditemukan'
-              : 'Gagal Memverifikasi Akses Demo'}
+              ? bi('Link Demo Tidak Ditemukan', 'Demo Link Not Found')
+              : bi('Gagal Memverifikasi Akses Demo', 'Failed to Verify Demo Access')}
           </h1>
-          <p className="text-sm text-slate-600 mb-7 leading-relaxed">{statusMessage}</p>
+          <p className="text-sm text-slate-600 mb-7 leading-relaxed">
+            {statusMessage ||
+              bi(
+                'Terjadi kesalahan saat memproses permintaan demo Anda.',
+                'Something went wrong while verifying your demo access.'
+              )}
+          </p>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
             {status === 'error' && (
               <button
@@ -1585,7 +1797,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">refresh</span>
-                <span>Coba Lagi</span>
+                <span>{bi('Coba Lagi', 'Try Again')}</span>
               </button>
             )}
             <button
@@ -1597,14 +1809,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   : 'bg-[#2F70F2] hover:bg-[#1D55CC] text-white'
               }`}
             >
-              Lihat Semua Demo
+              {bi('Lihat Semua Demo', 'View All Demos')}
             </button>
             <button
               type="button"
               onClick={() => onNavigate('/konsultasi')}
               className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
             >
-              Konsultasi Proyek
+              {bi('Konsultasi Proyek', 'Project Consultation')}
             </button>
           </div>
         </div>
@@ -1639,18 +1851,19 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 Smart Tech Digital Indonesia
               </div>
               <div className="text-[11px] text-slate-500 hidden sm:block">
-                Private Demo Access Portal
+                {bi('Portal Akses Private Demo', 'Private Demo Access Portal')}
               </div>
             </div>
           </button>
 
-          <div className="flex items-center gap-2 sm:gap-4 shrink-0">
+          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
+            <LanguageSwitcher variant="light" size="sm" />
             <button
               type="button"
               onClick={() => onNavigate('/konsultasi')}
               className="hidden sm:inline-flex items-center gap-1.5 min-h-[40px] text-sm font-semibold text-slate-600 hover:text-[#2F70F2] transition-colors cursor-pointer"
             >
-              Konsultasi
+              {bi('Konsultasi', 'Consultation')}
             </button>
             <button
               type="button"
@@ -1658,7 +1871,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               className="inline-flex items-center gap-1.5 min-h-[44px] px-2 text-xs sm:text-sm font-semibold text-[#2F70F2] hover:text-[#1D55CC] transition-colors cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Semua Demo</span>
+              <span>{bi('Semua Demo', 'All Demos')}</span>
             </button>
           </div>
         </div>
@@ -1672,13 +1885,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <div>
               <div className="inline-flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#2F70F2] mb-2.5">
                 <span className="material-symbols-outlined text-sm">lock</span>
-                <span>Private Demo · Akses Terverifikasi</span>
+                <span>
+                  {bi('Private Demo · Akses Terverifikasi', 'Private Demo · Verified Access')}
+                </span>
               </div>
               <h1 className="text-2xl sm:text-3xl lg:text-[34px] font-extrabold text-[#171E24] tracking-tight leading-[1.18] mb-2.5">
-                Akses Eksklusif Demo Smart Tech
+                {bi('Akses Eksklusif Demo Smart Tech', 'Exclusive Smart Tech Demo Access')}
               </h1>
               <p className="text-sm sm:text-[15px] text-slate-600 leading-relaxed">
-                Seluruh demo website dan aplikasi Smart Tech bersifat privat. Ajukan permintaan akses untuk ditinjau tim kami, atau masukkan kode akses khusus yang telah Anda terima melalui WhatsApp.
+                {bi(
+                  'Seluruh demo website dan aplikasi Smart Tech bersifat privat. Ajukan permintaan akses untuk ditinjau tim kami, atau masukkan kode akses khusus yang telah Anda terima melalui WhatsApp.',
+                  'All Smart Tech website and mobile application demos are private. Submit an access request for review by our team, or enter the private access code you received via WhatsApp.'
+                )}
               </p>
             </div>
 
@@ -1707,7 +1925,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   </div>
                   <div className="absolute bottom-3 left-4 right-4 text-white">
                     <div className="text-[11px] uppercase tracking-wider text-[#00D2D3] font-semibold">
-                      Demo yang Dipilih
+                      {bi('Demo yang Dipilih', 'Selected Demo')}
                     </div>
                     <div className="text-lg font-bold leading-snug">{demoInfo.name}</div>
                   </div>
@@ -1721,13 +1939,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                       <span className="material-symbols-outlined text-[#2F70F2] text-base shrink-0">
                         vpn_key
                       </span>
-                      <span>Kode akses unik via WA</span>
+                      <span>{bi('Kode akses unik via WA', 'Unique code via WhatsApp')}</span>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="material-symbols-outlined text-[#00D2D3] text-base shrink-0">
                         schedule
                       </span>
-                      <span>Aktif 7 × 24 jam (168j)</span>
+                      <span>{bi('Aktif 7 × 24 jam (168j)', 'Active 7 × 24 hrs (168h)')}</span>
                     </div>
                   </div>
                 </div>
@@ -1737,32 +1955,62 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             {/* 4-Step Private Access Flow */}
             <div className="rounded-xl bg-[#171E24] text-white p-5 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#00D2D3]">
-                Alur Aktivasi Private Demo
+                {bi('Alur Aktivasi Private Demo', 'Private Demo Activation Flow')}
               </div>
               <ol className="space-y-2.5 text-xs sm:text-sm text-slate-300">
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-md bg-[#2F70F2]/30 text-[#00D2D3] font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     1
                   </span>
-                  <span>Isi formulir pengajuan akses dengan data kontak &amp; bisnis aktif Anda.</span>
+                  <span>
+                    {bi(
+                      'Isi formulir pengajuan akses dengan data kontak & bisnis aktif Anda.',
+                      'Complete the access request form with your active contact and business details.'
+                    )}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-md bg-[#2F70F2]/30 text-[#00D2D3] font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     2
                   </span>
-                  <span>Tim admin Smart Tech meninjau dan menyetujui pengajuan Anda.</span>
+                  <span>
+                    {bi(
+                      'Tim admin Smart Tech meninjau dan menyetujui pengajuan Anda.',
+                      'Our team reviews and approves your access request.'
+                    )}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-md bg-[#2F70F2]/30 text-[#00D2D3] font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     3
                   </span>
-                  <span>Tim kami mengirimkan <strong>kode akses khusus</strong> melalui WhatsApp.</span>
+                  <span>
+                    {isId ? (
+                      <>
+                        Tim kami mengirimkan <strong>kode akses khusus</strong> melalui WhatsApp.
+                      </>
+                    ) : (
+                      <>
+                        We send your <strong>private access code</strong> directly via WhatsApp.
+                      </>
+                    )}
+                  </span>
                 </li>
                 <li className="flex items-start gap-2.5">
                   <span className="w-5 h-5 rounded-md bg-[#2F70F2]/30 text-[#00D2D3] font-bold text-[11px] flex items-center justify-center shrink-0 mt-0.5">
                     4
                   </span>
-                  <span>Masukkan kode akses untuk membuka demo selama maksimal <strong>7 × 24 jam</strong>.</span>
+                  <span>
+                    {isId ? (
+                      <>
+                        Masukkan kode akses untuk membuka demo selama maksimal <strong>7 × 24 jam</strong>.
+                      </>
+                    ) : (
+                      <>
+                        Redeem your code to unlock the demo for up to <strong>7 × 24 hours</strong>.
+                      </>
+                    )}
+                  </span>
                 </li>
               </ol>
             </div>
@@ -1773,7 +2021,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             {/* Mobile-Friendly Segmented Switcher */}
             <div
               role="tablist"
-              aria-label="Metode akses demo"
+              aria-label={bi('Metode akses demo', 'Demo access method')}
               className="grid grid-cols-2 p-1.5 rounded-2xl bg-white border border-slate-200 shadow-xs gap-1.5"
             >
               <button
@@ -1791,7 +2039,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 }`}
               >
                 <span className="material-symbols-outlined text-base shrink-0">edit_document</span>
-                <span className="truncate">Ajukan Akses Demo</span>
+                <span className="truncate">{bi('Ajukan Akses Demo', 'Request Demo Access')}</span>
               </button>
               <button
                 type="button"
@@ -1808,7 +2056,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 }`}
               >
                 <span className="material-symbols-outlined text-base shrink-0">vpn_key</span>
-                <span className="truncate">Masukkan Kode Akses</span>
+                <span className="truncate">{bi('Masukkan Kode Akses', 'Enter Access Code')}</span>
               </button>
             </div>
 
@@ -1819,15 +2067,18 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <div className="flex items-center justify-between gap-4 pb-5 mb-6 border-b border-slate-100">
                   <div>
                     <h2 className="text-lg sm:text-xl font-bold text-[#171E24]">
-                      Formulir Pengajuan Akses Demo
+                      {bi('Formulir Pengajuan Akses Demo', 'Demo Access Request Form')}
                     </h2>
                     <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-                      Gratis untuk evaluasi bisnis. Kode akses dikirim via WhatsApp setelah disetujui admin.
+                      {bi(
+                        'Gratis untuk evaluasi bisnis. Kode akses dikirim via WhatsApp setelah disetujui admin.',
+                        'Complimentary for business evaluation. Your access code will be sent via WhatsApp upon approval.'
+                      )}
                     </p>
                   </div>
                   <span className="hidden sm:inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F70F2] bg-[#F0F7FF] border border-blue-100 px-3 py-1.5 rounded-lg shrink-0">
                     <span className="material-symbols-outlined text-sm">verified_user</span>
-                    Private Access
+                    {bi('Akses Privat', 'Private Access')}
                   </span>
                 </div>
 
@@ -1860,7 +2111,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   {demoInfo && (
                     <div>
                       <label className="block text-xs font-bold uppercase tracking-wide text-slate-500 mb-1.5">
-                        Demo yang Dipilih
+                        {bi('Demo yang Dipilih', 'Selected Demo')}
                       </label>
                       <div className="w-full min-h-[44px] rounded-xl border border-blue-100 bg-[#F0F7FF] px-3.5 py-2.5 text-sm font-bold text-[#171E24] flex items-center justify-between gap-2">
                         <span className="truncate">{demoInfo.name}</span>
@@ -1878,7 +2129,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-fullname"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Nama Lengkap <span className="text-red-500">*</span>
+                        {bi('Nama Lengkap', 'Full Name')} <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="demo-reg-fullname"
@@ -1889,7 +2140,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                           setFullName(e.target.value);
                           if (formErrors.fullName) setFormErrors((p) => ({ ...p, fullName: '' }));
                         }}
-                        placeholder="Contoh: Budi Santoso"
+                        placeholder={bi('Contoh: Budi Santoso', 'e.g. Alex Morgan')}
                         className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none transition ${
                           formErrors.fullName
                             ? 'border-red-400 focus:ring-2 focus:ring-red-200'
@@ -1906,7 +2157,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-email"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Email Aktif <span className="text-red-500">*</span>
+                        {bi('Email Aktif', 'Active Email')} <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="demo-reg-email"
@@ -1917,7 +2168,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                           setEmail(e.target.value);
                           if (formErrors.email) setFormErrors((p) => ({ ...p, email: '' }));
                         }}
-                        placeholder="budi@perusahaan.co.id"
+                        placeholder={bi('budi@perusahaan.co.id', 'alex@company.com')}
                         className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none transition ${
                           formErrors.email
                             ? 'border-red-400 focus:ring-2 focus:ring-red-200'
@@ -1934,7 +2185,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-whatsapp"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Nomor WhatsApp <span className="text-red-500">*</span>
+                        {bi('Nomor WhatsApp', 'WhatsApp Number')}{' '}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="demo-reg-whatsapp"
@@ -1945,7 +2197,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                           setWhatsapp(e.target.value);
                           if (formErrors.whatsapp) setFormErrors((p) => ({ ...p, whatsapp: '' }));
                         }}
-                        placeholder="0812 3456 7890"
+                        placeholder={bi('0812 3456 7890', '+62 812 3456 7890')}
                         className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none transition ${
                           formErrors.whatsapp
                             ? 'border-red-400 focus:ring-2 focus:ring-red-200'
@@ -1962,7 +2214,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-business"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Nama Bisnis / Perusahaan <span className="text-red-500">*</span>
+                        {bi('Nama Bisnis / Perusahaan', 'Business / Company Name')}{' '}
+                        <span className="text-red-500">*</span>
                       </label>
                       <input
                         id="demo-reg-business"
@@ -1974,7 +2227,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                           if (formErrors.businessName)
                             setFormErrors((p) => ({ ...p, businessName: '' }));
                         }}
-                        placeholder="Nama PT / Brand / UMKM"
+                        placeholder={bi('Nama PT / Brand / UMKM', 'Company / Brand Name')}
                         className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none transition ${
                           formErrors.businessName
                             ? 'border-red-400 focus:ring-2 focus:ring-red-200'
@@ -1994,7 +2247,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-service"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Layanan yang Diminati <span className="text-red-500">*</span>
+                        {bi('Layanan yang Diminati', 'Service of Interest')}{' '}
+                        <span className="text-red-500">*</span>
                       </label>
                       <select
                         id="demo-reg-service"
@@ -2004,7 +2258,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                       >
                         {SERVICE_OPTIONS.map((service) => (
                           <option key={service} value={service}>
-                            {service}
+                            {isId ? DEMO_OPTION_LABELS_ID[service] || service : service}
                           </option>
                         ))}
                       </select>
@@ -2015,7 +2269,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-category"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        Kategori Bisnis
+                        {bi('Kategori Bisnis', 'Business Category')}
                       </label>
                       <select
                         id="demo-reg-category"
@@ -2023,14 +2277,16 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         onChange={(e) => setBusinessCategory(e.target.value)}
                         className="w-full min-h-[46px] rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none"
                       >
-                        <option value="">Pilih Kategori Bisnis</option>
+                        <option value="">
+                          {bi('Pilih Kategori Bisnis', 'Select Business Category')}
+                        </option>
                         {demoInfo?.category &&
                           !BUSINESS_CATEGORIES.includes(demoInfo.category) && (
                             <option value={demoInfo.category}>{demoInfo.category}</option>
                           )}
                         {BUSINESS_CATEGORIES.map((cat) => (
                           <option key={cat} value={cat}>
-                            {cat}
+                            {isId ? DEMO_OPTION_LABELS_ID[cat] || cat : cat}
                           </option>
                         ))}
                       </select>
@@ -2043,8 +2299,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                       htmlFor="demo-reg-website"
                       className="block text-sm font-semibold text-[#171E24] mb-1.5"
                     >
-                      Website Bisnis Saat Ini{' '}
-                      <span className="text-slate-400 font-normal">(Opsional)</span>
+                      {bi('Website Bisnis Saat Ini', 'Current Business Website')}{' '}
+                      <span className="text-slate-400 font-normal">
+                        ({bi('Opsional', 'Optional')})
+                      </span>
                     </label>
                     <input
                       id="demo-reg-website"
@@ -2055,7 +2313,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         if (formErrors.businessWebsite)
                           setFormErrors((p) => ({ ...p, businessWebsite: '' }));
                       }}
-                      placeholder="https://bisnisanda.co.id"
+                      placeholder={bi('https://bisnisanda.co.id', 'https://yourcompany.com')}
                       className={`w-full min-h-[46px] rounded-xl border px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] outline-none transition ${
                         formErrors.businessWebsite
                           ? 'border-red-400 focus:ring-2 focus:ring-red-200'
@@ -2074,12 +2332,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-referral"
                         className="block text-sm font-semibold text-[#171E24]"
                       >
-                        Kode Referral Marketing{' '}
-                        <span className="text-slate-400 font-normal">(Opsional)</span>
+                        {bi('Kode Referral Marketing', 'Marketing Referral Code')}{' '}
+                        <span className="text-slate-400 font-normal">
+                          ({bi('Opsional', 'Optional')})
+                        </span>
                       </label>
                       {referralCode && (
                         <span className="text-[11px] font-mono text-emerald-700 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded">
-                          Atribusi: {referralCode.toUpperCase()}
+                          {bi('Atribusi:', 'Attributed:')} {referralCode.toUpperCase()}
                         </span>
                       )}
                     </div>
@@ -2090,7 +2350,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                       onChange={(e) =>
                         setReferralCode(e.target.value.toUpperCase().replace(/[^A-Z0-9_-]/g, ''))
                       }
-                      placeholder="Contoh: BUDI10 (otomatis terisi dari link referral)"
+                      placeholder={bi(
+                        'Contoh: BUDI10 (otomatis terisi dari link referral)',
+                        'e.g. PARTNER10 (auto-filled from referral link)'
+                      )}
                       className="w-full min-h-[46px] rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none transition"
                     />
                   </div>
@@ -2109,16 +2372,33 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         className="mt-0.5 h-5 w-5 rounded border-slate-300 text-[#2F70F2] focus:ring-[#2F70F2] shrink-0"
                       />
                       <span className="text-xs sm:text-sm text-slate-700 leading-relaxed">
-                        Saya menyetujui{' '}
-                        <button
-                          type="button"
-                          onClick={() => onNavigate('/privacy')}
-                          className="font-semibold text-[#2F70F2] hover:underline cursor-pointer"
-                        >
-                          Kebijakan Privasi
-                        </button>{' '}
-                        dan bersedia dihubungi tim Smart Tech Digital Indonesia melalui WhatsApp untuk pengiriman kode akses demo &amp; konsultasi.{' '}
-                        <span className="text-red-500">*</span>
+                        {isId ? (
+                          <>
+                            Saya menyetujui{' '}
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/privacy')}
+                              className="font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                            >
+                              Kebijakan Privasi
+                            </button>{' '}
+                            dan bersedia dihubungi tim Smart Tech Digital Indonesia melalui WhatsApp untuk pengiriman kode akses demo &amp; konsultasi.{' '}
+                            <span className="text-red-500">*</span>
+                          </>
+                        ) : (
+                          <>
+                            I agree to the{' '}
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/privacy')}
+                              className="font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                            >
+                              Privacy Policy
+                            </button>{' '}
+                            and consent to being contacted by Smart Tech Digital Indonesia via WhatsApp for demo access code delivery and consultation.{' '}
+                            <span className="text-red-500">*</span>
+                          </>
+                        )}
                       </span>
                     </label>
                     {formErrors.consent && (
@@ -2135,24 +2415,32 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                     {submitting ? (
                       <>
                         <span className="w-4 h-4 border-2 border-white/40 border-t-white rounded-full animate-spin shrink-0" />
-                        <span>Mengirim Pengajuan Akses...</span>
+                        <span>{bi('Mengirim Pengajuan Akses...', 'Submitting Access Request...')}</span>
                       </>
                     ) : (
                       <>
-                        <span>Ajukan Akses Demo</span>
+                        <span>{bi('Ajukan Akses Demo', 'Request Demo Access')}</span>
                         <span className="material-symbols-outlined text-lg shrink-0">send</span>
                       </>
                     )}
                   </button>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-[11px] text-slate-500">
-                    <span>Private demo · Kode akses unik via WhatsApp</span>
+                    <span>
+                      {bi(
+                        'Private demo · Kode akses unik via WhatsApp',
+                        'Private demo · Unique access code via WhatsApp'
+                      )}
+                    </span>
                     <button
                       type="button"
                       onClick={() => onNavigate('/privacy')}
                       className="hover:text-[#2F70F2] underline underline-offset-2 cursor-pointer"
                     >
-                      Kebijakan Privasi &amp; Penghapusan Data
+                      {bi(
+                        'Kebijakan Privasi & Penghapusan Data',
+                        'Privacy Policy & Data Deletion'
+                      )}
                     </button>
                   </div>
                 </form>
@@ -2176,10 +2464,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   </span>
                   <div className="min-w-0">
                     <div className="text-sm font-bold text-[#171E24]">
-                      Cek Status Pengajuan Sebelumnya
+                      {bi('Cek Status Pengajuan Sebelumnya', 'Check Existing Request Status')}
                     </div>
                     <div className="text-xs text-slate-500">
-                      Masukkan ID Pengajuan &amp; Email untuk melihat status persetujuan atau melanjutkan sesi aktif.
+                      {bi(
+                        'Masukkan ID Pengajuan & Email untuk melihat status persetujuan atau melanjutkan sesi aktif.',
+                        'Enter your Request ID and email to check approval status or resume an active session.'
+                      )}
                     </div>
                   </div>
                 </div>
@@ -2208,27 +2499,27 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <label className="block text-xs font-semibold text-[#171E24] mb-1">
-                        ID Pengajuan
+                        {bi('ID Pengajuan', 'Request ID')}
                       </label>
                       <input
                         type="text"
                         required
                         value={lookupRequestId}
                         onChange={(e) => setLookupRequestId(e.target.value)}
-                        placeholder="Contoh: DREQ-2026-0001"
+                        placeholder={bi('Contoh: DREQ-2026-0001', 'e.g. DREQ-2026-0001')}
                         className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 text-base sm:text-sm font-mono text-[#171E24] outline-none focus:border-[#2F70F2]"
                       />
                     </div>
                     <div>
                       <label className="block text-xs font-semibold text-[#171E24] mb-1">
-                        Email Aktif
+                        {bi('Email Aktif', 'Active Email')}
                       </label>
                       <input
                         type="email"
                         required
                         value={lookupEmail}
                         onChange={(e) => setLookupEmail(e.target.value)}
-                        placeholder="nama@perusahaan.co.id"
+                        placeholder={bi('nama@perusahaan.co.id', 'name@company.com')}
                         className="w-full min-h-[44px] rounded-xl border border-slate-300 px-3.5 py-2 text-base sm:text-sm text-[#171E24] outline-none focus:border-[#2F70F2]"
                       />
                     </div>
@@ -2241,7 +2532,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                     <span className="material-symbols-outlined text-base">
                       {lookupLoading ? 'progress_activity' : 'verified'}
                     </span>
-                    <span>{lookupLoading ? 'Memeriksa...' : 'Cek Status Pengajuan'}</span>
+                    <span>
+                      {lookupLoading
+                        ? bi('Memeriksa...', 'Checking...')
+                        : bi('Cek Status Pengajuan', 'Check Request Status')}
+                    </span>
                   </button>
                 </form>
               )}

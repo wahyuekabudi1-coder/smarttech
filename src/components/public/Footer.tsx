@@ -5,6 +5,7 @@ import {
   type QuickAccessPortalType,
 } from './PortalQuickAccessPanel';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
+import { useLanguage } from '../../i18n';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -12,6 +13,7 @@ interface FooterProps {
 }
 
 export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
+  const { bi, isId } = useLanguage();
   const [copyrightClicks, setCopyrightClicks] = useState<number>(0);
   const [quickPanelOpen, setQuickPanelOpen] = useState<boolean>(false);
   const [quickPortalTarget, setQuickPortalTarget] = useState<QuickAccessPortalType | null>(null);
@@ -98,59 +100,62 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               </span>
             </a>
             <p className="text-slate-300 text-xs sm:text-sm max-w-xs leading-relaxed">
-              Perusahaan teknologi yang menghadirkan Website Development, Mobile Application Development (Android &amp; iOS), serta Digital Marketing profesional untuk pertumbuhan bisnis di Indonesia.
+              {bi(
+                'Perusahaan teknologi yang menghadirkan Pengembangan Website, Pengembangan Aplikasi Mobile (Android & iOS), serta Digital Marketing profesional untuk pertumbuhan bisnis di Indonesia.',
+                'A technology company delivering professional Website Development, Mobile Application Development (Android & iOS), and Digital Marketing solutions for growing businesses.'
+              )}
             </p>
           </div>
 
           {/* Column 2: Navigasi (Mirrors Header Order & Consistent Labels) */}
           <div className="lg:col-span-2 space-y-3">
             <h4 className="font-heading font-semibold text-xs uppercase tracking-wider text-slate-400">
-              Navigasi
+              {bi('Navigasi', 'Navigation')}
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
               <li>
                 <a href="/" onClick={(e) => handleAnchorLink(e, '/')} className="hover:text-white transition-colors">
-                  Home
+                  {bi('Beranda', 'Home')}
                 </a>
               </li>
               <li>
                 <a href="/services/website-development" onClick={(e) => handleAnchorLink(e, '/services/website-development')} className="hover:text-white transition-colors">
-                  Services
+                  {bi('Layanan', 'Services')}
                 </a>
               </li>
               <li>
                 <a href="/pricing/website-development" onClick={(e) => handleAnchorLink(e, '/pricing/website-development')} className="hover:text-white transition-colors">
-                  Pricing
+                  {bi('Harga', 'Pricing')}
                 </a>
               </li>
               <li>
                 <a href="/demos" onClick={(e) => handleAnchorLink(e, '/demos')} className="hover:text-white transition-colors">
-                  Demo Website &amp; Aplikasi
+                  {bi('Demo Website & Aplikasi', 'Website & App Demos')}
                 </a>
               </li>
               <li>
                 <a href="/portfolio" onClick={(e) => handleAnchorLink(e, '/portfolio')} className="hover:text-white transition-colors">
-                  Portfolio
+                  {bi('Portofolio', 'Portfolio')}
                 </a>
               </li>
               <li>
                 <a href="/about" onClick={(e) => handleAnchorLink(e, '/about')} className="hover:text-white transition-colors">
-                  About Us
+                  {bi('Tentang Kami', 'About Us')}
                 </a>
               </li>
               <li>
                 <a href="/konsultasi" onClick={(e) => handleAnchorLink(e, '/konsultasi')} className="hover:text-white transition-colors">
-                  Consultation
+                  {bi('Konsultasi', 'Consultation')}
                 </a>
               </li>
               <li>
                 <a href="/privacy" onClick={(e) => handleAnchorLink(e, '/privacy')} className="hover:text-white transition-colors">
-                  Privacy Policy
+                  {bi('Kebijakan Privasi', 'Privacy Policy')}
                 </a>
               </li>
               <li>
                 <a href="/marketing/login" onClick={(e) => handleAnchorLink(e, '/marketing/login')} className="hover:text-white transition-colors">
-                  Marketing Portal
+                  {bi('Portal Marketing', 'Marketing Portal')}
                 </a>
               </li>
             </ul>
@@ -159,17 +164,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
           {/* Column 3: Layanan & Pricing */}
           <div className="lg:col-span-3 space-y-3">
             <h4 className="font-heading font-semibold text-xs uppercase tracking-wider text-slate-400">
-              Layanan &amp; Harga
+              {bi('Layanan & Harga', 'Services & Pricing')}
             </h4>
             <ul className="space-y-2 text-xs sm:text-sm text-slate-300">
               <li>
                 <a href="/services/website-development" onClick={(e) => handleAnchorLink(e, '/services/website-development')} className="hover:text-white transition-colors">
-                  Website Development
+                  {bi('Pengembangan Website', 'Website Development')}
                 </a>
               </li>
               <li>
                 <a href="/services/mobile-application-development" onClick={(e) => handleAnchorLink(e, '/services/mobile-application-development')} className="hover:text-white transition-colors">
-                  Mobile Application Development
+                  {bi('Pengembangan Aplikasi Mobile', 'Mobile Application Development')}
                 </a>
               </li>
               <li>
@@ -179,17 +184,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               </li>
               <li>
                 <a href="/pricing/website-development" onClick={(e) => handleAnchorLink(e, '/pricing/website-development')} className="hover:text-white transition-colors">
-                  Website Development Pricing
+                  {bi('Harga Pengembangan Website', 'Website Development Pricing')}
                 </a>
               </li>
               <li>
                 <a href="/pricing/mobile-application-development" onClick={(e) => handleAnchorLink(e, '/pricing/mobile-application-development')} className="hover:text-white transition-colors">
-                  Mobile Application Development Pricing
+                  {bi('Harga Aplikasi Mobile', 'Mobile Application Development Pricing')}
                 </a>
               </li>
               <li>
                 <a href="/pricing/digital-marketing" onClick={(e) => handleAnchorLink(e, '/pricing/digital-marketing')} className="hover:text-white transition-colors">
-                  Digital Marketing Pricing
+                  {bi('Harga Digital Marketing', 'Digital Marketing Pricing')}
                 </a>
               </li>
             </ul>
@@ -204,14 +209,17 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs text-blue-soft font-semibold">
-                    Portal Quick Access
+                    {bi('Akses Cepat Portal', 'Portal Quick Access')}
                   </span>
                   <span className="text-[10px] text-slate-300">
-                    Klik {copyrightClicks}/13
+                    {isId ? `Klik ${copyrightClicks}/13` : `Clicks ${copyrightClicks}/13`}
                   </span>
                 </div>
                 <p className="text-slate-300 text-xs leading-relaxed">
-                  Pilih portal untuk melihat informasi login atau masuk langsung. Klik copyright ke-14 untuk menyembunyikan.
+                  {bi(
+                    'Pilih portal untuk melihat informasi login atau masuk langsung. Klik copyright ke-14 untuk menyembunyikan.',
+                    'Choose a portal to view login details or sign in directly. Click the copyright a 14th time to hide.'
+                  )}
                 </p>
                 <div className="flex flex-wrap gap-2 pt-1">
                   <button
@@ -221,7 +229,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     <ShieldCheck className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Admin Portal</span>
+                    <span>{bi('Portal Admin', 'Admin Portal')}</span>
                   </button>
                   <button
                     type="button"
@@ -230,19 +238,19 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                     className="min-h-[38px] inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     <KeyRound className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>Client Portal</span>
+                    <span>{bi('Portal Klien', 'Client Portal')}</span>
                   </button>
                 </div>
               </div>
             ) : (
               <>
                 <h4 className="font-heading font-semibold text-xs uppercase tracking-wider text-slate-400">
-                  Informasi Perusahaan
+                  {bi('Informasi Perusahaan', 'Company Information')}
                 </h4>
                 <div className="space-y-2.5 text-xs sm:text-sm text-slate-300">
                   <p className="font-medium text-white">Smart Tech Digital Indonesia</p>
                   <p className="leading-relaxed">
-                    Malang, Jawa Timur, Indonesia
+                    {bi('Malang, Jawa Timur, Indonesia', 'Malang, East Java, Indonesia')}
                   </p>
                   <div className="flex items-center gap-2">
                     <Mail className="w-4 h-4 text-blue-soft shrink-0" aria-hidden="true" />
@@ -259,7 +267,7 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                       onClick={(e) => handleAnchorLink(e, '/konsultasi')}
                       className="inline-flex items-center gap-1.5 text-xs font-semibold text-blue-soft hover:text-white transition-colors"
                     >
-                      <span>Mulai Konsultasi Proyek</span>
+                      <span>{bi('Mulai Konsultasi Proyek', 'Start a Project Consultation')}</span>
                       <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     </a>
                   </div>
@@ -279,10 +287,11 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
             aria-label="Copyright PT. Smarttech Digital Indonesia"
           >
             © {new Date().getFullYear()}{' '}
-            <span className="font-semibold text-slate-300">PT. Smarttech Digital Indonesia</span>. All rights reserved.
+            <span className="font-semibold text-slate-300">PT. Smarttech Digital Indonesia</span>.{' '}
+            {bi('Hak cipta dilindungi.', 'All rights reserved.')}
           </button>
           <span className="font-mono text-[11px] text-slate-500">
-            Hak Kepemilikan Kode Penuh · NDA Resmi
+            {bi('Hak Kepemilikan Kode Penuh · NDA Resmi', 'Full Source Code Ownership · Official NDA')}
           </span>
         </div>
       </div>

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo } from 'react';
 import { Eye, Search, ShieldCheck } from 'lucide-react';
 import type { Client, Invoice, Project, Proposal, SupportTicketRecord } from '../../types';
 import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface GlobalClientSummary extends Client {
   activeProjectsCount: number;
@@ -41,6 +42,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
   onToast,
   onImpersonationStarted,
 }) => {
+  const { bi, formatDate, translateStatus, translatePriority } = useLanguage();
   const [list, setList] = useState<GlobalClientSummary[]>([]);
   const [dossier, setDossier] = useState<ClientCommandDossier | null>(null);
   const [loading, setLoading] = useState(true);
@@ -149,7 +151,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
   const handleViewAsClient = async (clientId: string, clientLabel: string) => {
     if (!isSuperAdmin) {
-      onToast('Akses Terbatas', 'Fitur View as Client hanya tersedia untuk SUPER_ADMIN.', 'error');
+      onToast(
+        bi('Akses Terbatas', 'Restricted Access'),
+        bi(
+          'Fitur Lihat sebagai Klien hanya tersedia untuk SUPER_ADMIN.',
+          'The View as Client feature is available only to SUPER_ADMIN.'
+        ),
+        'error'
+      );
       return;
     }
     setImpersonatingId(clientId);
@@ -159,14 +168,33 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
-        onToast('View as Client Aktif', `Membuka portal milik ${clientLabel} (Read-Only Audit).`, 'info');
+        onToast(
+          bi('Lihat sebagai Klien Aktif', 'View as Client Active'),
+          bi(
+            `Membuka portal milik ${clientLabel} (Audit Baca-Saja).`,
+            `Opening portal for ${clientLabel} (Read-Only Audit).`
+          ),
+          'info'
+        );
         onImpersonationStarted?.();
         onNavigate('/portal');
       } else {
-        onToast('Gagal', json?.error || 'Tidak dapat memulai mode View as Client.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          json?.error ||
+            bi(
+              'Tidak dapat memulai mode Lihat sebagai Klien.',
+              'Unable to start View as Client mode.'
+            ),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Gagal menghubungi server.', 'Failed to connect to the server.'),
+        'error'
+      );
     } finally {
       setImpersonatingId(null);
     }
@@ -186,13 +214,23 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil', mode === 'edit' ? 'Data klien diperbarui' : 'Klien baru didaftarkan', 'success');
+        onToast(
+          bi('Berhasil', 'Success'),
+          mode === 'edit'
+            ? bi('Data klien diperbarui', 'Client details updated')
+            : bi('Klien baru didaftarkan', 'New client registered'),
+          'success'
+        );
         onNavigate('/admin/clients');
       } else {
-        onToast('Gagal', data.error || 'Tidak dapat menyimpan klien.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          data.error || bi('Tidak dapat menyimpan klien.', 'Unable to save client.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message, 'error');
+      onToast(bi('Kesalahan', 'Error'), err.message, 'error');
     }
   };
 
@@ -222,32 +260,52 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         setMeetingTitle('');
         setMeetingNotes('');
         await fetchDetail(dossier.client.id);
-        onToast('Meeting Dicatat', 'Notulensi rapat teknis tersimpan.', 'success');
+        onToast(
+          bi('Rapat Dicatat', 'Meeting Logged'),
+          bi('Notulensi rapat teknis tersimpan.', 'Technical meeting notes saved.'),
+          'success'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message, 'error');
+      onToast(bi('Kesalahan', 'Error'), err.message, 'error');
     }
   };
 
   const handleDelete = async (clientId: string) => {
-    if (!confirm('Apakah Anda yakin ingin menghapus data klien ini?')) return;
+    if (
+      !confirm(
+        bi(
+          'Apakah Anda yakin ingin menghapus data klien ini?',
+          'Are you sure you want to delete this client record?'
+        )
+      )
+    )
+      return;
     try {
       const res = await adminFetch(`/api/admin/clients/${clientId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Klien telah dihapus', 'success');
+        onToast(
+          bi('Terhapus', 'Deleted'),
+          bi('Klien telah dihapus', 'Client has been deleted'),
+          'success'
+        );
         if (mode === 'detail') {
           onNavigate('/admin/clients');
         } else {
           fetchList();
         }
       } else {
-        onToast('Gagal', data.error || 'Tidak dapat menghapus klien.', 'error');
+        onToast(
+          bi('Gagal', 'Failed'),
+          data.error || bi('Tidak dapat menghapus klien.', 'Unable to delete client.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message, 'error');
+      onToast(bi('Kesalahan', 'Error'), err.message, 'error');
     }
   };
 
@@ -289,21 +347,25 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            {mode === 'new' ? 'Daftarkan Klien Baru' : `Edit Klien ${formData.name}`}
+            {mode === 'new'
+              ? bi('Daftarkan Klien Baru', 'Register New Client')
+              : bi(`Edit Klien ${formData.name}`, `Edit Client ${formData.name}`)}
           </h2>
           <button
             type="button"
             onClick={() => onNavigate('/admin/clients')}
             className="text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
           >
-            &larr; Kembali ke Daftar
+            &larr; {bi('Kembali ke Daftar', 'Back to List')}
           </button>
         </div>
 
         <form onSubmit={handleSaveForm} className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Nama Kontak PIC *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Nama Kontak PIC *', 'Primary Contact Name *')}
+              </label>
               <input
                 type="text"
                 required
@@ -313,7 +375,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Nama Perusahaan / Bisnis *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Nama Perusahaan / Bisnis *', 'Company / Business Name *')}
+              </label>
               <input
                 type="text"
                 required
@@ -349,7 +413,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Industri</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Industri', 'Industry')}
+              </label>
               <input
                 type="text"
                 value={formData.industry || ''}
@@ -358,23 +424,27 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Status Klien</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Status Klien', 'Client Status')}
+              </label>
               <select
                 value={formData.type || 'Klien Aktif'}
                 onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none bg-white"
               >
-                <option value="Calon Klien">Calon Klien</option>
-                <option value="Klien Aktif">Klien Aktif</option>
+                <option value="Calon Klien">{translateStatus('Calon Klien')}</option>
+                <option value="Klien Aktif">{translateStatus('Klien Aktif')}</option>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Kode Akses Portal</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Kode Akses Portal', 'Portal Access Code')}
+              </label>
               <input
                 type="text"
                 value={formData.portalAccessCode || ''}
                 onChange={(e) => setFormData({ ...formData, portalAccessCode: e.target.value.toUpperCase() })}
-                placeholder="Auto-generated jika kosong"
+                placeholder={bi('Otomatis jika dikosongkan', 'Auto-generated if left blank')}
                 className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
@@ -382,7 +452,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Alamat Perusahaan</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Alamat Perusahaan', 'Company Address')}
+              </label>
               <input
                 type="text"
                 value={formData.address || ''}
@@ -391,19 +463,23 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Kode Referral Marketing</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Kode Referral Pemasaran', 'Marketing Referral Code')}
+              </label>
               <input
                 type="text"
                 value={formData.referralCode || ''}
                 onChange={(e) => setFormData({ ...formData, referralCode: e.target.value.toUpperCase() })}
-                placeholder="Opsional"
+                placeholder={bi('Opsional', 'Optional')}
                 className="w-full px-3 py-2 text-sm font-mono uppercase border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-navy mb-1">Catatan Klien</label>
+            <label className="block text-xs font-semibold text-navy mb-1">
+              {bi('Catatan Klien', 'Client Notes')}
+            </label>
             <textarea
               rows={3}
               value={formData.notes || ''}
@@ -418,13 +494,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               onClick={() => onNavigate('/admin/clients')}
               className="px-4 py-2 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-50 cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
               className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
             >
-              Simpan Data Klien
+              {bi('Simpan Data Klien', 'Save Client Details')}
             </button>
           </div>
         </form>
@@ -456,10 +532,10 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       : 'bg-blue-soft text-blue'
                   }`}
                 >
-                  {selected.type}
+                  {translateStatus(selected.type)}
                 </span>
                 <span className="font-mono text-xs px-2 py-0.5 rounded bg-slate-100 text-slate-700">
-                  Kode Portal: {selected.portalAccessCode}
+                  {bi('Kode Portal', 'Portal Code')}: {selected.portalAccessCode}
                 </span>
               </div>
               <h2 className="font-heading font-extrabold text-2xl text-navy mt-1">
@@ -478,7 +554,9 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               >
                 <Eye className="w-4 h-4" />
                 <span>
-                  {impersonatingId === selected.id ? 'Membuka Portal...' : 'VIEW CLIENT PORTAL'}
+                  {impersonatingId === selected.id
+                    ? bi('Membuka Portal...', 'Opening Portal...')
+                    : bi('LIHAT PORTAL KLIEN', 'VIEW CLIENT PORTAL')}
                 </span>
               </button>
             )}
@@ -487,14 +565,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               onClick={() => onNavigate(`/admin/clients/${selected.id}/edit`)}
               className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-navy cursor-pointer"
             >
-              Edit Klien
+              {bi('Edit Klien', 'Edit Client')}
             </button>
             <button
               type="button"
               onClick={() => handleDelete(selected.id)}
               className="min-h-[40px] px-3.5 py-2 rounded-lg border border-red-200 bg-red-50 hover:bg-red-100 text-red-700 text-xs font-semibold cursor-pointer"
             >
-              Hapus
+              {bi('Hapus', 'Delete')}
             </button>
           </div>
         </div>
@@ -503,13 +581,37 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         <div className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto">
           {(
             [
-              ['overview', '1–2. Profil & Perusahaan'],
-              ['projects', `3–4. Proyek & Timeline (${dossier.projects.length})`],
-              ['documents', `5. Dokumen (${dossier.documents.length})`],
-              ['finance', `6. Invoice & Bayar (${dossier.invoices.length})`],
-              ['comms', `7. Komunikasi & Meeting`],
-              ['support', `8. Tiket Support (${dossier.supportTickets.length})`],
-              ['logs', `9–10. Login & Aktivitas`],
+              ['overview', bi('1–2. Profil & Perusahaan', '1–2. Profile & Company')],
+              [
+                'projects',
+                bi(
+                  `3–4. Proyek & Linimasa (${dossier.projects.length})`,
+                  `3–4. Projects & Timeline (${dossier.projects.length})`
+                ),
+              ],
+              [
+                'documents',
+                bi(
+                  `5. Dokumen (${dossier.documents.length})`,
+                  `5. Documents (${dossier.documents.length})`
+                ),
+              ],
+              [
+                'finance',
+                bi(
+                  `6. Invoice & Pembayaran (${dossier.invoices.length})`,
+                  `6. Invoices & Payments (${dossier.invoices.length})`
+                ),
+              ],
+              ['comms', bi('7. Komunikasi & Rapat', '7. Comms & Meetings')],
+              [
+                'support',
+                bi(
+                  `8. Tiket Bantuan (${dossier.supportTickets.length})`,
+                  `8. Support Tickets (${dossier.supportTickets.length})`
+                ),
+              ],
+              ['logs', bi('9–10. Login & Aktivitas', '9–10. Login & Activity')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -532,19 +634,19 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
               <h3 className="font-heading font-bold text-base text-[#171E24] border-b border-slate-100 pb-2">
-                1. Profil Klien
+                {bi('1. Profil Klien', '1. Client Profile')}
               </h3>
               <div className="grid grid-cols-2 gap-3">
-                <div><span className="text-slate-400 block">Nama PIC</span><span className="font-semibold text-[#171E24]">{selected.name}</span></div>
+                <div><span className="text-slate-400 block">{bi('Nama PIC', 'Contact Name')}</span><span className="font-semibold text-[#171E24]">{selected.name}</span></div>
                 <div><span className="text-slate-400 block">Email</span><span className="font-semibold text-[#171E24]">{selected.email}</span></div>
-                <div><span className="text-slate-400 block">WhatsApp / Telepon</span><span className="font-semibold text-[#171E24]">{selected.phone}</span></div>
-                <div><span className="text-slate-400 block">Kode Akses Portal</span><span className="font-mono font-bold text-[#2F70F2]">{selected.portalAccessCode}</span></div>
-                <div><span className="text-slate-400 block">Tanggal Registrasi</span><span>{new Date(selected.createdAt).toLocaleDateString('id-ID')}</span></div>
-                <div><span className="text-slate-400 block">Status Akun</span><span className="font-semibold">{selected.type}</span></div>
+                <div><span className="text-slate-400 block">{bi('WhatsApp / Telepon', 'WhatsApp / Phone')}</span><span className="font-semibold text-[#171E24]">{selected.phone}</span></div>
+                <div><span className="text-slate-400 block">{bi('Kode Akses Portal', 'Portal Access Code')}</span><span className="font-mono font-bold text-[#2F70F2]">{selected.portalAccessCode}</span></div>
+                <div><span className="text-slate-400 block">{bi('Tanggal Registrasi', 'Registration Date')}</span><span>{formatDate(selected.createdAt)}</span></div>
+                <div><span className="text-slate-400 block">{bi('Status Akun', 'Account Status')}</span><span className="font-semibold">{translateStatus(selected.type)}</span></div>
               </div>
               {selected.notes && (
                 <div className="pt-2 border-t border-slate-100">
-                  <span className="text-slate-400 block mb-1">Catatan Internal</span>
+                  <span className="text-slate-400 block mb-1">{bi('Catatan Internal', 'Internal Notes')}</span>
                   <p className="text-slate-700">{selected.notes}</p>
                 </div>
               )}
@@ -552,14 +654,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
 
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3 text-xs">
               <h3 className="font-heading font-bold text-base text-[#171E24] border-b border-slate-100 pb-2">
-                2. Informasi Perusahaan
+                {bi('2. Informasi Perusahaan', '2. Company Information')}
               </h3>
               <div className="grid grid-cols-2 gap-3">
-                <div><span className="text-slate-400 block">Perusahaan</span><span className="font-semibold text-[#171E24]">{selected.company}</span></div>
-                <div><span className="text-slate-400 block">Industri</span><span>{selected.industry || '-'}</span></div>
-                <div className="col-span-2"><span className="text-slate-400 block">Alamat</span><span>{selected.address || '-'}</span></div>
-                <div><span className="text-slate-400 block">Total Proyek</span><span className="font-bold">{dossier.projects.length}</span></div>
-                <div><span className="text-slate-400 block">Referral Marketing</span><span className="font-mono">{selected.referralCode || '-'}</span></div>
+                <div><span className="text-slate-400 block">{bi('Perusahaan', 'Company')}</span><span className="font-semibold text-[#171E24]">{selected.company}</span></div>
+                <div><span className="text-slate-400 block">{bi('Industri', 'Industry')}</span><span>{selected.industry || '-'}</span></div>
+                <div className="col-span-2"><span className="text-slate-400 block">{bi('Alamat', 'Address')}</span><span>{selected.address || '-'}</span></div>
+                <div><span className="text-slate-400 block">{bi('Total Proyek', 'Total Projects')}</span><span className="font-bold">{dossier.projects.length}</span></div>
+                <div><span className="text-slate-400 block">{bi('Referral Pemasaran', 'Marketing Referral')}</span><span className="font-mono">{selected.referralCode || '-'}</span></div>
               </div>
             </div>
           </div>
@@ -569,9 +671,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {dossierSection === 'projects' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">3. Seluruh Proyek Klien</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('3. Seluruh Proyek Klien', '3. All Client Projects')}
+              </h3>
               {dossier.projects.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada proyek untuk klien ini.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada proyek untuk klien ini.', 'No projects for this client yet.')}
+                </p>
               ) : (
                 <div className="space-y-3">
                   {dossier.projects.map((p) => (
@@ -581,14 +687,14 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         <span className="font-mono font-bold text-[#2F70F2]">{p.calculatedProgress ?? p.progressPercentage}%</span>
                       </div>
                       <p className="text-slate-600">
-                        Stage: {p.stage || p.status} · Kategori: {p.category || '-'} · Deadline: {p.deadline || '-'}
+                        {bi('Tahap', 'Stage')}: {translateStatus(p.stage || p.status)} · {bi('Kategori', 'Category')}: {p.category || '-'} · {bi('Tenggat', 'Deadline')}: {p.deadline || '-'}
                       </p>
                       <button
                         type="button"
                         onClick={() => onNavigate(`/admin/projects/${p.id}`)}
                         className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
                       >
-                        Buka Detail Proyek &rarr;
+                        {bi('Buka Detail Proyek', 'Open Project Details')} &rarr;
                       </button>
                     </div>
                   ))}
@@ -597,16 +703,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">4. Timeline Progres Proyek</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('4. Linimasa Progres Proyek', '4. Project Progress Timeline')}
+              </h3>
               {dossier.timeline.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada milestone terjadwal.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada milestone terjadwal.', 'No milestones scheduled yet.')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
                   {dossier.timeline.map((m) => (
                     <div key={m.id} className="py-2.5 flex items-start justify-between gap-3">
                       <div>
                         <p className="font-semibold text-[#171E24]">{m.title}</p>
-                        <p className="text-slate-500">{m.projectName} · {m.status}</p>
+                        <p className="text-slate-500">{m.projectName} · {translateStatus(m.status)}</p>
                       </div>
                       <span className="font-mono text-[11px] text-slate-500 shrink-0">{m.dueDate || '-'}</span>
                     </div>
@@ -620,9 +730,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {/* Section 5: Dokumen */}
         {dossierSection === 'documents' && (
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-            <h3 className="font-heading font-bold text-base text-[#171E24]">5. Dokumen &amp; Berkas Klien</h3>
+            <h3 className="font-heading font-bold text-base text-[#171E24]">
+              {bi('5. Dokumen & Berkas Klien', '5. Client Documents & Files')}
+            </h3>
             {dossier.documents.length === 0 ? (
-              <p className="text-xs text-slate-500">Belum ada dokumen tercatat.</p>
+              <p className="text-xs text-slate-500">
+                {bi('Belum ada dokumen tercatat.', 'No documents recorded yet.')}
+              </p>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {dossier.documents.map((doc) => (
@@ -633,7 +747,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                     </div>
                     {doc.url && (
                       <a href={doc.url} target="_blank" rel="noopener noreferrer" className="text-[#2F70F2] font-semibold hover:underline">
-                        Buka
+                        {bi('Buka', 'Open')}
                       </a>
                     )}
                   </div>
@@ -647,16 +761,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {dossierSection === 'finance' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">6. Invoice Klien ({dossier.invoices.length})</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi(`6. Invoice Klien (${dossier.invoices.length})`, `6. Client Invoices (${dossier.invoices.length})`)}
+              </h3>
               {dossier.invoices.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada invoice.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada invoice.', 'No invoices yet.')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs">
                   {dossier.invoices.map((inv) => (
                     <div key={inv.id} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-semibold text-[#171E24]">{inv.invoiceNumber} — {inv.title}</p>
-                        <p className="text-slate-500">{inv.status} · Tempo: {inv.dueDate || '-'}</p>
+                        <p className="text-slate-500">{translateStatus(inv.status)} · {bi('Jatuh Tempo', 'Due')}: {inv.dueDate || '-'}</p>
                       </div>
                       <span className="font-mono font-bold">Rp {(inv.amount || 0).toLocaleString('id-ID')}</span>
                     </div>
@@ -666,16 +784,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">Transaksi ArtoPay ({dossier.orders.length})</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi(`Transaksi ArtoPay (${dossier.orders.length})`, `ArtoPay Transactions (${dossier.orders.length})`)}
+              </h3>
               {dossier.orders.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada order gateway online.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada transaksi gateway online.', 'No online gateway orders yet.')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs">
                   {dossier.orders.map((ord) => (
                     <div key={ord.orderId} className="py-2.5 flex items-center justify-between gap-2">
                       <div>
                         <p className="font-mono font-bold text-[#171E24]">{ord.orderId}</p>
-                        <p className="text-slate-500">{ord.status} · {ord.paymentMethod || '-'}</p>
+                        <p className="text-slate-500">{translateStatus(ord.status)} · {ord.paymentMethod || '-'}</p>
                       </div>
                       <span className="font-mono font-bold">Rp {(ord.grossAmount || ord.baseAmount || 0).toLocaleString('id-ID')}</span>
                     </div>
@@ -690,16 +812,20 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {dossierSection === 'comms' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
             <div className="lg:col-span-7 bg-white rounded-xl border border-slate-200 p-5 space-y-4">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">7. Riwayat Komunikasi &amp; Meeting</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('7. Riwayat Komunikasi & Rapat', '7. Communication & Meeting History')}
+              </h3>
               {(dossier.communications.meetings || []).length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada notulensi meeting dicatat.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada notulensi rapat dicatat.', 'No meeting notes logged yet.')}
+                </p>
               ) : (
                 <div className="space-y-2.5">
                   {dossier.communications.meetings.map((m: any) => (
                     <div key={m.id} className="p-3 rounded-lg bg-[#F0F7FF] border border-slate-200 text-xs">
                       <div className="flex justify-between font-semibold text-[#171E24]">
                         <span>{m.title}</span>
-                        <span className="font-mono text-[11px] text-slate-500">{new Date(m.date).toLocaleDateString('id-ID')}</span>
+                        <span className="font-mono text-[11px] text-slate-500">{formatDate(m.date)}</span>
                       </div>
                       <p className="text-slate-600 mt-1">{m.notes}</p>
                     </div>
@@ -708,36 +834,40 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
               )}
               {(dossier.communications.leads.length > 0 || dossier.communications.consultations.length > 0) && (
                 <div className="pt-3 border-t border-slate-100 text-xs space-y-1.5">
-                  <p className="font-semibold text-[#171E24]">Riwayat Lead &amp; Konsultasi Terkait:</p>
+                  <p className="font-semibold text-[#171E24]">
+                    {bi('Riwayat Prospek & Konsultasi Terkait:', 'Related Leads & Consultations:')}
+                  </p>
                   {dossier.communications.leads.map((l: any) => (
-                    <p key={l.id} className="text-slate-600">• Lead {l.id}: {l.serviceInterest || l.source} ({l.status})</p>
+                    <p key={l.id} className="text-slate-600">• {bi('Prospek', 'Lead')} {l.id}: {l.serviceInterest || l.source} ({translateStatus(l.status)})</p>
                   ))}
                   {dossier.communications.consultations.map((c: any) => (
-                    <p key={c.id} className="text-slate-600">• Konsultasi {c.id}: {c.categoryName || c.message} ({c.status})</p>
+                    <p key={c.id} className="text-slate-600">• {bi('Konsultasi', 'Consultation')} {c.id}: {c.categoryName || c.message} ({translateStatus(c.status)})</p>
                   ))}
                 </div>
               )}
             </div>
 
             <form onSubmit={handleAddMeeting} className="lg:col-span-5 bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h4 className="font-heading font-bold text-sm text-[#171E24]">Catat Meeting / Komunikasi Baru</h4>
+              <h4 className="font-heading font-bold text-sm text-[#171E24]">
+                {bi('Catat Rapat / Komunikasi Baru', 'Log New Meeting / Communication')}
+              </h4>
               <input
                 type="text"
                 required
                 value={meetingTitle}
                 onChange={(e) => setMeetingTitle(e.target.value)}
-                placeholder="Topik meeting / panggilan"
+                placeholder={bi('Topik rapat / panggilan', 'Meeting / call topic')}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
               />
               <textarea
                 rows={3}
                 value={meetingNotes}
                 onChange={(e) => setMeetingNotes(e.target.value)}
-                placeholder="Ringkasan hasil diskusi..."
+                placeholder={bi('Ringkasan hasil diskusi...', 'Summary of discussion...')}
                 className="w-full px-3 py-2 rounded-lg border border-slate-200 text-xs"
               />
               <button type="submit" className="w-full min-h-[40px] rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer">
-                Simpan Notulensi
+                {bi('Simpan Notulensi', 'Save Notes')}
               </button>
             </form>
           </div>
@@ -747,26 +877,34 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {dossierSection === 'support' && (
           <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
             <div className="flex items-center justify-between">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">8. Tiket Support Klien</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('8. Tiket Bantuan Klien', '8. Client Support Tickets')}
+              </h3>
               <button
                 type="button"
                 onClick={() => onNavigate('/admin/support')}
                 className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
               >
-                Buka Support Center &rarr;
+                {bi('Buka Pusat Bantuan', 'Open Support Center')} &rarr;
               </button>
             </div>
             {dossier.supportTickets.length === 0 ? (
-              <p className="text-xs text-slate-500">Belum ada tiket support dari klien ini.</p>
+              <p className="text-xs text-slate-500">
+                {bi('Belum ada tiket bantuan dari klien ini.', 'No support tickets from this client yet.')}
+              </p>
             ) : (
               <div className="divide-y divide-slate-100 text-xs">
                 {dossier.supportTickets.map((t) => (
                   <div key={t.id} className="py-3 flex items-center justify-between gap-3">
                     <div>
                       <p className="font-semibold text-[#171E24]">{t.ticketNumber} — {t.subject}</p>
-                      <p className="text-slate-500">{t.category} · Prioritas: {t.priority} · PIC: {t.assignedTo || 'Belum ditugaskan'}</p>
+                      <p className="text-slate-500">
+                        {t.category} · {bi('Prioritas', 'Priority')}: {translatePriority(t.priority)} · PIC: {t.assignedTo || bi('Belum ditugaskan', 'Unassigned')}
+                      </p>
                     </div>
-                    <span className="px-2 py-0.5 rounded bg-[#F0F7FF] text-[#2F70F2] font-semibold">{t.status}</span>
+                    <span className="px-2 py-0.5 rounded bg-[#F0F7FF] text-[#2F70F2] font-semibold">
+                      {translateStatus(t.status)}
+                    </span>
                   </div>
                 ))}
               </div>
@@ -778,21 +916,30 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         {dossierSection === 'logs' && (
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">9. Aktivitas Login &amp; Audit View-as-Client</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('9. Aktivitas Login & Audit Lihat sebagai Klien', '9. Login Activity & View-as-Client Audit')}
+              </h3>
               {dossier.loginHistory.length === 0 && dossier.impersonationHistory.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada riwayat login portal.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada riwayat login portal.', 'No portal login history yet.')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
                   {dossier.loginHistory.map((h: any, idx: number) => (
                     <div key={`login-${idx}`} className="py-2 flex justify-between">
-                      <span>Login Portal ({h.method}) · {h.actor}</span>
-                      <span className="font-mono text-slate-400">{new Date(h.timestamp).toLocaleString('id-ID')}</span>
+                      <span>{bi('Login Portal', 'Portal Login')} ({h.method}) · {h.actor}</span>
+                      <span className="font-mono text-slate-400">{formatDate(h.timestamp, true)}</span>
                     </div>
                   ))}
                   {dossier.impersonationHistory.map((imp: any) => (
                     <div key={imp.id} className="py-2 flex justify-between text-amber-800">
-                      <span>View as Client oleh {imp.superAdminEmail} ({imp.endedReason || 'Aktif'})</span>
-                      <span className="font-mono">{new Date(imp.startedAt).toLocaleString('id-ID')}</span>
+                      <span>
+                        {bi(
+                          `Lihat sebagai Klien oleh ${imp.superAdminEmail} (${imp.endedReason || 'Aktif'})`,
+                          `View as Client by ${imp.superAdminEmail} (${imp.endedReason || 'Active'})`
+                        )}
+                      </span>
+                      <span className="font-mono">{formatDate(imp.startedAt, true)}</span>
                     </div>
                   ))}
                 </div>
@@ -800,9 +947,13 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             </div>
 
             <div className="bg-white rounded-xl border border-slate-200 p-5 space-y-3">
-              <h3 className="font-heading font-bold text-base text-[#171E24]">10. Riwayat Aktivitas Klien</h3>
+              <h3 className="font-heading font-bold text-base text-[#171E24]">
+                {bi('10. Riwayat Aktivitas Klien', '10. Client Activity History')}
+              </h3>
               {dossier.portalActivities.length === 0 ? (
-                <p className="text-xs text-slate-500">Belum ada aktivitas portal tercatat.</p>
+                <p className="text-xs text-slate-500">
+                  {bi('Belum ada aktivitas portal tercatat.', 'No portal activity recorded yet.')}
+                </p>
               ) : (
                 <div className="divide-y divide-slate-100 text-xs max-h-96 overflow-y-auto">
                   {dossier.portalActivities.map((act) => (
@@ -811,7 +962,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                         <p className="font-semibold text-[#171E24]">{act.action} <span className="font-normal text-slate-400">· {act.projectName}</span></p>
                         <p className="text-slate-600">{act.details}</p>
                       </div>
-                      <span className="font-mono text-[11px] text-slate-400 shrink-0">{new Date(act.timestamp).toLocaleDateString('id-ID')}</span>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">{formatDate(act.timestamp)}</span>
                     </div>
                   ))}
                 </div>
@@ -830,13 +981,19 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
         <div>
           <div className="flex items-center gap-2 text-[11px] font-mono uppercase tracking-wider font-bold text-[#2F70F2] mb-0.5">
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Global Client Management</span>
+            <span>{bi('Manajemen Klien Global', 'Global Client Management')}</span>
           </div>
           <h2 className="font-heading font-extrabold text-xl sm:text-2xl text-[#171E24]">
-            Direktori Klien &amp; Akses Portal ({filteredList.length})
+            {bi(
+              `Direktori Klien & Akses Portal (${filteredList.length})`,
+              `Client Directory & Portal Access (${filteredList.length})`
+            )}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Pantau seluruh klien, status pembayaran, proyek aktif, dan buka Client Portal dalam mode View as Client.
+            {bi(
+              'Pantau seluruh klien, status pembayaran, proyek aktif, dan buka Portal Klien dalam mode Lihat sebagai Klien.',
+              'Monitor all clients, payment status, active projects, and open the Client Portal in View as Client mode.'
+            )}
           </p>
         </div>
         <button
@@ -844,7 +1001,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
           onClick={() => onNavigate('/admin/clients/new')}
           className="min-h-[42px] px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer whitespace-nowrap self-start sm:self-auto"
         >
-          + Klien Baru
+          {bi('+ Klien Baru', '+ New Client')}
         </button>
       </div>
 
@@ -856,40 +1013,43 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari nama, perusahaan, email, kode..."
+            placeholder={bi(
+              'Cari nama, perusahaan, email, kode...',
+              'Search name, company, email, code...'
+            )}
             className="w-full min-h-[40px] pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs focus:outline-none focus:border-[#2F70F2]"
           />
         </div>
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as any)}
-          aria-label="Filter Status Klien"
+          aria-label={bi('Filter Status Klien', 'Filter Client Status')}
           className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
         >
-          <option value="all">Semua Status Klien</option>
-          <option value="Klien Aktif">Klien Aktif</option>
-          <option value="Calon Klien">Calon Klien</option>
+          <option value="all">{bi('Semua Status Klien', 'All Client Statuses')}</option>
+          <option value="Klien Aktif">{translateStatus('Klien Aktif')}</option>
+          <option value="Calon Klien">{translateStatus('Calon Klien')}</option>
         </select>
         <select
           value={paymentFilter}
           onChange={(e) => setPaymentFilter(e.target.value as any)}
-          aria-label="Filter Status Pembayaran"
+          aria-label={bi('Filter Status Pembayaran', 'Filter Payment Status')}
           className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
         >
-          <option value="all">Semua Status Pembayaran</option>
-          <option value="overdue">Ada Tagihan Jatuh Tempo</option>
-          <option value="clear">Pembayaran Lancar</option>
+          <option value="all">{bi('Semua Status Pembayaran', 'All Payment Statuses')}</option>
+          <option value="overdue">{bi('Ada Tagihan Jatuh Tempo', 'Has Overdue Invoices')}</option>
+          <option value="clear">{bi('Pembayaran Lancar', 'Payments Current')}</option>
         </select>
         <select
           value={sortBy}
           onChange={(e) => setSortBy(e.target.value as any)}
-          aria-label="Urutkan Klien"
+          aria-label={bi('Urutkan Klien', 'Sort Clients')}
           className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs bg-white"
         >
-          <option value="recent">Urutkan: Aktivitas Terbaru</option>
-          <option value="name">Urutkan: Nama Perusahaan (A-Z)</option>
-          <option value="projects">Urutkan: Jumlah Proyek</option>
-          <option value="value">Urutkan: Pembayaran Diterima</option>
+          <option value="recent">{bi('Urutkan: Aktivitas Terbaru', 'Sort: Most Recent Activity')}</option>
+          <option value="name">{bi('Urutkan: Nama Perusahaan (A-Z)', 'Sort: Company Name (A-Z)')}</option>
+          <option value="projects">{bi('Urutkan: Jumlah Proyek', 'Sort: Project Count')}</option>
+          <option value="value">{bi('Urutkan: Pembayaran Diterima', 'Sort: Revenue Received')}</option>
         </select>
       </div>
 
@@ -897,19 +1057,22 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {filteredList.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Tidak ada data klien yang sesuai dengan filter.
+            {bi(
+              'Tidak ada data klien yang sesuai dengan filter.',
+              'No client records match your current filter.'
+            )}
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead>
                 <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
-                  <th className="py-3 px-4 font-semibold">Klien &amp; Perusahaan</th>
+                  <th className="py-3 px-4 font-semibold">{bi('Klien & Perusahaan', 'Client & Company')}</th>
                   <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold tabular-nums">Proyek (Aktif/Total)</th>
-                  <th className="py-3 px-4 font-semibold">Pembayaran</th>
-                  <th className="py-3 px-4 font-semibold">Aktivitas Terakhir</th>
-                  <th className="py-3 px-4 font-semibold text-right">Aksi</th>
+                  <th className="py-3 px-4 font-semibold tabular-nums">{bi('Proyek (Aktif/Total)', 'Projects (Active/Total)')}</th>
+                  <th className="py-3 px-4 font-semibold">{bi('Pembayaran', 'Payments')}</th>
+                  <th className="py-3 px-4 font-semibold">{bi('Aktivitas Terakhir', 'Last Activity')}</th>
+                  <th className="py-3 px-4 font-semibold text-right">{bi('Aksi', 'Actions')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100">
@@ -919,7 +1082,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <p className="font-bold text-sm text-[#171E24]">{c.company}</p>
                       <p className="text-slate-500">{c.name} · {c.email}</p>
                       <p className="font-mono text-[10px] text-slate-400">
-                        {c.id} · Portal: {c.portalAccessCode} · Reg: {new Date(c.createdAt).toLocaleDateString('id-ID')}
+                        {c.id} · Portal: {c.portalAccessCode} · Reg: {formatDate(c.createdAt)}
                       </p>
                     </td>
                     <td className="py-3 px-4">
@@ -930,7 +1093,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                             : 'bg-blue-50 text-[#2F70F2]'
                         }`}
                       >
-                        {c.type}
+                        {translateStatus(c.type)}
                       </span>
                     </td>
                     <td className="py-3 px-4 tabular-nums">
@@ -938,7 +1101,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       <span className="text-slate-400"> / {c.totalProjectsCount ?? c.projectsCount ?? 0}</span>
                       {(c.openTicketsCount || 0) > 0 && (
                         <span className="block text-[10px] text-amber-700 font-semibold">
-                          {c.openTicketsCount} tiket terbuka
+                          {c.openTicketsCount} {bi('tiket terbuka', 'open tickets')}
                         </span>
                       )}
                     </td>
@@ -948,16 +1111,16 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                       </span>
                       {(c.overdueInvoicesCount || 0) > 0 ? (
                         <span className="text-[10px] font-semibold text-red-600">
-                          {c.overdueInvoicesCount} jatuh tempo
+                          {c.overdueInvoicesCount} {bi('jatuh tempo', 'overdue')}
                         </span>
                       ) : (
-                        <span className="text-[10px] text-slate-400">Lancar</span>
+                        <span className="text-[10px] text-slate-400">{bi('Lancar', 'Current')}</span>
                       )}
                     </td>
                     <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
                       {c.lastPortalAccessAt
-                        ? `Portal: ${new Date(c.lastPortalAccessAt).toLocaleDateString('id-ID')}`
-                        : `Update: ${new Date(c.updatedAt || c.createdAt).toLocaleDateString('id-ID')}`}
+                        ? `Portal: ${formatDate(c.lastPortalAccessAt)}`
+                        : `${bi('Diperbarui', 'Updated')}: ${formatDate(c.updatedAt || c.createdAt)}`}
                     </td>
                     <td className="py-3 px-4 text-right">
                       <div className="inline-flex items-center justify-end gap-1.5">
@@ -969,7 +1132,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                             className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                           >
                             <Eye className="w-3.5 h-3.5" />
-                            <span>View as Client</span>
+                            <span>{bi('Lihat sbg Klien', 'View as Client')}</span>
                           </button>
                         )}
                         <button
@@ -977,7 +1140,7 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
                           onClick={() => onNavigate(`/admin/clients/${c.id}`)}
                           className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] font-semibold text-[11px] cursor-pointer"
                         >
-                          Dossier
+                          {bi('Profil Lengkap', 'Dossier')}
                         </button>
                       </div>
                     </td>

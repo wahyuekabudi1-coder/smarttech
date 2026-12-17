@@ -19,8 +19,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     {
       key: 'website',
       icon: 'language',
-      pillar: 'Website Development',
-      title: 'Website Company Profile',
+      pillar: isId ? 'Pengembangan Website' : 'Website Development',
+      isMarketing: false,
+      title: isId ? 'Website Company Profile' : 'Corporate & Company Profile Website',
       desc: isId
         ? 'Hadirkan citra perusahaan yang kredibel dengan desain modern, struktur informasi jelas, dan formulir prospek terintegrasi.'
         : 'Establish brand credibility with a crisp, fast corporate site structured for qualified inbound leads.',
@@ -28,8 +29,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     {
       key: 'ecommerce',
       icon: 'shopping_bag',
-      pillar: 'Website Development',
-      title: 'E-Commerce & Marketplace',
+      pillar: isId ? 'Pengembangan Website' : 'Website Development',
+      isMarketing: false,
+      title: isId ? 'E-Commerce & Toko Online' : 'E-Commerce & Marketplace',
       desc: isId
         ? 'Platform jualan mandiri lengkap dengan manajemen katalog, varian produk, keranjang belanja, dan integrasi pembayaran.'
         : 'Independent online storefront with catalog management, variants, cart, and integrated payment checkout.',
@@ -37,8 +39,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     {
       key: 'marketplace',
       icon: 'calendar_month',
-      pillar: 'Website Development',
-      title: 'Booking & Reservation System',
+      pillar: isId ? 'Pengembangan Website' : 'Website Development',
+      isMarketing: false,
+      title: isId ? 'Sistem Booking & Reservasi' : 'Booking & Reservation System',
       desc: isId
         ? 'Otomatisasi pemesanan jadwal layanan, kamar, armada, atau ruang acara secara real-time tanpa bentrok.'
         : 'Real-time scheduling and booking workflows for clinics, hospitality, rentals, and service businesses.',
@@ -46,8 +49,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     {
       key: 'webapp',
       icon: 'dashboard_customize',
-      pillar: 'Website Development',
-      title: 'Custom Web Application',
+      pillar: isId ? 'Pengembangan Website' : 'Website Development',
+      isMarketing: false,
+      title: isId ? 'Aplikasi Web Kustom' : 'Custom Web Application',
       desc: isId
         ? 'Aplikasi web kustom seperti ERP, CRM, inventaris, dan portal klien yang dibangun khusus mengikuti SOP perusahaan.'
         : 'Tailored internal systems—ERP, CRM, inventory, and client portals—engineered around your exact SOPs.',
@@ -55,8 +59,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
     {
       key: 'ai',
       icon: 'hub',
-      pillar: 'Website Development',
-      title: 'Business Digitalization',
+      pillar: isId ? 'Pengembangan Website' : 'Website Development',
+      isMarketing: false,
+      title: isId ? 'Digitalisasi Operasional Bisnis' : 'Business Digitalization',
       desc: isId
         ? 'Integrasikan alur kerja, persetujuan dokumen, dan pelaporan lintas divisi agar operasional lebih cepat dan terukur.'
         : 'Connect approval workflows, automated notifications, and unified reporting across your business teams.',
@@ -65,6 +70,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
       key: 'maintenance',
       icon: 'campaign',
       pillar: 'Digital Marketing',
+      isMarketing: true,
       title: 'SEO & Digital Marketing',
       desc: isId
         ? 'Pengelolaan Google Ads Management profesional, optimasi SEO, dan strategi akuisisi pelanggan terukur berbasis data.'
@@ -102,17 +108,25 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             <div className="rounded-2xl p-6 bg-[#F0F7FF] border border-slate-200 flex flex-col justify-between gap-5">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
-                  <span className="font-bold text-[#2F70F2]">01 · Website Development</span>
-                  <span className="text-slate-500">One-Time Project</span>
+                  <span className="font-bold text-[#2F70F2]">
+                    {isId ? '01 · Pengembangan Website' : '01 · Website Development'}
+                  </span>
+                  <span className="text-slate-500">
+                    {isId ? 'Proyek Satu Kali' : 'One-Time Project'}
+                  </span>
                 </div>
                 <h3 className="font-heading font-bold text-xl text-[#171E24] leading-snug">
-                  Website Development &amp; Custom Web Solutions
+                  {isId
+                    ? 'Pengembangan Website & Solusi Web Kustom'
+                    : 'Website Development & Custom Web Solutions'}
                 </h3>
                 <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
-                  Website company profile, e-commerce, sistem booking, admin dashboard, integrasi API, hingga aplikasi web enterprise custom.
+                  {isId
+                    ? 'Website company profile, e-commerce, sistem booking, dashboard admin, integrasi API, hingga aplikasi web enterprise kustom.'
+                    : 'Corporate websites, e-commerce platforms, booking systems, admin dashboards, API integrations, and custom enterprise web apps.'}
                 </p>
                 <div className="mt-3 text-sm font-metric font-bold text-[#171E24]">
-                  Mulai Rp2.900.000
+                  {isId ? 'Mulai Rp2.900.000' : 'Starting at IDR 2,900,000'}
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
@@ -124,7 +138,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Services</span>
+                  <span>{isId ? 'Layanan' : 'Services'}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
@@ -135,7 +149,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Pricing</span>
+                  <span>{isId ? 'Harga' : 'Pricing'}</span>
                 </a>
               </div>
             </div>
@@ -144,17 +158,21 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             <div className="rounded-2xl p-6 bg-[#171E24] text-white border border-slate-800 flex flex-col justify-between gap-5">
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
-                  <span className="font-bold text-[#00D2D3]">02 · Mobile Application</span>
+                  <span className="font-bold text-[#00D2D3]">
+                    {isId ? '02 · Aplikasi Mobile' : '02 · Mobile Application'}
+                  </span>
                   <span className="text-slate-400">Android &amp; iOS</span>
                 </div>
                 <h3 className="font-heading font-bold text-xl text-white leading-snug">
-                  Mobile Application Development
+                  {isId ? 'Pengembangan Aplikasi Mobile' : 'Mobile Application Development'}
                 </h3>
                 <p className="text-xs sm:text-[13px] text-slate-300 mt-2 leading-relaxed">
-                  Pengembangan aplikasi Android &amp; iOS custom lengkap dengan UI/UX profesional, backend, database, admin dashboard, QA, dan publikasi store.
+                  {isId
+                    ? 'Pengembangan aplikasi Android & iOS kustom lengkap dengan UI/UX profesional, backend, database, dashboard admin, QA, dan publikasi store.'
+                    : 'Custom Android & iOS app development complete with UI/UX design, backend APIs, database, admin dashboard, QA testing, and store publishing.'}
                 </p>
                 <div className="mt-3 text-sm font-metric font-bold text-[#00D2D3]">
-                  Mulai Rp25.000.000
+                  {isId ? 'Mulai Rp25.000.000' : 'Starting at IDR 25,000,000'}
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-white/10">
@@ -166,7 +184,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Services</span>
+                  <span>{isId ? 'Layanan' : 'Services'}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
@@ -177,7 +195,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Pricing</span>
+                  <span>{isId ? 'Harga' : 'Pricing'}</span>
                 </a>
               </div>
             </div>
@@ -187,16 +205,22 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
               <div>
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
                   <span className="font-bold text-[#00AEB0]">03 · Digital Marketing</span>
-                  <span className="text-slate-500">Management Fee Bulanan</span>
+                  <span className="text-slate-500">
+                    {isId ? 'Biaya Manajemen Bulanan' : 'Monthly Management Fee'}
+                  </span>
                 </div>
                 <h3 className="font-heading font-bold text-xl text-[#171E24] leading-snug">
-                  Digital Marketing &amp; Advertising Solutions
+                  {isId
+                    ? 'Solusi Digital Marketing & Periklanan'
+                    : 'Digital Marketing & Advertising Solutions'}
                 </h3>
                 <p className="text-xs sm:text-[13px] text-slate-600 mt-2 leading-relaxed">
-                  Pengelolaan Google Ads Management (Search, Display, YouTube), SEO Management, dan strategi digital marketing — budget iklan terpisah langsung ke Google.
+                  {isId
+                    ? 'Pengelolaan Google Ads Management (Search, Display, YouTube), SEO Management, dan strategi digital marketing — anggaran iklan terpisah langsung ke Google.'
+                    : 'Google Ads Management (Search, Display, YouTube), SEO management, and digital growth strategy — ad spend paid directly to Google.'}
                 </p>
                 <div className="mt-3 text-sm font-metric font-bold text-[#171E24]">
-                  Mulai Rp1.500.000 / bulan
+                  {isId ? 'Mulai Rp1.500.000 / bulan' : 'Starting at IDR 1,500,000 / month'}
                 </div>
               </div>
               <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
@@ -208,7 +232,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Services</span>
+                  <span>{isId ? 'Layanan' : 'Services'}</span>
                   <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 </a>
                 <a
@@ -219,7 +243,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   }}
                   className="min-h-[44px] inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  <span>Pricing</span>
+                  <span>{isId ? 'Harga' : 'Pricing'}</span>
                 </a>
               </div>
             </div>
@@ -253,7 +277,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
               </div>
 
               <div className="pt-3 border-t border-neutral-border/70">
-                {service.pillar === 'Digital Marketing' && onNavigate ? (
+                {service.isMarketing && onNavigate ? (
                   <a
                     href="/services/digital-marketing"
                     onClick={(e) => {

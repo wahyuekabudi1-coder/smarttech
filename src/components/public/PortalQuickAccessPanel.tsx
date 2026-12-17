@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
+import { useLanguage } from '../../i18n';
 
 export type QuickAccessPortalType = 'admin' | 'client';
 
@@ -33,6 +34,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
   onClose,
   onOpenPortalLogin,
 }) => {
+  const { bi, isId } = useLanguage();
   const [selectedPortal, setSelectedPortal] = useState<QuickAccessPortalType | null>(
     initialPortal
   );
@@ -79,18 +81,21 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error || 'Gagal memuat informasi login portal.');
+        setError(
+          json.error ||
+            bi('Gagal memuat informasi login portal.', 'Failed to load portal login details.')
+        );
         setInfo(null);
       } else {
         setInfo(json.data as PortalQuickAccessData);
       }
     } catch {
-      setError('Tidak dapat terhubung ke server.');
+      setError(bi('Tidak dapat terhubung ke server.', 'Unable to connect to the server.'));
       setInfo(null);
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [bi]);
 
   useEffect(() => {
     if (isOpen && selectedPortal) {
@@ -105,7 +110,12 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
   const handlePrepareTestPassword = async () => {
     if (!selectedPortal || generating) return;
     if (selectedPortal === 'admin' && !recoveryCode.trim()) {
-      setError('Masukkan recovery code untuk membuat password sementara admin.');
+      setError(
+        bi(
+          'Masukkan kode pemulihan untuk membuat kata sandi sementara admin.',
+          'Enter the recovery code to generate a temporary admin password.'
+        )
+      );
       return;
     }
     setGenerating(true);
@@ -125,14 +135,17 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
       });
       const json = await res.json();
       if (!res.ok || !json.success) {
-        setError(json.error || 'Gagal menyiapkan password pengujian.');
+        setError(
+          json.error ||
+            bi('Gagal menyiapkan kata sandi pengujian.', 'Failed to generate a temporary password.')
+        );
       } else {
         setInfo(json.data as PortalQuickAccessData);
         setShowPassword(false);
         setRecoveryCode('');
       }
     } catch {
-      setError('Gagal menghubungi server.');
+      setError(bi('Gagal menghubungi server.', 'Failed to reach the server.'));
     } finally {
       setGenerating(false);
     }
@@ -157,7 +170,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
         setCopyToast((prev) => (prev === label ? null : prev));
       }, 2200);
     } catch {
-      setError('Gagal menyalin ke clipboard.');
+      setError(bi('Gagal menyalin ke clipboard.', 'Failed to copy to clipboard.'));
     }
   };
 
@@ -186,7 +199,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
               id="portal-quick-access-title"
               className="font-heading font-bold text-sm text-white leading-tight truncate"
             >
-              Portal Quick Access
+              {bi('Akses Cepat Portal', 'Portal Quick Access')}
             </h3>
             <p className="text-[11px] text-blue-100/80 mt-0.5 truncate">
               Smart Tech Digital Indonesia
@@ -195,7 +208,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
           <button
             type="button"
             onClick={onClose}
-            aria-label="Tutup panel quick access"
+            aria-label={bi('Tutup panel akses cepat', 'Close quick access panel')}
             className="w-9 h-9 rounded-lg hover:bg-white/10 inline-flex items-center justify-center text-white/80 hover:text-white transition-colors shrink-0 cursor-pointer"
           >
             <span className="material-symbols-outlined text-lg">close</span>
@@ -219,7 +232,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
               <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 admin_panel_settings
               </span>
-              <span className="truncate">Admin Portal</span>
+              <span className="truncate">{bi('Portal Admin', 'Admin Portal')}</span>
             </button>
 
             <button
@@ -235,7 +248,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
               <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
                 person
               </span>
-              <span className="truncate">Client Portal</span>
+              <span className="truncate">{bi('Portal Klien', 'Client Portal')}</span>
             </button>
           </div>
 
@@ -249,7 +262,11 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
               <span className="material-symbols-outlined text-sm text-emerald-600" aria-hidden="true">
                 check_circle
               </span>
-              <span>{copyToast}</span>
+              <span>
+                {copyToast === 'Email copied'
+                  ? bi('Email disalin', 'Email copied')
+                  : bi('Kata sandi disalin', 'Password copied')}
+              </span>
             </div>
           )}
 
@@ -263,14 +280,22 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
           {/* Prompt to Pick a Portal */}
           {!selectedPortal && (
             <p className="text-xs text-slate-500 text-center py-3">
-              Pilih <strong>Admin Portal</strong> atau <strong>Client Portal</strong> untuk melihat informasi login pengujian.
+              {isId ? (
+                <>
+                  Pilih <strong>Portal Admin</strong> atau <strong>Portal Klien</strong> untuk melihat informasi login pengujian.
+                </>
+              ) : (
+                <>
+                  Select <strong>Admin Portal</strong> or <strong>Client Portal</strong> to view testing login credentials.
+                </>
+              )}
             </p>
           )}
 
           {/* Loading State */}
           {selectedPortal && loading && (
             <div className="py-6 text-center text-xs text-slate-500">
-              Memuat informasi login...
+              {bi('Memuat informasi login...', 'Loading login information...')}
             </div>
           )}
 
@@ -278,7 +303,10 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
           {selectedPortal && !loading && info && !info.enabled && (
             <div className="space-y-3">
               <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-amber-900 leading-relaxed">
-                Akses quick login hanya tersedia di lingkungan pengujian.
+                {bi(
+                  'Akses quick login hanya tersedia di lingkungan pengujian.',
+                  'Quick login access is only available in testing environments.'
+                )}
               </div>
               <button
                 type="button"
@@ -286,7 +314,9 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                 className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#172554] hover:bg-[#2F70F2] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
               >
                 <span>
-                  Buka Halaman Login {selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'}
+                  {isId
+                    ? `Buka Halaman Login ${selectedPortal === 'admin' ? 'Portal Admin' : 'Portal Klien'}`
+                    : `Open ${selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'} Login`}
                 </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
@@ -301,7 +331,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                   {selectedPortal === 'admin' ? 'ADMIN PORTAL' : 'CLIENT PORTAL'}
                 </span>
                 <span className="text-[11px] font-medium text-slate-500">
-                  Akun Pengujian
+                  {bi('Akun Pengujian', 'Testing Account')}
                 </span>
               </div>
 
@@ -320,7 +350,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                       onClick={() => copyText(info.username!, 'Email copied')}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-[#172554] text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                     >
-                      Copy
+                      {bi('Salin', 'Copy')}
                     </button>
                   )}
                 </div>
@@ -329,7 +359,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
               {/* Password Row */}
               <div className="space-y-1">
                 <label className="block text-[11px] font-semibold text-slate-500">
-                  Password
+                  {bi('Kata Sandi', 'Password')}
                 </label>
                 {info.passwordAvailable && info.password ? (
                   <div className="flex items-center gap-1.5 rounded-xl bg-[#F0F7FF] border border-slate-200 px-3 py-2">
@@ -341,14 +371,14 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                       onClick={() => setShowPassword((prev) => !prev)}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                     >
-                      {showPassword ? 'Hide' : 'Show'}
+                      {isId ? (showPassword ? 'Tutup' : 'Lihat') : showPassword ? 'Hide' : 'Show'}
                     </button>
                     <button
                       type="button"
                       onClick={() => copyText(info.password!, 'Password copied')}
                       className="min-h-[34px] px-2.5 py-1 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shrink-0 transition-colors cursor-pointer"
                     >
-                      Copy
+                      {bi('Salin', 'Copy')}
                     </button>
                   </div>
                 ) : (
@@ -356,7 +386,10 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                     <p className="text-[11px] text-slate-600 leading-relaxed">
                       {selectedPortal === 'admin'
                         ? info.notice
-                        : 'Password akun tersimpan terenkripsi (hash) di server. Siapkan password uji sementara agar dapat disalin untuk login.'}
+                        : bi(
+                            'Kata sandi akun tersimpan terenkripsi (hash) di server. Siapkan kata sandi uji sementara agar dapat disalin untuk masuk.',
+                            'Account password is stored as a secure server hash. Generate a temporary test password to copy and sign in.'
+                          )}
                     </p>
                     {selectedPortal === 'admin' && info.canGenerateTemp && !info.envPasswordLocked && (
                       <input
@@ -364,7 +397,7 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                         autoComplete="off"
                         value={recoveryCode}
                         onChange={(e) => setRecoveryCode(e.target.value)}
-                        placeholder="Masukkan recovery code admin"
+                        placeholder={bi('Masukkan kode pemulihan admin', 'Enter admin recovery code')}
                         className="w-full min-h-[40px] px-3 py-1.5 rounded-lg border border-slate-300 bg-white text-xs text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                       />
                     )}
@@ -375,7 +408,9 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                         disabled={generating}
                         className="w-full min-h-[38px] px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white text-xs font-semibold transition-colors cursor-pointer"
                       >
-                        {generating ? 'Menyiapkan...' : 'Tampilkan Password Pengujian'}
+                        {generating
+                          ? bi('Menyiapkan...', 'Preparing...')
+                          : bi('Tampilkan Kata Sandi Pengujian', 'Show Test Password')}
                       </button>
                     )}
                   </div>
@@ -390,7 +425,9 @@ export const PortalQuickAccessPanel: React.FC<PortalQuickAccessPanelProps> = ({
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#172554] hover:bg-[#2F70F2] text-white text-xs font-semibold transition-colors inline-flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <span>
-                    Buka Halaman Login {selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'}
+                    {isId
+                      ? `Buka Halaman Login ${selectedPortal === 'admin' ? 'Portal Admin' : 'Portal Klien'}`
+                      : `Open ${selectedPortal === 'admin' ? 'Admin Portal' : 'Client Portal'} Login`}
                   </span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>

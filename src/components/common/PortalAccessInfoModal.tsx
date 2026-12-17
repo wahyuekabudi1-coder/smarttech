@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { ArrowLeft } from 'lucide-react';
+import { useLanguage } from '../../i18n';
 
 interface PortalAccessInfoPayload {
   enabled: boolean;
@@ -30,6 +31,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
   onCredentialsGenerated,
   onBackToLogin,
 }) => {
+  const { bi } = useLanguage();
   const [info, setInfo] = useState<PortalAccessInfoPayload | null>(null);
   const [checked, setChecked] = useState(false);
   const [open, setOpen] = useState(false);
@@ -61,12 +63,17 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
         setInfo(null);
       }
     } catch {
-      setError('Gagal memuat informasi akses sementara dari server.');
+      setError(
+        bi(
+          'Gagal memuat informasi akses sementara dari server.',
+          'Failed to load temporary access details from the server.'
+        )
+      );
     } finally {
       setLoading(false);
       setChecked(true);
     }
-  }, [endpointBase]);
+  }, [endpointBase, bi]);
 
   useEffect(() => {
     fetchInfo();
@@ -124,7 +131,12 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
 
     if (isAdminPortal && !recoveryCode.trim()) {
       setShowRecoveryForm(true);
-      setError('Masukkan recovery code untuk membuat password sementara admin.');
+      setError(
+        bi(
+          'Masukkan kode pemulihan untuk membuat kata sandi sementara admin.',
+          'Enter the recovery code to generate a temporary admin password.'
+        )
+      );
       return;
     }
 
@@ -153,10 +165,21 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
           onCredentialsGenerated(data.data.username);
         }
       } else {
-        setError(data?.error || 'Tidak dapat membuat password sementara saat ini.');
+        setError(
+          data?.error ||
+            bi(
+              'Tidak dapat membuat kata sandi sementara saat ini.',
+              'Unable to generate a temporary password right now.'
+            )
+        );
       }
     } catch {
-      setError('Gagal menghubungi server untuk membuat password sementara.');
+      setError(
+        bi(
+          'Gagal menghubungi server untuk membuat kata sandi sementara.',
+          'Failed to contact the server to generate a temporary password.'
+        )
+      );
     } finally {
       setGenerating(false);
     }
@@ -179,14 +202,14 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
       }
       setCopiedMsg(
         label === 'Password'
-          ? 'Password Copied — Copied Successfully'
-          : `Copied Successfully — ${label}`
+          ? bi('Kata sandi berhasil disalin', 'Password Copied Successfully')
+          : bi(`Berhasil disalin — ${label}`, `Copied Successfully — ${label}`)
       );
       window.setTimeout(() => {
         setCopiedMsg('');
       }, 3000);
     } catch {
-      setError('Gagal menyalin ke clipboard browser.');
+      setError(bi('Gagal menyalin ke clipboard browser.', 'Failed to copy to clipboard.'));
     }
   };
 
@@ -196,9 +219,13 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
       `Portal: ${info.portalLabel}`,
       `URL: ${info.portalUrl}`,
       `Username / Email: ${info.username || '-'}`,
-      `Password: ${info.passwordAvailable && info.password ? info.password : '(Gunakan tombol Generate Password Sementara)'}`,
+      `Password: ${
+        info.passwordAvailable && info.password
+          ? info.password
+          : bi('(Gunakan tombol Buat Kata Sandi Sementara)', '(Use the Generate Temporary Password button)')
+      }`,
     ];
-    copyToClipboard(lines.join('\n'), 'All Credentials');
+    copyToClipboard(lines.join('\n'), bi('Semua Kredensial', 'All Credentials'));
   };
 
   // Hide completely when disabled on server (e.g. default production mode)
@@ -211,12 +238,24 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
       <button
         type="button"
         onClick={handleOpen}
-        aria-label={isAdminPortal ? 'Admin Quick Access' : 'Demo Access Portal Client'}
-        title={isAdminPortal ? 'Admin Quick Access' : 'Informasi akses pengujian sementara'}
+        aria-label={
+          isAdminPortal
+            ? bi('Akses Cepat Admin', 'Admin Quick Access')
+            : bi('Akses Demo Portal Klien', 'Client Portal Demo Access')
+        }
+        title={
+          isAdminPortal
+            ? bi('Akses Cepat Admin', 'Admin Quick Access')
+            : bi('Informasi akses pengujian sementara', 'Temporary testing access details')
+        }
         className="inline-flex items-center gap-1.5 min-h-[44px] px-2.5 py-1.5 rounded-lg text-[11px] font-medium text-slate-500 hover:text-[#171E24] hover:bg-slate-100/80 transition-colors cursor-pointer"
       >
         <span className="material-symbols-outlined text-[15px]">vpn_key</span>
-        <span>{isAdminPortal ? 'Admin Quick Access' : 'Demo Access'}</span>
+        <span>
+          {isAdminPortal
+            ? bi('Akses Cepat Admin', 'Admin Quick Access')
+            : bi('Akses Demo', 'Demo Access')}
+        </span>
       </button>
 
       {open && (
@@ -234,21 +273,23 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <span className="inline-block text-[10px] uppercase tracking-wider font-semibold text-[#2F70F2] mb-1">
-                  {isAdminPortal ? 'Secure Quick Access' : 'Temporary Testing Access'}
+                  {isAdminPortal
+                    ? bi('Akses Cepat Aman', 'Secure Quick Access')
+                    : bi('Akses Pengujian Sementara', 'Temporary Testing Access')}
                 </span>
                 <h3
                   id="portal-access-modal-title"
                   className="font-heading font-extrabold text-base sm:text-lg text-[#171E24] leading-snug"
                 >
                   {isAdminPortal
-                    ? 'ADMIN PORTAL'
-                    : info?.portalLabel || 'Portal Client Smart Tech'}
+                    ? bi('PORTAL ADMIN', 'ADMIN PORTAL')
+                    : info?.portalLabel || bi('Portal Klien Smart Tech', 'Smart Tech Client Portal')}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={handleClose}
-                aria-label="Tutup panel akses"
+                aria-label={bi('Tutup panel akses', 'Close access panel')}
                 className="inline-flex items-center justify-center min-w-[44px] min-h-[44px] w-11 h-11 -mr-2 -mt-2 rounded-lg text-slate-400 hover:text-[#171E24] hover:bg-slate-100 transition-colors cursor-pointer shrink-0"
               >
                 <span className="material-symbols-outlined text-xl">close</span>
@@ -283,14 +324,14 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                 <span className="material-symbols-outlined animate-spin text-[#2F70F2] text-2xl">
                   progress_activity
                 </span>
-                <span>Memuat informasi akses dari server...</span>
+                <span>{bi('Memuat informasi akses dari server...', 'Loading access details from server...')}</span>
               </div>
             ) : info ? (
               <div className="space-y-3.5">
                 {/* Email / Username */}
                 <div className="p-3.5 rounded-xl bg-[#F0F7FF] border border-slate-200 space-y-2">
                   <span className="block text-[11px] font-semibold text-slate-600">
-                    {isAdminPortal ? 'Email' : 'Username / Email'}
+                    {isAdminPortal ? 'Email' : bi('Nama Pengguna / Email', 'Username / Email')}
                   </span>
                   <div className="flex flex-col sm:flex-row sm:items-center gap-2">
                     <code className="flex-1 min-w-0 font-mono text-xs sm:text-sm text-[#171E24] bg-white border border-slate-200 rounded-lg px-3 py-2.5 break-all">
@@ -303,7 +344,9 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       className="inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-lg bg-white border border-slate-300 hover:border-[#2F70F2] hover:text-[#2F70F2] text-[#171E24] text-xs font-semibold transition-colors cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       <span className="material-symbols-outlined text-base">content_copy</span>
-                      <span>{isAdminPortal ? 'Copy Email' : 'Copy Username'}</span>
+                      <span>
+                        {isAdminPortal ? bi('Salin Email', 'Copy Email') : bi('Salin Akun', 'Copy Username')}
+                      </span>
                     </button>
                   </div>
                 </div>
@@ -311,12 +354,14 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                 {/* Password */}
                 <div className="p-3.5 rounded-xl bg-[#F0F7FF] border border-slate-200 space-y-2.5">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[11px] font-semibold text-slate-600">Password</span>
+                    <span className="text-[11px] font-semibold text-slate-600">
+                      {bi('Kata Sandi', 'Password')}
+                    </span>
                     {info.passwordAvailable && (
                       <span className="text-[10px] font-semibold text-emerald-700">
                         {info.passwordSource === 'temporary_generated'
-                          ? 'Ditampilkan Satu Kali'
-                          : 'Aktif'}
+                          ? bi('Ditampilkan Satu Kali', 'Shown Once')
+                          : bi('Aktif', 'Active')}
                       </span>
                     )}
                   </div>
@@ -330,13 +375,17 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                         <button
                           type="button"
                           onClick={() => setShowPassword((prev) => !prev)}
-                          aria-label={showPassword ? 'Hide Password' : 'Show Password'}
+                          aria-label={
+                            showPassword
+                              ? bi('Sembunyikan Kata Sandi', 'Hide Password')
+                              : bi('Tampilkan Kata Sandi', 'Show Password')
+                          }
                           className="inline-flex items-center justify-center gap-1 min-w-[64px] min-h-[44px] px-2.5 rounded-lg bg-white border border-slate-300 hover:border-[#2F70F2] hover:text-[#2F70F2] text-[#171E24] text-xs font-semibold transition-colors cursor-pointer shrink-0"
                         >
                           <span className="material-symbols-outlined text-base">
                             {showPassword ? 'visibility_off' : 'visibility'}
                           </span>
-                          <span>{showPassword ? 'Hide' : 'Show'}</span>
+                          <span>{showPassword ? bi('Tutup', 'Hide') : bi('Lihat', 'Show')}</span>
                         </button>
                       </div>
 
@@ -346,7 +395,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                         className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-base">content_copy</span>
-                        <span>Copy Password</span>
+                        <span>{bi('Salin Kata Sandi', 'Copy Password')}</span>
                       </button>
                     </div>
                   ) : isAdminPortal ? (
@@ -354,7 +403,10 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       <div className="p-3 rounded-lg bg-white border border-slate-200 text-xs text-slate-700 leading-relaxed">
                         {info.envPasswordLocked
                           ? info.notice
-                          : 'Password belum tersedia. Buat password sementara melalui proses pemulihan yang aman.'}
+                          : bi(
+                              'Kata sandi belum tersedia. Buat kata sandi sementara melalui proses pemulihan yang aman.',
+                              'Password not available yet. Generate a temporary password via secure recovery.'
+                            )}
                       </div>
 
                       {info.canGenerateTemp && !info.envPasswordLocked && (
@@ -369,7 +421,9 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                               className="w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-3.5 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
                             >
                               <span className="material-symbols-outlined text-base">key_vertical</span>
-                              <span>Generate New Temporary Password</span>
+                              <span>
+                                {bi('Buat Kata Sandi Sementara Baru', 'Generate New Temporary Password')}
+                              </span>
                             </button>
                           ) : (
                             <form onSubmit={handleGenerateTempPassword} className="space-y-2.5">
@@ -378,7 +432,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                                   htmlFor="quick-access-recovery-code"
                                   className="block text-[11px] font-semibold text-[#171E24] mb-1"
                                 >
-                                  Recovery Code (ADMIN_RECOVERY_TOKEN)
+                                  {bi('Kode Pemulihan (ADMIN_RECOVERY_TOKEN)', 'Recovery Code (ADMIN_RECOVERY_TOKEN)')}
                                 </label>
                                 <div className="relative">
                                   <input
@@ -388,7 +442,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                                     autoComplete="off"
                                     value={recoveryCode}
                                     onChange={(e) => setRecoveryCode(e.target.value)}
-                                    placeholder="Masukkan recovery code server"
+                                    placeholder={bi('Masukkan kode pemulihan server', 'Enter server recovery code')}
                                     className="w-full min-h-[44px] pl-3 pr-11 py-2 rounded-lg border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
                                   />
                                   <button
@@ -396,8 +450,8 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                                     onClick={() => setShowRecoveryCode((prev) => !prev)}
                                     aria-label={
                                       showRecoveryCode
-                                        ? 'Sembunyikan recovery code'
-                                        : 'Tampilkan recovery code'
+                                        ? bi('Sembunyikan kode pemulihan', 'Hide recovery code')
+                                        : bi('Tampilkan kode pemulihan', 'Show recovery code')
                                     }
                                     className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-md text-slate-500 hover:text-[#171E24] cursor-pointer"
                                   >
@@ -418,8 +472,8 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                                 </span>
                                 <span>
                                   {generating
-                                    ? 'Membuat Password...'
-                                    : 'Generate New Temporary Password'}
+                                    ? bi('Membuat Kata Sandi...', 'Generating Password...')
+                                    : bi('Buat Kata Sandi Sementara Baru', 'Generate New Temporary Password')}
                                 </span>
                               </button>
                             </form>
@@ -431,8 +485,10 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                     /* Client Portal flow preserved intact */
                     <div className="space-y-2.5">
                       <div className="p-2.5 rounded-lg bg-amber-50 border border-amber-200 text-[11px] text-amber-900 leading-relaxed">
-                        Password disimpan terenkripsi (scrypt hash) di server sehingga tidak dapat
-                        dibaca ulang dalam plaintext.
+                        {bi(
+                          'Kata sandi disimpan terenkripsi (scrypt hash) di server sehingga tidak dapat dibaca ulang dalam bentuk teks biasa.',
+                          'Password is stored as an encrypted scrypt hash on the server and cannot be read back in plaintext.'
+                        )}
                       </div>
                       {info.canGenerateTemp && (
                         <button
@@ -445,7 +501,9 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                             {generating ? 'progress_activity' : 'key_vertical'}
                           </span>
                           <span>
-                            {generating ? 'Membuat Password...' : 'Generate Password Sementara'}
+                            {generating
+                              ? bi('Membuat Kata Sandi...', 'Generating Password...')
+                              : bi('Buat Kata Sandi Sementara', 'Generate Temporary Password')}
                           </span>
                         </button>
                       )}
@@ -475,7 +533,9 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                         className="w-full inline-flex items-center justify-center gap-1.5 min-h-[44px] px-3 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium transition-colors cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">refresh</span>
-                        <span>Generate New Temporary Password</span>
+                        <span>
+                          {bi('Buat Kata Sandi Sementara Baru', 'Generate New Temporary Password')}
+                        </span>
                       </button>
                     )}
 
@@ -485,7 +545,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                     >
                       <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-                      <span>Back to Login</span>
+                      <span>{bi('Kembali ke Login', 'Back to Login')}</span>
                     </button>
                   </div>
                 ) : (
@@ -497,7 +557,7 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       className="w-full inline-flex items-center justify-center gap-2 min-h-[46px] px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-50"
                     >
                       <span className="material-symbols-outlined text-base">assignment</span>
-                      <span>Copy All Credentials</span>
+                      <span>{bi('Salin Semua Kredensial', 'Copy All Credentials')}</span>
                     </button>
 
                     {info.passwordAvailable && info.canGenerateTemp && (
@@ -509,7 +569,9 @@ export const PortalAccessInfoModal: React.FC<PortalAccessInfoModalProps> = ({
                       >
                         <span className="material-symbols-outlined text-sm">refresh</span>
                         <span>
-                          {generating ? 'Memperbarui...' : 'Buat Ulang Password Sementara'}
+                          {generating
+                            ? bi('Memperbarui...', 'Updating...')
+                            : bi('Buat Ulang Kata Sandi Sementara', 'Regenerate Temporary Password')}
                         </span>
                       </button>
                     )}

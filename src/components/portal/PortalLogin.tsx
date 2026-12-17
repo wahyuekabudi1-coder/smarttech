@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { PortalAccessInfoModal } from '../common/PortalAccessInfoModal';
+import { LanguageSwitcher } from '../common/LanguageSwitcher';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 
 interface PortalLoginProps {
@@ -19,6 +21,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   onNavigate,
   logoVersion,
 }) => {
+  const { bi } = useLanguage();
   const [authMode, setAuthMode] = useState<'email' | 'code'>('email');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -36,14 +39,24 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     if (authMode === 'email') {
       const cleanEmail = email.trim();
       if (!cleanEmail || !password) {
-        setError('Masukkan email dan password akun Portal Client Anda.');
+        setError(
+          bi(
+            'Masukkan alamat email dan kata sandi akun Portal Klien Anda.',
+            'Please enter your Client Portal email address and password.'
+          )
+        );
         return;
       }
       payload = { email: cleanEmail, password };
     } else {
       const cleanCode = accessCode.trim();
       if (!cleanCode) {
-        setError('Masukkan kode akses portal klien Anda.');
+        setError(
+          bi(
+            'Masukkan kode akses Portal Klien Anda.',
+            'Please enter your Client Portal access code.'
+          )
+        );
         return;
       }
       payload = { code: cleanCode };
@@ -70,10 +83,21 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
           }
         );
       } else {
-        setError(data.error || 'Kredensial Portal Client tidak valid.');
+        setError(
+          data.error ||
+            bi(
+              'Kredensial Portal Klien tidak valid.',
+              'Invalid Client Portal credentials.'
+            )
+        );
       }
     } catch {
-      setError('Koneksi server gagal. Silakan coba lagi.');
+      setError(
+        bi(
+          'Koneksi ke server gagal. Silakan coba lagi.',
+          'Unable to connect to the server. Please try again.'
+        )
+      );
     } finally {
       setIsLoading(false);
     }
@@ -82,6 +106,9 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
   return (
     <div className="min-h-screen bg-ice flex flex-col justify-center items-center p-4">
       <div className="max-w-md w-full bg-white rounded-2xl border border-neutral-border p-6 sm:p-8 shadow-md">
+        <div className="flex justify-end mb-2">
+          <LanguageSwitcher variant="light" size="sm" />
+        </div>
         <div className="text-center space-y-3 mb-6">
           <div className="w-14 h-14 rounded-2xl bg-navy flex items-center justify-center p-2.5 mx-auto shadow-sm">
             <img
@@ -96,13 +123,16 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
           </div>
           <div>
             <span className="font-mono text-[11px] uppercase tracking-wider text-blue font-semibold">
-              Smart Tech Client Portal
+              {bi('Portal Klien Smart Tech', 'Smart Tech Client Portal')}
             </span>
             <h1 className="font-heading font-extrabold text-2xl text-navy mt-1">
-              Login Portal Klien
+              {bi('Masuk Portal Klien', 'Client Portal Sign In')}
             </h1>
             <p className="text-neutral-muted text-xs leading-relaxed mt-1">
-              Akses privat untuk memantau progres proyek, unduh berkas spesifikasi, dan pelunasan termin resmi.
+              {bi(
+                'Akses privat untuk memantau progres proyek, mengunduh dokumen spesifikasi, dan melihat tagihan termin resmi.',
+                'Private access to monitor project progress, download specification files, and review official milestone invoices.'
+              )}
             </p>
           </div>
         </div>
@@ -121,7 +151,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Email &amp; Password
+            {bi('Email & Kata Sandi', 'Email & Password')}
           </button>
           <button
             type="button"
@@ -135,7 +165,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Kode Akses Klien
+            {bi('Kode Akses Klien', 'Client Access Code')}
           </button>
         </div>
 
@@ -154,7 +184,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
             <>
               <div>
                 <label className="block text-xs font-semibold text-navy mb-1.5">
-                  Email Klien
+                  {bi('Email Klien', 'Client Email')}
                 </label>
                 <input
                   type="email"
@@ -162,14 +192,14 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                   autoComplete="username"
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="nama@perusahaan.id"
+                  placeholder={bi('nama@perusahaan.id', 'name@company.com')}
                   className="w-full min-h-[44px] px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
                 />
               </div>
 
               <div>
                 <label className="block text-xs font-semibold text-navy mb-1.5">
-                  Password
+                  {bi('Kata Sandi', 'Password')}
                 </label>
                 <div className="relative">
                   <input
@@ -184,7 +214,11 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
-                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    aria-label={
+                      showPassword
+                        ? bi('Sembunyikan kata sandi', 'Hide password')
+                        : bi('Tampilkan kata sandi', 'Show password')
+                    }
                     className="absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-9 h-9 rounded-md text-slate-400 hover:text-navy cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-lg">
@@ -197,13 +231,16 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
           ) : (
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Kode Akses Proyek
+                {bi('Kode Akses Proyek', 'Project Access Code')}
               </label>
               <input
                 type="text"
                 value={accessCode}
                 onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
-                placeholder="Masukkan kode akses dari Project Manager"
+                placeholder={bi(
+                  'Masukkan kode akses dari Project Manager',
+                  'Enter the access code from your Project Manager'
+                )}
                 required
                 className="w-full min-h-[44px] px-3.5 py-2.5 rounded-lg border border-neutral-border font-mono text-sm uppercase text-navy focus:outline-none focus:border-blue tracking-wider"
               />
@@ -220,11 +257,11 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
                 <span className="material-symbols-outlined animate-spin text-base">
                   progress_activity
                 </span>
-                <span>Memverifikasi...</span>
+                <span>{bi('Memverifikasi...', 'Verifying...')}</span>
               </>
             ) : (
               <>
-                <span>Masuk ke Portal Klien</span>
+                <span>{bi('Masuk ke Portal Klien', 'Sign In to Client Portal')}</span>
                 <span className="material-symbols-outlined text-base">lock_open</span>
               </>
             )}
@@ -239,7 +276,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
               className="min-h-[40px] text-slate-500 hover:text-navy font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
-              <span>Kembali ke Website</span>
+              <span>{bi('Kembali ke Website', 'Back to Website')}</span>
             </button>
 
             <PortalAccessInfoModal
@@ -259,7 +296,7 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
               onClick={() => onNavigate('/admin/dashboard')}
               className="inline-flex items-center gap-1 text-[11px] font-medium text-blue hover:underline cursor-pointer"
             >
-              <span>Login Administrator</span>
+              <span>{bi('Masuk Administrator', 'Administrator Sign In')}</span>
               <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
             </button>
           </div>

@@ -9,6 +9,11 @@ import {
 } from '../../data/pricingPackages';
 import { DIGITAL_MARKETING_FAQ } from '../../data/servicesCatalog';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import {
+  getLocalizedFaqs,
+  getLocalizedGoogleAdsGuide,
+  localizeDigitalMarketingPackage,
+} from '../../data/bilingualCatalogs';
 
 export interface SelectedDigitalMarketingPayload {
   packageId: DigitalMarketingTierId | 'custom';
@@ -58,7 +63,15 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
     };
   }, []);
 
-  const visiblePackages = packages.filter((p) => p.isActive !== false);
+  const visiblePackages = packages
+    .filter((p) => p.isActive !== false)
+    .map((p) => localizeDigitalMarketingPackage(p, currentLang));
+  const investmentGuide = isId
+    ? getLocalizedGoogleAdsGuide('id')
+    : { ...GOOGLE_ADS_INVESTMENT_GUIDE, ...getLocalizedGoogleAdsGuide('en') };
+  const faqItems = isId
+    ? DIGITAL_MARKETING_FAQ
+    : getLocalizedFaqs('digital-marketing', currentLang);
 
   const handleCarouselScroll = () => {
     const el = carouselRef.current;
@@ -109,9 +122,9 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
         {asPage && (
           <PageBreadcrumb
             items={[
-              { label: 'Home', href: '/' },
-              { label: 'Pricing', href: '/pricing/website-development' },
-              { label: 'Digital Marketing Pricing' },
+              { label: isId ? 'Beranda' : 'Home', href: '/' },
+              { label: isId ? 'Harga' : 'Pricing', href: '/pricing/website-development' },
+              { label: isId ? 'Harga Digital Marketing' : 'Digital Marketing Pricing' },
             ]}
             onNavigate={onNavigate}
             className="mb-5"
@@ -130,7 +143,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Website Development Pricing
+                {isId ? 'Harga Pengembangan Website' : 'Website Development Pricing'}
               </a>
               <a
                 href="/pricing/mobile-application-development"
@@ -140,7 +153,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Mobile Application Development Pricing
+                {isId ? 'Harga Pengembangan Aplikasi Mobile' : 'Mobile Application Development Pricing'}
               </a>
               <a
                 href="/pricing/digital-marketing"
@@ -150,7 +163,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 }}
                 className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#2F70F2] text-white shadow-xs transition-colors cursor-pointer text-center inline-flex items-center justify-center"
               >
-                Digital Marketing Pricing
+                {isId ? 'Harga Digital Marketing' : 'Digital Marketing Pricing'}
               </a>
             </div>
           </div>
@@ -159,25 +172,33 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
         {/* Section Header */}
         <div className="text-center max-w-3xl mx-auto mb-10 lg:mb-12">
           <div className="flex items-center justify-center gap-2 text-xs font-mono font-semibold text-[#2F70F2] tracking-wider mb-2.5">
-            <span>Digital Marketing Pricing</span>
+            <span>{isId ? 'Harga Digital Marketing' : 'Digital Marketing Pricing'}</span>
             <span aria-hidden="true" className="text-slate-300">·</span>
             <span className="text-[#171E24]/70">Smart Tech Digital Indonesia</span>
           </div>
           <HeadingTag className="type-display text-[#171E24]">
-            Google Ads Management Pricing
+            {isId ? 'Harga Pengelolaan Google Ads' : 'Google Ads Management Pricing'}
           </HeadingTag>
           <p className="font-heading font-semibold text-base sm:text-lg text-[#2F70F2] mt-2">
-            Professional Google Ads Campaign Management
+            {isId
+              ? 'Pengelolaan Kampanye Google Ads Profesional'
+              : 'Professional Google Ads Campaign Management'}
           </p>
           <p className="text-slate-600 text-sm sm:text-base mt-2.5 leading-relaxed">
-            Biaya jasa pengelolaan kampanye Google Ads secara profesional setiap bulan untuk membantu bisnis membangun kampanye iklan yang terstruktur, efisien, dan terukur.
+            {isId
+              ? 'Biaya jasa pengelolaan kampanye Google Ads secara profesional setiap bulan untuk membantu bisnis membangun kampanye iklan yang terstruktur, efisien, dan terukur.'
+              : 'Structured monthly Google Ads campaign management fees to help your business build targeted, efficient, and measurable advertising campaigns.'}
           </p>
 
           {/* Mandatory Global Clarity Notice */}
           <div className="mt-5 inline-flex flex-wrap items-center justify-center gap-x-3 gap-y-1 px-4 py-2.5 rounded-xl bg-white border border-slate-200 text-xs text-[#171E24]">
-            <span className="font-mono font-bold text-[#2F70F2]">Management Fee Only</span>
+            <span className="font-mono font-bold text-[#2F70F2]">
+              {isId ? 'Khusus Biaya Pengelolaan' : 'Management Fee Only'}
+            </span>
             <span aria-hidden="true" className="text-slate-300">—</span>
-            <span className="font-semibold text-slate-700">Advertising Budget Not Included</span>
+            <span className="font-semibold text-slate-700">
+              {isId ? 'Anggaran Iklan Tidak Termasuk' : 'Advertising Budget Not Included'}
+            </span>
           </div>
           {onNavigate && (
             <div className="mt-4 flex flex-wrap items-center justify-center gap-x-5 gap-y-2 text-xs font-semibold">
@@ -189,7 +210,11 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 }}
                 className="inline-flex items-center gap-1 text-[#2F70F2] hover:underline"
               >
-                <span>Lihat Detail Layanan Digital Marketing, SEO &amp; Google Ads</span>
+                <span>
+                  {isId
+                    ? 'Lihat Detail Layanan Digital Marketing, SEO & Google Ads'
+                    : 'Explore Digital Marketing, SEO & Google Ads Services'}
+                </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </a>
             </div>
@@ -356,20 +381,24 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             type="button"
             onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
             disabled={activeMobileIndex === 0}
-            aria-label="Paket sebelumnya"
+            aria-label={isId ? 'Paket sebelumnya' : 'Previous package'}
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
             <ChevronLeft className="w-5 h-5" aria-hidden="true" />
           </button>
 
-          <div className="flex items-center gap-2" role="tablist" aria-label="Posisi paket Google Ads">
+          <div
+            className="flex items-center gap-2"
+            role="tablist"
+            aria-label={isId ? 'Posisi paket Google Ads' : 'Google Ads package indicator'}
+          >
             {visiblePackages.map((pkg, idx) => (
               <button
                 key={pkg.id}
                 type="button"
                 role="tab"
                 aria-selected={activeMobileIndex === idx}
-                aria-label={`Lihat paket ${pkg.name}`}
+                aria-label={isId ? `Lihat paket ${pkg.name}` : `View ${pkg.name} package`}
                 onClick={() => scrollToMobileCard(idx)}
                 className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                   activeMobileIndex === idx ? 'w-7 bg-[#2F70F2]' : 'w-2 bg-slate-300'
@@ -382,7 +411,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             type="button"
             onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
             disabled={activeMobileIndex === visiblePackages.length - 1}
-            aria-label="Paket berikutnya"
+            aria-label={isId ? 'Paket berikutnya' : 'Next package'}
             className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
           >
             <ChevronRight className="w-5 h-5" aria-hidden="true" />
@@ -396,20 +425,22 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
         <div className="mt-14 pt-12 border-t border-slate-200">
           <div className="max-w-3xl mb-7">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              Transparansi Biaya Iklan
+              {isId ? 'Transparansi Biaya Iklan' : 'Advertising Cost Transparency'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              {GOOGLE_ADS_INVESTMENT_GUIDE.title}
+              {investmentGuide.title}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-1.5 leading-relaxed">
-              Pemisahan transparan antara biaya jasa pengelolaan bulanan dan anggaran iklan yang dibayarkan langsung oleh klien ke Google.
+              {isId
+                ? 'Pemisahan transparan antara biaya jasa pengelolaan bulanan dan anggaran iklan yang dibayarkan langsung oleh klien ke Google.'
+                : 'A clear separation between our monthly management fee and your advertising budget paid directly to Google.'}
             </p>
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
             {/* Two Clear Cost Pillars */}
             <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-5">
-              {GOOGLE_ADS_INVESTMENT_GUIDE.components.map((comp) => (
+              {investmentGuide.components.map((comp) => (
                 <div
                   key={comp.number}
                   className="bg-white rounded-2xl border border-slate-200 p-6 flex flex-col justify-between"
@@ -420,7 +451,13 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                         {comp.number}.
                       </span>
                       <span className="text-[11px] font-mono text-slate-500 bg-[#F0F7FF] px-2.5 py-0.5 rounded-md">
-                        {comp.number === '01' ? 'Dibayar ke Smart Tech' : 'Dibayar Langsung ke Google'}
+                        {comp.number === '01'
+                          ? isId
+                            ? 'Dibayar ke Smart Tech'
+                            : 'Paid to Smart Tech'
+                          : isId
+                            ? 'Dibayar Langsung ke Google'
+                            : 'Paid Directly to Google'}
                       </span>
                     </div>
                     <h3 className="font-heading font-bold text-lg text-[#171E24]">
@@ -438,21 +475,21 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
             <div className="lg:col-span-5 bg-[#171E24] text-white rounded-2xl p-6 flex flex-col justify-between space-y-5">
               <div>
                 <div className="font-mono text-[11px] text-[#00D2D3] font-semibold tracking-wider uppercase mb-2">
-                  Ketentuan Pemisahan Biaya
+                  {isId ? 'Ketentuan Pemisahan Biaya' : 'Fee Separation Policy'}
                 </div>
                 <p className="font-heading font-bold text-base text-white leading-snug">
-                  &ldquo;{GOOGLE_ADS_INVESTMENT_GUIDE.headlineNotice}&rdquo;
+                  &ldquo;{investmentGuide.headlineNotice}&rdquo;
                 </p>
                 <p className="text-xs text-slate-300 mt-2 leading-relaxed">
-                  {GOOGLE_ADS_INVESTMENT_GUIDE.explanation}
+                  {investmentGuide.explanation}
                 </p>
 
                 <div className="mt-4 pt-4 border-t border-white/10">
                   <div className="text-[11px] font-semibold text-slate-200 mb-2">
-                    {GOOGLE_ADS_INVESTMENT_GUIDE.excludedCostsTitle}:
+                    {investmentGuide.excludedCostsTitle}:
                   </div>
                   <ul className="space-y-1.5">
-                    {GOOGLE_ADS_INVESTMENT_GUIDE.excludedCosts.map((item) => (
+                    {investmentGuide.excludedCosts.map((item) => (
                       <li key={item} className="flex items-start gap-2 text-xs text-slate-300">
                         <span className="material-symbols-outlined text-[#00D2D3] text-[15px] mt-0.5 shrink-0" aria-hidden="true">
                           info
@@ -469,17 +506,25 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                 onClick={() =>
                   onSelectPackage({
                     packageId: 'custom',
-                    packageName: 'Konsultasi Google Ads Management',
-                    priceDisplay: 'Mulai Rp1.500.000 / bulan',
-                    billingPeriod: '/ bulan',
-                    campaignQuota: 'Sesuai Kebutuhan',
+                    packageName: isId
+                      ? 'Konsultasi Google Ads Management'
+                      : 'Google Ads Management Consultation',
+                    priceDisplay: isId ? 'Mulai Rp1.500.000 / bulan' : 'From Rp1,500,000 / month',
+                    billingPeriod: isId ? '/ bulan' : '/ month',
+                    campaignQuota: isId ? 'Sesuai Kebutuhan' : 'Tailored to Needs',
                     subcategory: 'Google Ads Management',
-                    ctaLabel: 'Discuss Your Marketing Strategy',
+                    ctaLabel: isId
+                      ? 'Diskusikan Strategi Pemasaran Anda'
+                      : 'Discuss Your Marketing Strategy',
                   })
                 }
                 className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
               >
-                <span>Discuss Your Marketing Strategy</span>
+                <span>
+                  {isId
+                    ? 'Diskusikan Strategi Pemasaran Anda'
+                    : 'Discuss Your Marketing Strategy'}
+                </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
@@ -495,12 +540,14 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
               {isId ? 'Pertanyaan Umum Digital Marketing' : 'Digital Marketing FAQ'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              FAQ Google Ads Management &amp; Digital Marketing
+              {isId
+                ? 'FAQ Google Ads Management & Digital Marketing'
+                : 'Google Ads Management & Digital Marketing FAQ'}
             </h2>
           </div>
 
           <div className="space-y-3 max-w-4xl">
-            {DIGITAL_MARKETING_FAQ.map((faq, idx) => {
+            {faqItems.map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div

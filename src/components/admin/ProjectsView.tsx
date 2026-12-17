@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
-import type { Project, Client, Milestone, ProjectTask, ProjectRevision } from '../../types';
+import type { Project, Client } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface ProjectsViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -15,6 +16,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, translateStatus, formatCurrency, formatDate } = useLanguage();
   const [list, setList] = useState<Project[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [selected, setSelected] = useState<Project | null>(null);
@@ -125,10 +127,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         setMilestoneTitle('');
         setMilestoneDesc('');
         setMilestoneDate('');
-        onToast('Milestone Ditambahkan', 'Tahapan baru berhasil dicatat.');
+        onToast(
+          bi('Milestone Ditambahkan', 'Milestone Added'),
+          bi('Tahapan baru berhasil dicatat.', 'New project milestone recorded.')
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -145,7 +150,6 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       m.id === milestoneId ? { ...m, status: nextStatus as any } : m
     );
 
-    // Calculate progress percentage
     const doneCount = updatedMilestones.filter((m) => m.status === 'Selesai').length;
     const progress = Math.round((doneCount / updatedMilestones.length) * 100);
 
@@ -161,10 +165,16 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
-        onToast('Status Diperbarui', `Milestone status: ${nextStatus} (Progres: ${progress}%)`);
+        onToast(
+          bi('Status Diperbarui', 'Status Updated'),
+          bi(
+            `Status milestone: ${translateStatus(nextStatus)} (Progres: ${progress}%)`,
+            `Milestone status: ${translateStatus(nextStatus)} (Progress: ${progress}%)`
+          )
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -187,10 +197,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       if (data.success) {
         setSelected(data.data);
         setTaskTitle('');
-        onToast('Tugas Ditambahkan', 'Sprint task tersimpan.');
+        onToast(
+          bi('Tugas Ditambahkan', 'Task Added'),
+          bi('Tugas sprint berhasil disimpan.', 'Sprint task saved.')
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -212,7 +225,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         setSelected(data.data);
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -235,10 +248,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         setSelected(data.data);
         setRevTitle('');
         setRevDesc('');
-        onToast('Revisi Dicatat', 'Tiket revisi teknis berhasil dibuat.');
+        onToast(
+          bi('Revisi Dicatat', 'Revision Logged'),
+          bi('Tiket revisi teknis berhasil dibuat.', 'Technical revision ticket created.')
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -256,23 +272,28 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil', mode === 'edit' ? 'Proyek diperbarui' : 'Proyek baru dibuat');
+        onToast(
+          bi('Berhasil', 'Success'),
+          mode === 'edit'
+            ? bi('Proyek diperbarui', 'Project updated')
+            : bi('Proyek baru dibuat', 'New project created')
+        );
         onNavigate('/admin/projects');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
   const handleDelete = async (projId: string) => {
-    if (!confirm('Hapus proyek ini beserta seluruh datanya?')) return;
+    if (!confirm(bi('Hapus proyek ini beserta seluruh datanya?', 'Delete this project and all associated data?'))) return;
     try {
       const res = await adminFetch(`/api/admin/projects/${projId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Proyek telah dihapus');
+        onToast(bi('Terhapus', 'Deleted'), bi('Proyek telah dihapus', 'Project has been deleted'));
         if (mode === 'detail') {
           onNavigate('/admin/projects');
         } else {
@@ -280,7 +301,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         }
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -298,20 +319,24 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            {mode === 'new' ? 'Buat Proyek Baru' : `Edit Proyek ${formData.title}`}
+            {mode === 'new'
+              ? bi('Buat Proyek Baru', 'Create New Project')
+              : bi(`Edit Proyek ${formData.title}`, `Edit Project ${formData.title}`)}
           </h2>
           <button
             onClick={() => onNavigate('/admin/projects')}
             className="text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
           >
-            &larr; Batal &amp; Kembali
+            &larr; {bi('Batal & Kembali', 'Cancel & Back')}
           </button>
         </div>
 
         <form onSubmit={handleSaveForm} className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Pilih Klien *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Pilih Klien *', 'Select Client *')}
+              </label>
               <select
                 required
                 value={formData.clientId || ''}
@@ -325,7 +350,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="">-- Pilih Klien --</option>
+                <option value="">{bi('-- Pilih Klien --', '-- Select Client --')}</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company} (PIC: {c.name})
@@ -334,13 +359,15 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Nama Proyek *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Nama Proyek *', 'Project Name *')}
+              </label>
               <input
                 type="text"
                 required
                 value={formData.title || ''}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g. OmniCommerce Headless Platform"
+                placeholder={bi('Contoh: Platform OmniCommerce Headless', 'e.g. OmniCommerce Headless Platform')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
@@ -348,7 +375,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Kategori</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Kategori', 'Category')}
+              </label>
               <input
                 type="text"
                 value={formData.category || ''}
@@ -358,7 +387,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Target Deadline</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Target Tenggat Waktu', 'Target Deadline')}
+              </label>
               <input
                 type="text"
                 value={formData.deadline || ''}
@@ -368,19 +399,21 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Status Proyek</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Status Proyek', 'Project Status')}
+              </label>
               <select
                 value={formData.status || 'Development'}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="Kickoff">Planning / Kickoff</option>
-                <option value="Development">In Progress / Development</option>
-                <option value="Testing & QA">Review / Testing &amp; QA</option>
-                <option value="UAT">Review / UAT</option>
-                <option value="Handover Selesai">Completed / Handover Selesai</option>
-                <option value="Maintenance">In Progress / Maintenance</option>
-                <option value="On Hold">On Hold</option>
+                <option value="Kickoff">{bi('Perencanaan / Kickoff', 'Planning / Kickoff')}</option>
+                <option value="Development">{bi('Sedang Berjalan / Pengembangan', 'In Progress / Development')}</option>
+                <option value="Testing & QA">{bi('Peninjauan / Pengujian & QA', 'Review / Testing & QA')}</option>
+                <option value="UAT">{bi('Peninjauan / UAT', 'Review / UAT')}</option>
+                <option value="Handover Selesai">{bi('Selesai / Serah Terima', 'Completed / Handover Done')}</option>
+                <option value="Maintenance">{bi('Sedang Berjalan / Pemeliharaan', 'In Progress / Maintenance')}</option>
+                <option value="On Hold">{bi('Ditunda', 'On Hold')}</option>
               </select>
             </div>
           </div>
@@ -391,13 +424,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               onClick={() => onNavigate('/admin/projects')}
               className="px-4 py-2 rounded-lg text-xs font-mono text-slate-500 hover:text-navy cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
               className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-6 py-2.5 rounded-lg shadow-xs cursor-pointer"
             >
-              Simpan Proyek
+              {bi('Simpan Proyek', 'Save Project')}
             </button>
           </div>
         </form>
@@ -416,13 +449,15 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 {selected.id}
               </span>
               <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-soft text-blue border border-blue-border">
-                {selected.status}
+                {translateStatus(selected.status)}
               </span>
             </div>
             <h2 className="font-heading font-extrabold text-2xl text-navy">
               {selected.title}
             </h2>
-            <span className="text-xs text-slate-500">Klien: {selected.clientName}</span>
+            <span className="text-xs text-slate-500">
+              {bi('Klien:', 'Client:')} {selected.clientName}
+            </span>
           </div>
 
           <div className="flex items-center gap-2">
@@ -430,19 +465,19 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               onClick={() => onNavigate(`/admin/projects/${selected.id}/edit`)}
               className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-navy hover:bg-slate-50 cursor-pointer"
             >
-              Edit Proyek
+              {bi('Edit Proyek', 'Edit Project')}
             </button>
             <button
               onClick={() => handleDelete(selected.id)}
               className="px-3 py-2 rounded-lg bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 cursor-pointer"
             >
-              Hapus
+              {bi('Hapus', 'Delete')}
             </button>
             <button
               onClick={() => onNavigate('/admin/projects')}
               className="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
             >
-              &larr; Kembali
+              &larr; {bi('Kembali', 'Back')}
             </button>
           </div>
         </div>
@@ -451,7 +486,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-3">
           <div className="flex justify-between items-center text-xs font-mono">
             <span className="text-slate-500">
-              Progres Milestone Terpenuhi ({selected.milestones?.filter((m) => m.status === 'Selesai').length} /{' '}
+              {bi('Progres Milestone Terpenuhi', 'Milestones Completed')} ({selected.milestones?.filter((m) => m.status === 'Selesai').length} /{' '}
               {selected.milestones?.length || 0})
             </span>
             <span className="font-bold text-blue text-base">{selected.progressPercentage}%</span>
@@ -463,8 +498,14 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
             ></div>
           </div>
           <div className="flex justify-between text-xs font-mono text-slate-500 pt-1">
-            <span>Target Handover: <strong className="text-navy">{selected.deadline}</strong></span>
-            <span>Nilai Kontrak: <strong className="text-navy">Rp {(selected.totalBudget || 0).toLocaleString('id-ID')}</strong></span>
+            <span>
+              {bi('Target Serah Terima:', 'Target Handover:')}{' '}
+              <strong className="text-navy">{selected.deadline}</strong>
+            </span>
+            <span>
+              {bi('Nilai Kontrak:', 'Contract Value:')}{' '}
+              <strong className="text-navy">{formatCurrency(selected.totalBudget || 0)}</strong>
+            </span>
           </div>
         </div>
 
@@ -478,7 +519,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Milestones ({selected.milestones?.length || 0})
+            {bi('Milestone', 'Milestones')} ({selected.milestones?.length || 0})
           </button>
           <button
             onClick={() => setActiveTab('tasks')}
@@ -488,7 +529,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Tugas Sprint ({selected.tasks?.length || 0})
+            {bi('Tugas Sprint', 'Sprint Tasks')} ({selected.tasks?.length || 0})
           </button>
           <button
             onClick={() => setActiveTab('revisions')}
@@ -498,7 +539,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Revisi &amp; Feedback ({selected.revisions?.length || 0})
+            {bi('Revisi & Masukan', 'Revisions & Feedback')} ({selected.revisions?.length || 0})
           </button>
           <button
             onClick={() => setActiveTab('files')}
@@ -508,7 +549,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 : 'text-slate-500 hover:text-navy'
             }`}
           >
-            Berkas Proyek ({selected.files?.length || 0})
+            {bi('Berkas Proyek', 'Project Files')} ({selected.files?.length || 0})
           </button>
         </div>
 
@@ -519,21 +560,21 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <input
                 type="text"
                 required
-                placeholder="Judul Milestone baru..."
+                placeholder={bi('Judul milestone baru...', 'New milestone title...')}
                 value={milestoneTitle}
                 onChange={(e) => setMilestoneTitle(e.target.value)}
                 className="w-full sm:flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               />
               <input
                 type="text"
-                placeholder="Keterangan singkat..."
+                placeholder={bi('Keterangan singkat...', 'Short description...')}
                 value={milestoneDesc}
                 onChange={(e) => setMilestoneDesc(e.target.value)}
                 className="w-full sm:flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               />
               <input
                 type="text"
-                placeholder="Tanggal, e.g. 20 Nov 2026"
+                placeholder={bi('Tanggal, mis. 20 Nov 2026', 'Date, e.g. 20 Nov 2026')}
                 value={milestoneDate}
                 onChange={(e) => setMilestoneDate(e.target.value)}
                 className="w-full sm:w-44 px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
@@ -542,7 +583,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 type="submit"
                 className="w-full sm:w-auto bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer whitespace-nowrap shadow-xs"
               >
-                + Tambah Milestone
+                + {bi('Tambah Milestone', 'Add Milestone')}
               </button>
             </form>
 
@@ -559,7 +600,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           ? 'bg-blue text-white'
                           : 'bg-slate-200 text-slate-700 hover:bg-blue hover:text-white'
                       }`}
-                      title="Klik untuk ubah status"
+                      title={bi('Klik untuk ubah status', 'Click to update status')}
                     >
                       {m.status === 'Selesai' ? '✓' : idx + 1}
                     </button>
@@ -579,7 +620,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {m.status} (Ubah)
+                      {translateStatus(m.status)} ({bi('Ubah', 'Change')})
                     </button>
                     {m.dueDate && (
                       <span className="block font-mono text-[11px] text-slate-400 mt-1">
@@ -600,7 +641,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <input
                 type="text"
                 required
-                placeholder="Nama tugas sprint baru..."
+                placeholder={bi('Nama tugas sprint baru...', 'New sprint task title...')}
                 value={taskTitle}
                 onChange={(e) => setTaskTitle(e.target.value)}
                 className="w-full sm:flex-1 px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
@@ -619,7 +660,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                 type="submit"
                 className="w-full sm:w-auto bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer whitespace-nowrap shadow-xs"
               >
-                + Tambah Tugas
+                + {bi('Tambah Tugas', 'Add Task')}
               </button>
             </form>
 
@@ -648,18 +689,23 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         {activeTab === 'revisions' && (
           <div className="space-y-6">
             <form onSubmit={handleAddRevision} className="bg-white p-5 rounded-2xl border border-slate-200 shadow-xs space-y-3">
-              <span className="text-xs font-bold text-navy block">Catat Tiket Revisi Baru</span>
+              <span className="text-xs font-bold text-navy block">
+                {bi('Catat Tiket Revisi Baru', 'Log New Revision Ticket')}
+              </span>
               <input
                 type="text"
                 required
-                placeholder="Judul revisi, contoh: Penyesuaian layout responsive tablet"
+                placeholder={bi(
+                  'Judul revisi, contoh: Penyesuaian tata letak responsif tablet',
+                  'Revision title, e.g. Responsive tablet layout adjustment'
+                )}
                 value={revTitle}
                 onChange={(e) => setRevTitle(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               />
               <textarea
                 rows={2}
-                placeholder="Deskripsi detail permintaan revisi..."
+                placeholder={bi('Deskripsi detail permintaan revisi...', 'Detailed revision request description...')}
                 value={revDesc}
                 onChange={(e) => setRevDesc(e.target.value)}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
@@ -669,7 +715,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   type="submit"
                   className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer shadow-xs"
                 >
-                  Catat Revisi
+                  {bi('Catat Revisi', 'Log Revision')}
                 </button>
               </div>
             </form>
@@ -680,7 +726,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                   <div className="flex justify-between items-center text-xs">
                     <span className="font-bold text-navy">{r.title}</span>
                     <span className="font-mono text-[11px] text-slate-400">
-                      {new Date(r.date).toLocaleDateString('id-ID')} • Diajukan: {r.requestedBy}
+                      {formatDate(r.date)} • {bi('Diajukan oleh:', 'Requested by:')} {r.requestedBy}
                     </span>
                   </div>
                   <p className="text-xs text-slate-600 leading-relaxed">{r.description}</p>
@@ -694,7 +740,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         {activeTab === 'files' && (
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-xs space-y-4">
             <h3 className="font-heading font-bold text-base text-navy">
-              Berkas &amp; Deliverables Proyek
+              {bi('Berkas & Hasil Kerja Proyek', 'Project Files & Deliverables')}
             </h3>
             <div className="divide-y divide-slate-100">
               {(selected.files || []).map((f) => (
@@ -715,7 +761,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                         : 'bg-slate-100 text-slate-600'
                     }`}
                   >
-                    {f.allowedForClient ? 'Tampak di Portal Klien' : 'Internal Admin Only'}
+                    {f.allowedForClient
+                      ? bi('Tampil di Portal Klien', 'Visible in Client Portal')
+                      : bi('Khusus Admin Internal', 'Internal Admin Only')}
                   </span>
                 </div>
               ))}
@@ -738,11 +786,11 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
   const statusGroupLabel = (raw: string): string => {
     const group = classifyProjectStatus(raw);
-    if (group === 'planning') return 'Planning';
-    if (group === 'in-progress') return 'In Progress';
-    if (group === 'review') return 'Review';
-    if (group === 'completed') return 'Completed';
-    return 'On Hold';
+    if (group === 'planning') return bi('Perencanaan', 'Planning');
+    if (group === 'in-progress') return bi('Sedang Berjalan', 'In Progress');
+    if (group === 'review') return bi('Peninjauan', 'Review');
+    if (group === 'completed') return bi('Selesai', 'Completed');
+    return bi('Ditunda', 'On Hold');
   };
 
   const filteredList =
@@ -756,17 +804,17 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
         {/* Status Filter Bar */}
         <div
           role="tablist"
-          aria-label="Filter Status Proyek"
+          aria-label={bi('Filter Status Proyek', 'Project Status Filter')}
           className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full"
         >
           {(
             [
-              ['all', `Semua (${list.length})`],
-              ['planning', 'Planning'],
-              ['in-progress', 'In Progress'],
-              ['review', 'Review'],
-              ['completed', 'Completed'],
-              ['on-hold', 'On Hold'],
+              ['all', bi(`Semua (${list.length})`, `All (${list.length})`)],
+              ['planning', bi('Perencanaan', 'Planning')],
+              ['in-progress', bi('Sedang Berjalan', 'In Progress')],
+              ['review', bi('Peninjauan', 'Review')],
+              ['completed', bi('Selesai', 'Completed')],
+              ['on-hold', bi('Ditunda', 'On Hold')],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -794,14 +842,14 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
           <span className="material-symbols-outlined text-base" aria-hidden="true">
             add
           </span>
-          <span>Buat Proyek Baru</span>
+          <span>{bi('Buat Proyek Baru', 'Create New Project')}</span>
         </button>
       </div>
 
       <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
         {filteredList.length === 0 ? (
           <div className="p-10 text-center text-xs text-slate-500">
-            Tidak ada proyek pada kategori status ini.
+            {bi('Tidak ada proyek pada kategori status ini.', 'No projects found in this status category.')}
           </div>
         ) : (
           <>
@@ -826,7 +874,9 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
 
                   <div className="space-y-1">
                     <div className="flex items-center justify-between text-xs">
-                      <span className="text-slate-500">Deadline: {p.deadline || '-'}</span>
+                      <span className="text-slate-500">
+                        {bi('Tenggat:', 'Deadline:')} {p.deadline || '-'}
+                      </span>
                       <span className="font-mono tabular-nums font-bold text-[#171E24]">
                         {p.progressPercentage}%
                       </span>
@@ -845,13 +895,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                       onClick={() => onNavigate(`/admin/projects/${p.id}`)}
                       className="flex-1 min-h-[42px] px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
                     >
-                      View Project
+                      {bi('Lihat Proyek', 'View Project')}
                     </button>
                     <button
                       type="button"
                       onClick={() => handleDelete(p.id)}
                       className="min-w-[42px] min-h-[42px] inline-flex items-center justify-center rounded-lg border border-slate-200 text-slate-500 hover:text-red-600 cursor-pointer"
-                      aria-label={`Hapus proyek ${p.title}`}
+                      aria-label={bi(`Hapus proyek ${p.title}`, `Delete project ${p.title}`)}
                     >
                       <span className="material-symbols-outlined text-base">delete</span>
                     </button>
@@ -865,13 +915,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
                   <tr>
-                    <th className="px-4 py-3">ID Proyek</th>
-                    <th className="px-4 py-3">Proyek &amp; Klien</th>
-                    <th className="px-4 py-3">Kategori</th>
-                    <th className="px-4 py-3">Progres</th>
-                    <th className="px-4 py-3">Deadline</th>
-                    <th className="px-4 py-3">Status</th>
-                    <th className="px-4 py-3 text-right">Aksi</th>
+                    <th className="px-4 py-3">{bi('ID Proyek', 'Project ID')}</th>
+                    <th className="px-4 py-3">{bi('Proyek & Klien', 'Project & Client')}</th>
+                    <th className="px-4 py-3">{bi('Kategori', 'Category')}</th>
+                    <th className="px-4 py-3">{bi('Progres', 'Progress')}</th>
+                    <th className="px-4 py-3">{bi('Tenggat', 'Deadline')}</th>
+                    <th className="px-4 py-3">{bi('Status', 'Status')}</th>
+                    <th className="px-4 py-3 text-right">{bi('Aksi', 'Actions')}</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
@@ -903,7 +953,7 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                         <span className="text-xs font-semibold text-[#171E24] block">
                           {statusGroupLabel(p.status)}
                         </span>
-                        <span className="text-[11px] text-slate-500">{p.status}</span>
+                        <span className="text-[11px] text-slate-500">{translateStatus(p.status)}</span>
                       </td>
                       <td className="px-4 py-3.5 text-right whitespace-nowrap">
                         <button
@@ -911,13 +961,13 @@ export const ProjectsView: React.FC<ProjectsViewProps> = ({
                           onClick={() => onNavigate(`/admin/projects/${p.id}`)}
                           className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer mr-1"
                         >
-                          View Project
+                          {bi('Lihat Proyek', 'View Project')}
                         </button>
                         <button
                           type="button"
                           onClick={() => handleDelete(p.id)}
                           className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 cursor-pointer align-middle"
-                          title="Hapus"
+                          title={bi('Hapus', 'Delete')}
                         >
                           <span className="material-symbols-outlined text-base">delete</span>
                         </button>

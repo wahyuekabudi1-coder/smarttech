@@ -61,41 +61,71 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
     previewTab === 'commerce'
       ? {
           url: 'smarttechindo.com/commerce-suite',
-          title: 'Platform Website & E-Commerce',
-          period: 'Integrasi QRIS · Inventaris · Checkout',
-          mobileSubtitle: 'Mobile Storefront & Order Flow',
-          metrics: [
-            { label: 'Transaksi Web', value: 'Rp148,5 Jt', delta: '+18,4%' },
-            { label: 'Pesanan Selesai', value: '642', delta: 'Terkirim' },
-            { label: 'Konversi', value: '4,6%', delta: 'Responsif' },
-          ],
+          title: isId ? 'Platform Website & E-Commerce' : 'Website & E-Commerce Platform',
+          period: isId
+            ? 'Integrasi QRIS · Inventaris · Checkout'
+            : 'QRIS Integration · Inventory · Checkout',
+          mobileSubtitle: isId ? 'Toko Mobile & Alur Pesanan' : 'Mobile Storefront & Order Flow',
+          metrics: isId
+            ? [
+                { label: 'Transaksi Web', value: 'Rp148,5 Jt', delta: '+18,4%' },
+                { label: 'Pesanan Selesai', value: '642', delta: 'Terkirim' },
+                { label: 'Konversi', value: '4,6%', delta: 'Responsif' },
+              ]
+            : [
+                { label: 'Web Revenue', value: 'IDR 148.5M', delta: '+18.4%' },
+                { label: 'Completed Orders', value: '642', delta: 'Delivered' },
+                { label: 'Conversion', value: '4.6%', delta: 'Responsive' },
+              ],
           bars: [44, 58, 50, 72, 66, 84, 95],
-          days: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
-          rows: [
-            { code: 'ORD-2408', item: 'Katalog Fashion · QRIS', amount: 'Rp890.000', status: 'Lunas' },
-            { code: 'ORD-2409', item: 'Furniture Custom · VA BCA', amount: 'Rp4.250.000', status: 'Diproses' },
-          ],
+          days: isId
+            ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          rows: isId
+            ? [
+                { code: 'ORD-2408', item: 'Katalog Fashion · QRIS', amount: 'Rp890.000', status: 'Lunas' },
+                { code: 'ORD-2409', item: 'Furnitur Kustom · VA BCA', amount: 'Rp4.250.000', status: 'Diproses' },
+              ]
+            : [
+                { code: 'ORD-2408', item: 'Fashion Catalog · QRIS', amount: 'IDR 890K', status: 'Paid' },
+                { code: 'ORD-2409', item: 'Custom Furniture · VA BCA', amount: 'IDR 4.25M', status: 'Processing' },
+              ],
           demoSlug: 'toko-baju',
-          demoLabel: 'Coba Demo E-Commerce',
+          demoLabel: isId ? 'Coba Demo E-Commerce' : 'Try E-Commerce Demo',
         }
       : {
           url: 'smarttechindo.com/booking-system',
-          title: 'Sistem Reservasi & Portal Bisnis',
-          period: 'Jadwal Realtime · Notifikasi Otomatis',
-          mobileSubtitle: 'Mobile Booking & Client Portal',
-          metrics: [
-            { label: 'Reservasi Aktif', value: '128', delta: '+24%' },
-            { label: 'Slot Terjadwal', value: '89%', delta: 'Realtime' },
-            { label: 'DP Terkonfirmasi', value: 'Rp64,2 Jt', delta: 'Otomatis' },
-          ],
+          title: isId ? 'Sistem Reservasi & Portal Bisnis' : 'Booking System & Client Portal',
+          period: isId
+            ? 'Jadwal Real-Time · Notifikasi Otomatis'
+            : 'Real-Time Schedule · Automated Alerts',
+          mobileSubtitle: isId ? 'Booking Mobile & Portal Klien' : 'Mobile Booking & Client Portal',
+          metrics: isId
+            ? [
+                { label: 'Reservasi Aktif', value: '128', delta: '+24%' },
+                { label: 'Slot Terjadwal', value: '89%', delta: 'Real-Time' },
+                { label: 'DP Terkonfirmasi', value: 'Rp64,2 Jt', delta: 'Otomatis' },
+              ]
+            : [
+                { label: 'Active Bookings', value: '128', delta: '+24%' },
+                { label: 'Scheduled Slots', value: '89%', delta: 'Real-Time' },
+                { label: 'Confirmed Deposits', value: 'IDR 64.2M', delta: 'Automated' },
+              ],
           bars: [52, 62, 76, 68, 86, 94, 88],
-          days: ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min'],
-          rows: [
-            { code: 'BKG-1104', item: 'Suite Deluxe · 2 Malam', amount: 'Rp3.400.000', status: 'Terkonfirmasi' },
-            { code: 'BKG-1105', item: 'Servis Berkala · Bay 2', amount: 'Rp1.150.000', status: 'Terjadwal' },
-          ],
+          days: isId
+            ? ['Sen', 'Sel', 'Rab', 'Kam', 'Jum', 'Sab', 'Min']
+            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'],
+          rows: isId
+            ? [
+                { code: 'BKG-1104', item: 'Suite Deluxe · 2 Malam', amount: 'Rp3.400.000', status: 'Terkonfirmasi' },
+                { code: 'BKG-1105', item: 'Servis Berkala · Bay 2', amount: 'Rp1.150.000', status: 'Terjadwal' },
+              ]
+            : [
+                { code: 'BKG-1104', item: 'Deluxe Suite · 2 Nights', amount: 'IDR 3.4M', status: 'Confirmed' },
+                { code: 'BKG-1105', item: 'Periodic Service · Bay 2', amount: 'IDR 1.15M', status: 'Scheduled' },
+              ],
           demoSlug: 'hotel-resort',
-          demoLabel: 'Coba Demo Booking',
+          demoLabel: isId ? 'Coba Demo Booking' : 'Try Booking Demo',
         };
 
   const trustHighlights = isId
@@ -643,7 +673,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                       <div className="p-2.5 space-y-2">
                         <div className="rounded-lg bg-gradient-to-br from-[#2563EB] to-[#0284C7] p-2 text-white shadow-xs">
                           <div className="text-[8px] font-mono text-[#BAE6FD] uppercase tracking-wider">
-                            Mobile Ready
+                            {isId ? 'Siap Mobile' : 'Mobile Ready'}
                           </div>
                           <div className="font-heading font-bold text-[10px] leading-tight mt-0.5">
                             {previewData.mobileSubtitle}
@@ -667,7 +697,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
                         <div className="rounded-md bg-[#EFF6FF] border border-[#BFDBFE]/80 p-1.5 space-y-1">
                           <div className="flex items-center justify-between text-[8px] font-semibold text-[#172554]">
                             <span>Android &amp; iOS</span>
-                            <span className="text-[#2563EB]">Aktif</span>
+                            <span className="text-[#2563EB]">{isId ? 'Aktif' : 'Active'}</span>
                           </div>
                           <div className="h-1.5 w-full rounded-full bg-[#DBEAFE] overflow-hidden">
                             <div className="h-full w-4/5 rounded-full bg-gradient-to-r from-[#2563EB] to-[#06B6D4]" />

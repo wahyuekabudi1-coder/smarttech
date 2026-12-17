@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useLanguage, type Language } from '../../i18n';
 import { adminFetch } from '../../lib/adminAuthClient';
 import type {
   DemoAccessCodeRecord,
@@ -101,11 +102,11 @@ const CODE_STATUS_BADGE_MAP: Record<DemoAccessCodeStatus, string> = {
   Replaced: 'bg-slate-100 text-slate-500 border-slate-200',
 };
 
-function formatWib(isoUtc?: string): string {
+function formatWib(isoUtc?: string, lang: Language = 'id'): string {
   if (!isoUtc) return '-';
   try {
     return (
-      new Intl.DateTimeFormat('id-ID', {
+      new Intl.DateTimeFormat(lang === 'en' ? 'en-US' : 'id-ID', {
         timeZone: 'Asia/Jakarta',
         day: '2-digit',
         month: 'short',
@@ -120,34 +121,54 @@ function formatWib(isoUtc?: string): string {
   }
 }
 
-function formatRemainingShort(ms: number, accessStatus: DemoAccessStatus): string {
-  if (accessStatus === 'Not Granted') return 'Belum Diberikan';
-  if (accessStatus === 'Awaiting Redemption') return 'Menunggu Aktivasi Kode';
-  if (accessStatus === 'Revoked') return 'Dicabut';
-  if (accessStatus === 'Expired' || ms <= 0) return 'Kedaluwarsa';
+function formatRemainingShort(
+  ms: number,
+  accessStatus: DemoAccessStatus,
+  lang: Language = 'id'
+): string {
+  const isEn = lang === 'en';
+  if (accessStatus === 'Not Granted') return isEn ? 'Not Granted' : 'Belum Diberikan';
+  if (accessStatus === 'Awaiting Redemption')
+    return isEn ? 'Awaiting Code Activation' : 'Menunggu Aktivasi Kode';
+  if (accessStatus === 'Revoked') return isEn ? 'Revoked' : 'Dicabut';
+  if (accessStatus === 'Expired' || ms <= 0) return isEn ? 'Expired' : 'Kedaluwarsa';
   const totalMin = Math.floor(ms / 60000);
   const days = Math.floor(totalMin / (60 * 24));
   const hours = Math.floor((totalMin % (60 * 24)) / 60);
   const mins = totalMin % 60;
-  if (days > 0) return `${days}h ${hours}j tersisa`;
-  if (hours > 0) return `${hours}j ${mins}m tersisa`;
-  return `${Math.max(1, mins)}m tersisa`;
+  if (days > 0) return isEn ? `${days}d ${hours}h left` : `${days}h ${hours}j tersisa`;
+  if (hours > 0) return isEn ? `${hours}h ${mins}m left` : `${hours}j ${mins}m tersisa`;
+  return isEn ? `${Math.max(1, mins)}m left` : `${Math.max(1, mins)}m tersisa`;
 }
 
-function buildFollowUpWhatsAppHref(reqItem: EnrichedApprovalRequest): string {
+function buildFollowUpWhatsAppHref(
+  reqItem: EnrichedApprovalRequest,
+  lang: Language = 'id'
+): string {
   let digits = (reqItem.whatsapp || '').replace(/\D/g, '');
   if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
   else if (digits.startsWith('8')) digits = `62${digits}`;
 
-  let text = `Halo ${reqItem.fullName}, terima kasih telah mengajukan akses demo "${reqItem.demoName}" di Smart Tech Digital Indonesia (ID: ${reqItem.id}). Tim kami sedang meninjau pengajuan Anda.`;
+  const isEn = lang === 'en';
+  let text = isEn
+    ? `Hello ${reqItem.fullName}, thank you for requesting access to the "${reqItem.demoName}" demo at Smart Tech Digital Indonesia (ID: ${reqItem.id}). Our team is currently reviewing your request.`
+    : `Halo ${reqItem.fullName}, terima kasih telah mengajukan akses demo "${reqItem.demoName}" di Smart Tech Digital Indonesia (ID: ${reqItem.id}). Tim kami sedang meninjau pengajuan Anda.`;
   if (reqItem.accessStatus === 'Expiring Soon') {
-    text = `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" Anda akan segera berakhir dalam waktu kurang dari 24 jam. Apakah demo tersebut sudah sesuai dengan kebutuhan bisnis ${reqItem.businessName}? Tim Smart Tech siap membantu diskusi fitur atau penawaran.`;
+    text = isEn
+      ? `Hello ${reqItem.fullName}, your access to the "${reqItem.demoName}" demo will expire in less than 24 hours. Does this demo fit ${reqItem.businessName}'s business needs? Our Smart Tech team is ready to discuss features or prepare a quotation.`
+      : `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" Anda akan segera berakhir dalam waktu kurang dari 24 jam. Apakah demo tersebut sudah sesuai dengan kebutuhan bisnis ${reqItem.businessName}? Tim Smart Tech siap membantu diskusi fitur atau penawaran.`;
   } else if (reqItem.accessStatus === 'Expired') {
-    text = `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" (${reqItem.id}) telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan proyek ini bersama Smart Tech Digital Indonesia?`;
+    text = isEn
+      ? `Hello ${reqItem.fullName}, your access period for the "${reqItem.demoName}" demo (${reqItem.id}) has ended. We would like to follow up and see if you are interested in moving forward with this project with Smart Tech Digital Indonesia.`
+      : `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" (${reqItem.id}) telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan proyek ini bersama Smart Tech Digital Indonesia?`;
   } else if (reqItem.accessStatus === 'Awaiting Redemption') {
-    text = `Halo ${reqItem.fullName}, pengajuan akses demo "${reqItem.demoName}" (${reqItem.id}) Anda telah disetujui. Silakan buka ${reqItem.demoUrl} dan masukkan kode akses khusus yang telah kami kirimkan untuk memulai masa penggunaan 7 × 24 jam.`;
+    text = isEn
+      ? `Hello ${reqItem.fullName}, your demo access request for "${reqItem.demoName}" (${reqItem.id}) has been approved. Please visit ${reqItem.demoUrl} and enter the private access code we sent to begin your 7 × 24-hour evaluation window.`
+      : `Halo ${reqItem.fullName}, pengajuan akses demo "${reqItem.demoName}" (${reqItem.id}) Anda telah disetujui. Silakan buka ${reqItem.demoUrl} dan masukkan kode akses khusus yang telah kami kirimkan untuk memulai masa penggunaan 7 × 24 jam.`;
   } else if (reqItem.approvalStatus === 'Rejected') {
-    text = `Halo ${reqItem.fullName}, terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo (${reqItem.id}) belum dapat kami setujui. Silakan hubungi tim kami jika ingin berdiskusi lebih lanjut.`;
+    text = isEn
+      ? `Hello ${reqItem.fullName}, thank you for your interest in Smart Tech Digital Indonesia. At this time, we are unable to approve your demo access request (${reqItem.id}). Please reach out to our team if you would like to discuss further.`
+      : `Halo ${reqItem.fullName}, terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo (${reqItem.id}) belum dapat kami setujui. Silakan hubungi tim kami jika ingin berdiskusi lebih lanjut.`;
   }
   return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
 }
@@ -181,10 +202,66 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   showToast,
   onStatusChanged,
 }) => {
+  const { lang, bi, translateStatus } = useLanguage();
   const [data, setData] = useState<ApprovalListPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<FilterTabId>('Pending Approval');
   const [search, setSearch] = useState('');
+
+  const getApprovalLabel = (status: DemoApprovalStatus) => {
+    switch (status) {
+      case 'Pending Approval':
+        return bi('Menunggu Persetujuan', 'Pending Approval');
+      case 'Under Review':
+        return bi('Sedang Ditinjau', 'Under Review');
+      case 'Approved':
+        return bi('Disetujui', 'Approved');
+      case 'Rejected':
+        return bi('Ditolak', 'Rejected');
+      default:
+        return translateStatus(status);
+    }
+  };
+
+  const getCodeStatusLabel = (status: DemoAccessCodeStatus) => {
+    switch (status) {
+      case 'Not Issued':
+        return bi('Belum Diterbitkan', 'Not Issued');
+      case 'Active':
+        return bi('Aktif', 'Active');
+      case 'Redeemed':
+        return bi('Sudah Diaktifkan', 'Redeemed');
+      case 'Expired':
+        return bi('Kedaluwarsa', 'Expired');
+      case 'Revoked':
+        return bi('Dicabut', 'Revoked');
+      case 'Replaced':
+        return bi('Diganti', 'Replaced');
+      default:
+        return translateStatus(status);
+    }
+  };
+
+  const getAccessStatusLabel = (status: DemoAccessStatus) => {
+    switch (status) {
+      case 'Not Granted':
+        return bi('Belum Diberikan', 'Not Granted');
+      case 'Awaiting Redemption':
+        return bi('Menunggu Aktivasi Kode', 'Awaiting Redemption');
+      case 'Active':
+        return bi('Aktif', 'Active');
+      case 'Extended':
+        return bi('Diperpanjang', 'Extended');
+      case 'Expiring Soon':
+        return bi('Segera Berakhir', 'Expiring Soon');
+      case 'Expired':
+        return bi('Kedaluwarsa', 'Expired');
+      case 'Revoked':
+        return bi('Dicabut', 'Revoked');
+      default:
+        return translateStatus(status);
+    }
+  };
 
   // Selected request for Detail Modal + Access History
   const [selectedRequest, setSelectedRequest] = useState<EnrichedApprovalRequest | null>(null);
@@ -247,14 +324,24 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           if (updatedSel) setSelectedRequest(updatedSel);
         }
       } else {
-        showToast(json.error || 'Gagal memuat daftar pengajuan demo.', 'error');
+        showToast(
+          json.error ||
+            bi('Gagal memuat daftar pengajuan demo.', 'Failed to load demo requests.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal terhubung ke server untuk memuat pengajuan demo.', 'error');
+      showToast(
+        bi(
+          'Gagal terhubung ke server untuk memuat pengajuan demo.',
+          'Failed to connect to the server while loading demo requests.'
+        ),
+        'error'
+      );
     } finally {
       setLoading(false);
     }
-  }, [activeTab, search, showToast]);
+  }, [activeTab, search, showToast, bi]);
 
   const fetchAccessHistory = useCallback(async (requestId: string) => {
     setHistoryLoading(true);
@@ -297,15 +384,24 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(`${reqItem.id} ditandai Under Review.`, 'info');
+        showToast(
+          bi(
+            `${reqItem.id} ditandai Sedang Ditinjau.`,
+            `${reqItem.id} marked as Under Review.`
+          ),
+          'info'
+        );
         if (onStatusChanged) onStatusChanged();
         await fetchApprovals();
         if (selectedRequest?.id === reqItem.id) await fetchAccessHistory(reqItem.id);
       } else {
-        showToast(json.error || 'Gagal memperbarui status review.', 'error');
+        showToast(
+          json.error || bi('Gagal memperbarui status tinjauan.', 'Failed to update review status.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -346,21 +442,30 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           whatsappUrl: json.whatsappUrl || '',
           manualWhatsAppNotice:
             json.manualWhatsAppNotice ||
-            'Kode akses hanya ditampilkan satu kali demi keamanan. Salin atau klik Open WhatsApp untuk mengirimkannya.',
+            bi(
+              'Kode akses hanya ditampilkan satu kali demi keamanan. Salin atau klik Buka WhatsApp untuk mengirimkannya.',
+              'This access code is displayed only once for security. Copy it or click Open WhatsApp to send it.'
+            ),
           isRegenerated: false,
         });
         showToast(
-          `Pengajuan ${target.id} disetujui & kode akses unik berhasil diterbitkan.`,
+          bi(
+            `Pengajuan ${target.id} disetujui & kode akses unik berhasil diterbitkan.`,
+            `Request ${target.id} approved & unique access code issued.`
+          ),
           'success'
         );
         if (onStatusChanged) onStatusChanged();
         await fetchApprovals();
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
-        showToast(json.error || 'Gagal menyetujui pengajuan demo.', 'error');
+        showToast(
+          json.error || bi('Gagal menyetujui pengajuan demo.', 'Failed to approve demo request.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -401,18 +506,31 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           whatsappUrl: json.whatsappUrl || '',
           manualWhatsAppNotice:
             json.manualWhatsAppNotice ||
-            'Kode baru hanya ditampilkan satu kali demi keamanan. Kode lama yang belum dipakai otomatis dibatalkan.',
+            bi(
+              'Kode baru hanya ditampilkan satu kali demi keamanan. Kode lama yang belum dipakai otomatis dibatalkan.',
+              'The new code is displayed only once for security. Any unused previous codes are automatically revoked.'
+            ),
           isRegenerated: true,
         });
-        showToast(`Kode akses baru untuk ${target.id} berhasil diterbitkan.`, 'success');
+        showToast(
+          bi(
+            `Kode akses baru untuk ${target.id} berhasil diterbitkan.`,
+            `A new access code for ${target.id} has been issued.`
+          ),
+          'success'
+        );
         if (onStatusChanged) onStatusChanged();
         await fetchApprovals();
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
-        showToast(json.error || 'Gagal menerbitkan kode akses baru.', 'error');
+        showToast(
+          json.error ||
+            bi('Gagal menerbitkan kode akses baru.', 'Failed to generate a new access code.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -422,7 +540,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     e.preventDefault();
     if (!rejectTarget || actionBusy) return;
     if (rejectReason.trim().length < 5) {
-      showToast('Alasan penolakan wajib diisi minimal 5 karakter.', 'error');
+      showToast(
+        bi(
+          'Alasan penolakan wajib diisi minimal 5 karakter.',
+          'Rejection reason must be at least 5 characters.'
+        ),
+        'error'
+      );
       return;
     }
     setActionBusy(true);
@@ -437,7 +561,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(`Pengajuan ${rejectTarget.id} telah ditolak dan tercatat di audit log.`, 'info');
+        showToast(
+          bi(
+            `Pengajuan ${rejectTarget.id} telah ditolak dan tercatat di log audit.`,
+            `Request ${rejectTarget.id} has been rejected and recorded in the audit log.`
+          ),
+          'info'
+        );
         const rid = rejectTarget.id;
         setRejectTarget(null);
         setRejectReason('');
@@ -445,10 +575,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         await fetchApprovals();
         if (selectedRequest?.id === rid) await fetchAccessHistory(rid);
       } else {
-        showToast(json.error || 'Gagal menolak pengajuan demo.', 'error');
+        showToast(
+          json.error || bi('Gagal menolak pengajuan demo.', 'Failed to reject demo request.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -458,7 +591,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     e.preventDefault();
     if (!selectedRequest || actionBusy) return;
     if (adminNoteInput.trim().length < 2) {
-      showToast('Catatan admin minimal 2 karakter.', 'error');
+      showToast(
+        bi('Catatan admin minimal 2 karakter.', 'Admin note must be at least 2 characters.'),
+        'error'
+      );
       return;
     }
     setActionBusy(true);
@@ -473,15 +609,21 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast('Catatan admin berhasil ditambahkan.', 'success');
+        showToast(
+          bi('Catatan admin berhasil ditambahkan.', 'Admin note added successfully.'),
+          'success'
+        );
         setAdminNoteInput('');
         await fetchApprovals();
         await fetchAccessHistory(selectedRequest.id);
       } else {
-        showToast(json.error || 'Gagal menyimpan catatan admin.', 'error');
+        showToast(
+          json.error || bi('Gagal menyimpan catatan admin.', 'Failed to save admin note.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -499,13 +641,19 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(`Sales PIC diperbarui ke ${salesPic}.`, 'success');
+        showToast(
+          bi(`PIC Penjualan diperbarui ke ${salesPic}.`, `Sales PIC updated to ${salesPic}.`),
+          'success'
+        );
         await fetchApprovals();
       } else {
-        showToast(json.error || 'Gagal memperbarui Sales PIC.', 'error');
+        showToast(
+          json.error || bi('Gagal memperbarui PIC Penjualan.', 'Failed to update Sales PIC.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     }
   };
 
@@ -519,19 +667,31 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
-            note: `Tim Sales melakukan follow-up WhatsApp untuk demo "${reqItem.demoName}" (${reqItem.accessStatus}).`,
+            note: bi(
+              `Tim Penjualan melakukan tindak lanjut WhatsApp untuk demo "${reqItem.demoName}" (${getAccessStatusLabel(reqItem.accessStatus)}).`,
+              `Sales team performed a WhatsApp follow-up for the "${reqItem.demoName}" demo (${reqItem.accessStatus}).`
+            ),
           }),
         }
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(`Follow-up ${reqItem.fullName} dicatat sebagai Contacted.`, 'success');
+        showToast(
+          bi(
+            `Tindak lanjut ${reqItem.fullName} dicatat sebagai Sudah Dihubungi.`,
+            `Follow-up for ${reqItem.fullName} recorded as Contacted.`
+          ),
+          'success'
+        );
         await fetchApprovals();
       } else {
-        showToast(json.error || 'Gagal mencatat follow-up.', 'error');
+        showToast(
+          json.error || bi('Gagal mencatat tindak lanjut.', 'Failed to log follow-up.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -541,7 +701,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     e.preventDefault();
     if (!selectedRequest || actionBusy) return;
     if (extendReason.trim().length < 5) {
-      showToast('Alasan perpanjangan wajib diisi minimal 5 karakter.', 'error');
+      showToast(
+        bi(
+          'Alasan perpanjangan wajib diisi minimal 5 karakter.',
+          'Extension reason must be at least 5 characters.'
+        ),
+        'error'
+      );
       return;
     }
     setActionBusy(true);
@@ -556,16 +722,25 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(`Akses demo diperpanjang +${extendHours} jam.`, 'success');
+        showToast(
+          bi(
+            `Akses demo diperpanjang +${extendHours} jam.`,
+            `Demo access extended by +${extendHours} hours.`
+          ),
+          'success'
+        );
         setExtendReason('');
         setShowExtendBox(false);
         await fetchApprovals();
         await fetchAccessHistory(selectedRequest.id);
       } else {
-        showToast(json.error || 'Gagal memperpanjang akses.', 'error');
+        showToast(
+          json.error || bi('Gagal memperpanjang akses.', 'Failed to extend access.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -581,22 +756,35 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ reason: revokeReason.trim() || 'Dicabut oleh Admin Smart Tech' }),
+          body: JSON.stringify({
+            reason:
+              revokeReason.trim() ||
+              bi('Dicabut oleh Admin Smart Tech', 'Revoked by Smart Tech Admin'),
+          }),
         }
       );
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast('Kode & sesi demo berhasil dicabut secara langsung.', 'info');
+        showToast(
+          bi(
+            'Kode & sesi demo berhasil dicabut secara langsung.',
+            'Demo access code and active sessions have been revoked.'
+          ),
+          'info'
+        );
         setRevokeReason('');
         setShowRevokeBox(false);
         if (onStatusChanged) onStatusChanged();
         await fetchApprovals();
         await fetchAccessHistory(selectedRequest.id);
       } else {
-        showToast(json.error || 'Gagal mencabut akses.', 'error');
+        showToast(
+          json.error || bi('Gagal mencabut akses.', 'Failed to revoke access.'),
+          'error'
+        );
       }
     } catch {
-      showToast('Gagal menghubungi server.', 'error');
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
     } finally {
       setActionBusy(false);
     }
@@ -614,19 +802,29 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const awaitingCount = rows.filter((r) => r.accessStatus === 'Awaiting Redemption').length;
 
   const filterTabs: Array<{ id: FilterTabId; label: string; count?: number }> = [
-    { id: 'Pending Approval', label: 'Pending Approval', count: analytics?.pendingApprovalCount },
+    {
+      id: 'Pending Approval',
+      label: bi('Menunggu Persetujuan', 'Pending Approval'),
+      count: analytics?.pendingApprovalCount,
+    },
     {
       id: 'Awaiting Redemption',
-      label: 'Awaiting Code',
+      label: bi('Menunggu Aktivasi', 'Awaiting Code'),
       count: activeTab === 'Awaiting Redemption' ? awaitingCount : undefined,
     },
-    { id: 'Active', label: 'Active (168h)', count: analytics?.activeDemoAccess },
-    { id: 'Expiring Soon', label: 'Expiring ≤24h', count: analytics?.expiringWithin24Hours },
-    { id: 'Expired', label: 'Expired', count: analytics?.expiredDemoAccess },
-    { id: 'Approved', label: 'Approved', count: analytics?.approvedRequestsCount },
-    { id: 'Rejected', label: 'Rejected', count: analytics?.rejectedRequestsCount },
-    { id: 'all', label: 'Semua', count: analytics?.totalDemoRequests },
+    { id: 'Active', label: bi('Aktif (168 Jam)', 'Active (168h)'), count: analytics?.activeDemoAccess },
+    {
+      id: 'Expiring Soon',
+      label: bi('Berakhir ≤24 Jam', 'Expiring ≤24h'),
+      count: analytics?.expiringWithin24Hours,
+    },
+    { id: 'Expired', label: bi('Kedaluwarsa', 'Expired'), count: analytics?.expiredDemoAccess },
+    { id: 'Approved', label: bi('Disetujui', 'Approved'), count: analytics?.approvedRequestsCount },
+    { id: 'Rejected', label: bi('Ditolak', 'Rejected'), count: analytics?.rejectedRequestsCount },
+    { id: 'all', label: bi('Semua', 'All'), count: analytics?.totalDemoRequests },
   ];
+
+  const activeTabLabel = filterTabs.find((t) => t.id === activeTab)?.label || activeTab;
 
   const canRegenerateCode = (item: EnrichedApprovalRequest) => {
     if (item.approvalStatus !== 'Approved') return false;
@@ -648,13 +846,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <span className="font-mono text-[11px] uppercase tracking-wider font-semibold text-blue">
-            Private Demo Access Governance
+            {bi('Tata Kelola Akses Demo Privat', 'Private Demo Access Governance')}
           </span>
           <h1 className="type-h2 font-extrabold text-navy mt-0.5">
-            Demo Requests &amp; Access Codes
+            {bi('Permintaan Demo & Kode Akses', 'Demo Requests & Access Codes')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            Setujui pengajuan untuk menerbitkan kode akses unik (disimpan sebagai hash). Durasi 7 × 24 jam (168 jam) dimulai saat calon klien mengaktifkan kode.
+            {bi(
+              'Setujui pengajuan untuk menerbitkan kode akses unik (disimpan sebagai hash). Durasi 7 × 24 jam (168 jam) dimulai saat calon klien mengaktifkan kode.',
+              'Approve requests to issue unique access codes (stored as hashes). The 7 × 24-hour (168-hour) window starts once the prospect redeems the code.'
+            )}
           </p>
         </div>
 
@@ -665,7 +866,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">refresh</span>
-            <span>Muat Ulang</span>
+            <span>{bi('Muat Ulang', 'Refresh')}</span>
           </button>
           <button
             type="button"
@@ -673,7 +874,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             className="min-h-[44px] px-3.5 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">fact_check</span>
-            <span>Sales Pipeline Demo Leads</span>
+            <span>{bi('Pipeline Penjualan Prospek Demo', 'Demo Leads Sales Pipeline')}</span>
           </button>
         </div>
       </div>
@@ -681,46 +882,70 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       {/* KPI Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Pending Approval</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Menunggu Persetujuan', 'Pending Approval')}
+          </div>
           <div className="type-metric-sm font-extrabold text-amber-600 mt-1">
             {analytics?.pendingApprovalCount ?? 0}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Perlu tinjauan admin</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Perlu tinjauan admin', 'Needs admin review')}
+          </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Approved</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Disetujui', 'Approved')}
+          </div>
           <div className="type-metric-sm font-extrabold text-emerald-600 mt-1">
             {analytics?.approvedRequestsCount ?? 0}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Kode diterbitkan</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Kode diterbitkan', 'Access code issued')}
+          </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Active (168h)</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Aktif (168 Jam)', 'Active (168h)')}
+          </div>
           <div className="type-metric-sm font-extrabold text-[#2F70F2] mt-1">
             {analytics?.activeDemoAccess ?? 0}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Sedang digunakan</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Sedang digunakan', 'Currently in use')}
+          </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Expiring ≤ 24h</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Berakhir ≤ 24 Jam', 'Expiring ≤ 24h')}
+          </div>
           <div className="type-metric-sm font-extrabold text-amber-700 mt-1">
             {analytics?.expiringWithin24Hours ?? 0}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Prioritas follow-up WA</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Prioritas tindak lanjut WA', 'WhatsApp follow-up priority')}
+          </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Expired / Revoked</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Kedaluwarsa / Dicabut', 'Expired / Revoked')}
+          </div>
           <div className="type-metric-sm font-extrabold text-slate-700 mt-1">
             {(analytics?.expiredDemoAccess ?? 0) + (analytics?.revokedDemoAccess ?? 0)}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Follow-up konversi</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Tindak lanjut konversi', 'Conversion follow-up')}
+          </div>
         </div>
         <div className="bg-white rounded-xl border border-slate-200 p-4">
-          <div className="text-[11px] font-semibold text-slate-500">Rejected</div>
+          <div className="text-[11px] font-semibold text-slate-500">
+            {bi('Ditolak', 'Rejected')}
+          </div>
           <div className="type-metric-sm font-extrabold text-rose-600 mt-1">
             {analytics?.rejectedRequestsCount ?? 0}
           </div>
-          <div className="text-[10px] text-slate-400 mt-0.5">Tercatat dengan alasan</div>
+          <div className="text-[10px] text-slate-400 mt-0.5">
+            {bi('Tercatat dengan alasan', 'Logged with reason')}
+          </div>
         </div>
       </div>
 
@@ -763,7 +988,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari berdasarkan nama, email, WhatsApp, Request ID (DREQ-...), bisnis, atau demo..."
+            placeholder={bi(
+              'Cari berdasarkan nama, email, WhatsApp, ID Pengajuan (DREQ-...), bisnis, atau demo...',
+              'Search by name, email, WhatsApp, Request ID (DREQ-...), business, or demo...'
+            )}
             className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-navy outline-none focus:border-blue"
           />
         </div>
@@ -776,16 +1004,24 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <span className="material-symbols-outlined animate-spin text-blue text-2xl">
               progress_activity
             </span>
-            <span>Memuat daftar pengajuan akses demo...</span>
+            <span>
+              {bi('Memuat daftar pengajuan akses demo...', 'Loading demo access requests...')}
+            </span>
           </div>
         ) : rows.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-2">
             <span className="material-symbols-outlined text-4xl text-slate-300">inbox</span>
             <p className="text-sm font-semibold text-navy">
-              Tidak ada pengajuan untuk filter &ldquo;{activeTab}&rdquo;
+              {bi(
+                `Tidak ada pengajuan untuk filter "${activeTabLabel}"`,
+                `No requests found for filter "${activeTabLabel}"`
+              )}
             </p>
             <p className="text-xs text-slate-500">
-              Coba pilih tab status lain atau hapus kata kunci pencarian.
+              {bi(
+                'Coba pilih tab status lain atau hapus kata kunci pencarian.',
+                'Try selecting another status tab or clearing your search query.'
+              )}
             </p>
           </div>
         ) : (
@@ -819,17 +1055,17 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       <span
                         className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${approvalBadge}`}
                       >
-                        {item.approvalStatus}
+                        {getApprovalLabel(item.approvalStatus)}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${codeBadge}`}
                       >
-                        Code: {codeStatus}
+                        {bi('Kode', 'Code')}: {getCodeStatusLabel(codeStatus)}
                       </span>
                       <span
                         className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${accessBadge}`}
                       >
-                        Akses: {item.accessStatus}
+                        {bi('Akses', 'Access')}: {getAccessStatusLabel(item.accessStatus)}
                       </span>
                     </div>
 
@@ -864,32 +1100,41 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     </div>
 
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-[11px] text-slate-500">
-                      <span>Diajukan: {formatWib(item.registeredAt)}</span>
+                      <span>
+                        {bi('Diajukan', 'Submitted')}: {formatWib(item.registeredAt, lang)}
+                      </span>
                       {item.codeIssuedAt && (
                         <span>
-                          Kode terbit: <strong className="text-navy">{formatWib(item.codeIssuedAt)}</strong>
+                          {bi('Kode terbit', 'Code issued')}:{' '}
+                          <strong className="text-navy">{formatWib(item.codeIssuedAt, lang)}</strong>
                         </span>
                       )}
                       {item.codeExpiresAt && codeStatus === 'Active' && (
                         <span className="text-indigo-700 font-medium">
-                          Batas tukar kode: {formatWib(item.codeExpiresAt)}
+                          {bi('Batas tukar kode', 'Redeem by')}: {formatWib(item.codeExpiresAt, lang)}
                         </span>
                       )}
                       {item.codeRedeemedAt && (
                         <span className="text-emerald-700 font-medium">
-                          Diaktifkan: {formatWib(item.codeRedeemedAt)} (
-                          {formatRemainingShort(item.remainingMs, item.accessStatus)})
+                          {bi('Diaktifkan', 'Activated')}: {formatWib(item.codeRedeemedAt, lang)} (
+                          {formatRemainingShort(item.remainingMs, item.accessStatus, lang)})
                         </span>
                       )}
                       {item.expiresAt && (
                         <span>
-                          Berakhir: <strong className="text-navy">{formatWib(item.expiresAt)}</strong>
+                          {bi('Berakhir', 'Expires')}:{' '}
+                          <strong className="text-navy">{formatWib(item.expiresAt, lang)}</strong>
                         </span>
                       )}
                       {item.rejectionReason && (
-                        <span className="text-rose-700">Alasan tolak: {item.rejectionReason}</span>
+                        <span className="text-rose-700">
+                          {bi('Alasan penolakan', 'Rejection reason')}: {item.rejectionReason}
+                        </span>
                       )}
-                      <span>Sales PIC: {item.salesPic || 'Tim Sales Smart Tech'}</span>
+                      <span>
+                        {bi('PIC Penjualan', 'Sales PIC')}:{' '}
+                        {item.salesPic || bi('Tim Penjualan Smart Tech', 'Smart Tech Sales Team')}
+                      </span>
                     </div>
                   </div>
 
@@ -907,7 +1152,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-base">vpn_key</span>
-                          <span>Approve &amp; Issue Code</span>
+                          <span>{bi('Setujui & Terbitkan Kode', 'Approve & Issue Code')}</span>
                         </button>
                         <button
                           type="button"
@@ -918,7 +1163,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                         >
                           <span className="material-symbols-outlined text-base">cancel</span>
-                          <span>Reject</span>
+                          <span>{bi('Tolak', 'Reject')}</span>
                         </button>
                       </>
                     )}
@@ -934,19 +1179,19 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         className="min-h-[44px] px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#2F70F2] border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-base">autorenew</span>
-                        <span>Generate New Code</span>
+                        <span>{bi('Terbitkan Kode Baru', 'Generate New Code')}</span>
                       </button>
                     )}
 
                     {needsFollowUp && (
                       <a
-                        href={buildFollowUpWhatsAppHref(item)}
+                        href={buildFollowUpWhatsAppHref(item, lang)}
                         target="_blank"
                         rel="noopener noreferrer"
                         className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
                       >
                         <span className="material-symbols-outlined text-base">chat</span>
-                        <span>Follow Up WA</span>
+                        <span>{bi('Tindak Lanjut WA', 'WhatsApp Follow-Up')}</span>
                       </a>
                     )}
 
@@ -960,7 +1205,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-navy text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-base">visibility</span>
-                      <span>View Details</span>
+                      <span>{bi('Lihat Detail', 'View Details')}</span>
                     </button>
                   </div>
                 </div>
@@ -984,12 +1229,12 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   <span className="material-symbols-outlined text-base">verified_user</span>
                   <span>
                     {issuedCodeModal.isRegenerated
-                      ? 'New Access Code Issued'
-                      : 'Request Approved & Code Issued'}
+                      ? bi('Kode Akses Baru Diterbitkan', 'New Access Code Issued')
+                      : bi('Pengajuan Disetujui & Kode Diterbitkan', 'Request Approved & Code Issued')}
                   </span>
                 </div>
                 <h3 className="font-heading font-extrabold text-lg sm:text-xl mt-1">
-                  Kode Akses Khusus — {issuedCodeModal.requestId}
+                  {bi('Kode Akses Khusus', 'Private Access Code')} — {issuedCodeModal.requestId}
                 </h3>
                 <p className="text-xs text-slate-300 mt-1">
                   {issuedCodeModal.fullName} ({issuedCodeModal.businessName}) · {issuedCodeModal.demoName}
@@ -998,7 +1243,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               <button
                 type="button"
                 onClick={() => setIssuedCodeModal(null)}
-                aria-label="Tutup modal kode akses"
+                aria-label={bi('Tutup modal kode akses', 'Close access code dialog')}
                 className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-white/10 cursor-pointer shrink-0"
               >
                 <span className="material-symbols-outlined">close</span>
@@ -1012,7 +1257,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   warning
                 </span>
                 <div className="space-y-0.5 leading-relaxed">
-                  <div className="font-bold">Ditampilkan Satu Kali Demi Keamanan</div>
+                  <div className="font-bold">
+                    {bi('Ditampilkan Satu Kali Demi Keamanan', 'Displayed Once for Security')}
+                  </div>
                   <p>{issuedCodeModal.manualWhatsAppNotice}</p>
                 </div>
               </div>
@@ -1020,19 +1267,27 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               {/* Plaintext Access Code Box */}
               <div className="rounded-2xl bg-[#F0F7FF] border-2 border-[#2F70F2]/30 p-4 sm:p-5 text-center space-y-3">
                 <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Private Demo Access Code ({issuedCodeModal.codeId || 'CSPRNG'})
+                  {bi('Kode Akses Demo Privat', 'Private Demo Access Code')} (
+                  {issuedCodeModal.codeId || 'CSPRNG'})
                 </div>
                 <div className="font-mono text-2xl sm:text-3xl font-extrabold tracking-[0.14em] text-[#171E24] select-all break-all">
                   {issuedCodeModal.accessCode}
                 </div>
                 <div className="text-[11px] text-slate-600">
-                  Status kode:{' '}
+                  {bi('Status kode:', 'Code status:')}{' '}
                   <strong className="text-navy">
                     {issuedCodeModal.codeExpiresAt
-                      ? `Batas tukar ${formatWib(issuedCodeModal.codeExpiresAt)}`
-                      : 'Aktif sampai digunakan'}
+                      ? bi(
+                          `Batas tukar ${formatWib(issuedCodeModal.codeExpiresAt, lang)}`,
+                          `Redeem by ${formatWib(issuedCodeModal.codeExpiresAt, lang)}`
+                        )
+                      : bi('Aktif sampai digunakan', 'Active until redeemed')}
                   </strong>{' '}
-                  · Durasi <strong>7 × 24 jam (168 jam)</strong> dimulai saat kode diaktifkan.
+                  ·{' '}
+                  {bi(
+                    'Durasi 7 × 24 jam (168 jam) dimulai saat kode diaktifkan.',
+                    '7 × 24-hour (168-hour) window starts upon code redemption.'
+                  )}
                 </div>
                 <div className="pt-1 flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2">
                   <button
@@ -1041,7 +1296,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       const ok = await copyTextToClipboard(issuedCodeModal.accessCode);
                       if (ok) {
                         setCopiedCode(true);
-                        showToast('Kode akses berhasil disalin!', 'success');
+                        showToast(
+                          bi('Kode akses berhasil disalin!', 'Access code copied!'),
+                          'success'
+                        );
                         window.setTimeout(() => setCopiedCode(false), 3000);
                       }
                     }}
@@ -1050,7 +1308,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     <span className="material-symbols-outlined text-base">
                       {copiedCode ? 'check' : 'content_copy'}
                     </span>
-                    <span>{copiedCode ? 'Kode Tersalin!' : 'Copy Access Code'}</span>
+                    <span>
+                      {copiedCode
+                        ? bi('Kode Tersalin!', 'Code Copied!')
+                        : bi('Salin Kode Akses', 'Copy Access Code')}
+                    </span>
                   </button>
                   <a
                     href={issuedCodeModal.whatsappUrl}
@@ -1059,7 +1321,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     className="min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
                   >
                     <span className="material-symbols-outlined text-base">chat</span>
-                    <span>Open WhatsApp ({issuedCodeModal.whatsapp})</span>
+                    <span>
+                      {bi('Buka WhatsApp', 'Open WhatsApp')} ({issuedCodeModal.whatsapp})
+                    </span>
                   </a>
                 </div>
               </div>
@@ -1068,7 +1332,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-bold text-navy">
-                    Template Pesan WhatsApp (Siap Kirim)
+                    {bi(
+                      'Template Pesan WhatsApp (Siap Kirim)',
+                      'WhatsApp Message Template (Ready to Send)'
+                    )}
                   </span>
                   <button
                     type="button"
@@ -1076,7 +1343,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       const ok = await copyTextToClipboard(issuedCodeModal.whatsappMessage);
                       if (ok) {
                         setCopiedWaMsg(true);
-                        showToast('Template pesan WhatsApp disalin!', 'success');
+                        showToast(
+                          bi(
+                            'Template pesan WhatsApp disalin!',
+                            'WhatsApp message template copied!'
+                          ),
+                          'success'
+                        );
                         window.setTimeout(() => setCopiedWaMsg(false), 3000);
                       }
                     }}
@@ -1085,14 +1358,21 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     <span className="material-symbols-outlined text-sm">
                       {copiedWaMsg ? 'check' : 'content_copy'}
                     </span>
-                    <span>{copiedWaMsg ? 'Pesan Tersalin' : 'Copy Pesan'}</span>
+                    <span>
+                      {copiedWaMsg
+                        ? bi('Pesan Tersalin', 'Message Copied')
+                        : bi('Salin Pesan', 'Copy Message')}
+                    </span>
                   </button>
                 </div>
                 <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5 max-h-48 overflow-y-auto leading-relaxed">
                   {issuedCodeModal.whatsappMessage}
                 </pre>
                 <p className="text-[11px] text-slate-500">
-                  Catatan: Sistem tidak mengirim pesan WhatsApp otomatis di latar belakang. Klik <strong>Open WhatsApp</strong> untuk mengirim kode langsung kepada calon klien.
+                  {bi(
+                    'Catatan: Sistem tidak mengirim pesan WhatsApp otomatis di latar belakang. Klik Buka WhatsApp untuk mengirim kode langsung kepada calon klien.',
+                    'Note: The system does not send automated WhatsApp messages in the background. Click Open WhatsApp to send the code directly to the prospect.'
+                  )}
                 </p>
               </div>
 
@@ -1102,7 +1382,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   onClick={() => setIssuedCodeModal(null)}
                   className="min-h-[44px] px-5 py-2 rounded-xl border border-slate-300 hover:bg-slate-50 text-navy text-xs font-bold cursor-pointer"
                 >
-                  Selesai &amp; Tutup
+                  {bi('Selesai & Tutup', 'Done & Close')}
                 </button>
               </div>
             </div>
@@ -1124,10 +1404,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="font-mono text-[10px] uppercase font-bold text-emerald-700">
-                  Approve &amp; Terbitkan Kode Akses
+                  {bi('Setujui & Terbitkan Kode Akses', 'Approve & Issue Access Code')}
                 </span>
                 <h3 className="font-heading font-bold text-lg text-navy mt-0.5">
-                  Approve Request {confirmApproveTarget.id}
+                  {bi('Setujui Pengajuan', 'Approve Request')} {confirmApproveTarget.id}
                 </h3>
               </div>
               <button
@@ -1145,36 +1425,49 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               </p>
               <p>Demo: {confirmApproveTarget.demoName}</p>
               <p>
-                Menyetujui pengajuan ini akan menghasilkan <strong>kode akses acak sekali pakai</strong> (disimpan sebagai hash). Durasi <strong>7 × 24 jam (168 jam)</strong> belum berjalan sampai calon klien menukarkan kode tersebut.
+                {bi(
+                  'Menyetujui pengajuan ini akan menghasilkan kode akses acak sekali pakai (disimpan sebagai hash). Durasi 7 × 24 jam (168 jam) belum berjalan sampai calon klien menukarkan kode tersebut.',
+                  'Approving this request will generate a one-time random access code (stored as a hash). The 7 × 24-hour (168-hour) window will not start until the prospect redeems the code.'
+                )}
               </p>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Masa Berlaku Penukaran Kode
+                {bi('Masa Berlaku Penukaran Kode', 'Code Redemption Validity')}
               </label>
               <select
                 value={approveCodeExpHours}
                 onChange={(e) => setApproveCodeExpHours(Number(e.target.value))}
                 className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy outline-none focus:border-blue"
               >
-                <option value={0}>Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)</option>
-                <option value={24}>24 jam sejak diterbitkan (Opsional)</option>
-                <option value={48}>48 jam (2 hari)</option>
-                <option value={72}>72 jam (3 hari)</option>
-                <option value={168}>168 jam (7 hari)</option>
+                <option value={0}>
+                  {bi(
+                    'Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)',
+                    'Active until redeemed (Default — does not expire before activation)'
+                  )}
+                </option>
+                <option value={24}>
+                  {bi('24 jam sejak diterbitkan (Opsional)', '24 hours from issuance (Optional)')}
+                </option>
+                <option value={48}>{bi('48 jam (2 hari)', '48 hours (2 days)')}</option>
+                <option value={72}>{bi('72 jam (3 hari)', '72 hours (3 days)')}</option>
+                <option value={168}>{bi('168 jam (7 hari)', '168 hours (7 days)')}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Catatan Admin (Opsional)
+                {bi('Catatan Admin (Opsional)', 'Admin Note (Optional)')}
               </label>
               <textarea
                 rows={2}
                 value={approveNote}
                 onChange={(e) => setApproveNote(e.target.value)}
-                placeholder="Contoh: Prospek terverifikasi, kirim kode via WA segera..."
+                placeholder={bi(
+                  'Contoh: Prospek terverifikasi, kirim kode via WhatsApp segera...',
+                  'Example: Verified prospect, send code via WhatsApp promptly...'
+                )}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-navy outline-none focus:border-blue"
               />
             </div>
@@ -1185,7 +1478,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onClick={() => setConfirmApproveTarget(null)}
                 className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Batal
+                {bi('Batal', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1193,7 +1486,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 disabled={actionBusy}
                 className="min-h-[44px] px-5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                {actionBusy ? 'Menerbitkan Kode...' : 'Setujui & Generate Kode Akses'}
+                {actionBusy
+                  ? bi('Menerbitkan Kode...', 'Issuing Code...')
+                  : bi('Setujui & Terbitkan Kode Akses', 'Approve & Generate Access Code')}
               </button>
             </div>
           </div>
@@ -1214,10 +1509,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="font-mono text-[10px] uppercase font-bold text-[#2F70F2]">
-                  Regenerate Private Code
+                  {bi('Terbitkan Ulang Kode Privat', 'Regenerate Private Code')}
                 </span>
                 <h3 className="font-heading font-bold text-lg text-navy mt-0.5">
-                  Generate New Code — {regenTarget.id}
+                  {bi('Terbitkan Kode Baru', 'Generate New Code')} — {regenTarget.id}
                 </h3>
               </div>
               <button
@@ -1234,36 +1529,49 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 {regenTarget.fullName} — {regenTarget.demoName}
               </p>
               <p>
-                Menerbitkan kode baru akan <strong>membatalkan seluruh kode lama</strong> yang belum digunakan untuk pengajuan ini.
+                {bi(
+                  'Menerbitkan kode baru akan membatalkan seluruh kode lama yang belum digunakan untuk pengajuan ini.',
+                  'Issuing a new code will automatically invalidate all previously unused codes for this request.'
+                )}
               </p>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Masa Berlaku Penukaran Kode Baru
+                {bi('Masa Berlaku Penukaran Kode Baru', 'New Code Redemption Validity')}
               </label>
               <select
                 value={regenCodeExpHours}
                 onChange={(e) => setRegenCodeExpHours(Number(e.target.value))}
                 className="w-full min-h-[44px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy outline-none focus:border-blue"
               >
-                <option value={0}>Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)</option>
-                <option value={24}>24 jam sejak diterbitkan (Opsional)</option>
-                <option value={48}>48 jam (2 hari)</option>
-                <option value={72}>72 jam (3 hari)</option>
-                <option value={168}>168 jam (7 hari)</option>
+                <option value={0}>
+                  {bi(
+                    'Aktif sampai digunakan (Default — tidak kedaluwarsa sebelum diaktifkan)',
+                    'Active until redeemed (Default — does not expire before activation)'
+                  )}
+                </option>
+                <option value={24}>
+                  {bi('24 jam sejak diterbitkan (Opsional)', '24 hours from issuance (Optional)')}
+                </option>
+                <option value={48}>{bi('48 jam (2 hari)', '48 hours (2 days)')}</option>
+                <option value={72}>{bi('72 jam (3 hari)', '72 hours (3 days)')}</option>
+                <option value={168}>{bi('168 jam (7 hari)', '168 hours (7 days)')}</option>
               </select>
             </div>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Catatan (Opsional)
+                {bi('Catatan (Opsional)', 'Note (Optional)')}
               </label>
               <input
                 type="text"
                 value={regenNote}
                 onChange={(e) => setRegenNote(e.target.value)}
-                placeholder="Contoh: Kode sebelumnya kedaluwarsa sebelum dibuka klien"
+                placeholder={bi(
+                  'Contoh: Kode sebelumnya kedaluwarsa sebelum dibuka klien',
+                  'Example: Previous code expired before the client opened it'
+                )}
                 className="w-full min-h-[44px] px-3 py-2 rounded-lg border border-slate-300 text-xs text-navy outline-none focus:border-blue"
               />
             </div>
@@ -1274,7 +1582,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onClick={() => setRegenTarget(null)}
                 className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Batal
+                {bi('Batal', 'Cancel')}
               </button>
               <button
                 type="button"
@@ -1282,7 +1590,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 disabled={actionBusy}
                 className="min-h-[44px] px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                {actionBusy ? 'Membuat Kode Baru...' : 'Terbitkan Kode Baru'}
+                {actionBusy
+                  ? bi('Membuat Kode Baru...', 'Generating New Code...')
+                  : bi('Terbitkan Kode Baru', 'Issue New Code')}
               </button>
             </div>
           </div>
@@ -1306,10 +1616,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="flex items-start justify-between gap-3">
               <div>
                 <span className="font-mono text-[10px] uppercase font-bold text-rose-700">
-                  Penolakan Pengajuan
+                  {bi('Penolakan Pengajuan', 'Request Rejection')}
                 </span>
                 <h3 className="font-heading font-bold text-lg text-navy mt-0.5">
-                  Reject Request {rejectTarget.id}
+                  {bi('Tolak Pengajuan', 'Reject Request')} {rejectTarget.id}
                 </h3>
               </div>
               <button
@@ -1322,13 +1632,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             </div>
 
             <p className="text-xs text-slate-600">
-              Menolak pengajuan dari <strong>{rejectTarget.fullName}</strong> (
-              {rejectTarget.businessName}). Tidak ada kode akses yang diterbitkan.
+              {bi(
+                `Menolak pengajuan dari ${rejectTarget.fullName} (${rejectTarget.businessName}). Tidak ada kode akses yang diterbitkan.`,
+                `Rejecting request from ${rejectTarget.fullName} (${rejectTarget.businessName}). No access code will be issued.`
+              )}
             </p>
 
             <div>
               <label className="block text-xs font-semibold text-navy mb-1">
-                Alasan Penolakan <span className="text-red-500">*</span> (min. 5 karakter)
+                {bi('Alasan Penolakan', 'Rejection Reason')} <span className="text-red-500">*</span>{' '}
+                ({bi('min. 5 karakter', 'min. 5 characters')})
               </label>
               <textarea
                 rows={3}
@@ -1336,7 +1649,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 minLength={5}
                 value={rejectReason}
                 onChange={(e) => setRejectReason(e.target.value)}
-                placeholder="Contoh: Data perusahaan/kontak tidak valid atau di luar cakupan layanan."
+                placeholder={bi(
+                  'Contoh: Data perusahaan/kontak tidak valid atau di luar cakupan layanan.',
+                  'Example: Invalid company/contact details or outside service scope.'
+                )}
                 className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-navy outline-none focus:border-rose-500"
               />
             </div>
@@ -1347,14 +1663,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onClick={() => setRejectTarget(null)}
                 className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
               >
-                Batal
+                {bi('Batal', 'Cancel')}
               </button>
               <button
                 type="submit"
                 disabled={actionBusy}
                 className="min-h-[44px] px-5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
               >
-                {actionBusy ? 'Menyimpan...' : 'Tolak Pengajuan'}
+                {actionBusy
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Tolak Pengajuan', 'Reject Request')}
               </button>
             </div>
           </form>
@@ -1384,35 +1702,36 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       APPROVAL_BADGE_MAP[selectedRequest.approvalStatus]
                     }`}
                   >
-                    {selectedRequest.approvalStatus}
+                    {getApprovalLabel(selectedRequest.approvalStatus)}
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
                       CODE_STATUS_BADGE_MAP[selectedRequest.codeStatus || 'Not Issued']
                     }`}
                   >
-                    Code: {selectedRequest.codeStatus || 'Not Issued'}
+                    {bi('Kode', 'Code')}:{' '}
+                    {getCodeStatusLabel(selectedRequest.codeStatus || 'Not Issued')}
                   </span>
                   <span
                     className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
                       ACCESS_BADGE_MAP[selectedRequest.accessStatus]
                     }`}
                   >
-                    Akses: {selectedRequest.accessStatus}
+                    {bi('Akses', 'Access')}: {getAccessStatusLabel(selectedRequest.accessStatus)}
                   </span>
                 </div>
                 <h2 className="font-heading font-extrabold text-lg sm:text-xl text-navy">
                   {selectedRequest.fullName} — {selectedRequest.businessName}
                 </h2>
                 <p className="text-xs text-slate-500">
-                  Demo: <strong className="text-navy">{selectedRequest.demoName}</strong> ·
-                  Layanan: {selectedRequest.selectedService}
+                  Demo: <strong className="text-navy">{selectedRequest.demoName}</strong> ·{' '}
+                  {bi('Layanan', 'Service')}: {selectedRequest.selectedService}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setSelectedRequest(null)}
-                aria-label="Tutup detail pengajuan"
+                aria-label={bi('Tutup detail pengajuan', 'Close request details')}
                 className="min-w-[44px] min-h-[44px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:text-navy hover:bg-slate-100 cursor-pointer shrink-0"
               >
                 <span className="material-symbols-outlined">close</span>
@@ -1434,7 +1753,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-base">vpn_key</span>
-                    <span>Approve Request</span>
+                    <span>{bi('Setujui Pengajuan', 'Approve Request')}</span>
                   </button>
                   <button
                     type="button"
@@ -1445,7 +1764,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     className="min-h-[44px] px-4 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-base">cancel</span>
-                    <span>Reject Request</span>
+                    <span>{bi('Tolak Pengajuan', 'Reject Request')}</span>
                   </button>
                   {selectedRequest.approvalStatus === 'Pending Approval' && (
                     <button
@@ -1455,7 +1774,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       className="min-h-[44px] px-3.5 py-2 rounded-lg bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                     >
                       <span className="material-symbols-outlined text-base">fact_check</span>
-                      <span>Mark Under Review</span>
+                      <span>{bi('Tandai Sedang Ditinjau', 'Mark Under Review')}</span>
                     </button>
                   )}
                 </>
@@ -1472,7 +1791,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   className="min-h-[44px] px-3.5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">autorenew</span>
-                  <span>Generate New Code</span>
+                  <span>{bi('Terbitkan Kode Baru', 'Generate New Code')}</span>
                 </button>
               )}
 
@@ -1486,7 +1805,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   className="min-h-[44px] px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#2F70F2] border border-blue-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">more_time</span>
-                  <span>Extend Demo Duration</span>
+                  <span>{bi('Perpanjang Durasi Demo', 'Extend Demo Duration')}</span>
                 </button>
               )}
 
@@ -1501,18 +1820,18 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                   >
                     <span className="material-symbols-outlined text-base">gpp_bad</span>
-                    <span>Revoke Access</span>
+                    <span>{bi('Cabut Akses', 'Revoke Access')}</span>
                   </button>
                 )}
 
               <a
-                href={buildFollowUpWhatsAppHref(selectedRequest)}
+                href={buildFollowUpWhatsAppHref(selectedRequest, lang)}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
               >
                 <span className="material-symbols-outlined text-base">chat</span>
-                <span>Open WhatsApp</span>
+                <span>{bi('Buka WhatsApp', 'Open WhatsApp')}</span>
               </a>
 
               {(selectedRequest.accessStatus === 'Expiring Soon' ||
@@ -1524,7 +1843,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">task_alt</span>
-                  <span>Tandai Sudah Follow Up</span>
+                  <span>{bi('Tandai Sudah Ditindaklanjuti', 'Mark as Followed Up')}</span>
                 </button>
               )}
 
@@ -1537,7 +1856,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-navy text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">person</span>
-                <span>CRM Lead ({selectedRequest.leadId})</span>
+                <span>
+                  {bi('Prospek CRM', 'CRM Lead')} ({selectedRequest.leadId})
+                </span>
               </button>
             </div>
 
@@ -1547,26 +1868,28 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onSubmit={handleExtendAccess}
                 className="p-4 rounded-xl bg-blue-50/70 border border-blue-200 space-y-3"
               >
-                <div className="text-xs font-bold text-navy">Perpanjang Durasi Demo</div>
+                <div className="text-xs font-bold text-navy">
+                  {bi('Perpanjang Durasi Demo', 'Extend Demo Duration')}
+                </div>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                   <div>
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Durasi Tambahan
+                      {bi('Durasi Tambahan', 'Additional Duration')}
                     </label>
                     <select
                       value={extendHours}
                       onChange={(e) => setExtendHours(Number(e.target.value))}
                       className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy"
                     >
-                      <option value={24}>+24 jam (1 hari)</option>
-                      <option value={72}>+72 jam (3 hari)</option>
-                      <option value={168}>+168 jam (7 hari)</option>
-                      <option value={336}>+336 jam (14 hari)</option>
+                      <option value={24}>{bi('+24 jam (1 hari)', '+24 hours (1 day)')}</option>
+                      <option value={72}>{bi('+72 jam (3 hari)', '+72 hours (3 days)')}</option>
+                      <option value={168}>{bi('+168 jam (7 hari)', '+168 hours (7 days)')}</option>
+                      <option value={336}>{bi('+336 jam (14 hari)', '+336 hours (14 days)')}</option>
                     </select>
                   </div>
                   <div className="sm:col-span-2">
                     <label className="block text-[11px] font-semibold text-slate-600 mb-1">
-                      Alasan Perpanjangan *
+                      {bi('Alasan Perpanjangan *', 'Extension Reason *')}
                     </label>
                     <input
                       type="text"
@@ -1574,7 +1897,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       minLength={5}
                       value={extendReason}
                       onChange={(e) => setExtendReason(e.target.value)}
-                      placeholder="Contoh: Presentasi internal manajemen klien minggu depan"
+                      placeholder={bi(
+                        'Contoh: Presentasi internal manajemen klien minggu depan',
+                        'Example: Client internal management presentation next week'
+                      )}
                       className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy"
                     />
                   </div>
@@ -1585,14 +1911,14 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     onClick={() => setShowExtendBox(false)}
                     className="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold cursor-pointer"
                   >
-                    Batal
+                    {bi('Batal', 'Cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={actionBusy}
                     className="min-h-[40px] px-4 rounded-lg bg-[#2F70F2] text-white text-xs font-bold cursor-pointer"
                   >
-                    Simpan Perpanjangan
+                    {bi('Simpan Perpanjangan', 'Save Extension')}
                   </button>
                 </div>
               </form>
@@ -1605,13 +1931,19 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 className="p-4 rounded-xl bg-rose-50/70 border border-rose-200 space-y-3"
               >
                 <div className="text-xs font-bold text-rose-800">
-                  Cabut Kode &amp; Akses Demo (Segera Nonaktif)
+                  {bi(
+                    'Cabut Kode & Akses Demo (Segera Nonaktif)',
+                    'Revoke Access Code & Demo Session (Immediate)'
+                  )}
                 </div>
                 <input
                   type="text"
                   value={revokeReason}
                   onChange={(e) => setRevokeReason(e.target.value)}
-                  placeholder="Alasan pencabutan akses (opsional)..."
+                  placeholder={bi(
+                    'Alasan pencabutan akses (opsional)...',
+                    'Reason for revoking access (optional)...'
+                  )}
                   className="w-full min-h-[42px] px-3 rounded-lg border border-rose-300 bg-white text-xs text-navy"
                 />
                 <div className="flex justify-end gap-2">
@@ -1620,14 +1952,14 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     onClick={() => setShowRevokeBox(false)}
                     className="min-h-[40px] px-3 rounded-lg border border-slate-300 bg-white text-xs font-semibold cursor-pointer"
                   >
-                    Batal
+                    {bi('Batal', 'Cancel')}
                   </button>
                   <button
                     type="submit"
                     disabled={actionBusy}
                     className="min-h-[40px] px-4 rounded-lg bg-rose-600 text-white text-xs font-bold cursor-pointer"
                   >
-                    Konfirmasi Cabut Akses
+                    {bi('Konfirmasi Cabut Akses', 'Confirm Revoke Access')}
                   </button>
                 </div>
               </form>
@@ -1637,11 +1969,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="font-bold text-navy uppercase text-[10px] tracking-wider">
-                  Data Calon Klien
+                  {bi('Data Calon Klien', 'Prospect Details')}
                 </div>
                 <div className="space-y-1.5">
                   <div>
-                    <span className="text-slate-500">Nama:</span>{' '}
+                    <span className="text-slate-500">{bi('Nama:', 'Name:')}</span>{' '}
                     <strong className="text-navy">{selectedRequest.fullName}</strong>
                   </div>
                   <div className="break-all">
@@ -1653,7 +1985,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     <strong className="font-mono text-navy">{selectedRequest.whatsapp}</strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Bisnis:</span>{' '}
+                    <span className="text-slate-500">{bi('Bisnis:', 'Business:')}</span>{' '}
                     <strong className="text-navy">{selectedRequest.businessName}</strong> (
                     {selectedRequest.businessCategory})
                   </div>
@@ -1664,71 +1996,98 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     </div>
                   )}
                   <div>
-                    <span className="text-slate-500">Sales Pipeline:</span>{' '}
-                    <strong className="text-navy">{selectedRequest.pipelineStatus}</strong>
+                    <span className="text-slate-500">
+                      {bi('Pipeline Penjualan:', 'Sales Pipeline:')}
+                    </span>{' '}
+                    <strong className="text-navy">
+                      {translateStatus(selectedRequest.pipelineStatus)}
+                    </strong>
                   </div>
                 </div>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <div className="font-bold text-navy uppercase text-[10px] tracking-wider">
-                  Lifecycle Kode &amp; Sesi Demo
+                  {bi('Siklus Kode & Sesi Demo', 'Code & Demo Session Lifecycle')}
                 </div>
                 <div className="space-y-1.5">
                   <div>
-                    <span className="text-slate-500">Diajukan:</span>{' '}
-                    <strong className="text-navy">{formatWib(selectedRequest.registeredAt)}</strong>
-                  </div>
-                  <div>
-                    <span className="text-slate-500">Disetujui:</span>{' '}
+                    <span className="text-slate-500">{bi('Diajukan:', 'Submitted:')}</span>{' '}
                     <strong className="text-navy">
-                      {selectedRequest.approvedAt
-                        ? `${formatWib(selectedRequest.approvedAt)} (${selectedRequest.approvedBy || 'Admin'})`
-                        : 'Belum disetujui'}
+                      {formatWib(selectedRequest.registeredAt, lang)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Code Issued At:</span>{' '}
-                    <strong className="text-navy">{formatWib(selectedRequest.codeIssuedAt)}</strong>
+                    <span className="text-slate-500">{bi('Disetujui:', 'Approved:')}</span>{' '}
+                    <strong className="text-navy">
+                      {selectedRequest.approvedAt
+                        ? `${formatWib(selectedRequest.approvedAt, lang)} (${selectedRequest.approvedBy || 'Admin'})`
+                        : bi('Belum disetujui', 'Not approved yet')}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Code Expiration:</span>{' '}
+                    <span className="text-slate-500">
+                      {bi('Kode Diterbitkan:', 'Code Issued At:')}
+                    </span>{' '}
+                    <strong className="text-navy">
+                      {formatWib(selectedRequest.codeIssuedAt, lang)}
+                    </strong>
+                  </div>
+                  <div>
+                    <span className="text-slate-500">
+                      {bi('Masa Berlaku Kode:', 'Code Expiration:')}
+                    </span>{' '}
                     <strong className="text-navy">
                       {selectedRequest.codeExpiresAt
-                        ? formatWib(selectedRequest.codeExpiresAt)
+                        ? formatWib(selectedRequest.codeExpiresAt, lang)
                         : selectedRequest.codeIssuedAt
-                        ? 'Aktif sampai digunakan'
+                        ? bi('Aktif sampai digunakan', 'Active until redeemed')
                         : '-'}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Code Redeemed At:</span>{' '}
+                    <span className="text-slate-500">
+                      {bi('Kode Diaktifkan:', 'Code Redeemed At:')}
+                    </span>{' '}
                     <strong className="text-emerald-700">
-                      {formatWib(selectedRequest.codeRedeemedAt)}
+                      {formatWib(selectedRequest.codeRedeemedAt, lang)}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Demo Started At:</span>{' '}
+                    <span className="text-slate-500">
+                      {bi('Demo Dimulai:', 'Demo Started At:')}
+                    </span>{' '}
                     <strong className="text-navy">
-                      {formatWib(selectedRequest.demoAccessStartedAt || selectedRequest.grantedAt)}
+                      {formatWib(
+                        selectedRequest.demoAccessStartedAt || selectedRequest.grantedAt,
+                        lang
+                      )}
                     </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Demo Expires At:</span>{' '}
-                    <strong className="text-navy">{formatWib(selectedRequest.expiresAt)}</strong>
+                    <span className="text-slate-500">
+                      {bi('Demo Berakhir:', 'Demo Expires At:')}
+                    </span>{' '}
+                    <strong className="text-navy">
+                      {formatWib(selectedRequest.expiresAt, lang)}
+                    </strong>
                   </div>
                   <div>
-                    <span className="text-slate-500">Remaining Duration:</span>{' '}
+                    <span className="text-slate-500">
+                      {bi('Sisa Durasi:', 'Remaining Duration:')}
+                    </span>{' '}
                     <strong className="text-[#2F70F2]">
                       {formatRemainingShort(
                         selectedRequest.remainingMs,
-                        selectedRequest.accessStatus
+                        selectedRequest.accessStatus,
+                        lang
                       )}
                     </strong>
                   </div>
                   {selectedRequest.rejectionReason && (
                     <div className="text-rose-700 pt-1">
-                      <strong>Alasan Penolakan:</strong> {selectedRequest.rejectionReason}
+                      <strong>{bi('Alasan Penolakan:', 'Rejection Reason:')}</strong>{' '}
+                      {selectedRequest.rejectionReason}
                     </div>
                   )}
                 </div>
@@ -1739,7 +2098,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
                 <label className="block font-bold text-navy uppercase text-[10px] tracking-wider">
-                  Assign Sales PIC
+                  {bi('Tugaskan PIC Penjualan', 'Assign Sales PIC')}
                 </label>
                 <select
                   value={selectedRequest.salesPic || 'Tim Sales Smart Tech'}
@@ -1757,27 +2116,35 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
                 <div className="flex items-center justify-between">
                   <span className="font-bold text-navy uppercase text-[10px] tracking-wider">
-                    Keamanan Kode Akses
+                    {bi('Keamanan Kode Akses', 'Access Code Security')}
                   </span>
                   <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
-                    Hash-Only Storage
+                    {bi('Penyimpanan Hash', 'Hash-Only Storage')}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                  Kode akses plaintext tidak pernah disimpan di database. Jika calon klien kehilangan kode sebelum diaktifkan, gunakan tombol <strong>Generate New Code</strong>.
+                  {bi(
+                    'Kode akses plaintext tidak pernah disimpan di database. Jika calon klien kehilangan kode sebelum diaktifkan, gunakan tombol Terbitkan Kode Baru.',
+                    'Plaintext access codes are never stored in the database. If a prospect loses their code before redemption, use the Generate New Code button.'
+                  )}
                 </p>
               </div>
             </div>
 
             {/* Add Admin Note */}
             <form onSubmit={handleAddAdminNote} className="space-y-2">
-              <label className="block text-xs font-bold text-navy">Tambah Catatan Admin</label>
+              <label className="block text-xs font-bold text-navy">
+                {bi('Tambah Catatan Admin', 'Add Admin Note')}
+              </label>
               <div className="flex flex-col sm:flex-row gap-2">
                 <input
                   type="text"
                   value={adminNoteInput}
                   onChange={(e) => setAdminNoteInput(e.target.value)}
-                  placeholder="Tulis catatan verifikasi atau instruksi follow-up..."
+                  placeholder={bi(
+                    'Tulis catatan verifikasi atau instruksi tindak lanjut...',
+                    'Write verification notes or follow-up instructions...'
+                  )}
                   className="flex-1 min-h-[44px] px-3.5 rounded-lg border border-slate-300 text-xs text-navy outline-none focus:border-blue"
                 />
                 <button
@@ -1785,7 +2152,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   disabled={actionBusy}
                   className="min-h-[44px] px-4 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold cursor-pointer shrink-0 disabled:opacity-60"
                 >
-                  Simpan Catatan
+                  {bi('Simpan Catatan', 'Save Note')}
                 </button>
               </div>
             </form>
@@ -1794,10 +2161,15 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div className="text-xs font-bold text-navy">
-                  Riwayat Kode Akses, Sesi &amp; Audit Trail
+                  {bi(
+                    'Riwayat Kode Akses, Sesi & Jejak Audit',
+                    'Access Code History, Sessions & Audit Trail'
+                  )}
                 </div>
                 {historyLoading && (
-                  <span className="text-[11px] text-slate-400">Memuat riwayat...</span>
+                  <span className="text-[11px] text-slate-400">
+                    {bi('Memuat riwayat...', 'Loading history...')}
+                  </span>
                 )}
               </div>
 
@@ -1805,7 +2177,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               {accessHistory && accessHistory.codes.length > 0 && (
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-navy">
-                    Riwayat Penerbitan Kode ({accessHistory.codes.length})
+                    {bi('Riwayat Penerbitan Kode', 'Code Issuance History')} (
+                    {accessHistory.codes.length})
                   </div>
                   <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
                     {accessHistory.codes.map((c) => (
@@ -1821,23 +2194,25 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                                 CODE_STATUS_BADGE_MAP[c.status]
                               }`}
                             >
-                              {c.status}
+                              {getCodeStatusLabel(c.status)}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            Terbit: {formatWib(c.issuedAt)} ({c.issuedBy}) ·{' '}
-                            {c.expiresAt ? `Exp: ${formatWib(c.expiresAt)}` : 'Aktif sampai digunakan'}
+                            {bi('Terbit', 'Issued')}: {formatWib(c.issuedAt, lang)} ({c.issuedBy}) ·{' '}
+                            {c.expiresAt
+                              ? `${bi('Batas', 'Exp')}: ${formatWib(c.expiresAt, lang)}`
+                              : bi('Aktif sampai digunakan', 'Active until redeemed')}
                           </div>
                         </div>
                         <div className="text-[11px] text-slate-500 text-right">
                           {c.redeemedAt && (
                             <div className="text-emerald-700 font-semibold">
-                              Redeemed: {formatWib(c.redeemedAt)}
+                              {bi('Diaktifkan', 'Redeemed')}: {formatWib(c.redeemedAt, lang)}
                             </div>
                           )}
                           {c.revokedAt && (
                             <div className="text-rose-600">
-                              Nonaktif: {formatWib(c.revokedAt)}
+                              {bi('Dinonaktifkan', 'Revoked')}: {formatWib(c.revokedAt, lang)}
                             </div>
                           )}
                         </div>
@@ -1851,7 +2226,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               {accessHistory && accessHistory.sessions.length > 0 && (
                 <div className="border border-slate-200 rounded-xl overflow-hidden">
                   <div className="px-3.5 py-2 bg-slate-50 border-b border-slate-200 text-[11px] font-bold text-navy">
-                    Riwayat Sesi Demo ({accessHistory.sessions.length})
+                    {bi('Riwayat Sesi Demo', 'Demo Session History')} (
+                    {accessHistory.sessions.length})
                   </div>
                   <div className="divide-y divide-slate-100 max-h-40 overflow-y-auto">
                     {accessHistory.sessions.map((s) => (
@@ -1863,16 +2239,23 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           <div className="flex items-center gap-2">
                             <span className="font-mono font-bold text-navy">{s.id}</span>
                             <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 text-[10px] font-bold">
-                              {s.status}
+                              {translateStatus(s.status)}
                             </span>
                           </div>
                           <div className="text-[11px] text-slate-500">
-                            Mulai: {formatWib(s.startedAt)} · Berakhir: {formatWib(s.expiresAt)}
+                            {bi('Mulai', 'Started')}: {formatWib(s.startedAt, lang)} ·{' '}
+                            {bi('Berakhir', 'Expires')}: {formatWib(s.expiresAt, lang)}
                           </div>
                         </div>
                         <div className="text-[11px] text-slate-500 text-right">
-                          <div className="font-semibold text-navy">{s.accessCount}× akses</div>
-                          {s.lastAccessedAt && <div>Terakhir: {formatWib(s.lastAccessedAt)}</div>}
+                          <div className="font-semibold text-navy">
+                            {s.accessCount}× {bi('akses', 'visits')}
+                          </div>
+                          {s.lastAccessedAt && (
+                            <div>
+                              {bi('Terakhir', 'Last')}: {formatWib(s.lastAccessedAt, lang)}
+                            </div>
+                          )}
                         </div>
                       </div>
                     ))}
@@ -1884,7 +2267,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               <div className="border border-slate-200 rounded-xl divide-y divide-slate-100 max-h-56 overflow-y-auto">
                 {(selectedRequest.approvalHistory || []).length === 0 ? (
                   <div className="p-4 text-xs text-slate-400 text-center">
-                    Belum ada riwayat aksi.
+                    {bi('Belum ada riwayat aksi.', 'No action history yet.')}
                   </div>
                 ) : (
                   (selectedRequest.approvalHistory || []).map((entry) => (
@@ -1900,7 +2283,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       </div>
                       <div className="text-right shrink-0 font-mono text-[10px] text-slate-400">
                         <div className="text-navy font-semibold">{entry.actor}</div>
-                        <div>{formatWib(entry.timestamp)}</div>
+                        <div>{formatWib(entry.timestamp, lang)}</div>
                       </div>
                     </div>
                   ))

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Lead, LeadStatus, LeadNote, LeadSourceCategory } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage, type Language } from '../../i18n';
 import {
   INDUSTRY_OPTIONS,
   SERVICE_INTEREST_OPTIONS,
@@ -118,7 +119,85 @@ const getStatusBadgeClass = (status: LeadStatus) => {
   }
 };
 
-function buildDefaultWhatsAppTemplate(lead: Lead): string {
+const LEAD_OPTION_TRANSLATIONS: Record<string, { id: string; en: string }> = {
+  'Belum Ditugaskan': { id: 'Belum Ditugaskan', en: 'Unassigned' },
+  'Retail / E-commerce': { id: 'Ritel / E-commerce', en: 'Retail / E-commerce' },
+  'Food & Beverage': { id: 'Makanan & Minuman', en: 'Food & Beverage' },
+  'Travel & Tourism': { id: 'Perjalanan & Pariwisata', en: 'Travel & Tourism' },
+  Property: { id: 'Properti', en: 'Property' },
+  'Professional Services': { id: 'Layanan Profesional', en: 'Professional Services' },
+  Education: { id: 'Pendidikan', en: 'Education' },
+  Healthcare: { id: 'Kesehatan', en: 'Healthcare' },
+  Other: { id: 'Lainnya', en: 'Other' },
+  'Website Company Profile': { id: 'Website Company Profile', en: 'Company Profile Website' },
+  'Custom Website / Web Application': { id: 'Website Kustom / Aplikasi Web', en: 'Custom Website / Web Application' },
+  'E-commerce Website': { id: 'Website E-commerce', en: 'E-commerce Website' },
+  'Mobile Application Development': { id: 'Pengembangan Aplikasi Mobile', en: 'Mobile Application Development' },
+  'Sistem Informasi / Dashboard': { id: 'Sistem Informasi / Dashboard', en: 'Information System / Dashboard' },
+  'Digital Marketing': { id: 'Digital Marketing', en: 'Digital Marketing' },
+  'SEO Optimization': { id: 'Optimasi SEO', en: 'SEO Optimization' },
+  'Website Redesign': { id: 'Redesign Website', en: 'Website Redesign' },
+  'Belum tahu, ingin konsultasi': { id: 'Belum tahu, ingin konsultasi', en: 'Not sure yet, would like a consultation' },
+  'Minta Demo': { id: 'Minta Demo', en: 'Request Demo' },
+  'Konsultasi Proyek': { id: 'Konsultasi Proyek', en: 'Project Consultation' },
+  'Minta Penawaran Harga': { id: 'Minta Penawaran Harga', en: 'Request Quotation' },
+  'Informasi Layanan': { id: 'Informasi Layanan', en: 'Service Information' },
+  'Di bawah Rp3 juta': { id: 'Di bawah Rp3 juta', en: 'Under IDR 3M' },
+  'Rp3–5 juta': { id: 'Rp3–5 juta', en: 'IDR 3M–5M' },
+  'Rp5–10 juta': { id: 'Rp5–10 juta', en: 'IDR 5M–10M' },
+  'Rp10–20 juta': { id: 'Rp10–20 juta', en: 'IDR 10M–20M' },
+  'Rp20–50 juta': { id: 'Rp20–50 juta', en: 'IDR 20M–50M' },
+  'Rp50–100 juta': { id: 'Rp50–100 juta', en: 'IDR 50M–100M' },
+  'Di atas Rp50 juta': { id: 'Di atas Rp50 juta', en: 'Above IDR 50M' },
+  'Di atas Rp100 juta': { id: 'Di atas Rp100 juta', en: 'Above IDR 100M' },
+  'Belum menentukan': { id: 'Belum menentukan', en: 'Undecided' },
+  Secepatnya: { id: 'Secepatnya', en: 'As soon as possible' },
+  'Dalam 1 bulan': { id: 'Dalam 1 bulan', en: 'Within 1 month' },
+  'Dalam 1–3 bulan': { id: 'Dalam 1–3 bulan', en: 'Within 1–3 months' },
+  'Masih tahap perencanaan': { id: 'Masih tahap perencanaan', en: 'Still in planning stage' },
+  'Tidak ingin dihubungi dahulu, hanya meminta informasi': {
+    id: 'Tidak ingin dihubungi dahulu, hanya meminta informasi',
+    en: 'Do not contact yet, requesting information only',
+  },
+  'Website Demo Request': { id: 'Permintaan Demo Website', en: 'Website Demo Request' },
+  'Website Demo Registration': { id: 'Registrasi Demo Website', en: 'Website Demo Registration' },
+  Consultation: { id: 'Konsultasi', en: 'Consultation' },
+  'Quote Request': { id: 'Permintaan Penawaran', en: 'Quote Request' },
+  'Contact Form': { id: 'Formulir Kontak', en: 'Contact Form' },
+  'Digital Marketing & SEO': { id: 'Digital Marketing & SEO', en: 'Digital Marketing & SEO' },
+  Homepage: { id: 'Beranda', en: 'Homepage' },
+  Services: { id: 'Layanan', en: 'Services' },
+  Pricing: { id: 'Harga', en: 'Pricing' },
+  Portfolio: { id: 'Portofolio', en: 'Portfolio' },
+  'Demo Showcase': { id: 'Etalase Demo', en: 'Demo Showcase' },
+  'Google Ads': { id: 'Google Ads', en: 'Google Ads' },
+  'Organic Search': { id: 'Pencarian Organik', en: 'Organic Search' },
+  'Direct Traffic': { id: 'Kunjungan Langsung', en: 'Direct Traffic' },
+  Referral: { id: 'Referral', en: 'Referral' },
+  Telepon: { id: 'Telepon', en: 'Phone' },
+  Catatan: { id: 'Catatan', en: 'Note' },
+  Schedule: { id: 'Jadwal', en: 'Schedule' },
+};
+
+function translateLeadOption(value: string, lang: Language): string {
+  const entry = LEAD_OPTION_TRANSLATIONS[value];
+  if (!entry) return value;
+  return lang === 'en' ? entry.en : entry.id;
+}
+
+function buildDefaultWhatsAppTemplate(lead: Lead, lang: Language = 'id'): string {
+  if (lang === 'en') {
+    const serviceLabel = lead.serviceInterest
+      ? translateLeadOption(lead.serviceInterest, 'en')
+      : lead.interestSource || 'Smart Tech Digital Solutions';
+    return (
+      `Hello ${lead.name}, thank you for contacting Smart Tech.\n\n` +
+      `We have received your inquiry regarding ${serviceLabel}.\n\n` +
+      `Our team at Smart Tech is ready to walk you through our solution or schedule a tailored demo session for your business needs.\n\n` +
+      `Would now be a convenient time for a brief discussion?\n\n` +
+      `Best regards,\nSmart Tech Team`
+    );
+  }
   const serviceLabel = lead.serviceInterest || lead.interestSource || 'Solusi Digital Smart Tech';
   return (
     `Halo ${lead.name}, terima kasih telah menghubungi Smart Tech.\n\n` +
@@ -129,12 +208,31 @@ function buildDefaultWhatsAppTemplate(lead: Lead): string {
   );
 }
 
-function buildDefaultEmailSubject(lead: Lead): string {
+function buildDefaultEmailSubject(lead: Lead, lang: Language = 'id'): string {
+  if (lang === 'en') {
+    const serviceLabel = lead.serviceInterest
+      ? translateLeadOption(lead.serviceInterest, 'en')
+      : 'Smart Tech Digital Solutions';
+    return `Follow-up on Your ${serviceLabel} Inquiry — Smart Tech (${lead.id})`;
+  }
   const serviceLabel = lead.serviceInterest || 'Solusi Digital Smart Tech';
   return `Tindak Lanjut Permintaan ${serviceLabel} — Smart Tech (${lead.id})`;
 }
 
-function buildDefaultEmailBody(lead: Lead): string {
+function buildDefaultEmailBody(lead: Lead, lang: Language = 'id'): string {
+  if (lang === 'en') {
+    const serviceLabel = lead.serviceInterest
+      ? translateLeadOption(lead.serviceInterest, 'en')
+      : 'Smart Tech Digital Solutions';
+    const companyLine = lead.company ? ` for ${lead.company}` : '';
+    return (
+      `Hello ${lead.name},\n\n` +
+      `Thank you for reaching out to Smart Tech regarding ${serviceLabel}${companyLine}.\n\n` +
+      `Our team has reviewed the details you submitted and is ready to help prepare architecture recommendations, a dedicated demo session, or a tailored quotation aligned with your business goals.\n\n` +
+      `Please reply to this email with a time that works best for a brief 15–30 minute discussion.\n\n` +
+      `Warm regards,\nSmart Tech Team\nhalo@smarttech.id`
+    );
+  }
   const serviceLabel = lead.serviceInterest || 'Solusi Digital Smart Tech';
   const companyLine = lead.company ? ` untuk ${lead.company}` : '';
   return (
@@ -154,6 +252,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { lang, bi, translateStatus } = useLanguage();
+  const locale = lang === 'en' ? 'en-US' : 'id-ID';
   const [leads, setLeads] = useState<Lead[]>([]);
   const [selectedLead, setSelectedLead] = useState<Lead | null>(null);
   const [loading, setLoading] = useState(true);
@@ -189,7 +289,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // Follow-up note form
   const [noteType, setNoteType] = useState<LeadNote['type']>('WhatsApp');
   const [noteContent, setNoteContent] = useState('');
-  const [noteAuthor, setNoteAuthor] = useState('Tim Marketing');
+  const [noteAuthor, setNoteAuthor] = useState(() => (lang === 'en' ? 'Marketing Team' : 'Tim Marketing'));
   const [submittingNote, setSubmittingNote] = useState(false);
 
   // Status & Assignment Quick Updates in Detail View
@@ -273,7 +373,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         }
       }
     } catch {
-      onToast('Error', 'Gagal memuat daftar leads', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal memuat daftar lead.', 'Failed to load leads list.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -310,16 +410,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           status: lead.status,
           nextFollowUpDate: lead.nextFollowUpDate || '',
         });
-        setWaMessage(buildDefaultWhatsAppTemplate(lead));
-        setEmailSubject(buildDefaultEmailSubject(lead));
-        setEmailBody(buildDefaultEmailBody(lead));
+        setWaMessage(buildDefaultWhatsAppTemplate(lead, lang));
+        setEmailSubject(buildDefaultEmailSubject(lead, lang));
+        setEmailBody(buildDefaultEmailBody(lead, lang));
         setPreparedWaLink(null);
       } else {
-        onToast('Error', 'Data lead tidak ditemukan', 'error');
+        onToast(bi('Terjadi Kesalahan', 'Error'), bi('Data lead tidak ditemukan.', 'Lead record not found.'), 'error');
         onNavigate(basePath);
       }
     } catch {
-      onToast('Error', 'Gagal memuat detail lead', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal memuat detail lead.', 'Failed to load lead details.'), 'error');
     } finally {
       setLoading(false);
     }
@@ -357,7 +457,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       const params = buildFilterQueryParams();
       const res = await adminFetch(`/api/admin/leads/export?${params.toString()}`);
       if (!res.ok) {
-        onToast('Gagal Ekspor CSV', 'Tidak dapat mengunduh data leads saat ini.', 'error');
+        onToast(
+          bi('Gagal Ekspor CSV', 'CSV Export Failed'),
+          bi('Tidak dapat mengunduh data lead saat ini.', 'Unable to download leads data right now.'),
+          'error'
+        );
         return;
       }
       const csvText = await res.text();
@@ -371,9 +475,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       link.click();
       document.body.removeChild(link);
       URL.revokeObjectURL(url);
-      onToast('Ekspor CSV Berhasil', 'File CSV data CRM Leads berhasil diunduh.');
+      onToast(
+        bi('Ekspor CSV Berhasil', 'CSV Exported'),
+        bi('File CSV data CRM Leads berhasil diunduh.', 'CRM Leads CSV file has been downloaded.')
+      );
     } catch {
-      onToast('Error', 'Terjadi kendala saat mengekspor data CSV.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Terjadi kendala saat mengekspor data CSV.', 'An error occurred while exporting CSV data.'),
+        'error'
+      );
     } finally {
       setExportingCsv(false);
     }
@@ -410,13 +521,23 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil', 'Informasi lead berhasil diperbarui dan dicatat di riwayat aktivitas.');
+        onToast(
+          bi('Berhasil', 'Success'),
+          bi(
+            'Informasi lead berhasil diperbarui dan dicatat di riwayat aktivitas.',
+            'Lead details have been updated and logged in the activity history.'
+          )
+        );
         onNavigate(`${basePath}/${id}`);
       } else {
-        onToast('Peringatan', data.error || 'Gagal memperbarui informasi lead', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal memperbarui informasi lead.', 'Failed to update lead details.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setSavingEditLead(false);
     }
@@ -442,18 +563,35 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         if (data.waUrl) {
           setPreparedWaLink(data.waUrl);
           onToast(
-            'Follow-up WhatsApp Siap',
-            'Riwayat follow-up tercatat. Klik tombol "Buka WhatsApp Sekarang" untuk mengirim pesan.'
+            bi('Follow-up WhatsApp Siap', 'WhatsApp Follow-up Ready'),
+            bi(
+              'Riwayat follow-up tercatat. Klik tombol "Buka WhatsApp Sekarang" untuk mengirim pesan.',
+              'Follow-up logged. Click "Open WhatsApp Now" to send the message.'
+            )
           );
         } else {
-          onToast('Follow-up WhatsApp Terkirim', 'Pesan WhatsApp berhasil dikirim dan dicatat ke CRM.');
+          onToast(
+            bi('Follow-up WhatsApp Terkirim', 'WhatsApp Follow-up Sent'),
+            bi(
+              'Pesan WhatsApp berhasil dikirim dan dicatat ke CRM.',
+              'WhatsApp message has been sent and recorded in the CRM.'
+            )
+          );
         }
         fetchLeadDetail(id);
       } else {
-        onToast('Gagal Follow-up WhatsApp', data.error || 'Tidak dapat memproses follow-up WhatsApp.', 'error');
+        onToast(
+          bi('Gagal Follow-up WhatsApp', 'WhatsApp Follow-up Failed'),
+          data.error || bi('Tidak dapat memproses follow-up WhatsApp.', 'Unable to process WhatsApp follow-up.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Terjadi kendala saat memproses follow-up WhatsApp.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Terjadi kendala saat memproses follow-up WhatsApp.', 'An error occurred while processing the WhatsApp follow-up.'),
+        'error'
+      );
     } finally {
       setWaSending(false);
     }
@@ -477,17 +615,28 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         onToast(
-          'Follow-up Email Diproses',
+          bi('Follow-up Email Diproses', 'Email Follow-up Processed'),
           data.status === 'sent'
-            ? 'Email follow-up berhasil dikirim ke calon pelanggan.'
-            : 'Email follow-up dicatat ke sistem CRM (konfigurasikan RESEND_API_KEY untuk pengiriman SMTP/API langsung).'
+            ? bi('Email follow-up berhasil dikirim ke calon pelanggan.', 'Follow-up email has been sent to the prospect.')
+            : bi(
+                'Email follow-up dicatat ke sistem CRM (konfigurasikan RESEND_API_KEY untuk pengiriman SMTP/API langsung).',
+                'Follow-up email has been logged in the CRM (configure RESEND_API_KEY for direct SMTP/API delivery).'
+              )
         );
         fetchLeadDetail(id);
       } else {
-        onToast('Gagal Follow-up Email', data.error || 'Tidak dapat mengirim follow-up email.', 'error');
+        onToast(
+          bi('Gagal Follow-up Email', 'Email Follow-up Failed'),
+          data.error || bi('Tidak dapat mengirim follow-up email.', 'Unable to send follow-up email.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Terjadi kendala saat memproses follow-up email.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Terjadi kendala saat memproses follow-up email.', 'An error occurred while processing the email follow-up.'),
+        'error'
+      );
     } finally {
       setEmailSending(false);
     }
@@ -506,20 +655,39 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           channel: 'Schedule',
           scheduleDate,
           scheduleTime,
-          message: scheduleNote.trim() || `Follow-up terjadwal dengan ${selectedLead?.name}`,
+          message:
+            scheduleNote.trim() ||
+            bi(
+              `Follow-up terjadwal dengan ${selectedLead?.name}`,
+              `Scheduled follow-up with ${selectedLead?.name}`
+            ),
           addToCalendar: scheduleAddCalendar,
         }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Jadwal Tersimpan', `Follow-up dijadwalkan pada ${scheduleDate} pukul ${scheduleTime} WIB.`);
+        onToast(
+          bi('Jadwal Tersimpan', 'Schedule Saved'),
+          bi(
+            `Follow-up dijadwalkan pada ${scheduleDate} pukul ${scheduleTime} WIB.`,
+            `Follow-up scheduled for ${scheduleDate} at ${scheduleTime} WIB.`
+          )
+        );
         setScheduleNote('');
         fetchLeadDetail(id);
       } else {
-        onToast('Gagal Menjadwalkan', data.error || 'Tidak dapat menyimpan jadwal follow-up.', 'error');
+        onToast(
+          bi('Gagal Menjadwalkan', 'Scheduling Failed'),
+          data.error || bi('Tidak dapat menyimpan jadwal follow-up.', 'Unable to save follow-up schedule.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Terjadi kendala saat menyimpan jadwal follow-up.', 'error');
+      onToast(
+        bi('Terjadi Kesalahan', 'Error'),
+        bi('Terjadi kendala saat menyimpan jadwal follow-up.', 'An error occurred while saving the follow-up schedule.'),
+        'error'
+      );
     } finally {
       setScheduleSaving(false);
     }
@@ -543,14 +711,18 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil', 'Catatan follow-up berhasil dicatat');
+        onToast(bi('Berhasil', 'Success'), bi('Catatan follow-up berhasil dicatat.', 'Follow-up note has been saved.'));
         setNoteContent('');
         fetchLeadDetail(id);
       } else {
-        onToast('Peringatan', data.error || 'Gagal menyimpan catatan', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal menyimpan catatan.', 'Failed to save note.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setSubmittingNote(false);
     }
@@ -574,13 +746,20 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil', 'Status dan penugasan lead berhasil disimpan');
+        onToast(
+          bi('Berhasil', 'Success'),
+          bi('Status dan penugasan lead berhasil disimpan.', 'Lead status and assignment have been saved.')
+        );
         fetchLeadDetail(id);
       } else {
-        onToast('Peringatan', data.error || 'Gagal menyimpan perubahan', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal menyimpan perubahan.', 'Failed to save changes.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setSavingDetailChanges(false);
     }
@@ -598,13 +777,20 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil Dikonversi', data.message || 'Lead berhasil diteruskan ke Konsultasi');
+        onToast(
+          bi('Berhasil Dikonversi', 'Converted Successfully'),
+          data.message || bi('Lead berhasil diteruskan ke Konsultasi.', 'Lead has been converted to a Consultation.')
+        );
         fetchLeadDetail(id);
       } else {
-        onToast('Peringatan', data.error || 'Gagal meneruskan ke konsultasi', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal meneruskan ke konsultasi.', 'Failed to convert lead to consultation.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setConvertingToConsultation(false);
     }
@@ -622,13 +808,20 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil Dikonversi ke Klien', data.message || 'Lead resmi tercatat sebagai Klien.');
+        onToast(
+          bi('Berhasil Dikonversi ke Klien', 'Converted to Client'),
+          data.message || bi('Lead resmi tercatat sebagai Klien.', 'Lead has been officially registered as a Client.')
+        );
         fetchLeadDetail(id);
       } else {
-        onToast('Peringatan', data.error || 'Gagal mengonversi lead ke klien', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal mengonversi lead ke klien.', 'Failed to convert lead to client.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setConvertingToClient(false);
     }
@@ -681,13 +874,20 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
-        onToast('Berhasil', 'Lead baru berhasil ditambahkan ke CRM');
+        onToast(
+          bi('Berhasil', 'Success'),
+          bi('Lead baru berhasil ditambahkan ke CRM.', 'New lead has been added to the CRM.')
+        );
         onNavigate(basePath);
       } else {
-        onToast('Peringatan', data.error || 'Gagal membuat lead baru', 'error');
+        onToast(
+          bi('Peringatan', 'Warning'),
+          data.error || bi('Gagal membuat lead baru.', 'Failed to create new lead.'),
+          'error'
+        );
       }
     } catch {
-      onToast('Error', 'Gagal menghubungi server', 'error');
+      onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal menghubungi server.', 'Unable to reach the server.'), 'error');
     } finally {
       setSubmittingNewLead(false);
     }
@@ -702,10 +902,13 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         <div className="flex items-center justify-between pb-4 border-b border-neutral-border">
           <div>
             <h2 className="font-heading font-bold text-2xl text-navy">
-              Tambah Lead Calon Pelanggan Baru
+              {bi('Tambah Lead Calon Pelanggan Baru', 'Add New Prospect Lead')}
             </h2>
             <p className="text-neutral-muted text-xs">
-              Pendaftaran data prospek lead secara manual ke dalam CRM Smart Tech
+              {bi(
+                'Pendaftaran data prospek lead secara manual ke dalam CRM Smart Tech',
+                'Manually register a prospect lead into the Smart Tech CRM'
+              )}
             </p>
           </div>
           <button
@@ -714,7 +917,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Kembali ke Daftar</span>
+            <span>{bi('Kembali ke Daftar', 'Back to List')}</span>
           </button>
         </div>
 
@@ -722,26 +925,26 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Nama Lengkap <span className="text-red-500">*</span>
+                {bi('Nama Lengkap', 'Full Name')} <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
                 required
                 value={newLeadData.name}
                 onChange={(e) => setNewLeadData({ ...newLeadData, name: e.target.value })}
-                placeholder="Contoh: Hendra Wijaya"
+                placeholder={bi('Contoh: Hendra Wijaya', 'e.g., Hendra Wijaya')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
               />
             </div>
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Nama Perusahaan / Bisnis
+                {bi('Nama Perusahaan / Bisnis', 'Company / Business Name')}
               </label>
               <input
                 type="text"
                 value={newLeadData.company}
                 onChange={(e) => setNewLeadData({ ...newLeadData, company: e.target.value })}
-                placeholder="Contoh: PT Maju Bersama"
+                placeholder={bi('Contoh: PT Maju Bersama', 'e.g., PT Maju Bersama')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
               />
             </div>
@@ -749,39 +952,45 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Bidang Usaha</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Bidang Usaha', 'Industry')}
+              </label>
               <select
                 value={newLeadData.industry}
                 onChange={(e) => setNewLeadData({ ...newLeadData, industry: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
-                <option value="">-- Pilih Bidang --</option>
+                <option value="">{bi('-- Pilih Bidang --', '-- Select Industry --')}</option>
                 {INDUSTRY_OPTIONS.map((i) => (
-                  <option key={i} value={i}>{i}</option>
+                  <option key={i} value={i}>{translateLeadOption(i, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Layanan Diminati</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Layanan Diminati', 'Service of Interest')}
+              </label>
               <select
                 value={newLeadData.serviceInterest}
                 onChange={(e) => setNewLeadData({ ...newLeadData, serviceInterest: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {SERVICE_INTEREST_OPTIONS.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{translateLeadOption(s, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Jenis Permintaan</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Jenis Permintaan', 'Request Type')}
+              </label>
               <select
                 value={newLeadData.requestType}
                 onChange={(e) => setNewLeadData({ ...newLeadData, requestType: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {REQUEST_TYPE_OPTIONS.map((r) => (
-                  <option key={r} value={r}>{r}</option>
+                  <option key={r} value={r}>{translateLeadOption(r, lang)}</option>
                 ))}
               </select>
             </div>
@@ -790,24 +999,26 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Nomor WhatsApp <span className="text-red-500">*</span>
+                {bi('Nomor WhatsApp', 'WhatsApp Number')} <span className="text-red-500">*</span>
               </label>
               <input
                 type="tel"
                 required
                 value={newLeadData.whatsapp}
                 onChange={(e) => setNewLeadData({ ...newLeadData, whatsapp: e.target.value })}
-                placeholder="Contoh: 08123456789"
+                placeholder={bi('Contoh: 08123456789', 'e.g., 08123456789')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Email Aktif</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Email Aktif', 'Active Email')}
+              </label>
               <input
                 type="email"
                 value={newLeadData.email}
                 onChange={(e) => setNewLeadData({ ...newLeadData, email: e.target.value })}
-                placeholder="hendra@perusahaan.com"
+                placeholder={bi('hendra@perusahaan.com', 'hendra@company.com')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
               />
             </div>
@@ -815,38 +1026,44 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Estimasi Anggaran</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Estimasi Anggaran', 'Estimated Budget')}
+              </label>
               <select
                 value={newLeadData.budget}
                 onChange={(e) => setNewLeadData({ ...newLeadData, budget: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {BUDGET_OPTIONS.map((b) => (
-                  <option key={b} value={b}>{b}</option>
+                  <option key={b} value={b}>{translateLeadOption(b, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Target Pengerjaan</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Target Pengerjaan', 'Target Timeline')}
+              </label>
               <select
                 value={newLeadData.timeline}
                 onChange={(e) => setNewLeadData({ ...newLeadData, timeline: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {TIMELINE_OPTIONS.map((tm) => (
-                  <option key={tm} value={tm}>{tm}</option>
+                  <option key={tm} value={tm}>{translateLeadOption(tm, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Preferensi Follow-up</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Preferensi Follow-up', 'Follow-up Preference')}
+              </label>
               <select
                 value={newLeadData.followUpPreference}
                 onChange={(e) => setNewLeadData({ ...newLeadData, followUpPreference: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {FOLLOWUP_PREFERENCE_OPTIONS.map((fp) => (
-                  <option key={fp} value={fp}>{fp}</option>
+                  <option key={fp} value={fp}>{translateLeadOption(fp, lang)}</option>
                 ))}
               </select>
             </div>
@@ -854,44 +1071,50 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Sumber Lead</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Sumber Lead', 'Lead Source')}
+              </label>
               <select
                 value={newLeadData.leadSource}
                 onChange={(e) => setNewLeadData({ ...newLeadData, leadSource: e.target.value as LeadSourceCategory })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {LEAD_SOURCE_OPTIONS.map((src) => (
-                  <option key={src} value={src}>{src}</option>
+                  <option key={src} value={src}>{translateLeadOption(src, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">PIC Marketing</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('PIC Marketing', 'Assigned Marketing PIC')}
+              </label>
               <select
                 value={newLeadData.assignedMarketing}
                 onChange={(e) => setNewLeadData({ ...newLeadData, assignedMarketing: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {MARKETING_TEAM.map((m) => (
-                  <option key={m} value={m}>{m}</option>
+                  <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Status Awal</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Status Awal', 'Initial Status')}
+              </label>
               <select
                 value={newLeadData.status}
                 onChange={(e) => setNewLeadData({ ...newLeadData, status: e.target.value as LeadStatus })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
-                <optgroup label="Status Utama CRM">
+                <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
                   {PRIMARY_CRM_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{translateStatus(s)}</option>
                   ))}
                 </optgroup>
-                <optgroup label="Status Lanjutan">
+                <optgroup label={bi('Status Lanjutan', 'Extended Statuses')}>
                   {EXTENDED_CRM_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{translateStatus(s)}</option>
                   ))}
                 </optgroup>
               </select>
@@ -899,12 +1122,17 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-navy mb-1.5">Deskripsi Kebutuhan / Catatan Awal</label>
+            <label className="block text-xs font-semibold text-navy mb-1.5">
+              {bi('Deskripsi Kebutuhan / Catatan Awal', 'Requirements / Initial Note')}
+            </label>
             <textarea
               rows={3}
               value={newLeadData.initialNote}
               onChange={(e) => setNewLeadData({ ...newLeadData, initialNote: e.target.value, description: e.target.value })}
-              placeholder="Ringkasan kebutuhan bisnis, konteks prospek, atau hasil kontak awal..."
+              placeholder={bi(
+                'Ringkasan kebutuhan bisnis, konteks prospek, atau hasil kontak awal...',
+                'Summary of business requirements, prospect context, or initial contact notes...'
+              )}
               className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
             />
           </div>
@@ -915,7 +1143,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               onClick={() => onNavigate(basePath)}
               className="px-4 py-2 rounded-lg border border-neutral-border text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -923,7 +1151,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               className="px-5 py-2 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">person_add</span>
-              <span>{submittingNewLead ? 'Menyimpan...' : 'Simpan Data Lead'}</span>
+              <span>
+                {submittingNewLead
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Data Lead', 'Save Lead')}
+              </span>
             </button>
           </div>
         </form>
@@ -939,7 +1171,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       return (
         <div className="bg-white rounded-xl border border-neutral-border p-10 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
           <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-          <span>Memuat data lead untuk diedit...</span>
+          <span>{bi('Memuat data lead untuk diedit...', 'Loading lead data for editing...')}</span>
         </div>
       );
     }
@@ -949,10 +1181,13 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-neutral-border">
           <div>
             <h2 className="font-heading font-bold text-2xl text-navy">
-              Edit Informasi Lead {selectedLead ? `— ${selectedLead.name}` : ''}
+              {bi('Edit Informasi Lead', 'Edit Lead Information')}{selectedLead ? ` — ${selectedLead.name}` : ''}
             </h2>
             <p className="text-neutral-muted text-xs">
-              Perbarui data kontak, layanan diminati, kategori bisnis, sumber, dan status follow-up calon pelanggan
+              {bi(
+                'Perbarui data kontak, layanan diminati, kategori bisnis, sumber, dan status follow-up calon pelanggan',
+                'Update prospect contact details, service interest, industry, source, and follow-up status'
+              )}
             </p>
           </div>
           <button
@@ -961,7 +1196,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white text-xs font-semibold text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer self-start"
           >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-            <span>Kembali ke Detail</span>
+            <span>{bi('Kembali ke Detail', 'Back to Details')}</span>
           </button>
         </div>
 
@@ -969,7 +1204,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Nama Lengkap <span className="text-red-500">*</span>
+                {bi('Nama Lengkap', 'Full Name')} <span className="text-red-500">*</span>
               </label>
               <input
                 type="text"
@@ -981,7 +1216,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             </div>
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
-                Nama Perusahaan / Bisnis
+                {bi('Nama Perusahaan / Bisnis', 'Company / Business Name')}
               </label>
               <input
                 type="text"
@@ -994,7 +1229,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Email</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">{bi('Email', 'Email')}</label>
               <input
                 type="email"
                 value={editLeadData.email}
@@ -1003,7 +1238,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Nomor WhatsApp</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Nomor WhatsApp', 'WhatsApp Number')}
+              </label>
               <input
                 type="tel"
                 value={editLeadData.whatsapp}
@@ -1012,7 +1249,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Telepon Alternatif</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Telepon Alternatif', 'Alternative Phone')}
+              </label>
               <input
                 type="tel"
                 value={editLeadData.phone}
@@ -1024,13 +1263,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Kategori Bisnis</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Kategori Bisnis', 'Business Category')}
+              </label>
               <input
                 type="text"
                 list="crm-industry-options"
                 value={editLeadData.industry}
                 onChange={(e) => setEditLeadData({ ...editLeadData, industry: e.target.value })}
-                placeholder="Contoh: Retail / E-commerce"
+                placeholder={bi('Contoh: Retail / E-commerce', 'e.g., Retail / E-commerce')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               />
               <datalist id="crm-industry-options">
@@ -1040,13 +1281,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Layanan Diminati</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Layanan Diminati', 'Service of Interest')}
+              </label>
               <input
                 type="text"
                 list="crm-service-options"
                 value={editLeadData.serviceInterest}
                 onChange={(e) => setEditLeadData({ ...editLeadData, serviceInterest: e.target.value })}
-                placeholder="Contoh: Website Company Profile"
+                placeholder={bi('Contoh: Website Company Profile', 'e.g., Company Profile Website')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               />
               <datalist id="crm-service-options">
@@ -1056,13 +1299,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               </datalist>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Jenis Permintaan</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Jenis Permintaan', 'Request Type')}
+              </label>
               <input
                 type="text"
                 list="crm-request-type-options"
                 value={editLeadData.requestType}
                 onChange={(e) => setEditLeadData({ ...editLeadData, requestType: e.target.value })}
-                placeholder="Contoh: Minta Demo"
+                placeholder={bi('Contoh: Minta Demo', 'e.g., Request Demo')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               />
               <datalist id="crm-request-type-options">
@@ -1075,38 +1320,44 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Status Follow-up CRM</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Status Follow-up CRM', 'CRM Follow-up Status')}
+              </label>
               <select
                 value={editLeadData.status}
                 onChange={(e) => setEditLeadData({ ...editLeadData, status: e.target.value as LeadStatus })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
-                <optgroup label="Status Utama CRM">
+                <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
                   {PRIMARY_CRM_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{translateStatus(s)}</option>
                   ))}
                 </optgroup>
-                <optgroup label="Status Lanjutan / Demo">
+                <optgroup label={bi('Status Lanjutan / Demo', 'Extended / Demo Statuses')}>
                   {EXTENDED_CRM_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
+                    <option key={s} value={s}>{translateStatus(s)}</option>
                   ))}
                 </optgroup>
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">PIC Marketing</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('PIC Marketing', 'Assigned Marketing PIC')}
+              </label>
               <select
                 value={editLeadData.assignedMarketing}
                 onChange={(e) => setEditLeadData({ ...editLeadData, assignedMarketing: e.target.value })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {MARKETING_TEAM.map((m) => (
-                  <option key={m} value={m}>{m}</option>
+                  <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Tanggal Follow-up Berikutnya</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Tanggal Follow-up Berikutnya', 'Next Follow-up Date')}
+              </label>
               <input
                 type="date"
                 value={editLeadData.nextFollowUpDate}
@@ -1118,29 +1369,35 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Sumber Lead</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Sumber Lead', 'Lead Source')}
+              </label>
               <select
                 value={editLeadData.source}
                 onChange={(e) => setEditLeadData({ ...editLeadData, source: e.target.value as LeadSourceCategory })}
                 className="w-full px-3 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
               >
                 {LEAD_SOURCE_OPTIONS.map((src) => (
-                  <option key={src} value={src}>{src}</option>
+                  <option key={src} value={src}>{translateLeadOption(src, lang)}</option>
                 ))}
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Halaman Asal</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Halaman Asal', 'Source Page')}
+              </label>
               <input
                 type="text"
                 value={editLeadData.sourcePage}
                 onChange={(e) => setEditLeadData({ ...editLeadData, sourcePage: e.target.value })}
-                placeholder="/konsultasi atau /demo/..."
+                placeholder={bi('/konsultasi atau /demo/...', '/konsultasi or /demo/...')}
                 className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs font-mono text-navy focus:outline-none focus:border-blue"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1.5">Estimasi Anggaran</label>
+              <label className="block text-xs font-semibold text-navy mb-1.5">
+                {bi('Estimasi Anggaran', 'Estimated Budget')}
+              </label>
               <input
                 type="text"
                 list="crm-budget-options"
@@ -1157,12 +1414,17 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-navy mb-1.5">Pesan / Kebutuhan Pelanggan</label>
+            <label className="block text-xs font-semibold text-navy mb-1.5">
+              {bi('Pesan / Kebutuhan Pelanggan', 'Client Message / Requirements')}
+            </label>
             <textarea
               rows={4}
               value={editLeadData.description}
               onChange={(e) => setEditLeadData({ ...editLeadData, description: e.target.value })}
-              placeholder="Detail kebutuhan, catatan proyek, atau pertanyaan pelanggan..."
+              placeholder={bi(
+                'Detail kebutuhan, catatan proyek, atau pertanyaan pelanggan...',
+                'Project requirements, notes, or client questions...'
+              )}
               className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-sm text-navy focus:outline-none focus:border-blue"
             />
           </div>
@@ -1173,7 +1435,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               onClick={() => onNavigate(id ? `${basePath}/${id}` : basePath)}
               className="px-4 py-2 rounded-lg border border-neutral-border text-xs font-medium text-slate-700 hover:bg-slate-50 transition-colors cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
@@ -1181,7 +1443,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors disabled:opacity-60 flex items-center gap-1.5 cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">save</span>
-              <span>{savingEditLead ? 'Menyimpan...' : 'Simpan Perubahan Lead'}</span>
+              <span>
+                {savingEditLead
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Perubahan Lead', 'Save Lead Changes')}
+              </span>
             </button>
           </div>
         </form>
@@ -1206,7 +1472,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <button
               onClick={() => onNavigate(basePath)}
               className="p-1.5 rounded-lg border border-neutral-border bg-white text-slate-600 hover:text-navy hover:bg-slate-50 transition-colors cursor-pointer"
-              title="Kembali ke Daftar Leads"
+              title={bi('Kembali ke Daftar Leads', 'Back to Leads List')}
             >
               <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             </button>
@@ -1221,7 +1487,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   </span>
                 )}
                 <span className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${getStatusBadgeClass(selectedLead.status)}`}>
-                  {selectedLead.status}
+                  {translateStatus(selectedLead.status)}
                 </span>
                 {selectedLead.referralCode && (
                   <span className="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
@@ -1230,8 +1496,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 )}
               </div>
               <span className="font-mono text-xs text-neutral-muted">
-                ID: {selectedLead.id} • Sumber: {selectedLead.source} • Masuk:{' '}
-                {new Date(selectedLead.createdAt).toLocaleDateString('id-ID', {
+                ID: {selectedLead.id} • {bi('Sumber', 'Source')}: {translateLeadOption(selectedLead.source, lang)} • {bi('Masuk', 'Received')}:{' '}
+                {new Date(selectedLead.createdAt).toLocaleDateString(locale, {
                   day: 'numeric',
                   month: 'long',
                   year: 'numeric',
@@ -1249,7 +1515,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold transition-colors cursor-pointer"
             >
               <span className="material-symbols-outlined text-sm">edit</span>
-              <span>Edit Informasi Lead</span>
+              <span>{bi('Edit Informasi Lead', 'Edit Lead Info')}</span>
             </button>
             {selectedLead.clientId ? (
               <button
@@ -1258,7 +1524,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-sm">verified</span>
-                <span>Lihat Klien ({selectedLead.clientId})</span>
+                <span>{bi('Lihat Klien', 'View Client')} ({selectedLead.clientId})</span>
               </button>
             ) : (
               <button
@@ -1268,7 +1534,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
               >
                 <span className="material-symbols-outlined text-sm">person_check</span>
-                <span>{convertingToClient ? 'Mengonversi...' : 'Konversi ke Klien'}</span>
+                <span>
+                  {convertingToClient
+                    ? bi('Mengonversi...', 'Converting...')
+                    : bi('Konversi ke Klien', 'Convert to Client')}
+                </span>
               </button>
             )}
             {selectedLead.consultationId ? (
@@ -1278,7 +1548,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-700 text-xs font-semibold hover:bg-indigo-100 transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-sm">open_in_new</span>
-                <span>Lihat Konsultasi ({selectedLead.consultationId})</span>
+                <span>{bi('Lihat Konsultasi', 'View Consultation')} ({selectedLead.consultationId})</span>
               </button>
             ) : (
               <button
@@ -1288,7 +1558,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
               >
                 <span className="material-symbols-outlined text-sm">rocket_launch</span>
-                <span>{convertingToConsultation ? 'Mengonversi...' : 'Teruskan ke Konsultasi'}</span>
+                <span>
+                  {convertingToConsultation
+                    ? bi('Mengonversi...', 'Converting...')
+                    : bi('Teruskan ke Konsultasi', 'Convert to Consultation')}
+                </span>
               </button>
             )}
           </div>
@@ -1302,63 +1576,77 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <div className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-4">
               <h3 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
                 <span className="material-symbols-outlined text-blue text-base">person</span>
-                <span>Profil &amp; Kualifikasi Prospek</span>
+                <span>{bi('Profil & Kualifikasi Prospek', 'Prospect Profile & Qualification')}</span>
               </h3>
 
               <div className="divide-y divide-neutral-border text-xs">
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Nama Lengkap</span>
+                  <span className="text-neutral-muted">{bi('Nama Lengkap', 'Full Name')}</span>
                   <span className="font-semibold text-navy text-right">{selectedLead.name}</span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Perusahaan / Bisnis</span>
+                  <span className="text-neutral-muted">{bi('Perusahaan / Bisnis', 'Company / Business')}</span>
                   <span className="font-medium text-navy text-right">{selectedLead.company || '-'}</span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Bidang Usaha</span>
-                  <span className="text-slate-700 text-right">{selectedLead.industry || '-'}</span>
+                  <span className="text-neutral-muted">{bi('Bidang Usaha', 'Industry')}</span>
+                  <span className="text-slate-700 text-right">
+                    {selectedLead.industry ? translateLeadOption(selectedLead.industry, lang) : '-'}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Layanan Diminati</span>
-                  <span className="font-semibold text-blue text-right">{selectedLead.serviceInterest || '-'}</span>
+                  <span className="text-neutral-muted">{bi('Layanan Diminati', 'Service of Interest')}</span>
+                  <span className="font-semibold text-blue text-right">
+                    {selectedLead.serviceInterest ? translateLeadOption(selectedLead.serviceInterest, lang) : '-'}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Jenis Permintaan</span>
-                  <span className="text-slate-700 text-right">{selectedLead.requestType || '-'}</span>
+                  <span className="text-neutral-muted">{bi('Jenis Permintaan', 'Request Type')}</span>
+                  <span className="text-slate-700 text-right">
+                    {selectedLead.requestType ? translateLeadOption(selectedLead.requestType, lang) : '-'}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Estimasi Anggaran</span>
-                  <span className="font-mono font-semibold text-navy text-right">{selectedLead.budget || '-'}</span>
+                  <span className="text-neutral-muted">{bi('Estimasi Anggaran', 'Estimated Budget')}</span>
+                  <span className="font-mono font-semibold text-navy text-right">
+                    {selectedLead.budget ? translateLeadOption(selectedLead.budget, lang) : '-'}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Target Pengerjaan</span>
-                  <span className="text-slate-700 text-right">{selectedLead.timeline || '-'}</span>
+                  <span className="text-neutral-muted">{bi('Target Pengerjaan', 'Target Timeline')}</span>
+                  <span className="text-slate-700 text-right">
+                    {selectedLead.timeline ? translateLeadOption(selectedLead.timeline, lang) : '-'}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Preferensi Follow-up</span>
-                  <span className="font-semibold text-indigo-700 text-right">{selectedLead.followUpPreference || 'WhatsApp'}</span>
+                  <span className="text-neutral-muted">{bi('Preferensi Follow-up', 'Follow-up Preference')}</span>
+                  <span className="font-semibold text-indigo-700 text-right">
+                    {translateLeadOption(selectedLead.followUpPreference || 'WhatsApp', lang)}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">WhatsApp (Privat)</span>
+                  <span className="text-neutral-muted">{bi('WhatsApp (Privat)', 'WhatsApp (Private)')}</span>
                   <span className="font-mono font-semibold text-emerald-700 text-right">{selectedLead.whatsapp || '-'}</span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Email Aktif</span>
+                  <span className="text-neutral-muted">{bi('Email Aktif', 'Active Email')}</span>
                   <span className="text-slate-700 text-right break-all">{selectedLead.email || '-'}</span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted">Sumber Lead</span>
-                  <span className="font-mono text-navy font-semibold text-right">{selectedLead.source}</span>
+                  <span className="text-neutral-muted">{bi('Sumber Lead', 'Lead Source')}</span>
+                  <span className="font-mono text-navy font-semibold text-right">
+                    {translateLeadOption(selectedLead.source, lang)}
+                  </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
-                  <span className="text-neutral-muted shrink-0">Halaman Asal</span>
+                  <span className="text-neutral-muted shrink-0">{bi('Halaman Asal', 'Source Page')}</span>
                   <span className="font-mono text-slate-700 text-right break-all">
                     {selectedLead.sourcePage || selectedLead.landingPage || '-'}
                   </span>
                 </div>
                 {selectedLead.interestSource && (
                   <div className="py-2 flex justify-between gap-2">
-                    <span className="text-neutral-muted shrink-0">Demo / Konteks Dilihat</span>
+                    <span className="text-neutral-muted shrink-0">{bi('Demo / Konteks Dilihat', 'Demo / Context Viewed')}</span>
                     <span className="text-slate-700 text-right">
                       {selectedLead.interestSource}
                     </span>
@@ -1366,10 +1654,10 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 )}
                 {selectedLead.referralCode && (
                   <div className="py-2 flex justify-between gap-2">
-                    <span className="text-neutral-muted shrink-0">Referral Marketing</span>
+                    <span className="text-neutral-muted shrink-0">{bi('Referral Marketing', 'Marketing Referral')}</span>
                     <span className="font-mono font-bold text-indigo-700 text-right">
                       {selectedLead.referralCode}
-                      {selectedLead.assignedMarketing ? ` (${selectedLead.assignedMarketing})` : ''}
+                      {selectedLead.assignedMarketing ? ` (${translateLeadOption(selectedLead.assignedMarketing, lang)})` : ''}
                       {selectedLead.referralSource ? ` · ${selectedLead.referralSource}` : ''}
                     </span>
                   </div>
@@ -1378,7 +1666,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
               {selectedLead.description && (
                 <div className="p-3 rounded-lg bg-ice border border-neutral-border text-xs">
-                  <span className="block font-semibold text-navy mb-1">Deskripsi Kebutuhan:</span>
+                  <span className="block font-semibold text-navy mb-1">
+                    {bi('Deskripsi Kebutuhan:', 'Requirements Description:')}
+                  </span>
                   <p className="text-slate-600 leading-relaxed whitespace-pre-wrap">{selectedLead.description}</p>
                 </div>
               )}
@@ -1386,25 +1676,31 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               {/* Consent & Attribution Metadata */}
               <div className="pt-3 border-t border-neutral-border space-y-2 text-[11px]">
                 <div className="flex items-center justify-between">
-                  <span className="text-neutral-muted">Persetujuan Komunikasi</span>
+                  <span className="text-neutral-muted">{bi('Persetujuan Komunikasi', 'Communication Consent')}</span>
                   <span className={selectedLead.communicationConsent !== false ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}>
-                    {selectedLead.communicationConsent !== false ? 'Disetujui ✓' : 'Tidak Disetujui'}
+                    {selectedLead.communicationConsent !== false
+                      ? bi('Disetujui ✓', 'Approved ✓')
+                      : bi('Tidak Disetujui', 'Not Approved')}
                     {selectedLead.communicationConsentAt && (
                       <span className="font-mono font-normal text-slate-400 ml-1">
-                        ({new Date(selectedLead.communicationConsentAt).toLocaleDateString('id-ID')})
+                        ({new Date(selectedLead.communicationConsentAt).toLocaleDateString(locale)})
                       </span>
                     )}
                   </span>
                 </div>
                 <div className="flex items-center justify-between">
-                  <span className="text-neutral-muted">Persetujuan Pemasaran</span>
+                  <span className="text-neutral-muted">{bi('Persetujuan Pemasaran', 'Marketing Consent')}</span>
                   <span className={selectedLead.marketingConsent ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
-                    {selectedLead.marketingConsent ? 'Disetujui ✓' : 'Tidak Dicentang'}
+                    {selectedLead.marketingConsent
+                      ? bi('Disetujui ✓', 'Approved ✓')
+                      : bi('Tidak Dicentang', 'Not Checked')}
                   </span>
                 </div>
                 {selectedLead.utm && Object.values(selectedLead.utm).some(Boolean) && (
                   <div className="pt-2 border-t border-slate-100">
-                    <span className="text-neutral-muted block mb-1 font-mono uppercase text-[10px]">UTM Tracking:</span>
+                    <span className="text-neutral-muted block mb-1 font-mono uppercase text-[10px]">
+                      {bi('Pelacakan UTM:', 'UTM Tracking:')}
+                    </span>
                     <div className="flex flex-wrap gap-1">
                       {Object.entries(selectedLead.utm).map(([k, v]) =>
                         v ? (
@@ -1423,27 +1719,27 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <form onSubmit={handleSaveDetailUpdates} className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-4">
               <h3 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
                 <span className="material-symbols-outlined text-blue text-base">manage_accounts</span>
-                <span>Ubah Status &amp; Penugasan PIC</span>
+                <span>{bi('Ubah Status & Penugasan PIC', 'Update Status & PIC Assignment')}</span>
               </h3>
 
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    Status Pipeline CRM
+                    {bi('Status Pipeline CRM', 'CRM Pipeline Status')}
                   </label>
                   <select
                     value={detailStatus}
                     onChange={(e) => setDetailStatus(e.target.value as LeadStatus)}
                     className="w-full px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy focus:outline-none focus:border-blue text-xs"
                   >
-                    <optgroup label="Status Utama CRM">
+                    <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
                       {PRIMARY_CRM_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{translateStatus(s)}</option>
                       ))}
                     </optgroup>
-                    <optgroup label="Status Lanjutan / Demo">
+                    <optgroup label={bi('Status Lanjutan / Demo', 'Extended / Demo Statuses')}>
                       {EXTENDED_CRM_STATUSES.map((s) => (
-                        <option key={s} value={s}>{s}</option>
+                        <option key={s} value={s}>{translateStatus(s)}</option>
                       ))}
                     </optgroup>
                   </select>
@@ -1451,7 +1747,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    PIC Marketing yang Ditugaskan
+                    {bi('PIC Marketing yang Ditugaskan', 'Assigned Marketing PIC')}
                   </label>
                   <select
                     value={detailMarketing}
@@ -1459,14 +1755,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     className="w-full px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy focus:outline-none focus:border-blue text-xs"
                   >
                     {MARKETING_TEAM.map((m) => (
-                      <option key={m} value={m}>{m}</option>
+                      <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
                     ))}
                   </select>
                 </div>
 
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    Tanggal Follow-up Berikutnya
+                    {bi('Tanggal Follow-up Berikutnya', 'Next Follow-up Date')}
                   </label>
                   <input
                     type="date"
@@ -1482,7 +1778,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   className="w-full mt-2 py-2.5 rounded-lg bg-navy hover:bg-slate-800 text-white font-semibold text-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
                 >
                   <span className="material-symbols-outlined text-sm">save</span>
-                  <span>{savingDetailChanges ? 'Menyimpan...' : 'Simpan Perubahan Status'}</span>
+                  <span>
+                    {savingDetailChanges
+                      ? bi('Menyimpan...', 'Saving...')
+                      : bi('Simpan Perubahan Status', 'Save Status Changes')}
+                  </span>
                 </button>
               </div>
             </form>
@@ -1495,7 +1795,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
               <div className="px-5 pt-4 pb-3 border-b border-neutral-border flex flex-wrap items-center justify-between gap-3 bg-slate-50/70">
                 <h3 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
                   <span className="material-symbols-outlined text-blue text-base">send_and_archive</span>
-                  <span>Sistem Follow-up Digital</span>
+                  <span>{bi('Sistem Follow-up Digital', 'Digital Follow-up Center')}</span>
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   <button
@@ -1508,7 +1808,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     }`}
                   >
                     <span className="material-symbols-outlined text-sm">chat</span>
-                    <span>Follow-up WhatsApp</span>
+                    <span>{bi('Follow-up WhatsApp', 'WhatsApp Follow-up')}</span>
                   </button>
                   <button
                     type="button"
@@ -1520,7 +1820,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     }`}
                   >
                     <span className="material-symbols-outlined text-sm">mail</span>
-                    <span>Follow-up Email</span>
+                    <span>{bi('Follow-up Email', 'Email Follow-up')}</span>
                   </button>
                   <button
                     type="button"
@@ -1532,7 +1832,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     }`}
                   >
                     <span className="material-symbols-outlined text-sm">event</span>
-                    <span>Jadwalkan</span>
+                    <span>{bi('Jadwalkan', 'Schedule')}</span>
                   </button>
                   <button
                     type="button"
@@ -1544,7 +1844,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                     }`}
                   >
                     <span className="material-symbols-outlined text-sm">note_add</span>
-                    <span>Catatan</span>
+                    <span>{bi('Catatan', 'Note')}</span>
                   </button>
                 </div>
               </div>
@@ -1558,25 +1858,37 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         <span className="material-symbols-outlined text-amber-600 text-base shrink-0">warning</span>
                         <span>
                           {isDoNotContact
-                            ? 'Perhatian: Calon pelanggan memilih "Tidak ingin dihubungi dahulu, hanya meminta informasi". Pastikan menghormati preferensi privasi mereka.'
-                            : 'Catatan: Calon pelanggan memilih preferensi follow-up melalui Email.'}
+                            ? bi(
+                                'Perhatian: Calon pelanggan memilih "Tidak ingin dihubungi dahulu, hanya meminta informasi". Pastikan menghormati preferensi privasi mereka.',
+                                'Notice: The prospect selected "Do not contact yet, requesting information only". Please respect their privacy preference.'
+                              )
+                            : bi(
+                                'Catatan: Calon pelanggan memilih preferensi follow-up melalui Email.',
+                                'Note: The prospect selected Email as their preferred follow-up channel.'
+                              )}
                         </span>
                       </div>
                     )}
 
                     {!cleanWA ? (
                       <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                        Lead ini tidak mencantumkan nomor WhatsApp. Gunakan kanal Follow-up Email.
+                        {bi(
+                          'Lead ini tidak mencantumkan nomor WhatsApp. Gunakan kanal Follow-up Email.',
+                          'This lead has no WhatsApp number on file. Please use the Email Follow-up channel.'
+                        )}
                       </div>
                     ) : (
                       <>
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
                             <label className="text-xs font-semibold text-navy">
-                              Template Pesan WhatsApp (Dapat Diedit Sebelum Dikirim)
+                              {bi(
+                                'Template Pesan WhatsApp (Dapat Diedit Sebelum Dikirim)',
+                                'WhatsApp Message Template (Editable Before Sending)'
+                              )}
                             </label>
                             <span className="font-mono text-[11px] text-emerald-700">
-                              Tujuan: {selectedLead.whatsapp}
+                              {bi('Tujuan', 'Recipient')}: {selectedLead.whatsapp}
                             </span>
                           </div>
                           <textarea
@@ -1591,8 +1903,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         {preparedWaLink && (
                           <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                             <div className="text-xs text-emerald-900">
-                              <strong className="block">Riwayat Follow-up Tercatat di CRM</strong>
-                              <span>Klik tombol di samping untuk membuka pesan yang sudah disiapkan di WhatsApp.</span>
+                              <strong className="block">
+                                {bi('Riwayat Follow-up Tercatat di CRM', 'Follow-up Logged in CRM')}
+                              </strong>
+                              <span>
+                                {bi(
+                                  'Klik tombol di samping untuk membuka pesan yang sudah disiapkan di WhatsApp.',
+                                  'Click the button on the right to open the prepared message in WhatsApp.'
+                                )}
+                              </span>
                             </div>
                             <a
                               href={preparedWaLink}
@@ -1601,7 +1920,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               className="shrink-0 inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors"
                             >
                               <span className="material-symbols-outlined text-sm">open_in_new</span>
-                              <span>Buka WhatsApp Sekarang</span>
+                              <span>{bi('Buka WhatsApp Sekarang', 'Open WhatsApp Now')}</span>
                             </a>
                           </div>
                         )}
@@ -1609,10 +1928,10 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         <div className="flex items-center justify-between gap-3">
                           <button
                             type="button"
-                            onClick={() => setWaMessage(buildDefaultWhatsAppTemplate(selectedLead))}
+                            onClick={() => setWaMessage(buildDefaultWhatsAppTemplate(selectedLead, lang))}
                             className="text-xs text-slate-500 hover:text-navy underline cursor-pointer"
                           >
-                            Reset Template Default
+                            {bi('Reset Template Default', 'Reset Default Template')}
                           </button>
                           <button
                             type="submit"
@@ -1620,7 +1939,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                           >
                             <span className="material-symbols-outlined text-sm">send</span>
-                            <span>{waSending ? 'Memproses...' : 'Catat & Siapkan Follow-up WhatsApp'}</span>
+                            <span>
+                              {waSending
+                                ? bi('Memproses...', 'Processing...')
+                                : bi('Catat & Siapkan Follow-up WhatsApp', 'Log & Prepare WhatsApp Follow-up')}
+                            </span>
                           </button>
                         </div>
                       </>
@@ -1633,14 +1956,21 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <form onSubmit={handleSendEmailFollowUp} className="space-y-4">
                     {!selectedLead.email ? (
                       <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                        Lead ini tidak memiliki alamat email terdaftar.
+                        {bi(
+                          'Lead ini tidak memiliki alamat email terdaftar.',
+                          'This lead does not have a registered email address.'
+                        )}
                       </div>
                     ) : (
                       <>
                         <div>
                           <div className="flex items-center justify-between mb-1">
-                            <label className="text-xs font-semibold text-navy">Subjek Email</label>
-                            <span className="font-mono text-[11px] text-blue">Kepada: {selectedLead.email}</span>
+                            <label className="text-xs font-semibold text-navy">
+                              {bi('Subjek Email', 'Email Subject')}
+                            </label>
+                            <span className="font-mono text-[11px] text-blue">
+                              {bi('Kepada', 'To')}: {selectedLead.email}
+                            </span>
                           </div>
                           <input
                             type="text"
@@ -1652,7 +1982,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         </div>
                         <div>
                           <label className="block text-xs font-semibold text-navy mb-1">
-                            Isi Email Follow-up (Dapat Diedit)
+                            {bi('Isi Email Follow-up (Dapat Diedit)', 'Follow-up Email Body (Editable)')}
                           </label>
                           <textarea
                             rows={7}
@@ -1666,12 +1996,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           <button
                             type="button"
                             onClick={() => {
-                              setEmailSubject(buildDefaultEmailSubject(selectedLead));
-                              setEmailBody(buildDefaultEmailBody(selectedLead));
+                              setEmailSubject(buildDefaultEmailSubject(selectedLead, lang));
+                              setEmailBody(buildDefaultEmailBody(selectedLead, lang));
                             }}
                             className="text-xs text-slate-500 hover:text-navy underline cursor-pointer"
                           >
-                            Reset Template Default
+                            {bi('Reset Template Default', 'Reset Default Template')}
                           </button>
                           <button
                             type="submit"
@@ -1679,7 +2009,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                           >
                             <span className="material-symbols-outlined text-sm">mail</span>
-                            <span>{emailSending ? 'Mengirim...' : 'Kirim & Catat Follow-up Email'}</span>
+                            <span>
+                              {emailSending
+                                ? bi('Mengirim...', 'Sending...')
+                                : bi('Kirim & Catat Follow-up Email', 'Send & Log Email Follow-up')}
+                            </span>
                           </button>
                         </div>
                       </>
@@ -1692,7 +2026,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <form onSubmit={handleScheduleFollowUp} className="space-y-4">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
                       <div>
-                        <label className="block font-semibold text-navy mb-1">Tanggal Follow-up *</label>
+                        <label className="block font-semibold text-navy mb-1">
+                          {bi('Tanggal Follow-up *', 'Follow-up Date *')}
+                        </label>
                         <input
                           type="date"
                           required
@@ -1702,7 +2038,9 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         />
                       </div>
                       <div>
-                        <label className="block font-semibold text-navy mb-1">Jam (WIB)</label>
+                        <label className="block font-semibold text-navy mb-1">
+                          {bi('Jam (WIB)', 'Time (WIB)')}
+                        </label>
                         <input
                           type="time"
                           value={scheduleTime}
@@ -1712,12 +2050,17 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                       </div>
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Agenda / Catatan Jadwal</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Agenda / Catatan Jadwal', 'Agenda / Schedule Notes')}
+                      </label>
                       <textarea
                         rows={3}
                         value={scheduleNote}
                         onChange={(e) => setScheduleNote(e.target.value)}
-                        placeholder="Misal: Presentasi demo custom website e-commerce & estimasi biaya..."
+                        placeholder={bi(
+                          'Misal: Presentasi demo custom website e-commerce & estimasi biaya...',
+                          'e.g., Custom e-commerce website demo presentation & cost estimate...'
+                        )}
                         className="w-full px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy focus:outline-none focus:border-blue"
                       />
                     </div>
@@ -1728,7 +2071,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         onChange={(e) => setScheduleAddCalendar(e.target.checked)}
                         className="rounded border-neutral-border text-blue"
                       />
-                      <span>Sinkronkan otomatis ke Kalender Jadwal Admin</span>
+                      <span>
+                        {bi(
+                          'Sinkronkan otomatis ke Kalender Jadwal Admin',
+                          'Automatically sync to Admin Schedule Calendar'
+                        )}
+                      </span>
                     </label>
                     <div className="flex justify-end">
                       <button
@@ -1737,7 +2085,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold transition-colors disabled:opacity-60 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">event_available</span>
-                        <span>{scheduleSaving ? 'Menyimpan...' : 'Simpan Jadwal Follow-up'}</span>
+                        <span>
+                          {scheduleSaving
+                            ? bi('Menyimpan...', 'Saving...')
+                            : bi('Simpan Jadwal Follow-up', 'Save Follow-up Schedule')}
+                        </span>
                       </button>
                     </div>
                   </form>
@@ -1748,38 +2100,47 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <form onSubmit={handleAddNote} className="space-y-3">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
                       <div>
-                        <label className="block font-semibold text-navy mb-1">Kanal Interaksi</label>
+                        <label className="block font-semibold text-navy mb-1">
+                          {bi('Kanal Interaksi', 'Interaction Channel')}
+                        </label>
                         <select
                           value={noteType}
                           onChange={(e) => setNoteType(e.target.value as LeadNote['type'])}
                           className="w-full px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy text-xs"
                         >
-                          <option value="WhatsApp">WhatsApp Chat</option>
+                          <option value="WhatsApp">{bi('Chat WhatsApp', 'WhatsApp Chat')}</option>
                           <option value="Email">Email</option>
-                          <option value="Telepon">Panggilan Telepon</option>
-                          <option value="Meeting">Meeting / Presentasi</option>
-                          <option value="Catatan">Catatan Internal</option>
+                          <option value="Telepon">{bi('Panggilan Telepon', 'Phone Call')}</option>
+                          <option value="Meeting">{bi('Meeting / Presentasi', 'Meeting / Presentation')}</option>
+                          <option value="Catatan">{bi('Catatan Internal', 'Internal Note')}</option>
                         </select>
                       </div>
                       <div>
-                        <label className="block font-semibold text-navy mb-1">Marketing / Petugas</label>
+                        <label className="block font-semibold text-navy mb-1">
+                          {bi('Marketing / Petugas', 'Marketing / Staff')}
+                        </label>
                         <input
                           type="text"
                           value={noteAuthor}
                           onChange={(e) => setNoteAuthor(e.target.value)}
-                          placeholder="Nama Marketing"
+                          placeholder={bi('Nama Marketing', 'Marketing Representative')}
                           className="w-full px-3 py-2 rounded-lg border border-neutral-border text-navy text-xs"
                         />
                       </div>
                     </div>
                     <div>
-                      <label className="block font-semibold text-navy text-xs mb-1">Isi Catatan</label>
+                      <label className="block font-semibold text-navy text-xs mb-1">
+                        {bi('Isi Catatan', 'Note Content')}
+                      </label>
                       <textarea
                         rows={3}
                         required
                         value={noteContent}
                         onChange={(e) => setNoteContent(e.target.value)}
-                        placeholder="Tuliskan poin hasil diskusi, feedback pelanggan, atau langkah berikutnya..."
+                        placeholder={bi(
+                          'Tuliskan poin hasil diskusi, feedback pelanggan, atau langkah berikutnya...',
+                          'Write key discussion points, prospect feedback, or next steps...'
+                        )}
                         className="w-full px-3 py-2 rounded-lg border border-neutral-border text-navy text-xs focus:outline-none focus:border-blue"
                       />
                     </div>
@@ -1790,7 +2151,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         className="px-4 py-2 rounded-lg bg-blue hover:bg-blue-hover text-white text-xs font-semibold transition-colors disabled:opacity-50 flex items-center gap-1.5 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-sm">send</span>
-                        <span>{submittingNote ? 'Menyimpan...' : 'Simpan Catatan'}</span>
+                        <span>
+                          {submittingNote
+                            ? bi('Menyimpan...', 'Saving...')
+                            : bi('Simpan Catatan', 'Save Note')}
+                        </span>
                       </button>
                     </div>
                   </form>
@@ -1802,12 +2167,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <div className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-4">
               <div className="flex items-center justify-between">
                 <h3 className="font-heading font-bold text-sm text-navy">
-                  Riwayat Follow-up Digital ({selectedLead.followUpHistory?.length || 0})
+                  {bi('Riwayat Follow-up Digital', 'Digital Follow-up History')} ({selectedLead.followUpHistory?.length || 0})
                 </h3>
               </div>
               {!selectedLead.followUpHistory || selectedLead.followUpHistory.length === 0 ? (
                 <div className="py-5 text-center text-xs text-neutral-muted">
-                  Belum ada riwayat follow-up digital. Gunakan panel di atas untuk menghubungi via WhatsApp, Email, atau menjadwalkan follow-up.
+                  {bi(
+                    'Belum ada riwayat follow-up digital. Gunakan panel di atas untuk menghubungi via WhatsApp, Email, atau menjadwalkan follow-up.',
+                    'No digital follow-up history yet. Use the panel above to reach out via WhatsApp, Email, or schedule a follow-up.'
+                  )}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1822,15 +2190,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               ? 'bg-blue-100 text-blue-800'
                               : 'bg-indigo-100 text-indigo-800'
                           }`}>
-                            {fu.channel}
+                            {translateLeadOption(fu.channel, lang)}
                           </span>
                           <span className="font-semibold text-navy">{fu.author}</span>
                           <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono text-[10px] text-slate-600">
-                            {fu.status}
+                            {translateStatus(fu.status)}
                           </span>
                         </div>
                         <span className="text-neutral-muted font-mono">
-                          {new Date(fu.date).toLocaleString('id-ID', {
+                          {new Date(fu.date).toLocaleString(locale, {
                             day: 'numeric',
                             month: 'short',
                             hour: '2-digit',
@@ -1849,12 +2217,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             {/* Notes List */}
             <div className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-4">
               <h3 className="font-heading font-bold text-sm text-navy">
-                Catatan Internal ({selectedLead.notes?.length || 0})
+                {bi('Catatan Internal', 'Internal Notes')} ({selectedLead.notes?.length || 0})
               </h3>
 
               {!selectedLead.notes || selectedLead.notes.length === 0 ? (
                 <div className="py-5 text-center text-xs text-neutral-muted">
-                  Belum ada catatan internal.
+                  {bi('Belum ada catatan internal.', 'No internal notes yet.')}
                 </div>
               ) : (
                 <div className="space-y-3">
@@ -1869,12 +2237,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               ? 'bg-amber-100 text-amber-800'
                               : 'bg-blue-100 text-blue-800'
                           }`}>
-                            {note.type}
+                            {translateLeadOption(note.type, lang)}
                           </span>
                           <span className="font-semibold text-navy">{note.author}</span>
                         </div>
                         <span className="text-neutral-muted font-mono">
-                          {new Date(note.date).toLocaleString('id-ID', {
+                          {new Date(note.date).toLocaleString(locale, {
                             day: 'numeric',
                             month: 'short',
                             hour: '2-digit',
@@ -1895,12 +2263,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             <div className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-3">
               <div className="flex items-center justify-between">
                 <h3 className="font-heading font-bold text-sm text-navy">
-                  Riwayat Aktivitas &amp; Komunikasi ({selectedLead.activities?.length || 0})
+                  {bi('Riwayat Aktivitas & Komunikasi', 'Activity & Communication History')} ({selectedLead.activities?.length || 0})
                 </h3>
               </div>
               {!selectedLead.activities || selectedLead.activities.length === 0 ? (
                 <div className="py-4 text-center text-xs text-neutral-muted">
-                  Belum ada riwayat aktivitas tercatat.
+                  {bi('Belum ada riwayat aktivitas tercatat.', 'No activity history recorded yet.')}
                 </div>
               ) : (
                 <div className="space-y-2.5 border-l-2 border-slate-200 ml-2 pl-3.5 text-xs">
@@ -1911,14 +2279,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         <div className="flex flex-wrap items-center gap-1.5">
                           {act.channel && (
                             <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue font-mono text-[10px] font-semibold">
-                              {act.channel}
+                              {translateLeadOption(act.channel, lang)}
                             </span>
                           )}
                           <span className="font-semibold text-navy">{act.action}</span>
                           <span className="text-slate-500">— {act.user}</span>
                         </div>
                         <span className="font-mono">
-                          {new Date(act.date).toLocaleDateString('id-ID', {
+                          {new Date(act.date).toLocaleDateString(locale, {
                             day: 'numeric',
                             month: 'short',
                             year: 'numeric',
@@ -1991,10 +2359,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-border">
         <div>
           <h2 className="font-heading font-bold text-2xl text-navy">
-            {basePath === '/admin/crm-leads' ? 'CRM & Leads' : 'CRM Leads & Follow-up Digital'}
+            {basePath === '/admin/crm-leads'
+              ? bi('CRM & Leads', 'CRM & Leads')
+              : bi('CRM Leads & Follow-up Digital', 'CRM Leads & Digital Follow-up')}
           </h2>
           <p className="text-neutral-muted text-xs">
-            Kelola seluruh calon pelanggan dari demo, konsultasi, penawaran harga, kontak, hingga layanan digital marketing secara terpusat
+            {bi(
+              'Kelola seluruh calon pelanggan dari demo, konsultasi, penawaran harga, kontak, hingga layanan digital marketing secara terpusat',
+              'Manage all prospects from demos, consultations, quotation requests, contact inquiries, and digital marketing in one place'
+            )}
           </p>
         </div>
 
@@ -2006,7 +2379,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
           >
             <span className="material-symbols-outlined text-sm">download</span>
-            <span>{exportingCsv ? 'Mengekspor...' : 'Ekspor CSV'}</span>
+            <span>
+              {exportingCsv
+                ? bi('Mengekspor...', 'Exporting...')
+                : bi('Ekspor CSV', 'Export CSV')}
+            </span>
           </button>
           <button
             type="button"
@@ -2014,7 +2391,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-sm">person_add</span>
-            <span>Tambah Lead Manual</span>
+            <span>{bi('Tambah Lead Manual', 'Add Manual Lead')}</span>
           </button>
         </div>
       </div>
@@ -2022,19 +2399,27 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       {/* KPI Metric Cards */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
         <div className="bg-white p-4 rounded-xl border border-neutral-border shadow-xs">
-          <span className="text-neutral-muted text-[11px] font-mono block mb-1">TOTAL LEADS</span>
+          <span className="text-neutral-muted text-[11px] font-mono block mb-1">
+            {bi('TOTAL LEADS', 'TOTAL LEADS')}
+          </span>
           <span className="font-heading font-bold text-2xl text-navy">{totalLeads}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-amber-200/80 bg-amber-50/20 shadow-xs">
-          <span className="text-amber-800 text-[11px] font-mono block mb-1">NEW / BELUM DI-FOLLOW-UP</span>
+          <span className="text-amber-800 text-[11px] font-mono block mb-1">
+            {bi('BARU / BELUM DI-FOLLOW-UP', 'NEW / UNCONTACTED')}
+          </span>
           <span className="font-heading font-bold text-2xl text-amber-600">{uncontactedLeads}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-blue-border/80 bg-blue-soft/30 shadow-xs">
-          <span className="text-blue text-[11px] font-mono block mb-1">FOLLOW-UP &amp; NEGOSIASI</span>
+          <span className="text-blue text-[11px] font-mono block mb-1">
+            {bi('FOLLOW-UP & NEGOSIASI', 'FOLLOW-UP & NEGOTIATION')}
+          </span>
           <span className="font-heading font-bold text-2xl text-blue">{inProgressLeads}</span>
         </div>
         <div className="bg-white p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/20 shadow-xs">
-          <span className="text-emerald-800 text-[11px] font-mono block mb-1">WON / KLIEN</span>
+          <span className="text-emerald-800 text-[11px] font-mono block mb-1">
+            {bi('WON / KLIEN', 'WON / CLIENTS')}
+          </span>
           <span className="font-heading font-bold text-2xl text-emerald-600">{wonLeads}</span>
         </div>
       </div>
@@ -2051,7 +2436,10 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Cari nama, email, nomor WhatsApp, perusahaan, layanan, atau halaman asal..."
+                placeholder={bi(
+                  'Cari nama, email, nomor WhatsApp, perusahaan, layanan, atau halaman asal...',
+                  'Search by name, email, WhatsApp number, company, service, or source page...'
+                )}
                 className="w-full pl-9 pr-3 py-2 rounded-lg border border-neutral-border text-xs text-navy focus:outline-none focus:border-blue"
               />
             </div>
@@ -2060,7 +2448,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 type="submit"
                 className="px-5 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
-                Cari Leads
+                {bi('Cari Leads', 'Search Leads')}
               </button>
               {hasActiveFilters && (
                 <button
@@ -2068,7 +2456,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   onClick={handleResetFilters}
                   className="px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
                 >
-                  Reset
+                  {bi('Reset', 'Reset')}
                 </button>
               )}
             </div>
@@ -2076,64 +2464,64 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
             <select
-              aria-label="Filter Status CRM"
+              aria-label={bi('Filter Status CRM', 'Filter CRM Status')}
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Status</option>
-              <optgroup label="Status Utama CRM">
+              <option value="Semua">{bi('Semua Status', 'All Statuses')}</option>
+              <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
                 {PRIMARY_CRM_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{translateStatus(s)}</option>
                 ))}
               </optgroup>
-              <optgroup label="Status Lanjutan / Demo">
+              <optgroup label={bi('Status Lanjutan / Demo', 'Extended / Demo Statuses')}>
                 {EXTENDED_CRM_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
+                  <option key={s} value={s}>{translateStatus(s)}</option>
                 ))}
               </optgroup>
             </select>
 
             <select
-              aria-label="Filter Sumber Lead"
+              aria-label={bi('Filter Sumber Lead', 'Filter Lead Source')}
               value={sourceFilter}
               onChange={(e) => setSourceFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Sumber</option>
+              <option value="Semua">{bi('Semua Sumber', 'All Sources')}</option>
               {mergedSourceOptions.map((src) => (
-                <option key={src} value={src}>{src}</option>
+                <option key={src} value={src}>{translateLeadOption(src, lang)}</option>
               ))}
             </select>
 
             <select
-              aria-label="Filter Layanan"
+              aria-label={bi('Filter Layanan', 'Filter Service')}
               value={serviceFilter}
               onChange={(e) => setServiceFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua Layanan</option>
+              <option value="Semua">{bi('Semua Layanan', 'All Services')}</option>
               {mergedServiceOptions.map((srv) => (
-                <option key={srv} value={srv}>{srv}</option>
+                <option key={srv} value={srv}>{translateLeadOption(srv, lang)}</option>
               ))}
             </select>
 
             <select
-              aria-label="Filter PIC Marketing"
+              aria-label={bi('Filter PIC Marketing', 'Filter Marketing PIC')}
               value={marketingFilter}
               onChange={(e) => setMarketingFilter(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
             >
-              <option value="Semua">Semua PIC</option>
+              <option value="Semua">{bi('Semua PIC', 'All PICs')}</option>
               {MARKETING_TEAM.map((m) => (
-                <option key={m} value={m}>{m}</option>
+                <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
               ))}
             </select>
 
             <input
               type="date"
-              aria-label="Filter Dari Tanggal"
-              title="Dari tanggal"
+              aria-label={bi('Filter Dari Tanggal', 'Filter From Date')}
+              title={bi('Dari tanggal', 'From date')}
               value={dateFrom}
               onChange={(e) => setDateFrom(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
@@ -2141,8 +2529,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
 
             <input
               type="date"
-              aria-label="Filter Sampai Tanggal"
-              title="Sampai tanggal"
+              aria-label={bi('Filter Sampai Tanggal', 'Filter To Date')}
+              title={bi('Sampai tanggal', 'To date')}
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
               className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
@@ -2178,22 +2566,36 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             {loading ? (
               <div className="p-8 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
                 <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                <span>Memuat data leads CRM...</span>
+                <span>{bi('Memuat data leads CRM...', 'Loading CRM leads...')}</span>
               </div>
             ) : visibleLeads.length === 0 ? (
               <div className="p-12 text-center space-y-3">
                 <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
                   <span className="material-symbols-outlined text-2xl">person_search</span>
                 </div>
-                <h4 className="font-semibold text-navy text-sm">Belum Ada Data Lead</h4>
+                <h4 className="font-semibold text-navy text-sm">
+                  {bi('Belum Ada Data Lead', 'No Lead Data Available')}
+                </h4>
                 <p className="text-neutral-muted text-xs max-w-sm mx-auto">
                   {preset === 'new'
-                    ? 'Tidak ada lead baru yang belum dihubungi saat ini.'
+                    ? bi(
+                        'Tidak ada lead baru yang belum dihubungi saat ini.',
+                        'There are currently no uncontacted new leads.'
+                      )
                     : preset === 'followup'
-                    ? 'Tidak ada lead yang menunggu follow-up saat ini.'
+                    ? bi(
+                        'Tidak ada lead yang menunggu follow-up saat ini.',
+                        'There are currently no leads awaiting follow-up.'
+                      )
                     : hasActiveFilters
-                    ? 'Tidak ada data lead yang cocok dengan filter pencarian Anda.'
-                    : 'Belum ada prospek lead yang terdaftar. Permintaan dari seluruh formulir website akan masuk ke sini secara otomatis.'}
+                    ? bi(
+                        'Tidak ada data lead yang cocok dengan filter pencarian Anda.',
+                        'No leads match your current search filters.'
+                      )
+                    : bi(
+                        'Belum ada prospek lead yang terdaftar. Permintaan dari seluruh formulir website akan masuk ke sini secara otomatis.',
+                        'No prospect leads registered yet. Inquiries from all website forms will appear here automatically.'
+                      )}
                 </p>
               </div>
             ) : (
@@ -2210,20 +2612,22 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               {lead.name}
                             </p>
                             <p className="text-xs text-slate-500 truncate">
-                              {lead.company || 'Personal'} · {lead.source}
+                              {lead.company || bi('Personal', 'Individual')} · {translateLeadOption(lead.source, lang)}
                             </p>
                           </div>
                           <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${getStatusBadgeClass(lead.status)}`}>
-                            {lead.status}
+                            {translateStatus(lead.status)}
                           </span>
                         </div>
 
                         <div className="text-xs text-slate-600 space-y-0.5">
                           <p className="font-medium text-[#171E24] truncate">
-                            {lead.serviceInterest || lead.interestSource || 'Konsultasi Digital'}
+                            {lead.serviceInterest
+                              ? translateLeadOption(lead.serviceInterest, lang)
+                              : lead.interestSource || bi('Konsultasi Digital', 'Digital Consultation')}
                           </p>
                           <p className="text-slate-500">
-                            PIC: {lead.assignedMarketing || 'Belum Ditugaskan'}
+                            PIC: {translateLeadOption(lead.assignedMarketing || 'Belum Ditugaskan', lang)}
                             {lead.referralCode ? ` · Ref: ${lead.referralCode}` : ''}
                             {lead.nextFollowUpDate ? ` · Follow-up: ${lead.nextFollowUpDate}` : ''}
                           </p>
@@ -2232,7 +2636,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         <div className="flex items-center gap-2 pt-1">
                           {waDigits && (
                             <a
-                              href={`https://wa.me/${waDigits}?text=${encodeURIComponent(buildDefaultWhatsAppTemplate(lead))}`}
+                              href={`https://wa.me/${waDigits}?text=${encodeURIComponent(buildDefaultWhatsAppTemplate(lead, lang))}`}
                               target="_blank"
                               rel="noopener noreferrer"
                               className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"
@@ -2245,14 +2649,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
                             className="min-h-[42px] inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold cursor-pointer"
                           >
-                            Edit
+                            {bi('Edit', 'Edit')}
                           </button>
                           <button
                             type="button"
                             onClick={() => onNavigate(`${basePath}/${lead.id}`)}
                             className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
                           >
-                            <span>Detail</span>
+                            <span>{bi('Detail', 'Details')}</span>
                           </button>
                         </div>
                       </div>
@@ -2265,13 +2669,13 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <table className="w-full text-left text-xs">
                     <thead className="bg-slate-50 border-b border-neutral-border text-neutral-muted font-mono uppercase text-[11px]">
                       <tr>
-                        <th className="px-4 py-3">Calon Pelanggan &amp; Bisnis</th>
-                        <th className="px-4 py-3">Layanan &amp; Kualifikasi</th>
-                        <th className="px-4 py-3">Kontak Privat</th>
-                        <th className="px-4 py-3">Sumber &amp; Tanggal</th>
-                        <th className="px-4 py-3">Status CRM</th>
-                        <th className="px-4 py-3">PIC &amp; Jadwal</th>
-                        <th className="px-4 py-3 text-right">Aksi</th>
+                        <th className="px-4 py-3">{bi('Calon Pelanggan & Bisnis', 'Prospect & Business')}</th>
+                        <th className="px-4 py-3">{bi('Layanan & Kualifikasi', 'Service & Qualification')}</th>
+                        <th className="px-4 py-3">{bi('Kontak Privat', 'Private Contact')}</th>
+                        <th className="px-4 py-3">{bi('Sumber & Tanggal', 'Source & Date')}</th>
+                        <th className="px-4 py-3">{bi('Status CRM', 'CRM Status')}</th>
+                        <th className="px-4 py-3">{bi('PIC & Jadwal', 'PIC & Schedule')}</th>
+                        <th className="px-4 py-3 text-right">{bi('Aksi', 'Actions')}</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-border">
@@ -2281,7 +2685,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             <div className="font-semibold text-navy text-sm">{lead.name}</div>
                             {lead.company && (
                               <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
-                                {lead.company}{lead.industry ? ` · ${lead.industry}` : ''}
+                                {lead.company}
+                                {lead.industry ? ` · ${translateLeadOption(lead.industry, lang)}` : ''}
                               </div>
                             )}
                             <span className="text-[10px] text-slate-400 font-mono">
@@ -2290,11 +2695,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           </td>
                           <td className="px-4 py-3">
                             <div className="font-semibold text-navy truncate max-w-[200px]">
-                              {lead.serviceInterest || lead.interestSource || '-'}
+                              {lead.serviceInterest
+                                ? translateLeadOption(lead.serviceInterest, lang)
+                                : lead.interestSource || '-'}
                             </div>
                             <div className="text-[11px] text-slate-500">
-                              {lead.requestType || 'Konsultasi'}
-                              {lead.budget ? ` · ${lead.budget}` : ''}
+                              {lead.requestType
+                                ? translateLeadOption(lead.requestType, lang)
+                                : bi('Konsultasi', 'Consultation')}
+                              {lead.budget ? ` · ${translateLeadOption(lead.budget, lang)}` : ''}
                             </div>
                           </td>
                           <td className="px-4 py-3">
@@ -2310,13 +2719,16 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             )}
                             {lead.followUpPreference && (
                               <span className="inline-block mt-0.5 text-slate-500 text-[10px]">
-                                Pref: {lead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi' ? 'Info Saja' : lead.followUpPreference}
+                                {bi('Pref:', 'Pref:')}{' '}
+                                {lead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi'
+                                  ? bi('Info Saja', 'Info Only')
+                                  : translateLeadOption(lead.followUpPreference, lang)}
                               </span>
                             )}
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <div className="font-semibold text-navy text-[11px]">
-                              {lead.source}
+                              {translateLeadOption(lead.source, lang)}
                             </div>
                             {(lead.sourcePage || lead.interestSource) && (
                               <div
@@ -2327,7 +2739,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               </div>
                             )}
                             <div className="font-mono tabular-nums text-[10px] text-slate-400 mt-0.5">
-                              {new Date(lead.createdAt).toLocaleDateString('id-ID', {
+                              {new Date(lead.createdAt).toLocaleDateString(locale, {
                                 day: 'numeric',
                                 month: 'short',
                                 year: 'numeric',
@@ -2336,12 +2748,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <span className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${getStatusBadgeClass(lead.status)}`}>
-                              {lead.status}
+                              {translateStatus(lead.status)}
                             </span>
                           </td>
                           <td className="px-4 py-3 whitespace-nowrap">
                             <div className="font-medium text-slate-700 text-[11px]">
-                              {lead.assignedMarketing || 'Belum Ditugaskan'}
+                              {translateLeadOption(lead.assignedMarketing || 'Belum Ditugaskan', lang)}
                             </div>
                             {lead.referralCode && (
                               <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-mono font-bold">
@@ -2360,17 +2772,17 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                                 type="button"
                                 onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold transition-colors cursor-pointer"
-                                title="Edit Informasi Lead"
+                                title={bi('Edit Informasi Lead', 'Edit Lead Information')}
                               >
                                 <span className="material-symbols-outlined text-sm">edit</span>
-                                <span>Edit</span>
+                                <span>{bi('Edit', 'Edit')}</span>
                               </button>
                               <button
                                 type="button"
                                 onClick={() => onNavigate(`${basePath}/${lead.id}`)}
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
                               >
-                                <span>Detail</span>
+                                <span>{bi('Detail', 'Details')}</span>
                                 <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                               </button>
                             </div>

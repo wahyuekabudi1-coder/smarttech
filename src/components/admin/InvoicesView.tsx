@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import type { Invoice, Project, Client } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface InvoicesViewProps {
   mode: 'list' | 'detail' | 'new' | 'edit';
@@ -16,6 +17,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { bi, translateStatus, formatCurrency, formatDate } = useLanguage();
   const [list, setList] = useState<Invoice[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
@@ -41,6 +43,18 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
   const [partialStageLabel, setPartialStageLabel] = useState('');
   const [partialNotes, setPartialNotes] = useState('');
   const [recordingPayment, setRecordingPayment] = useState(false);
+
+  const invoiceTypeLabel = (rawType: string | undefined) => {
+    const map: Record<string, [string, string]> = {
+      'DP (Down Payment)': ['Uang Muka (DP)', 'Down Payment (DP)'],
+      'Termin Berkala': ['Termin Berkala', 'Milestone Installment'],
+      'Pelunasan Akhir': ['Pelunasan Akhir', 'Final Settlement'],
+      'Maintenance Bulanan': ['Pemeliharaan Bulanan', 'Monthly Maintenance'],
+    };
+    if (!rawType) return '-';
+    const entry = map[rawType];
+    return entry ? bi(entry[0], entry[1]) : rawType;
+  };
 
   const fetchList = async () => {
     setLoading(true);
@@ -116,10 +130,13 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       const data = await res.json();
       if (data.success) {
         setSelected(data.data);
-        onToast('Status Diperbarui', 'Invoice telah ditandai lunas.');
+        onToast(
+          bi('Status Diperbarui', 'Status Updated'),
+          bi('Tagihan telah ditandai lunas.', 'Invoice has been marked as paid.')
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -128,7 +145,10 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
     if (!selected || recordingPayment) return;
     const numericAmount = Math.round(Number(partialAmount) || 0);
     if (numericAmount <= 0) {
-      onToast('Nominal Tidak Valid', 'Masukkan nominal pembayaran bersih lebih dari Rp 0.');
+      onToast(
+        bi('Nominal Tidak Valid', 'Invalid Amount'),
+        bi('Masukkan nominal pembayaran bersih lebih dari Rp 0.', 'Enter a net payment amount greater than IDR 0.')
+      );
       return;
     }
     setRecordingPayment(true);
@@ -149,12 +169,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         setPartialAmount('');
         setPartialStageLabel('');
         setPartialNotes('');
-        onToast('Pembayaran Dicatat', data.message || 'Pembayaran bertahap berhasil dicatat.');
+        onToast(
+          bi('Pembayaran Dicatat', 'Payment Recorded'),
+          data.message || bi('Pembayaran bertahap berhasil dicatat.', 'Staged payment has been recorded.')
+        );
       } else {
-        onToast('Gagal', data.error || 'Gagal mencatat pembayaran.');
+        onToast(bi('Gagal', 'Failed'), data.error || bi('Gagal mencatat pembayaran.', 'Failed to record payment.'));
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     } finally {
       setRecordingPayment(false);
     }
@@ -174,23 +197,28 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 
       const data = await res.json();
       if (data.success) {
-        onToast('Berhasil', mode === 'edit' ? 'Invoice diperbarui' : 'Invoice baru dibuat');
+        onToast(
+          bi('Berhasil', 'Success'),
+          mode === 'edit'
+            ? bi('Tagihan diperbarui', 'Invoice updated')
+            : bi('Tagihan baru dibuat', 'New invoice created')
+        );
         onNavigate('/admin/invoices');
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
   const handleDelete = async (invId: string) => {
-    if (!confirm('Hapus tagihan ini?')) return;
+    if (!confirm(bi('Hapus tagihan ini?', 'Delete this invoice?'))) return;
     try {
       const res = await adminFetch(`/api/admin/invoices/${invId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Invoice telah dihapus');
+        onToast(bi('Terhapus', 'Deleted'), bi('Tagihan telah dihapus', 'Invoice has been deleted'));
         if (mode === 'detail') {
           onNavigate('/admin/invoices');
         } else {
@@ -198,7 +226,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         }
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -216,20 +244,24 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       <div className="max-w-4xl mx-auto space-y-6">
         <div className="flex items-center justify-between">
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            {mode === 'new' ? 'Terbitkan Tagihan Baru' : `Edit Tagihan ${formData.title}`}
+            {mode === 'new'
+              ? bi('Terbitkan Tagihan Baru', 'Issue New Invoice')
+              : bi(`Edit Tagihan ${formData.title}`, `Edit Invoice ${formData.title}`)}
           </h2>
           <button
             onClick={() => onNavigate('/admin/invoices')}
             className="text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
           >
-            &larr; Batal &amp; Kembali
+            &larr; {bi('Batal & Kembali', 'Cancel & Back')}
           </button>
         </div>
 
         <form onSubmit={handleSaveForm} className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-5">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Pilih Klien *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Pilih Klien *', 'Select Client *')}
+              </label>
               <select
                 required
                 value={formData.clientId || ''}
@@ -243,7 +275,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="">-- Pilih Klien --</option>
+                <option value="">{bi('-- Pilih Klien --', '-- Select Client --')}</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>
                     {c.company} (PIC: {c.name})
@@ -252,7 +284,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Pilih Proyek Terkait</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Pilih Proyek Terkait', 'Select Related Project')}
+              </label>
               <select
                 value={formData.projectId || ''}
                 onChange={(e) => {
@@ -265,7 +299,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 }}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="">-- Pilih Proyek --</option>
+                <option value="">{bi('-- Pilih Proyek --', '-- Select Project --')}</option>
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>
                     {p.title}
@@ -277,34 +311,40 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Judul Tagihan / Termin *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Judul Tagihan / Termin *', 'Invoice / Installment Title *')}
+              </label>
               <input
                 type="text"
                 required
                 value={formData.title || ''}
                 onChange={(e) => setFormData({ ...formData, title: e.target.value })}
-                placeholder="e.g. DP Tahap 1 (50%) - Kickoff"
+                placeholder={bi('Contoh: DP Tahap 1 (50%) - Kickoff', 'e.g. Stage 1 Deposit (50%) - Kickoff')}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Tipe Tagihan</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Tipe Tagihan', 'Invoice Type')}
+              </label>
               <select
                 value={formData.type || 'Termin Berkala'}
                 onChange={(e) => setFormData({ ...formData, type: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="DP (Down Payment)">DP (Down Payment)</option>
-                <option value="Termin Berkala">Termin Berkala</option>
-                <option value="Pelunasan Akhir">Pelunasan Akhir</option>
-                <option value="Maintenance Bulanan">Maintenance Bulanan</option>
+                <option value="DP (Down Payment)">{invoiceTypeLabel('DP (Down Payment)')}</option>
+                <option value="Termin Berkala">{invoiceTypeLabel('Termin Berkala')}</option>
+                <option value="Pelunasan Akhir">{invoiceTypeLabel('Pelunasan Akhir')}</option>
+                <option value="Maintenance Bulanan">{invoiceTypeLabel('Maintenance Bulanan')}</option>
               </select>
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Jumlah Nominal (Rp) *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Jumlah Nominal (Rp) *', 'Amount (IDR) *')}
+              </label>
               <input
                 type="number"
                 required
@@ -314,7 +354,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Jatuh Tempo</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Jatuh Tempo', 'Due Date')}
+              </label>
               <input
                 type="date"
                 value={formData.dueDate || ''}
@@ -323,17 +365,19 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Status Pembayaran</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Status Pembayaran', 'Payment Status')}
+              </label>
               <select
                 value={formData.status || 'Menunggu Pembayaran'}
                 onChange={(e) => setFormData({ ...formData, status: e.target.value as any })}
                 className="w-full px-3 py-2 text-sm border border-slate-200 rounded-lg focus:border-blue outline-none"
               >
-                <option value="Menunggu Pembayaran">Menunggu Pembayaran</option>
-                <option value="Lunas">Lunas</option>
-                <option value="Terlambat">Terlambat</option>
-                <option value="Dibatalkan">Dibatalkan</option>
-                <option value="Refund">Refund</option>
+                <option value="Menunggu Pembayaran">{translateStatus('Menunggu Pembayaran')}</option>
+                <option value="Lunas">{translateStatus('Lunas')}</option>
+                <option value="Terlambat">{translateStatus('Terlambat')}</option>
+                <option value="Dibatalkan">{translateStatus('Dibatalkan')}</option>
+                <option value="Refund">{translateStatus('Refund')}</option>
               </select>
             </div>
           </div>
@@ -344,13 +388,13 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               onClick={() => onNavigate('/admin/invoices')}
               className="px-4 py-2 rounded-lg text-xs font-mono text-slate-500 hover:text-navy cursor-pointer"
             >
-              Batal
+              {bi('Batal', 'Cancel')}
             </button>
             <button
               type="submit"
               className="bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-6 py-2.5 rounded-lg shadow-xs cursor-pointer"
             >
-              Simpan Tagihan
+              {bi('Simpan Tagihan', 'Save Invoice')}
             </button>
           </div>
         </form>
@@ -377,11 +421,11 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     : 'bg-amber-50 text-amber-700 border border-amber-200'
                 }`}
               >
-                {selected.status}
+                {translateStatus(selected.status)}
               </span>
               {selected.referralCode && (
                 <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-indigo-50 text-indigo-700 border border-indigo-200">
-                  Referral: {selected.referralCode}
+                  {bi('Rujukan:', 'Referral:')} {selected.referralCode}
                 </span>
               )}
             </div>
@@ -389,7 +433,8 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               {selected.title}
             </h2>
             <span className="text-xs text-slate-500">
-              Klien: {selected.clientName} {selected.projectTitle && `• Proyek: ${selected.projectTitle}`}
+              {bi('Klien:', 'Client:')} {selected.clientName}{' '}
+              {selected.projectTitle && `• ${bi('Proyek:', 'Project:')} ${selected.projectTitle}`}
             </span>
           </div>
 
@@ -399,26 +444,26 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 onClick={handleMarkPaid}
                 className="px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs cursor-pointer"
               >
-                Tandai Lunas
+                {bi('Tandai Lunas', 'Mark as Paid')}
               </button>
             )}
             <button
               onClick={() => onNavigate(`/admin/invoices/${selected.id}/edit`)}
               className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs font-semibold text-navy hover:bg-slate-50 cursor-pointer"
             >
-              Edit
+              {bi('Ubah', 'Edit')}
             </button>
             <button
               onClick={() => handleDelete(selected.id)}
               className="px-3 py-2 rounded-lg bg-red-50 text-red-600 text-xs font-semibold hover:bg-red-100 cursor-pointer"
             >
-              Hapus
+              {bi('Hapus', 'Delete')}
             </button>
             <button
               onClick={() => onNavigate('/admin/invoices')}
               className="px-3 py-2 rounded-lg bg-slate-100 text-slate-700 text-xs font-semibold hover:bg-slate-200 cursor-pointer"
             >
-              &larr; Kembali
+              &larr; {bi('Kembali', 'Back')}
             </button>
           </div>
         </div>
@@ -427,23 +472,31 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
         <div className="bg-white p-6 sm:p-8 rounded-2xl border border-slate-200 shadow-xs space-y-6">
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs font-mono">
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Nominal Tagihan</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Nominal Tagihan', 'Invoice Amount')}
+              </span>
               <span className="text-navy font-extrabold text-lg block mt-0.5">
-                Rp {(selected.amount || 0).toLocaleString('id-ID')}
+                {formatCurrency(selected.amount || 0)}
               </span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Tipe Termin</span>
-              <span className="text-navy font-bold block mt-0.5">{selected.type}</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Tipe Termin', 'Installment Type')}
+              </span>
+              <span className="text-navy font-bold block mt-0.5">{invoiceTypeLabel(selected.type)}</span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Jatuh Tempo</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Jatuh Tempo', 'Due Date')}
+              </span>
               <span className="text-navy font-bold block mt-0.5">{selected.dueDate || '-'}</span>
             </div>
             <div className="p-3 bg-ice rounded-xl border border-slate-100">
-              <span className="text-slate-400 block uppercase text-[10px]">Metode Pembayaran</span>
+              <span className="text-slate-400 block uppercase text-[10px]">
+                {bi('Metode Pembayaran', 'Payment Method')}
+              </span>
               <span className="text-navy font-bold block mt-0.5">
-                {selected.paymentMethod || 'Transfer Bank Manual'}
+                {selected.paymentMethod || bi('Transfer Bank Manual', 'Manual Bank Transfer')}
               </span>
             </div>
           </div>
@@ -454,10 +507,15 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
               <div>
                 <span className="text-xs font-mono font-bold text-navy uppercase flex items-center gap-1.5">
                   <span className="material-symbols-outlined text-sm text-blue">account_balance</span>
-                  <span>Metode Tagihan Administratif (Transfer Bank Manual)</span>
+                  <span>
+                    {bi('Metode Tagihan Administratif (Transfer Bank Manual)', 'Administrative Billing Method (Manual Bank Transfer)')}
+                  </span>
                 </span>
                 <p className="text-xs text-slate-600 mt-1">
-                  Tagihan diterbitkan sebagai berkas invoice resmi. Pembayaran dilakukan klien melalui transfer ke rekening perusahaan dan diverifikasi manual oleh tim Finance/Admin.
+                  {bi(
+                    'Tagihan diterbitkan sebagai dokumen resmi. Pembayaran dilakukan klien melalui transfer ke rekening perusahaan dan diverifikasi secara manual oleh tim Keuangan/Admin.',
+                    'Invoices are issued as official billing documents. Clients pay via bank transfer to the company account and payments are verified manually by the Finance/Admin team.'
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-2">
@@ -467,7 +525,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold px-4 py-2 rounded-lg cursor-pointer shadow-xs flex items-center gap-1.5"
                   >
                     <span className="material-symbols-outlined text-sm">verified</span>
-                    <span>Tandai Lunas Manual</span>
+                    <span>{bi('Tandai Lunas Manual', 'Mark Paid Manually')}</span>
                   </button>
                 )}
               </div>
@@ -475,25 +533,37 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
 
             <div className="p-4 bg-white rounded-xl border border-slate-200 text-xs text-slate-700 space-y-2 font-mono">
               <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-                <span className="text-slate-400">Rekening Tujuan:</span>
+                <span className="text-slate-400">{bi('Rekening Tujuan:', 'Destination Account:')}</span>
                 <span className="text-navy font-bold">BCA 8820-192-888 a.n. PT SMART TECH REKAYASA DIGITAL</span>
               </div>
               <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-                <span className="text-slate-400">Total Pembayaran Bersih Diterima:</span>
+                <span className="text-slate-400">
+                  {bi('Total Pembayaran Bersih Diterima:', 'Total Net Payment Received:')}
+                </span>
                 <span className="text-emerald-700 font-bold">
-                  Rp {(selected.paidAmount ?? (selected.status === 'Lunas' ? selected.amount : 0)).toLocaleString('id-ID')} / Rp {(selected.amount || 0).toLocaleString('id-ID')}
+                  {formatCurrency(selected.paidAmount ?? (selected.status === 'Lunas' ? selected.amount : 0))} / {formatCurrency(selected.amount || 0)}
                 </span>
               </div>
               <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-                <span className="text-slate-400">Status Administrasi:</span>
+                <span className="text-slate-400">{bi('Status Administrasi:', 'Administrative Status:')}</span>
                 <span className="text-blue font-semibold">
-                  {selected.status === 'Lunas' ? 'Lunas (Verifikasi Manual Diterima)' : selected.status}
+                  {selected.status === 'Lunas'
+                    ? bi('Lunas (Verifikasi Manual Diterima)', 'Paid (Manually Verified)')
+                    : translateStatus(selected.status)}
                 </span>
               </div>
               {(selected.paidAt || selected.paymentDate) && (
                 <div className="flex flex-col sm:flex-row sm:justify-between gap-1">
-                  <span className="text-slate-400">Tanggal Pelunasan:</span>
-                  <span className="text-slate-700">{new Date(selected.paidAt || selected.paymentDate || '').toLocaleString('id-ID')}</span>
+                  <span className="text-slate-400">{bi('Tanggal Pelunasan:', 'Settlement Date:')}</span>
+                  <span className="text-slate-700">
+                    {formatDate(selected.paidAt || selected.paymentDate || '', {
+                      day: '2-digit',
+                      month: 'short',
+                      year: 'numeric',
+                      hour: '2-digit',
+                      minute: '2-digit',
+                    })}
+                  </span>
                 </div>
               )}
             </div>
@@ -504,11 +574,16 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                 className="p-4 bg-white rounded-xl border border-blue-200 space-y-3"
               >
                 <span className="text-xs font-semibold text-navy block">
-                  Catat Pembayaran Bertahap / Termin Diterima (Otomatis Hitung Komisi Referral)
+                  {bi(
+                    'Catat Pembayaran Bertahap / Termin Diterima (Otomatis Hitung Komisi Rujukan)',
+                    'Record Staged / Installment Payment Received (Auto-calculates Referral Commission)'
+                  )}
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Nominal Diterima (Rp) *</label>
+                    <label className="block font-semibold text-slate-600 mb-1">
+                      {bi('Nominal Diterima (Rp) *', 'Amount Received (IDR) *')}
+                    </label>
                     <input
                       type="number"
                       required
@@ -516,22 +591,26 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                       max={Math.max(1, (selected.amount || 0) - (selected.paidAmount || 0))}
                       value={partialAmount}
                       onChange={(e) => setPartialAmount(e.target.value)}
-                      placeholder="Contoh: 5000000"
+                      placeholder={bi('Contoh: 5000000', 'e.g. 5000000')}
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 font-mono text-navy"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Tahap Pembayaran</label>
+                    <label className="block font-semibold text-slate-600 mb-1">
+                      {bi('Tahap Pembayaran', 'Payment Stage')}
+                    </label>
                     <input
                       type="text"
                       value={partialStageLabel}
                       onChange={(e) => setPartialStageLabel(e.target.value)}
-                      placeholder="Misal: DP Tahap 1"
+                      placeholder={bi('Misal: DP Tahap 1', 'e.g. Stage 1 Deposit')}
                       className="w-full px-3 py-2 rounded-lg border border-slate-200 text-navy"
                     />
                   </div>
                   <div>
-                    <label className="block font-semibold text-slate-600 mb-1">Metode</label>
+                    <label className="block font-semibold text-slate-600 mb-1">
+                      {bi('Metode', 'Method')}
+                    </label>
                     <input
                       type="text"
                       value={partialMethod}
@@ -545,7 +624,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     type="text"
                     value={partialNotes}
                     onChange={(e) => setPartialNotes(e.target.value)}
-                    placeholder="Catatan referensi transfer (opsional)"
+                    placeholder={bi('Catatan referensi transfer (opsional)', 'Transfer reference note (optional)')}
                     className="flex-1 px-3 py-2 rounded-lg border border-slate-200 text-xs text-navy"
                   />
                   <button
@@ -553,7 +632,9 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                     disabled={recordingPayment}
                     className="px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] disabled:opacity-60 text-white text-xs font-semibold cursor-pointer shrink-0"
                   >
-                    {recordingPayment ? 'Menyimpan...' : 'Simpan Pembayaran Bertahap'}
+                    {recordingPayment
+                      ? bi('Menyimpan...', 'Saving...')
+                      : bi('Simpan Pembayaran Bertahap', 'Save Staged Payment')}
                   </button>
                 </div>
               </form>
@@ -570,10 +651,13 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h2 className="font-heading font-extrabold text-2xl text-navy">
-            Tagihan &amp; Pembayaran Termin
+            {bi('Tagihan & Pembayaran Termin', 'Invoices & Milestone Payments')}
           </h2>
           <p className="text-xs text-slate-500 mt-0.5">
-            Penerbitan invoice DP, termin milestone, pelunasan, dan pencatatan tagihan administratif manual.
+            {bi(
+              'Penerbitan tagihan uang muka, termin milestone, pelunasan, dan pencatatan pembayaran administratif manual.',
+              'Issuance of deposit invoices, milestone installments, final settlements, and manual administrative billing records.'
+            )}
           </p>
         </div>
         <button
@@ -581,7 +665,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white text-xs font-semibold px-4 py-2.5 rounded-xl shadow-xs cursor-pointer"
         >
           <span className="material-symbols-outlined text-base">add</span>
-          <span>Terbitkan Tagihan</span>
+          <span>{bi('Terbitkan Tagihan', 'Issue Invoice')}</span>
         </button>
       </div>
 
@@ -590,20 +674,20 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
           <table className="w-full text-left text-xs">
             <thead className="bg-ice border-b border-slate-200 text-slate-500 font-mono uppercase text-[10px]">
               <tr>
-                <th className="p-3.5">ID Tagihan</th>
-                <th className="p-3.5">Judul &amp; Klien</th>
-                <th className="p-3.5">Nominal</th>
-                <th className="p-3.5">Jatuh Tempo</th>
-                <th className="p-3.5">Status</th>
-                <th className="p-3.5">Metode Tagihan</th>
-                <th className="p-3.5 text-right">Aksi</th>
+                <th className="p-3.5">{bi('ID Tagihan', 'Invoice ID')}</th>
+                <th className="p-3.5">{bi('Judul & Klien', 'Title & Client')}</th>
+                <th className="p-3.5">{bi('Nominal', 'Amount')}</th>
+                <th className="p-3.5">{bi('Jatuh Tempo', 'Due Date')}</th>
+                <th className="p-3.5">{bi('Status', 'Status')}</th>
+                <th className="p-3.5">{bi('Metode Tagihan', 'Payment Method')}</th>
+                <th className="p-3.5 text-right">{bi('Aksi', 'Actions')}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {list.length === 0 ? (
                 <tr>
                   <td colSpan={7} className="p-8 text-center text-slate-400">
-                    Belum ada tagihan dibuat.
+                    {bi('Belum ada tagihan yang dibuat.', 'No invoices created yet.')}
                   </td>
                 </tr>
               ) : (
@@ -620,7 +704,7 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                       </span>
                     </td>
                     <td className="p-3.5 font-mono font-bold text-navy">
-                      Rp {(inv.amount || 0).toLocaleString('id-ID')}
+                      {formatCurrency(inv.amount || 0)}
                     </td>
                     <td className="p-3.5 font-mono text-slate-700">{inv.dueDate || '-'}</td>
                     <td className="p-3.5">
@@ -631,23 +715,23 @@ export const InvoicesView: React.FC<InvoicesViewProps> = ({
                             : 'bg-amber-50 text-amber-700 border border-amber-200'
                         }`}
                       >
-                        {inv.status}
+                        {translateStatus(inv.status)}
                       </span>
                     </td>
                     <td className="p-3.5 font-mono text-[11px] text-slate-600">
-                      {inv.paymentMethod || 'Transfer Bank Manual'}
+                      {inv.paymentMethod || bi('Transfer Bank Manual', 'Manual Bank Transfer')}
                     </td>
                     <td className="p-3.5 text-right whitespace-nowrap">
                       <button
                         onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
                         className="px-2.5 py-1.5 rounded-lg bg-ice hover:bg-blue hover:text-white border border-slate-200 text-xs font-semibold text-navy transition-colors cursor-pointer mr-1"
                       >
-                        Detail
+                        {bi('Detail', 'Details')}
                       </button>
                       <button
                         onClick={() => handleDelete(inv.id)}
                         className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer"
-                        title="Hapus"
+                        title={bi('Hapus', 'Delete')}
                       >
                         <span className="material-symbols-outlined text-base">delete</span>
                       </button>

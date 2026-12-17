@@ -1,12 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import type { CalendarEvent } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 
 interface CalendarViewProps {
   onToast: (title: string, msg: string) => void;
 }
 
 export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
+  const { bi } = useLanguage();
   const [events, setEvents] = useState<CalendarEvent[]>([]);
   const [loading, setLoading] = useState(true);
 
@@ -18,6 +20,18 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
   const [location, setLocation] = useState('Google Meet / Online');
   const [description, setDescription] = useState('');
   const [clientName, setClientName] = useState('');
+
+  const eventTypeLabel = (rawType: string) => {
+    const map: Record<string, [string, string]> = {
+      Konsultasi: ['Konsultasi', 'Consultation'],
+      'Meeting Teknis': ['Rapat Teknis', 'Technical Meeting'],
+      'Sprint Review': ['Tinjauan Sprint', 'Sprint Review'],
+      'Deadline Milestone': ['Tenggat Milestone', 'Milestone Deadline'],
+      Handover: ['Serah Terima', 'Handover'],
+    };
+    const entry = map[rawType];
+    return entry ? bi(entry[0], entry[1]) : rawType;
+  };
 
   const fetchEvents = async () => {
     setLoading(true);
@@ -56,30 +70,36 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Agenda Ditambahkan', 'Jadwal baru tersimpan di kalender.');
+        onToast(
+          bi('Agenda Ditambahkan', 'Event Added'),
+          bi('Jadwal baru tersimpan di kalender.', 'New schedule saved to the calendar.')
+        );
         setTitle('');
         setDescription('');
         setClientName('');
         fetchEvents();
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
   const handleDeleteEvent = async (eventId: string) => {
-    if (!confirm('Hapus agenda ini?')) return;
+    if (!confirm(bi('Hapus agenda ini?', 'Delete this event?'))) return;
     try {
       const res = await adminFetch(`/api/admin/calendar/${eventId}`, {
         method: 'DELETE',
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Terhapus', 'Agenda kalender telah dihapus.');
+        onToast(
+          bi('Terhapus', 'Deleted'),
+          bi('Agenda kalender telah dihapus.', 'Calendar event has been deleted.')
+        );
         fetchEvents();
       }
     } catch (err: any) {
-      onToast('Error', err.message);
+      onToast(bi('Terjadi Kesalahan', 'Error'), err.message);
     }
   };
 
@@ -95,10 +115,13 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
     <div className="max-w-6xl mx-auto space-y-6">
       <div>
         <h2 className="font-heading font-extrabold text-2xl text-navy">
-          Jadwal Pertemuan &amp; Milestones
+          {bi('Jadwal Pertemuan & Milestone', 'Meeting Schedule & Milestones')}
         </h2>
         <p className="text-xs text-slate-500 mt-0.5">
-          Agenda sesi discovery teknis, sprint review mingguan, dan target serah terima.
+          {bi(
+            'Agenda sesi eksplorasi teknis, tinjauan sprint mingguan, dan target serah terima.',
+            'Technical discovery sessions, weekly sprint reviews, and project handover milestones.'
+          )}
         </p>
       </div>
 
@@ -106,43 +129,52 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
         {/* Left: Add Event Form */}
         <div className="md:col-span-5 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-heading font-bold text-base text-navy">
-            Tambah Agenda Baru
+            {bi('Tambah Agenda Baru', 'Add New Event')}
           </h3>
           <form onSubmit={handleAddEvent} className="space-y-3">
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Judul Agenda *</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Judul Agenda *', 'Event Title *')}
+              </label>
               <input
                 type="text"
                 required
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="e.g. Sesi Konsultasi Teknis &amp; FSD Review"
+                placeholder={bi(
+                  'Contoh: Sesi Konsultasi Teknis & Tinjauan FSD',
+                  'e.g. Technical Consultation & FSD Review'
+                )}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               />
             </div>
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Tipe Agenda</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Tipe Agenda', 'Event Type')}
+                </label>
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value as any)}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none bg-white cursor-pointer"
                 >
-                  <option value="Konsultasi">Konsultasi</option>
-                  <option value="Meeting Teknis">Meeting Teknis</option>
-                  <option value="Sprint Review">Sprint Review</option>
-                  <option value="Deadline Milestone">Deadline Milestone</option>
-                  <option value="Handover">Handover</option>
+                  <option value="Konsultasi">{eventTypeLabel('Konsultasi')}</option>
+                  <option value="Meeting Teknis">{eventTypeLabel('Meeting Teknis')}</option>
+                  <option value="Sprint Review">{eventTypeLabel('Sprint Review')}</option>
+                  <option value="Deadline Milestone">{eventTypeLabel('Deadline Milestone')}</option>
+                  <option value="Handover">{eventTypeLabel('Handover')}</option>
                 </select>
               </div>
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Klien Terkait</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Klien Terkait', 'Related Client')}
+                </label>
                 <input
                   type="text"
                   value={clientName}
                   onChange={(e) => setClientName(e.target.value)}
-                  placeholder="e.g. PT Nusantara"
+                  placeholder={bi('Contoh: PT Nusantara', 'e.g. PT Nusantara')}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
                 />
               </div>
@@ -150,7 +182,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
 
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Tanggal</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Tanggal', 'Date')}
+                </label>
                 <input
                   type="date"
                   required
@@ -160,7 +194,9 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-navy mb-1">Waktu</label>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Waktu', 'Time')}
+                </label>
                 <input
                   type="text"
                   value={time}
@@ -172,23 +208,27 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Lokasi / Tautan</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Lokasi / Tautan', 'Location / Link')}
+              </label>
               <input
                 type="text"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
-                placeholder="Google Meet / Zoom / Kantor Klien"
+                placeholder={bi('Google Meet / Zoom / Kantor Klien', 'Google Meet / Zoom / Client Office')}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               />
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-navy mb-1">Keterangan Tambahan</label>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Keterangan Tambahan', 'Additional Notes')}
+              </label>
               <textarea
                 rows={2}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Catatan persiapan agenda..."
+                placeholder={bi('Catatan persiapan agenda...', 'Event preparation notes...')}
                 className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-blue"
               ></textarea>
             </div>
@@ -197,7 +237,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
               type="submit"
               className="w-full bg-blue hover:bg-blue-hover text-white text-xs font-semibold py-2.5 rounded-lg shadow-xs cursor-pointer"
             >
-              Simpan ke Kalender
+              {bi('Simpan ke Kalender', 'Save to Calendar')}
             </button>
           </form>
         </div>
@@ -205,24 +245,28 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
         {/* Right: Events List */}
         <div className="md:col-span-7 bg-white p-6 rounded-2xl border border-slate-200 shadow-xs space-y-4">
           <h3 className="font-heading font-bold text-base text-navy">
-            Daftar Agenda Terjadwal ({events.length})
+            {bi('Daftar Agenda Terjadwal', 'Scheduled Events')} ({events.length})
           </h3>
 
           <div className="divide-y divide-slate-100">
             {events.length === 0 ? (
-              <p className="text-xs text-slate-400 py-6 text-center">Belum ada agenda dijadwalkan.</p>
+              <p className="text-xs text-slate-400 py-6 text-center">
+                {bi('Belum ada agenda yang dijadwalkan.', 'No events scheduled yet.')}
+              </p>
             ) : (
               events.map((ev) => (
                 <div key={ev.id} className="py-3.5 flex items-start justify-between gap-4">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2">
                       <span className="px-2 py-0.5 rounded-full text-[10px] font-mono font-bold bg-blue-soft text-blue border border-blue-border">
-                        {ev.type}
+                        {eventTypeLabel(ev.type)}
                       </span>
                       <span className="font-heading font-bold text-sm text-navy">{ev.title}</span>
                     </div>
                     {ev.clientName && (
-                      <span className="text-xs text-slate-500 block">Klien: {ev.clientName}</span>
+                      <span className="text-xs text-slate-500 block">
+                        {bi('Klien:', 'Client:')} {ev.clientName}
+                      </span>
                     )}
                     <span className="font-mono text-xs text-slate-500 block">
                       📅 {ev.date} • ⏰ {ev.time} • 📍 {ev.location}
@@ -234,7 +278,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({ onToast }) => {
                   <button
                     onClick={() => handleDeleteEvent(ev.id)}
                     className="p-1.5 rounded-lg text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                    title="Hapus"
+                    title={bi('Hapus', 'Delete')}
                   >
                     <span className="material-symbols-outlined text-base">delete</span>
                   </button>

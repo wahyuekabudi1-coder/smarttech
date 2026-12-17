@@ -14,6 +14,14 @@ import {
 } from '../../data/pricingPackages';
 import { MOBILE_APPLICATION_FAQ } from '../../data/servicesCatalog';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import {
+  getLocalizedFaqs,
+  getLocalizedMobileNotes,
+  getLocalizedMobileOptionalServices,
+  getLocalizedMobileProcessSteps,
+  getLocalizedMobileThirdPartyCosts,
+  localizeMobilePackage,
+} from '../../data/bilingualCatalogs';
 
 export interface SelectedMobileAppPayload {
   packageId: MobileAppTierId | 'custom';
@@ -81,7 +89,30 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
     };
   }, []);
 
-  const visiblePackages = packages.filter((p) => p.isActive !== false);
+  const visiblePackages = packages
+    .filter((p) => p.isActive !== false)
+    .map((p) => localizeMobilePackage(p, currentLang));
+  const processSteps = isId
+    ? MOBILE_APP_PROCESS_STEPS
+    : getLocalizedMobileProcessSteps(currentLang);
+  const optionalServices = isId
+    ? MOBILE_APP_OPTIONAL_SERVICES
+    : getLocalizedMobileOptionalServices(currentLang);
+  const thirdPartyCosts = isId
+    ? getLocalizedMobileThirdPartyCosts('id')
+    : { ...MOBILE_APP_THIRD_PARTY_COSTS, ...getLocalizedMobileThirdPartyCosts('en') };
+  const notes = isId
+    ? {
+        platformNote: getLocalizedMobileNotes('id').platformNote,
+        optionalServicesNote: MOBILE_APP_OPTIONAL_SERVICES_NOTE,
+      }
+    : {
+        platformNote: MOBILE_APP_PLATFORM_NOTE,
+        optionalServicesNote: getLocalizedMobileNotes('en').optionalServicesNote,
+      };
+  const faqItems = isId
+    ? MOBILE_APPLICATION_FAQ
+    : getLocalizedFaqs('mobile-application', currentLang);
 
   const getActivePlatform = (pkg: MobileAppPackageConfig): MobilePlatformOption =>
     selectedPlatforms[pkg.id] || pkg.defaultPlatform;
@@ -177,9 +208,13 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
           {asPage && (
             <PageBreadcrumb
               items={[
-                { label: 'Home', href: '/' },
-                { label: 'Pricing', href: '/pricing/website-development' },
-                { label: 'Mobile Application Development Pricing' },
+                { label: isId ? 'Beranda' : 'Home', href: '/' },
+                { label: isId ? 'Harga' : 'Pricing', href: '/pricing/website-development' },
+                {
+                  label: isId
+                    ? 'Harga Pengembangan Aplikasi Mobile'
+                    : 'Mobile Application Development Pricing',
+                },
               ]}
               onNavigate={onNavigate}
               variant="dark"
@@ -199,7 +234,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                   }}
                   className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
-                  Website Development Pricing
+                  {isId ? 'Harga Pengembangan Website' : 'Website Development Pricing'}
                 </a>
                 <a
                   href="/pricing/mobile-application-development"
@@ -209,7 +244,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                   }}
                   className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold bg-white text-[#171E24] shadow-xs transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
-                  Mobile Application Development Pricing
+                  {isId ? 'Harga Pengembangan Aplikasi Mobile' : 'Mobile Application Development Pricing'}
                 </a>
                 <a
                   href="/pricing/digital-marketing"
@@ -219,7 +254,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                   }}
                   className="min-h-[44px] sm:min-h-[36px] px-3.5 py-2 rounded-lg text-xs font-semibold text-white/85 hover:text-white transition-colors cursor-pointer text-center inline-flex items-center justify-center"
                 >
-                  Digital Marketing Pricing
+                  {isId ? 'Harga Digital Marketing' : 'Digital Marketing Pricing'}
                 </a>
               </div>
             </div>
@@ -228,26 +263,42 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center">
             <div className="lg:col-span-7">
               <div className="flex items-center gap-2 text-xs font-mono text-[#00D2D3] font-semibold tracking-wider mb-3">
-                <span>Mobile Application Development Pricing</span>
+                <span>
+                  {isId
+                    ? 'Harga Pengembangan Aplikasi Mobile'
+                    : 'Mobile Application Development Pricing'}
+                </span>
                 <span aria-hidden="true" className="text-white/30">·</span>
                 <span className="text-white/80">Smart Tech Digital Indonesia</span>
               </div>
               <HeadingTag className="type-display text-white">
-                Mobile Application Development Pricing
+                {isId
+                  ? 'Harga Pengembangan Aplikasi Mobile'
+                  : 'Mobile Application Development Pricing'}
               </HeadingTag>
               <p className="font-heading font-semibold text-base sm:text-lg text-[#00D2D3] mt-2.5">
-                Professional Mobile Solutions for Growing Businesses and Enterprises.
+                {isId
+                  ? 'Solusi Aplikasi Mobile Profesional untuk Bisnis Berkembang & Enterprise.'
+                  : 'Professional Mobile Solutions for Growing Businesses and Enterprises.'}
               </p>
               <p className="text-sm sm:text-[15px] text-white/85 mt-3 leading-relaxed max-w-2xl">
-                Pengembangan aplikasi Android dan iOS custom berstandar korporasi lengkap dengan UI/UX profesional, arsitektur backend &amp; database, admin dashboard, pengujian QA, serta pendampingan publikasi store.
+                {isId
+                  ? 'Pengembangan aplikasi Android dan iOS custom berstandar korporasi lengkap dengan UI/UX profesional, arsitektur backend & database, admin dashboard, pengujian QA, serta pendampingan publikasi store.'
+                  : 'Corporate-grade custom Android and iOS application engineering complete with UI/UX design, backend & database architecture, admin dashboards, QA testing, and app store publication assistance.'}
               </p>
 
               <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-2 text-xs text-white/85 font-mono">
                 <span>Android · iOS · Cross-Platform</span>
                 <span aria-hidden="true" className="text-white/30">/</span>
-                <span>Backend &amp; Admin Dashboard Included</span>
+                <span>
+                  {isId
+                    ? 'Termasuk Backend & Admin Dashboard'
+                    : 'Backend & Admin Dashboard Included'}
+                </span>
                 <span aria-hidden="true" className="text-white/30">/</span>
-                <span>One-Time Project Investment</span>
+                <span>
+                  {isId ? 'Investasi Proyek Satu Kali' : 'One-Time Project Investment'}
+                </span>
               </div>
 
               {onNavigate && (
@@ -260,7 +311,11 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                     }}
                     className="inline-flex items-center gap-1.5 text-[#00D2D3] hover:underline"
                   >
-                    <span>Lihat Detail Layanan Mobile Application Development</span>
+                    <span>
+                      {isId
+                        ? 'Lihat Detail Layanan Pengembangan Aplikasi Mobile'
+                        : 'Explore Mobile Application Development Services'}
+                    </span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                   </a>
                   <a
@@ -271,7 +326,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                     }}
                     className="inline-flex items-center gap-1 text-white/85 hover:text-white hover:underline"
                   >
-                    <span>Lihat Demo Aplikasi Mobile</span>
+                    <span>{isId ? 'Lihat Demo Aplikasi Mobile' : 'View Mobile App Demos'}</span>
                   </a>
                 </div>
               )}
@@ -368,13 +423,17 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="text-center max-w-3xl mx-auto mb-10">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              4 Paket Pengembangan Aplikasi Mobile
+              {isId ? '4 Paket Pengembangan Aplikasi Mobile' : '4 Mobile Application Development Packages'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              Pilih Paket Sesuai Skala &amp; Platform Bisnis Anda
+              {isId
+                ? 'Pilih Paket Sesuai Skala & Platform Bisnis Anda'
+                : 'Choose a Package Aligned with Your Scale & Target Platform'}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-2 leading-relaxed">
-              Setiap kartu menampilkan harga default sesuai konfigurasi platform utama. Anda dapat memilih platform alternatif langsung pada kartu atau melalui tabel perbandingan platform di bawah.
+              {isId
+                ? 'Setiap kartu menampilkan harga default sesuai konfigurasi platform utama. Anda dapat memilih platform alternatif langsung pada kartu atau melalui tabel perbandingan platform di bawah.'
+                : 'Each card displays default pricing for its primary platform configuration. Switch platforms directly on any card or compare all options in the platform pricing table below.'}
             </p>
           </div>
 
@@ -458,15 +517,19 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                         {priceEntry.display}
                       </div>
                       <div className="text-[11px] font-mono text-slate-500 mt-1">
-                        Platform terpilih: <strong className="text-[#2F70F2]">{activePlatform}</strong>
-                        {' · '}One-Time Development
+                        {isId ? 'Platform terpilih:' : 'Selected platform:'}{' '}
+                        <strong className="text-[#2F70F2]">{activePlatform}</strong>
+                        {' · '}
+                        {isId ? 'Pengembangan Satu Kali' : 'One-Time Development'}
                       </div>
 
                       {/* Interactive Platform Selector synced with Comparison Table */}
                       <div
                         className="mt-3 grid grid-cols-3 gap-1 p-1 rounded-lg bg-[#F0F7FF] border border-slate-200/80"
                         role="group"
-                        aria-label={`Pilih platform untuk ${pkg.name}`}
+                        aria-label={
+                          isId ? `Pilih platform untuk ${pkg.name}` : `Select platform for ${pkg.name}`
+                        }
                       >
                         {PLATFORM_OPTIONS.map((plat) => {
                           const selected = activePlatform === plat;
@@ -543,19 +606,23 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               type="button"
               onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
               disabled={activeMobileIndex === 0}
-              aria-label="Paket sebelumnya"
+              aria-label={isId ? 'Paket sebelumnya' : 'Previous package'}
               className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
-            <div className="flex items-center gap-2" role="tablist" aria-label="Posisi paket mobile app">
+            <div
+              className="flex items-center gap-2"
+              role="tablist"
+              aria-label={isId ? 'Posisi paket aplikasi mobile' : 'Mobile app package indicator'}
+            >
               {visiblePackages.map((pkg, idx) => (
                 <button
                   key={pkg.id}
                   type="button"
                   role="tab"
                   aria-selected={activeMobileIndex === idx}
-                  aria-label={`Lihat paket ${pkg.name}`}
+                  aria-label={isId ? `Lihat paket ${pkg.name}` : `View ${pkg.name} package`}
                   onClick={() => scrollToMobileCard(idx)}
                   className={`h-2 rounded-full transition-all duration-200 cursor-pointer ${
                     activeMobileIndex === idx ? 'w-7 bg-[#2F70F2]' : 'w-2 bg-slate-300'
@@ -567,7 +634,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               type="button"
               onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
               disabled={activeMobileIndex === visiblePackages.length - 1}
-              aria-label="Paket berikutnya"
+              aria-label={isId ? 'Paket berikutnya' : 'Next package'}
               className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" aria-hidden="true" />
@@ -583,13 +650,15 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mb-7">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              Perbandingan Harga Berdasarkan Platform
+              {isId ? 'Perbandingan Harga Berdasarkan Platform' : 'Platform Pricing Comparison'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              Mobile Application Platform Pricing
+              {isId
+                ? 'Perbandingan Harga Platform Aplikasi Mobile'
+                : 'Mobile Application Platform Pricing'}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-2 leading-relaxed">
-              {MOBILE_APP_PLATFORM_NOTE}
+              {notes.platformNote}
             </p>
           </div>
 
@@ -598,7 +667,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               <table className="w-full text-left border-collapse min-w-[640px]">
                 <thead>
                   <tr className="bg-[#171E24] text-white text-xs font-mono">
-                    <th className="py-4 px-5 font-semibold">Package</th>
+                    <th className="py-4 px-5 font-semibold">{isId ? 'Paket' : 'Package'}</th>
                     <th className="py-4 px-5 font-semibold text-right">Android</th>
                     <th className="py-4 px-5 font-semibold text-right">iOS</th>
                     <th className="py-4 px-5 font-semibold text-right">Android + iOS</th>
@@ -617,12 +686,12 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                             <span>{pkg.shortName}</span>
                             {pkg.isPopular && (
                               <span className="text-[10px] font-mono font-bold text-[#2F70F2]">
-                                · MOST POPULAR
+                                {isId ? '· PALING POPULER' : '· MOST POPULAR'}
                               </span>
                             )}
                           </div>
                           <div className="text-[11px] text-slate-500 mt-0.5 font-mono">
-                            Default kartu: {pkg.defaultPlatform}
+                            {isId ? 'Default kartu:' : 'Card default:'} {pkg.defaultPlatform}
                           </div>
                         </td>
                         {PLATFORM_OPTIONS.map((plat) => {
@@ -636,7 +705,11 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                                   handleSelectPlatformForPackage(pkg.id, plat);
                                   emitSelection(pkg, plat);
                                 }}
-                                title={`Konsultasi ${pkg.name} (${plat} — ${entry.display})`}
+                                title={
+                                  isId
+                                    ? `Konsultasi ${pkg.name} (${plat} — ${entry.display})`
+                                    : `Consult on ${pkg.name} (${plat} — ${entry.display})`
+                                }
                                 className={`inline-flex flex-col items-end px-3 py-1.5 rounded-lg border transition-colors cursor-pointer font-mono tabular-nums ${
                                   isSelected
                                     ? 'bg-[#2F70F2] text-white border-[#2F70F2]'
@@ -651,7 +724,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                                     isSelected ? 'text-white/85' : 'text-slate-500'
                                   }`}
                                 >
-                                  Pilih &amp; Konsultasi
+                                  {isId ? 'Pilih & Konsultasi' : 'Select & Consult'}
                                 </span>
                               </button>
                             </td>
@@ -666,7 +739,9 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
           </div>
 
           <p className="text-xs text-slate-500 mt-4 leading-relaxed">
-            Klik salah satu harga platform pada tabel di atas untuk langsung mengisi formulir konsultasi dengan paket, platform, dan harga yang sesuai.
+            {isId
+              ? 'Klik salah satu harga platform pada tabel di atas untuk langsung mengisi formulir konsultasi dengan paket, platform, dan harga yang sesuai.'
+              : 'Click any platform price in the table above to prefill the consultation form with the corresponding package, platform, and estimate.'}
           </p>
         </div>
       </section>
@@ -678,18 +753,22 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
           <div className="max-w-3xl mb-10">
             <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-              Metodologi Pengembangan Terstruktur
+              {isId ? 'Metodologi Pengembangan Terstruktur' : 'Structured Engineering Methodology'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              Our Mobile Application Development Process
+              {isId
+                ? 'Proses Pengembangan Aplikasi Mobile Kami'
+                : 'Our Mobile Application Development Process'}
             </h2>
             <p className="text-slate-600 text-xs sm:text-sm mt-2 leading-relaxed">
-              Tujuh tahapan pengembangan terukur mulai dari analisis kebutuhan hingga publikasi resmi dan dukungan pasca-peluncuran.
+              {isId
+                ? 'Tujuh tahapan pengembangan terukur mulai dari analisis kebutuhan hingga publikasi resmi dan dukungan pasca-peluncuran.'
+                : 'Seven structured delivery phases from discovery and requirement analysis to official app store launch and post-launch support.'}
             </p>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-            {MOBILE_APP_PROCESS_STEPS.map((step) => (
+            {processSteps.map((step) => (
               <div
                 key={step.number}
                 className="bg-white rounded-2xl border border-slate-200 p-5 flex flex-col justify-between gap-4"
@@ -729,13 +808,15 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
             <div className="lg:col-span-7 flex flex-col justify-between">
               <div>
                 <p className="font-mono text-xs text-[#2F70F2] font-semibold tracking-wider mb-1.5">
-                  Layanan Opsional &amp; Dukungan Lanjutan
+                  {isId ? 'Layanan Opsional & Dukungan Lanjutan' : 'Optional Add-Ons & Ongoing Support'}
                 </p>
                 <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-                  Optional Services &amp; Additional Support
+                  {isId
+                    ? 'Layanan Opsional & Dukungan Tambahan'
+                    : 'Optional Services & Additional Support'}
                 </h2>
                 <p className="text-slate-600 text-xs sm:text-sm mt-2 leading-relaxed">
-                  {MOBILE_APP_OPTIONAL_SERVICES_NOTE}
+                  {notes.optionalServicesNote}
                 </p>
 
                 <div className="mt-6 rounded-2xl border border-slate-200 overflow-hidden bg-white">
@@ -743,12 +824,16 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                     <table className="w-full text-left border-collapse">
                       <thead>
                         <tr className="bg-[#F0F7FF] border-b border-slate-200 text-xs font-mono text-[#171E24]">
-                          <th className="py-3.5 px-4 font-semibold">Layanan</th>
-                          <th className="py-3.5 px-4 font-semibold text-right">Harga</th>
+                          <th className="py-3.5 px-4 font-semibold">
+                            {isId ? 'Layanan' : 'Service'}
+                          </th>
+                          <th className="py-3.5 px-4 font-semibold text-right">
+                            {isId ? 'Harga' : 'Price'}
+                          </th>
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-slate-200 text-xs sm:text-sm">
-                        {MOBILE_APP_OPTIONAL_SERVICES.map((srv) => (
+                        {optionalServices.map((srv) => (
                           <tr key={srv.name} className="hover:bg-slate-50/70">
                             <td className="py-3.5 px-4">
                               <div className="font-semibold text-[#171E24]">{srv.name}</div>
@@ -770,21 +855,23 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
             <div className="lg:col-span-5 bg-[#171E24] text-white rounded-2xl p-6 sm:p-7 flex flex-col justify-between space-y-6">
               <div>
                 <div className="font-mono text-[11px] text-[#00D2D3] font-semibold tracking-wider mb-2">
-                  Transparansi Biaya Pihak Ketiga
+                  {isId ? 'Transparansi Biaya Pihak Ketiga' : 'Third-Party Cost Transparency'}
                 </div>
                 <h3 className="font-heading font-bold text-xl text-white leading-snug">
-                  {MOBILE_APP_THIRD_PARTY_COSTS.title}
+                  {thirdPartyCosts.title}
                 </h3>
                 <p className="text-xs text-slate-300 mt-2.5 leading-relaxed">
-                  {MOBILE_APP_THIRD_PARTY_COSTS.ownershipNotice}
+                  {thirdPartyCosts.ownershipNotice}
                 </p>
 
                 <div className="mt-5 pt-4 border-t border-white/10">
                   <div className="text-[11px] font-semibold text-slate-200 mb-2.5">
-                    Harga pengembangan aplikasi tidak termasuk:
+                    {isId
+                      ? 'Harga pengembangan aplikasi tidak termasuk:'
+                      : 'Application development fees exclude:'}
                   </div>
                   <ul className="space-y-2">
-                    {MOBILE_APP_THIRD_PARTY_COSTS.excludedItems.map((item) => (
+                    {thirdPartyCosts.excludedItems.map((item) => (
                       <li key={item} className="flex items-start gap-2 text-xs text-slate-300 leading-snug">
                         <span
                           className="material-symbols-outlined text-[#00D2D3] text-[15px] mt-0.5 shrink-0"
@@ -804,19 +891,27 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                 onClick={() =>
                   onSelectPackage({
                     packageId: 'custom',
-                    packageName: 'Konsultasi Mobile Application Development',
+                    packageName: isId
+                      ? 'Konsultasi Pengembangan Aplikasi Mobile'
+                      : 'Mobile Application Development Consultation',
                     selectedPlatform: 'Android + iOS',
-                    priceDisplay: 'Mulai Rp25.000.000',
+                    priceDisplay: isId ? 'Mulai Rp25.000.000' : 'From Rp25,000,000',
                     startingPrice: 25000000,
                     budgetOption: 'Rp20–50 juta',
                     requestType: 'Konsultasi Proyek',
                     isEnterprise: false,
-                    ctaLabel: 'Discuss Your Application Project',
+                    ctaLabel: isId
+                      ? 'Diskusikan Proyek Aplikasi Anda'
+                      : 'Discuss Your Application Project',
                   })
                 }
                 className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
               >
-                <span>Discuss Your Application Project</span>
+                <span>
+                  {isId
+                    ? 'Diskusikan Proyek Aplikasi Anda'
+                    : 'Discuss Your Application Project'}
+                </span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
@@ -834,12 +929,14 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               {isId ? 'Pertanyaan Umum Aplikasi Mobile' : 'Mobile Application FAQ'}
             </p>
             <h2 className="font-heading font-bold text-2xl sm:text-3xl text-[#171E24] tracking-tight">
-              FAQ Mobile Application Development
+              {isId
+                ? 'FAQ Pengembangan Aplikasi Mobile'
+                : 'Mobile Application Development FAQ'}
             </h2>
           </div>
 
           <div className="space-y-3 max-w-4xl">
-            {MOBILE_APPLICATION_FAQ.map((faq, idx) => {
+            {faqItems.map((faq, idx) => {
               const isOpen = openFaqIndex === idx;
               return (
                 <div

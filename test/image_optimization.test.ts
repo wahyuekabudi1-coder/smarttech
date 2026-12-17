@@ -127,6 +127,8 @@ async function runTests() {
     'public/favicon-48x48.png',
     'public/favicon.svg',
     'public/apple-touch-icon.png',
+    'public/android-chrome-192x192.png',
+    'public/android-chrome-512x512.png',
     'public/icon-192.png',
     'public/icon-512.png',
     'public/site.webmanifest',
@@ -138,21 +140,26 @@ async function runTests() {
 
   const svgFavicon = readText('public/favicon.svg');
   assert.ok(
-    svgFavicon.includes('#071B3A') && svgFavicon.includes('#2F70F2'),
-    'public/favicon.svg must use #071B3A Deep Navy background and original #2F70F2 blue symbol'
+    svgFavicon.includes('#172554') &&
+      svgFavicon.includes('#FFFFFF') &&
+      !svgFavicon.includes('radialGradient') &&
+      !svgFavicon.includes('linearGradient') &&
+      (svgFavicon.match(/<path\b/g) || []).length === 3,
+    'public/favicon.svg must use solid #172554 Deep Navy official 3-bar symbol on #FFFFFF without gradients'
   );
   const indexHtml = readText('index.html');
   for (const iconRef of [
-    'href="/favicon.ico"',
-    'href="/favicon.svg"',
-    'href="/favicon-48x48.png"',
-    'href="/favicon-32x32.png"',
-    'href="/favicon-16x16.png"',
-    'href="/apple-touch-icon.png"',
-    'href="/site.webmanifest"',
-    'content="#071B3A"',
+    'href="/favicon.ico?v=2026"',
+    'href="/favicon.svg?v=2026"',
+    'href="/favicon-48x48.png?v=2026"',
+    'href="/favicon-32x32.png?v=2026"',
+    'href="/favicon-16x16.png?v=2026"',
+    'href="/android-chrome-192x192.png?v=2026"',
+    'href="/apple-touch-icon.png?v=2026"',
+    'href="/site.webmanifest?v=2026"',
+    'content="#172554"',
   ]) {
-    assert.ok(indexHtml.includes(iconRef), `index.html missing Midnight Blue favicon tag: ${iconRef}`);
+    assert.ok(indexHtml.includes(iconRef), `index.html missing official SmartTech favicon tag: ${iconRef}`);
   }
 
   const manifestEntries = Object.entries(LOCAL_OPTIMIZED_IMAGE_MANIFEST);
@@ -200,10 +207,15 @@ async function runTests() {
 
     for (const [iconPath, expectedMime] of [
       ['/favicon.ico', 'image/'],
-      ['/favicon.svg', 'image/svg+xml'],
-      ['/favicon-48x48.png', 'image/png'],
-      ['/apple-touch-icon.png', 'image/png'],
-      ['/site.webmanifest', 'application/manifest+json'],
+      ['/favicon.ico?v=2026', 'image/'],
+      ['/favicon.svg?v=2026', 'image/svg+xml'],
+      ['/favicon-16x16.png?v=2026', 'image/png'],
+      ['/favicon-32x32.png?v=2026', 'image/png'],
+      ['/favicon-48x48.png?v=2026', 'image/png'],
+      ['/apple-touch-icon.png?v=2026', 'image/png'],
+      ['/android-chrome-192x192.png?v=2026', 'image/png'],
+      ['/android-chrome-512x512.png?v=2026', 'image/png'],
+      ['/site.webmanifest?v=2026', 'application/manifest+json'],
     ] as const) {
       const iconRes = await fetch(`${baseUrl}${iconPath}`);
       assert.equal(iconRes.status, 200, `${iconPath} must return HTTP 200`);

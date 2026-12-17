@@ -7,29 +7,53 @@ interface ProcessStepsSectionProps {
 
 export const ProcessStepsSection: React.FC<ProcessStepsSectionProps> = ({ currentLang }) => {
   const t = translations[currentLang];
+  const isId = currentLang === 'id';
 
-  const steps = [
-    {
-      step: '01',
-      title: 'Discovery & Requirement Analysis',
-      desc: 'Bedah ide, pemetaan arsitektur database, dan penyusunan Functional Specification Document (FSD) jelas tanpa spekulasi.',
-    },
-    {
-      step: '02',
-      title: 'Interactive Prototype & UI/UX',
-      desc: 'Visualisasi desain Figma interaktif beresolusi tinggi sebelum penulisan baris kode pertama dimulai.',
-    },
-    {
-      step: '03',
-      title: 'Agile Sprint & Weekly Demo',
-      desc: 'Pengerjaan kode modular bertahap dengan demo fungsional mingguan dan akses staging server langsung.',
-    },
-    {
-      step: '04',
-      title: 'Handover, Kode Sumber & Garansi',
-      desc: 'Serah terima repositori Git penuh, dokumentasi API, deploy cloud domain produksi, dan masa garansi bug aktif.',
-    },
-  ];
+  const steps = isId
+    ? [
+        {
+          step: '01',
+          title: 'Analisis Kebutuhan & Discovery',
+          desc: 'Bedah ide bisnis, pemetaan arsitektur database, dan penyusunan Functional Specification Document (FSD) yang jelas tanpa asumsi.',
+        },
+        {
+          step: '02',
+          title: 'Prototipe Interaktif & UI/UX',
+          desc: 'Visualisasi desain Figma interaktif beresolusi tinggi sebelum penulisan baris kode pertama dimulai.',
+        },
+        {
+          step: '03',
+          title: 'Agile Sprint & Demo Mingguan',
+          desc: 'Pengerjaan kode modular bertahap dengan demo fungsional mingguan dan akses langsung ke server staging.',
+        },
+        {
+          step: '04',
+          title: 'Serah Terima, Kode Sumber & Garansi',
+          desc: 'Serah terima repositori Git penuh, dokumentasi API, deployment domain produksi, serta masa garansi teknis aktif.',
+        },
+      ]
+    : [
+        {
+          step: '01',
+          title: 'Discovery & Requirement Analysis',
+          desc: 'Deep business analysis, database architecture mapping, and a clear Functional Specification Document (FSD) with zero guesswork.',
+        },
+        {
+          step: '02',
+          title: 'Interactive Prototype & UI/UX',
+          desc: 'High-fidelity interactive Figma prototypes reviewed and approved before a single line of production code is written.',
+        },
+        {
+          step: '03',
+          title: 'Agile Sprint & Weekly Demo',
+          desc: 'Modular iterative engineering with weekly functional demos and direct client access to the staging environment.',
+        },
+        {
+          step: '04',
+          title: 'Handover, Source Code & Warranty',
+          desc: 'Full Git repository handover, API documentation, production cloud deployment, and active bug-fix warranty coverage.',
+        },
+      ];
 
   return (
     <section id="proses" className="py-20 bg-white border-t border-neutral-border">

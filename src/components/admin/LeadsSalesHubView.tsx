@@ -5,6 +5,7 @@ import { DemoLeadsView } from './DemoLeadsView';
 import { ProposalsView } from './ProposalsView';
 import { ConsultationsView } from './ConsultationsView';
 import { ClientsView } from './ClientsView';
+import { useLanguage } from '../../i18n';
 
 export type LeadsSalesTab =
   | 'all-leads'
@@ -27,16 +28,17 @@ interface LeadsSalesHubViewProps {
 const TABS: Array<{
   id: LeadsSalesTab;
   label: string;
+  labelId: string;
   path: string;
 }> = [
-  { id: 'all-leads', label: 'All Leads', path: '/admin/leads' },
-  { id: 'new-leads', label: 'New Leads', path: '/admin/leads?filter=new' },
-  { id: 'followup', label: 'Follow-up', path: '/admin/leads?filter=followup' },
-  { id: 'demo-requests', label: 'Demo Requests', path: '/admin/demo-approvals' },
-  { id: 'proposals', label: 'Proposals', path: '/admin/proposals' },
-  { id: 'pipeline', label: 'Sales Pipeline', path: '/admin/demo-leads' },
-  { id: 'consultations', label: 'Consultations', path: '/admin/consultations' },
-  { id: 'clients', label: 'Clients', path: '/admin/clients' },
+  { id: 'all-leads', label: 'All Leads', labelId: 'Semua Prospek', path: '/admin/leads' },
+  { id: 'new-leads', label: 'New Leads', labelId: 'Prospek Baru', path: '/admin/leads?filter=new' },
+  { id: 'followup', label: 'Follow-up', labelId: 'Tindak Lanjut', path: '/admin/leads?filter=followup' },
+  { id: 'demo-requests', label: 'Demo Requests', labelId: 'Pengajuan Demo', path: '/admin/demo-approvals' },
+  { id: 'proposals', label: 'Proposals', labelId: 'Proposal', path: '/admin/proposals' },
+  { id: 'pipeline', label: 'Sales Pipeline', labelId: 'Pipeline Penjualan', path: '/admin/demo-leads' },
+  { id: 'consultations', label: 'Consultations', labelId: 'Konsultasi', path: '/admin/consultations' },
+  { id: 'clients', label: 'Clients', labelId: 'Klien', path: '/admin/clients' },
 ];
 
 export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
@@ -46,22 +48,27 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
   onToast,
   onStatusChanged,
 }) => {
+  const { bi } = useLanguage();
+
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Unified Leads & Sales Header + Single-Line Scrollable Tab Bar */}
       <div className="space-y-3">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            Leads &amp; Sales
+            {bi('Prospek & Penjualan', 'Leads & Sales')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-            Kelola calon pelanggan, persetujuan demo 168 jam, proposal penawaran, pipeline penjualan, hingga konversi klien dalam satu tempat.
+            {bi(
+              'Kelola calon pelanggan, persetujuan demo 168 jam, proposal penawaran, pipeline penjualan, hingga konversi klien dalam satu tempat.',
+              'Manage prospects, 168-hour demo approvals, proposals, sales pipeline, and client conversions in one place.'
+            )}
           </p>
         </div>
 
         <div
           role="tablist"
-          aria-label="Submenu Leads & Sales"
+          aria-label={bi('Submenu Prospek & Penjualan', 'Leads & Sales Submenu')}
           className="flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto no-scrollbar"
         >
           {TABS.map((tab) => {
@@ -80,7 +87,7 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
                     : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
                 }`}
               >
-                <span>{tab.label}</span>
+                <span>{bi(tab.labelId, tab.label)}</span>
                 {showCount && (
                   <span
                     className={`font-mono tabular-nums text-[11px] font-bold ${
@@ -110,7 +117,11 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
         <DemoApprovalRequestsView
           onNavigate={onNavigate}
           showToast={(msg, type = 'success') =>
-            onToast(type === 'error' ? 'Perhatian' : 'Berhasil', msg, type)
+            onToast(
+              type === 'error' ? bi('Perhatian', 'Attention') : bi('Berhasil', 'Success'),
+              msg,
+              type
+            )
           }
           onStatusChanged={onStatusChanged}
         />
@@ -122,7 +133,11 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
         <DemoLeadsView
           onNavigate={onNavigate}
           showToast={(msg, type = 'success') =>
-            onToast(type === 'error' ? 'Perhatian' : 'Berhasil', msg, type)
+            onToast(
+              type === 'error' ? bi('Perhatian', 'Attention') : bi('Berhasil', 'Success'),
+              msg,
+              type
+            )
           }
         />
       )}

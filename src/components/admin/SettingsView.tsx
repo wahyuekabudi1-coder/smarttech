@@ -11,6 +11,7 @@ import { formatPackagePrice } from '../../data/pricingPackages';
 import type { ServiceCatalogItem, ServiceLineCategory } from '../../data/servicesCatalog';
 import { adminFetch } from '../../lib/adminAuthClient';
 import type { AdminUserInfo } from '../../lib/adminAuthClient';
+import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 import { MediaManagerPanel, type AdminMediaStorageStatus } from './MediaManagerPanel';
 
@@ -45,6 +46,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onNavigate,
   onToast,
 }) => {
+  const { lang, bi, translateRole } = useLanguage();
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     sectionMode === 'public-content' ? 'pricing' : 'company'
   );
@@ -124,16 +126,22 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (!file) return;
     const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      const msg = 'Format logo tidak didukung. Gunakan file PNG, JPG, atau WebP.';
+      const msg = bi(
+        'Format logo tidak didukung. Gunakan file PNG, JPG, atau WebP.',
+        'Unsupported logo format. Please use a PNG, JPG, or WebP file.'
+      );
       setLogoUploadError(msg);
-      onToast('Format Tidak Didukung', msg, 'error');
+      onToast(bi('Format Tidak Didukung', 'Unsupported Format'), msg, 'error');
       e.target.value = '';
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      const msg = 'Ukuran file logo melebihi batas maksimal 2 MB.';
+      const msg = bi(
+        'Ukuran file logo melebihi batas maksimal 2 MB.',
+        'Logo file size exceeds the 2 MB maximum limit.'
+      );
       setLogoUploadError(msg);
-      onToast('Ukuran File Terlalu Besar', msg, 'error');
+      onToast(bi('Ukuran File Terlalu Besar', 'File Too Large'), msg, 'error');
       e.target.value = '';
       return;
     }
@@ -153,9 +161,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     if (mediaStorageStatus && !mediaStorageStatus.writable) {
       const msg =
         mediaStorageStatus.message ||
-        'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif dan aman.';
+        bi(
+          'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif dan aman.',
+          'Supabase Storage is not configured in the Vercel serverless environment. The default logo remains active and safe.'
+        );
       setLogoUploadError(msg);
-      onToast('Supabase Storage Belum Dikonfigurasi', msg, 'info');
+      onToast(
+        bi('Supabase Storage Belum Dikonfigurasi', 'Supabase Storage Not Configured'),
+        msg,
+        'info'
+      );
       return;
     }
     setIsUploadingLogo(true);
@@ -194,11 +209,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         const providerLabel =
           resData.storageProvider === 'supabase-storage'
             ? 'Supabase Storage'
-            : 'Mode Lokal Development';
+            : bi('Mode Lokal Development', 'Local Development Mode');
         setLogoUploadSuccess(
-          `Logo berhasil diunggah ke ${providerLabel} dalam format WebP${
-            origKB && savedKB ? ` (${origKB} KB → ${savedKB} KB)` : ''
-          }.`
+          bi(
+            `Logo berhasil diunggah ke ${providerLabel} dalam format WebP${
+              origKB && savedKB ? ` (${origKB} KB → ${savedKB} KB)` : ''
+            }.`,
+            `Logo uploaded successfully to ${providerLabel} in WebP format${
+              origKB && savedKB ? ` (${origKB} KB → ${savedKB} KB)` : ''
+            }.`
+          )
         );
         onLogoUpdated?.(nextVersion, nextUrl);
         await refreshMediaLibrary();
@@ -210,7 +230,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       ) {
         const errMsg =
           resData.error ||
-          'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif.';
+          bi(
+            'Supabase Storage belum dikonfigurasi pada environment serverless Vercel. Logo default tetap aktif.',
+            'Supabase Storage is not configured in the Vercel serverless environment. The default logo remains active.'
+          );
         setLogoUploadError(errMsg);
         if (Array.isArray(resData.missingEnvVars)) {
           setMediaStorageStatus({
@@ -224,16 +247,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             message: errMsg,
           });
         }
-        onToast('Supabase Storage Belum Dikonfigurasi', errMsg, 'info');
+        onToast(
+          bi('Supabase Storage Belum Dikonfigurasi', 'Supabase Storage Not Configured'),
+          errMsg,
+          'info'
+        );
       } else {
-        const errMsg = resData.error || 'Terjadi kesalahan saat mengunggah logo.';
+        const errMsg =
+          resData.error ||
+          bi('Terjadi kesalahan saat mengunggah logo.', 'An error occurred while uploading the logo.');
         setLogoUploadError(errMsg);
-        onToast('Upload Gagal', errMsg, 'error');
+        onToast(bi('Unggah Gagal', 'Upload Failed'), errMsg, 'error');
       }
     } catch {
-      const errMsg = 'Koneksi ke server gagal saat mengunggah logo.';
+      const errMsg = bi(
+        'Koneksi ke server gagal saat mengunggah logo.',
+        'Server connection failed while uploading the logo.'
+      );
       setLogoUploadError(errMsg);
-      onToast('Error', errMsg, 'error');
+      onToast(bi('Kesalahan', 'Error'), errMsg, 'error');
     } finally {
       setIsUploadingLogo(false);
     }
@@ -248,15 +280,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
     const allowedTypes = ['image/png', 'image/jpeg', 'image/webp'];
     if (!allowedTypes.includes(file.type)) {
-      const msg = 'Format gambar profil tidak didukung. Gunakan PNG, JPG, atau WebP.';
+      const msg = bi(
+        'Format gambar profil tidak didukung. Gunakan PNG, JPG, atau WebP.',
+        'Unsupported profile image format. Please use PNG, JPG, or WebP.'
+      );
       setProfileUploadError(msg);
-      onToast('Format Tidak Didukung', msg, 'error');
+      onToast(bi('Format Tidak Didukung', 'Unsupported Format'), msg, 'error');
       return;
     }
     if (file.size > 2 * 1024 * 1024) {
-      const msg = 'Ukuran gambar profil melebihi batas maksimal 2 MB.';
+      const msg = bi(
+        'Ukuran gambar profil melebihi batas maksimal 2 MB.',
+        'Profile image exceeds the 2 MB maximum limit.'
+      );
       setProfileUploadError(msg);
-      onToast('Ukuran File Terlalu Besar', msg, 'error');
+      onToast(bi('Ukuran File Terlalu Besar', 'File Too Large'), msg, 'error');
       return;
     }
 
@@ -280,22 +318,32 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         const providerLabel =
           json.storageProvider === 'supabase-storage'
             ? 'Supabase Storage'
-            : 'Mode Lokal Development';
-        const msg = `Foto profil disimpan ke ${providerLabel} dalam format WebP${
-          savedKB ? ` (${savedKB} KB)` : ''
-        }.`;
+            : bi('Mode Lokal Development', 'Local Development Mode');
+        const msg = bi(
+          `Foto profil disimpan ke ${providerLabel} dalam format WebP${
+            savedKB ? ` (${savedKB} KB)` : ''
+          }.`,
+          `Profile photo saved to ${providerLabel} in WebP format${
+            savedKB ? ` (${savedKB} KB)` : ''
+          }.`
+        );
         setProfileUploadSuccess(msg);
-        onToast('Foto Profil Diperbarui', msg, 'success');
+        onToast(bi('Foto Profil Diperbarui', 'Profile Photo Updated'), msg, 'success');
         await refreshMediaLibrary();
       } else {
-        const msg = json.error || 'Gagal mengunggah gambar profil.';
+        const msg =
+          json.error ||
+          bi('Gagal mengunggah gambar profil.', 'Failed to upload profile image.');
         setProfileUploadError(msg);
-        onToast('Gagal Upload Foto Profil', msg, 'error');
+        onToast(bi('Gagal Unggah Foto Profil', 'Profile Photo Upload Failed'), msg, 'error');
       }
     } catch {
-      const msg = 'Koneksi ke server gagal saat mengunggah foto profil.';
+      const msg = bi(
+        'Koneksi ke server gagal saat mengunggah foto profil.',
+        'Server connection failed while uploading the profile photo.'
+      );
       setProfileUploadError(msg);
-      onToast('Error', msg, 'error');
+      onToast(bi('Kesalahan', 'Error'), msg, 'error');
     } finally {
       setIsUploadingProfileImage(false);
     }
@@ -377,13 +425,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       });
       const data = await res.json();
       if (data.success) {
-        onToast('Pengaturan Disimpan', 'Konfigurasi sistem berhasil diperbarui.');
+        onToast(
+          bi('Pengaturan Disimpan', 'Settings Saved'),
+          bi('Konfigurasi sistem berhasil diperbarui.', 'System configuration updated successfully.')
+        );
         fetchAll();
       } else {
-        onToast('Gagal Menyimpan', data.error || 'Terjadi kesalahan saat menyimpan pengaturan.', 'error');
+        onToast(
+          bi('Gagal Menyimpan', 'Save Failed'),
+          data.error ||
+            bi('Terjadi kesalahan saat menyimpan pengaturan.', 'An error occurred while saving settings.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message, 'error');
+      onToast(bi('Kesalahan', 'Error'), err.message, 'error');
     } finally {
       setSaving(false);
     }
@@ -426,15 +482,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (res.ok && data.success) {
         setPricingPackages(data.data || payload);
         onToast(
-          'Website Development Pricing Diperbarui',
-          'Perubahan paket Website Development langsung tampil di website publik.'
+          bi('Harga Website Development Diperbarui', 'Website Development Pricing Updated'),
+          bi(
+            'Perubahan paket Website Development langsung tampil di website publik.',
+            'Website Development package updates are now live on the public website.'
+          )
         );
         await refreshLogs();
       } else {
-        onToast('Validasi Gagal', data.error || 'Gagal memperbarui paket Website Development.', 'error');
+        onToast(
+          bi('Validasi Gagal', 'Validation Failed'),
+          data.error ||
+            bi('Gagal memperbarui paket Website Development.', 'Failed to update Website Development packages.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingPricing(false);
     }
@@ -447,13 +515,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         setPricingPackages(data.data || []);
-        onToast('Reset Berhasil', '4 paket Website Development dikembalikan ke konfigurasi standar.');
+        onToast(
+          bi('Reset Berhasil', 'Reset Successful'),
+          bi(
+            '4 paket Website Development dikembalikan ke konfigurasi standar.',
+            '4 Website Development packages restored to default configuration.'
+          )
+        );
         await refreshLogs();
       } else {
-        onToast('Gagal Reset', data.error || 'Tidak dapat mereset paket.', 'error');
+        onToast(
+          bi('Gagal Reset', 'Reset Failed'),
+          data.error || bi('Tidak dapat mereset paket.', 'Unable to reset packages.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingPricing(false);
     }
@@ -525,19 +607,30 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (res.ok && data.success) {
         setMobilePackages(data.data || payload);
         onToast(
-          'Mobile App Pricing Diperbarui',
-          'Perubahan paket Mobile Application Development langsung tampil di website publik.'
+          bi('Harga Aplikasi Mobile Diperbarui', 'Mobile App Pricing Updated'),
+          bi(
+            'Perubahan paket Mobile Application Development langsung tampil di website publik.',
+            'Mobile Application Development package updates are now live on the public website.'
+          )
         );
         await refreshLogs();
       } else {
         onToast(
-          'Validasi Gagal',
-          data.error || 'Gagal memperbarui paket Mobile Application Development.',
+          bi('Validasi Gagal', 'Validation Failed'),
+          data.error ||
+            bi(
+              'Gagal memperbarui paket Mobile Application Development.',
+              'Failed to update Mobile Application Development packages.'
+            ),
           'error'
         );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingMobilePricing(false);
     }
@@ -551,15 +644,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (res.ok && data.success) {
         setMobilePackages(data.data || []);
         onToast(
-          'Reset Berhasil',
-          '4 paket Mobile Application Development & tabel harga platform dikembalikan ke standar.'
+          bi('Reset Berhasil', 'Reset Successful'),
+          bi(
+            '4 paket Mobile Application Development & tabel harga platform dikembalikan ke standar.',
+            '4 Mobile Application Development packages and platform pricing table restored to defaults.'
+          )
         );
         await refreshLogs();
       } else {
-        onToast('Gagal Reset', data.error || 'Tidak dapat mereset paket Mobile App.', 'error');
+        onToast(
+          bi('Gagal Reset', 'Reset Failed'),
+          data.error ||
+            bi('Tidak dapat mereset paket Aplikasi Mobile.', 'Unable to reset Mobile App packages.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingMobilePricing(false);
     }
@@ -602,15 +707,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (res.ok && data.success) {
         setDmPackages(data.data || payload);
         onToast(
-          'Google Ads Pricing Diperbarui',
-          'Perubahan paket Digital Marketing langsung tampil di halaman Pricing publik.'
+          bi('Harga Google Ads Diperbarui', 'Google Ads Pricing Updated'),
+          bi(
+            'Perubahan paket Digital Marketing langsung tampil di halaman Harga publik.',
+            'Digital Marketing package updates are now live on the public Pricing page.'
+          )
         );
         await refreshLogs();
       } else {
-        onToast('Validasi Gagal', data.error || 'Gagal memperbarui paket Google Ads.', 'error');
+        onToast(
+          bi('Validasi Gagal', 'Validation Failed'),
+          data.error || bi('Gagal memperbarui paket Google Ads.', 'Failed to update Google Ads packages.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingDmPricing(false);
     }
@@ -623,13 +739,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         setDmPackages(data.data || []);
-        onToast('Reset Berhasil', '4 paket Google Ads Management dikembalikan ke standar.');
+        onToast(
+          bi('Reset Berhasil', 'Reset Successful'),
+          bi(
+            '4 paket Google Ads Management dikembalikan ke standar.',
+            '4 Google Ads Management packages restored to defaults.'
+          )
+        );
         await refreshLogs();
       } else {
-        onToast('Gagal Reset', data.error || 'Tidak dapat mereset paket Google Ads.', 'error');
+        onToast(
+          bi('Gagal Reset', 'Reset Failed'),
+          data.error || bi('Tidak dapat mereset paket Google Ads.', 'Unable to reset Google Ads packages.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingDmPricing(false);
     }
@@ -659,15 +789,26 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       if (res.ok && data.success) {
         setServicesCatalog(data.data || servicesCatalog);
         onToast(
-          'Katalog Layanan Diperbarui',
-          'Perubahan layanan Website, Mobile Application & Digital Marketing telah disimpan.'
+          bi('Katalog Layanan Diperbarui', 'Services Catalog Updated'),
+          bi(
+            'Perubahan layanan Website, Mobile Application & Digital Marketing telah disimpan.',
+            'Updates to Website, Mobile Application & Digital Marketing services have been saved.'
+          )
         );
         await refreshLogs();
       } else {
-        onToast('Validasi Gagal', data.error || 'Gagal memperbarui katalog layanan.', 'error');
+        onToast(
+          bi('Validasi Gagal', 'Validation Failed'),
+          data.error || bi('Gagal memperbarui katalog layanan.', 'Failed to update services catalog.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingServices(false);
     }
@@ -680,13 +821,27 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
       const data = await res.json();
       if (res.ok && data.success) {
         setServicesCatalog(data.data || []);
-        onToast('Reset Berhasil', 'Seluruh 27 layanan standar (8 Web + 11 Mobile + 8 DM) berhasil dipulihkan.');
+        onToast(
+          bi('Reset Berhasil', 'Reset Successful'),
+          bi(
+            'Seluruh 27 layanan standar (8 Web + 11 Mobile + 8 DM) berhasil dipulihkan.',
+            'All 27 default services (8 Web + 11 Mobile + 8 DM) have been restored.'
+          )
+        );
         await refreshLogs();
       } else {
-        onToast('Gagal Reset', data.error || 'Tidak dapat mereset katalog layanan.', 'error');
+        onToast(
+          bi('Gagal Reset', 'Reset Failed'),
+          data.error || bi('Tidak dapat mereset katalog layanan.', 'Unable to reset services catalog.'),
+          'error'
+        );
       }
     } catch (err: any) {
-      onToast('Error', err.message || 'Gagal menghubungi server.', 'error');
+      onToast(
+        bi('Kesalahan', 'Error'),
+        err.message || bi('Gagal menghubungi server.', 'Failed to reach the server.'),
+        'error'
+      );
     } finally {
       setSavingServices(false);
     }
@@ -705,19 +860,40 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   const settingsTabs: Array<{ id: SettingsTab; label: string }> =
     sectionMode === 'public-content'
       ? [
-          { id: 'pricing', label: `Website Pricing (${pricingPackages.length})` },
-          { id: 'mobile-pricing', label: `Mobile App Pricing (${mobilePackages.length})` },
-          { id: 'dm-pricing', label: `Digital Marketing Pricing (${dmPackages.length})` },
-          { id: 'services', label: `Layanan Publik (${servicesCatalog.length})` },
-          { id: 'media-storage', label: `Media & Portfolio (${mediaAssets.length})` },
+          {
+            id: 'pricing',
+            label: `${bi('Harga Website', 'Website Pricing')} (${pricingPackages.length})`,
+          },
+          {
+            id: 'mobile-pricing',
+            label: `${bi('Harga Aplikasi Mobile', 'Mobile App Pricing')} (${mobilePackages.length})`,
+          },
+          {
+            id: 'dm-pricing',
+            label: `${bi('Harga Digital Marketing', 'Digital Marketing Pricing')} (${dmPackages.length})`,
+          },
+          {
+            id: 'services',
+            label: `${bi('Layanan Publik', 'Public Services')} (${servicesCatalog.length})`,
+          },
+          {
+            id: 'media-storage',
+            label: `${bi('Media & Portofolio', 'Media & Portfolio')} (${mediaAssets.length})`,
+          },
         ]
       : [
-          { id: 'company', label: 'Company Profile' },
-          { id: 'media-storage', label: `Media & Supabase Storage (${mediaAssets.length})` },
-          { id: 'users-roles', label: 'Users & Roles' },
-          { id: 'portal-security', label: 'Client Portal & Security' },
-          { id: 'integrations', label: 'Integrations & System' },
-          { id: 'logs', label: `Audit Logs (${logs.length})` },
+          { id: 'company', label: bi('Profil Perusahaan', 'Company Profile') },
+          {
+            id: 'media-storage',
+            label: `${bi('Media & Supabase Storage', 'Media & Supabase Storage')} (${mediaAssets.length})`,
+          },
+          { id: 'users-roles', label: bi('Pengguna & Peran', 'Users & Roles') },
+          {
+            id: 'portal-security',
+            label: bi('Portal Klien & Keamanan', 'Client Portal & Security'),
+          },
+          { id: 'integrations', label: bi('Integrasi & Sistem', 'Integrations & System') },
+          { id: 'logs', label: `${bi('Log Audit', 'Audit Logs')} (${logs.length})` },
         ];
 
   return (
@@ -726,10 +902,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {sectionMode === 'settings' && (
           <div>
             <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-              Settings
+              {bi('Pengaturan', 'Settings')}
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              Kelola profil perusahaan, akun admin &amp; hak akses, Client Portal, keamanan sistem, integrasi, dan audit logs.
+              {bi(
+                'Kelola profil perusahaan, akun admin & hak akses, Portal Klien, keamanan sistem, integrasi, dan log audit.',
+                'Manage company profile, admin accounts & permissions, Client Portal, system security, integrations, and audit logs.'
+              )}
             </p>
           </div>
         )}
@@ -737,7 +916,11 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {/* Clean Segmented Tab Switcher */}
         <div
           role="tablist"
-          aria-label={sectionMode === 'public-content' ? 'Konten Publik' : 'Pengaturan Sistem'}
+          aria-label={
+            sectionMode === 'public-content'
+              ? bi('Konten Publik', 'Public Content')
+              : bi('Pengaturan Sistem', 'System Settings')
+          }
           className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full self-start"
         >
           {settingsTabs.map((tab) => (
@@ -761,7 +944,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         {sectionMode === 'public-content' && onNavigate && (
           <div className="bg-white px-4 py-3 rounded-xl border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-600">
-              Kelola paket harga, katalog layanan, serta tinjau halaman Portfolio &amp; Showcase publik secara langsung.
+              {bi(
+                'Kelola paket harga, katalog layanan, serta tinjau halaman Portofolio & Showcase publik secara langsung.',
+                'Manage pricing packages, the services catalog, and preview public Portfolio & Showcase pages directly.'
+              )}
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -769,14 +955,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => onNavigate('/portfolio')}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
               >
-                Lihat Portfolio Publik
+                {bi('Lihat Portofolio Publik', 'View Public Portfolio')}
               </button>
               <button
                 type="button"
                 onClick={() => onNavigate('/pricing/website-development')}
                 className="px-3 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
               >
-                Lihat Pricing Publik
+                {bi('Lihat Harga Publik', 'View Public Pricing')}
               </button>
             </div>
           </div>
@@ -789,10 +975,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-heading font-bold text-base text-navy">
-                Website Development Pricing (One-Time Project)
+                {bi(
+                  'Harga Website Development (Proyek Sekali Bayar)',
+                  'Website Development Pricing (One-Time Project)'
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Kelola 4 paket pembuatan website dan aplikasi kustom. Perubahan langsung tayang di `/pricing/website-development` dan Homepage.
+                {bi(
+                  'Kelola 4 paket pembuatan website dan aplikasi kustom. Perubahan langsung tayang di /pricing/website-development dan Beranda.',
+                  'Manage 4 custom website and web application packages. Changes go live immediately on /pricing/website-development and the Homepage.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -802,14 +994,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleResetPricing}
                 className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                Reset Standar
+                {bi('Reset Standar', 'Reset Defaults')}
               </button>
               <button
                 type="submit"
                 disabled={savingPricing}
                 className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                {savingPricing ? 'Menyimpan...' : 'Simpan Website Pricing'}
+                {savingPricing
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Harga Website', 'Save Website Pricing')}
               </button>
             </div>
           </div>
@@ -834,7 +1028,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     <div>
                       <h4 className="font-heading font-bold text-base text-navy">{pkg.name}</h4>
                       <span className="text-[11px] font-mono text-slate-400">
-                        ID: {pkg.id} · {pkg.priceDisplay} · One-Time
+                        ID: {pkg.id} · {pkg.priceDisplay} · {bi('Sekali Bayar', 'One-Time')}
                       </span>
                     </div>
                   </div>
@@ -845,7 +1039,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => movePackageOrder(idx, -1)}
                         disabled={idx === 0}
-                        title="Naikkan urutan"
+                        title={bi('Naikkan urutan', 'Move up')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
@@ -854,7 +1048,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => movePackageOrder(idx, 1)}
                         disabled={idx === pricingPackages.length - 1}
-                        title="Turunkan urutan"
+                        title={bi('Turunkan urutan', 'Move down')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
@@ -874,7 +1068,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="h-4 w-4 rounded border-slate-300 text-[#2F70F2]"
                       />
-                      <span>Most Popular</span>
+                      <span>{bi('Paling Populer', 'Most Popular')}</span>
                     </label>
 
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
@@ -884,14 +1078,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChange={(e) => updatePackageField(idx, 'isActive', e.target.checked)}
                         className="h-4 w-4 rounded border-slate-300 text-emerald-600"
                       />
-                      <span>{pkg.isActive !== false ? 'Aktif' : 'Nonaktif'}</span>
+                      <span>
+                        {pkg.isActive !== false ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
+                      </span>
                     </label>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Nama Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Nama Paket', 'Package Name')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.name}
@@ -900,7 +1098,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Harga Numerik (IDR)</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Harga Numerik (IDR)', 'Numeric Price (IDR)')}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -919,7 +1119,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Tampilan Harga</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Tampilan Harga', 'Display Price')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.priceDisplay}
@@ -928,7 +1130,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Label CTA Tombol</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Label Tombol CTA', 'CTA Button Label')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.ctaLabel}
@@ -940,7 +1144,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-navy mb-1">Deskripsi Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Deskripsi Paket', 'Package Description')}
+                    </label>
                     <textarea
                       rows={2}
                       value={pkg.description}
@@ -950,7 +1156,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Label Badge</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Label Badge', 'Badge Label')}
+                      </label>
                       <input
                         type="text"
                         placeholder="MOST POPULAR"
@@ -960,7 +1168,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Estimasi Pengerjaan</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Estimasi Pengerjaan', 'Estimated Timeline')}
+                      </label>
                       <input
                         type="text"
                         value={pkg.timeline}
@@ -974,7 +1184,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Daftar Fitur Lengkap (1 fitur per baris)
+                      {bi(
+                        'Daftar Fitur Lengkap (1 fitur per baris)',
+                        'Full Feature List (1 feature per line)'
+                      )}
                     </label>
                     <textarea
                       rows={5}
@@ -991,7 +1204,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Ringkasan Fitur di Kartu (maks. 6 baris)
+                      {bi(
+                        'Ringkasan Fitur di Kartu (maks. 6 baris)',
+                        'Card Feature Summary (max. 6 lines)'
+                      )}
                     </label>
                     <textarea
                       rows={5}
@@ -1019,10 +1235,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-heading font-bold text-base text-navy">
-                Mobile Application Development Pricing (Android &amp; iOS)
+                {bi(
+                  'Harga Mobile Application Development (Android & iOS)',
+                  'Mobile Application Development Pricing (Android & iOS)'
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Kelola 4 paket pengembangan aplikasi mobile, platform default, harga Android / iOS / Android + iOS, fitur, dan CTA. Perubahan langsung tayang di `/pricing/mobile-application-development`.
+                {bi(
+                  'Kelola 4 paket pengembangan aplikasi mobile, platform default, harga Android / iOS / Android + iOS, fitur, dan CTA. Perubahan langsung tayang di /pricing/mobile-application-development.',
+                  'Manage 4 mobile app development packages, default platforms, Android / iOS / Android + iOS pricing, features, and CTAs. Changes go live immediately on /pricing/mobile-application-development.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1032,14 +1254,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleResetMobilePricing}
                 className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                Reset Standar
+                {bi('Reset Standar', 'Reset Defaults')}
               </button>
               <button
                 type="submit"
                 disabled={savingMobilePricing}
                 className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                {savingMobilePricing ? 'Menyimpan...' : 'Simpan Mobile App Pricing'}
+                {savingMobilePricing
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Harga Aplikasi Mobile', 'Save Mobile App Pricing')}
               </button>
             </div>
           </div>
@@ -1075,8 +1299,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveMobilePackageOrder(idx, -1)}
                         disabled={idx === 0}
-                        title="Naikkan urutan"
-                        aria-label="Naikkan urutan"
+                        title={bi('Naikkan urutan', 'Move up')}
+                        aria-label={bi('Naikkan urutan', 'Move up')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
@@ -1085,8 +1309,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveMobilePackageOrder(idx, 1)}
                         disabled={idx === mobilePackages.length - 1}
-                        title="Turunkan urutan"
-                        aria-label="Turunkan urutan"
+                        title={bi('Turunkan urutan', 'Move down')}
+                        aria-label={bi('Turunkan urutan', 'Move down')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
@@ -1106,7 +1330,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="h-4 w-4 rounded border-slate-300 text-[#2F70F2]"
                       />
-                      <span>Most Popular</span>
+                      <span>{bi('Paling Populer', 'Most Popular')}</span>
                     </label>
 
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
@@ -1116,14 +1340,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChange={(e) => updateMobilePackageField(idx, 'isActive', e.target.checked)}
                         className="h-4 w-4 rounded border-slate-300 text-emerald-600"
                       />
-                      <span>{pkg.isActive !== false ? 'Aktif' : 'Nonaktif'}</span>
+                      <span>
+                        {pkg.isActive !== false ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
+                      </span>
                     </label>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Nama Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Nama Paket', 'Package Name')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.name}
@@ -1132,7 +1360,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Platform Default</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Platform Default', 'Default Platform')}
+                    </label>
                     <select
                       value={pkg.defaultPlatform}
                       onChange={(e) =>
@@ -1150,7 +1380,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     </select>
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Harga Dasar (IDR)</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Harga Dasar (IDR)', 'Base Price (IDR)')}
+                    </label>
                     <input
                       type="number"
                       min={0}
@@ -1172,7 +1404,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Tampilan Harga Default</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Tampilan Harga Default', 'Default Price Display')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.priceDisplay}
@@ -1185,7 +1419,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {/* Per-Platform Pricing Matrix Row */}
                 <div className="p-3.5 rounded-xl bg-[#F0F7FF] border border-slate-200">
                   <span className="block text-[11px] font-mono uppercase tracking-wider font-semibold text-[#2F70F2] mb-2.5">
-                    Harga Berdasarkan Platform (Tabel Perbandingan)
+                    {bi(
+                      'Harga Berdasarkan Platform (Tabel Perbandingan)',
+                      'Pricing by Platform (Comparison Table)'
+                    )}
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     {(['Android', 'iOS', 'Android + iOS'] as MobilePlatformOption[]).map((plat) => (
@@ -1206,7 +1443,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-navy mb-1">Deskripsi Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Deskripsi Paket', 'Package Description')}
+                    </label>
                     <textarea
                       rows={2}
                       value={pkg.description}
@@ -1216,7 +1455,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Label CTA Tombol</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Label Tombol CTA', 'CTA Button Label')}
+                      </label>
                       <input
                         type="text"
                         value={pkg.ctaLabel}
@@ -1225,7 +1466,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Label Badge</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Label Badge', 'Badge Label')}
+                      </label>
                       <input
                         type="text"
                         placeholder="MOST POPULAR"
@@ -1239,7 +1482,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-navy mb-1">
-                    Daftar Fitur Pengembangan (1 fitur per baris)
+                    {bi(
+                      'Daftar Fitur Pengembangan (1 fitur per baris)',
+                      'Development Feature List (1 feature per line)'
+                    )}
                   </label>
                   <textarea
                     rows={5}
@@ -1266,10 +1512,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-heading font-bold text-base text-navy">
-                Digital Marketing Pricing — Google Ads Management (Bulanan)
+                {bi(
+                  'Harga Digital Marketing — Pengelolaan Google Ads (Bulanan)',
+                  'Digital Marketing Pricing — Google Ads Management (Monthly)'
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Kelola paket Management Fee bulanan, kuota campaign, fitur, dan CTA. Label wajib &ldquo;Management Fee Only — Advertising Budget Not Included&rdquo; selalu dijaga otomatis.
+                {bi(
+                  'Kelola paket biaya pengelolaan bulanan, kuota kampanye, fitur, dan CTA. Label wajib "Biaya Pengelolaan Saja — Belum Termasuk Anggaran Iklan" selalu dijaga otomatis.',
+                  'Manage monthly management fee packages, campaign quotas, features, and CTAs. The mandatory "Management Fee Only — Advertising Budget Not Included" label is automatically preserved.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1279,14 +1531,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleResetDmPricing}
                 className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                Reset Standar
+                {bi('Reset Standar', 'Reset Defaults')}
               </button>
               <button
                 type="submit"
                 disabled={savingDmPricing}
                 className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                {savingDmPricing ? 'Menyimpan...' : 'Simpan Digital Marketing Pricing'}
+                {savingDmPricing
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Harga Digital Marketing', 'Save Digital Marketing Pricing')}
               </button>
             </div>
           </div>
@@ -1322,8 +1576,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveDmPackageOrder(idx, -1)}
                         disabled={idx === 0}
-                        title="Naikkan urutan"
-                        aria-label="Naikkan urutan"
+                        title={bi('Naikkan urutan', 'Move up')}
+                        aria-label={bi('Naikkan urutan', 'Move up')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowUp className="w-4 h-4 block" aria-hidden="true" />
@@ -1332,8 +1586,8 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         type="button"
                         onClick={() => moveDmPackageOrder(idx, 1)}
                         disabled={idx === dmPackages.length - 1}
-                        title="Turunkan urutan"
-                        aria-label="Turunkan urutan"
+                        title={bi('Turunkan urutan', 'Move down')}
+                        aria-label={bi('Turunkan urutan', 'Move down')}
                         className="p-1 text-slate-600 hover:text-navy disabled:opacity-30 cursor-pointer"
                       >
                         <ArrowDown className="w-4 h-4 block" aria-hidden="true" />
@@ -1353,7 +1607,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         }}
                         className="h-4 w-4 rounded border-slate-300 text-[#2F70F2]"
                       />
-                      <span>Most Popular</span>
+                      <span>{bi('Paling Populer', 'Most Popular')}</span>
                     </label>
 
                     <label className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-700 cursor-pointer select-none">
@@ -1363,14 +1617,18 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                         onChange={(e) => updateDmPackageField(idx, 'isActive', e.target.checked)}
                         className="h-4 w-4 rounded border-slate-300 text-emerald-600"
                       />
-                      <span>{pkg.isActive !== false ? 'Aktif' : 'Nonaktif'}</span>
+                      <span>
+                        {pkg.isActive !== false ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
+                      </span>
                     </label>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Nama Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Nama Paket', 'Package Name')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.name}
@@ -1380,7 +1638,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Management Fee (IDR/bln)
+                      {bi('Biaya Pengelolaan (IDR/bln)', 'Management Fee (IDR/mo)')}
                     </label>
                     <input
                       type="number"
@@ -1396,7 +1654,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Jumlah Campaign</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Kuota Kampanye', 'Campaign Quota')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.campaignQuota}
@@ -1405,7 +1665,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Periode Tagihan</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Periode Tagihan', 'Billing Period')}
+                    </label>
                     <input
                       type="text"
                       value={pkg.billingPeriod}
@@ -1417,7 +1679,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <div className="sm:col-span-2">
-                    <label className="block text-xs font-semibold text-navy mb-1">Deskripsi Paket</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Deskripsi Paket', 'Package Description')}
+                    </label>
                     <textarea
                       rows={2}
                       value={pkg.description}
@@ -1427,7 +1691,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Label CTA Tombol</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Label Tombol CTA', 'CTA Button Label')}
+                      </label>
                       <input
                         type="text"
                         value={pkg.ctaLabel}
@@ -1436,7 +1702,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-semibold text-navy mb-1">Label Badge</label>
+                      <label className="block text-xs font-semibold text-navy mb-1">
+                        {bi('Label Badge', 'Badge Label')}
+                      </label>
                       <input
                         type="text"
                         placeholder="MOST POPULAR"
@@ -1450,7 +1718,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div>
                   <label className="block text-xs font-semibold text-navy mb-1">
-                    Ruang Lingkup &amp; Fitur Pengelolaan (1 item per baris)
+                    {bi(
+                      'Ruang Lingkup & Fitur Pengelolaan (1 item per baris)',
+                      'Management Scope & Features (1 item per line)'
+                    )}
                   </label>
                   <textarea
                     rows={5}
@@ -1477,10 +1748,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white p-5 rounded-2xl border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="font-heading font-bold text-base text-navy">
-                Katalog Layanan Publik (Website, Mobile Application &amp; Digital Marketing)
+                {bi(
+                  'Katalog Layanan Publik (Website, Mobile Application & Digital Marketing)',
+                  'Public Services Catalog (Website, Mobile Application & Digital Marketing)'
+                )}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Edit judul, deskripsi, fitur cakupan, CTA, dan status aktif masing-masing layanan per kategori.
+                {bi(
+                  'Edit judul, deskripsi, fitur cakupan, CTA, dan status aktif masing-masing layanan per kategori.',
+                  'Edit titles, descriptions, scope features, CTAs, and active status for each service by category.'
+                )}
               </p>
             </div>
             <div className="flex items-center gap-2 shrink-0">
@@ -1490,14 +1767,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={handleResetServices}
                 className="px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                Reset Standar
+                {bi('Reset Standar', 'Reset Defaults')}
               </button>
               <button
                 type="submit"
                 disabled={savingServices}
                 className="px-5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs cursor-pointer disabled:opacity-50 whitespace-nowrap"
               >
-                {savingServices ? 'Menyimpan...' : 'Simpan Katalog Layanan'}
+                {savingServices
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Katalog Layanan', 'Save Services Catalog')}
               </button>
             </div>
           </div>
@@ -1559,13 +1838,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       onChange={(e) => updateServiceField(srv.id, 'isActive', e.target.checked)}
                       className="h-4 w-4 rounded border-slate-300 text-emerald-600"
                     />
-                    <span>{srv.isActive !== false ? 'Aktif' : 'Nonaktif'}</span>
+                    <span>
+                      {srv.isActive !== false ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
+                    </span>
                   </label>
                 </div>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Judul Layanan</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Judul Layanan', 'Service Title')}
+                    </label>
                     <input
                       type="text"
                       value={srv.title}
@@ -1574,7 +1857,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Label CTA</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Label CTA', 'CTA Label')}
+                    </label>
                     <input
                       type="text"
                       value={srv.ctaLabel}
@@ -1586,7 +1871,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                   <div>
-                    <label className="block text-xs font-semibold text-navy mb-1">Deskripsi</label>
+                    <label className="block text-xs font-semibold text-navy mb-1">
+                      {bi('Deskripsi', 'Description')}
+                    </label>
                     <textarea
                       rows={3}
                       value={srv.description}
@@ -1596,7 +1883,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-navy mb-1">
-                      Cakupan / Fitur Utama (1 per baris)
+                      {bi('Cakupan / Fitur Utama (1 per baris)', 'Core Scope / Features (1 per line)')}
                     </label>
                     <textarea
                       rows={3}
@@ -1626,12 +1913,14 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             className="bg-white p-6 rounded-xl border border-slate-200 space-y-5"
           >
             <h3 className="font-heading font-bold text-base text-[#171E24] pb-3 border-b border-slate-100">
-              Profil Perusahaan &amp; Rekening Bank
+              {bi('Profil Perusahaan & Rekening Bank', 'Company Profile & Bank Account')}
             </h3>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#171E24] mb-1">Nama Perusahaan</label>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">
+                  {bi('Nama Perusahaan', 'Company Name')}
+                </label>
                 <input
                   type="text"
                   value={settings?.studioName || settings?.companyName || 'Smart Tech Digital Indonesia'}
@@ -1640,7 +1929,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#171E24] mb-1">Email Resmi</label>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">
+                  {bi('Email Resmi', 'Official Email')}
+                </label>
                 <input
                   type="email"
                   value={settings?.studioEmail || settings?.email || 'halo@smarttech.id'}
@@ -1652,7 +1943,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-xs font-semibold text-[#171E24] mb-1">Bank Penerima</label>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">
+                  {bi('Bank Penerima', 'Beneficiary Bank')}
+                </label>
                 <input
                   type="text"
                   value={settings?.bankInfo?.bankName || settings?.bankName || 'BCA (Bank Central Asia)'}
@@ -1667,7 +1960,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#171E24] mb-1">Nomor Rekening</label>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">
+                  {bi('Nomor Rekening', 'Account Number')}
+                </label>
                 <input
                   type="text"
                   value={settings?.bankInfo?.accountNo || settings?.bankAccount || '8820-192-888'}
@@ -1682,7 +1977,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#171E24] mb-1">Atas Nama</label>
+                <label className="block text-xs font-semibold text-[#171E24] mb-1">
+                  {bi('Atas Nama', 'Account Holder')}
+                </label>
                 <input
                   type="text"
                   value={settings?.bankInfo?.accountName || settings?.bankHolder || 'PT SMART TECH REKAYASA DIGITAL'}
@@ -1704,7 +2001,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 disabled={saving}
                 className="min-h-[40px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
               >
-                {saving ? 'Menyimpan...' : 'Simpan Profil Perusahaan'}
+                {saving
+                  ? bi('Menyimpan...', 'Saving...')
+                  : bi('Simpan Profil Perusahaan', 'Save Company Profile')}
               </button>
             </div>
           </form>
@@ -1714,10 +2013,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-2 pb-3 border-b border-slate-100">
               <div>
                 <h3 className="font-heading font-bold text-base text-[#171E24]">
-                  Logo Resmi Smart Tech
+                  {bi('Logo Resmi Smart Tech', 'Official Smart Tech Logo')}
                 </h3>
                 <p className="text-xs text-slate-500 mt-0.5">
-                  Konversi otomatis ke WebP responsif dan tersimpan permanen di Supabase Storage (URL disimpan di PostgreSQL).
+                  {bi(
+                    'Konversi otomatis ke WebP responsif dan tersimpan permanen di Supabase Storage (URL disimpan di PostgreSQL).',
+                    'Automatically converted to responsive WebP and stored permanently in Supabase Storage (URL persisted in PostgreSQL).'
+                  )}
                 </p>
               </div>
               {mediaStorageStatus && (
@@ -1731,10 +2033,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   }`}
                 >
                   {mediaStorageStatus.supabaseConfigured
-                    ? `Supabase Storage Aktif${mediaStorageStatus.bucketName ? ` (${mediaStorageStatus.bucketName})` : ''}`
+                    ? `${bi('Supabase Storage Aktif', 'Supabase Storage Active')}${mediaStorageStatus.bucketName ? ` (${mediaStorageStatus.bucketName})` : ''}`
                     : mediaStorageStatus.writable
-                      ? 'Mode Lokal Development'
-                      : 'Supabase Storage Belum Dikonfigurasi'}
+                      ? bi('Mode Lokal Development', 'Local Development Mode')
+                      : bi('Supabase Storage Belum Dikonfigurasi', 'Supabase Storage Not Configured')}
                 </span>
               )}
             </div>
@@ -1742,15 +2044,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
             {mediaStorageStatus && !mediaStorageStatus.writable && (
               <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-xs text-amber-900 leading-relaxed space-y-1">
                 <strong className="font-semibold block">
-                  Supabase Storage Belum Dikonfigurasi
+                  {bi('Supabase Storage Belum Dikonfigurasi', 'Supabase Storage Not Configured')}
                 </strong>
                 <p>
                   {mediaStorageStatus.message ||
-                    'Environment serverless Vercel bersifat read-only. Logo resmi aktif tetap menggunakan aset statis /images/smart-tech-logo.png hingga environment variables Supabase Storage diisi.'}
+                    bi(
+                      'Environment serverless Vercel bersifat read-only. Logo resmi aktif tetap menggunakan aset statis /images/smart-tech-logo.png hingga environment variables Supabase Storage diisi.',
+                      'The Vercel serverless environment is read-only. The active brand logo will continue using the static /images/smart-tech-logo.png asset until Supabase Storage environment variables are configured.'
+                    )}
                 </p>
                 {mediaStorageStatus.missingEnvVars.length > 0 && (
                   <p className="font-mono text-[11px]">
-                    Variabel belum diisi: {mediaStorageStatus.missingEnvVars.join(', ')}
+                    {bi('Variabel belum diisi:', 'Missing variables:')}{' '}
+                    {mediaStorageStatus.missingEnvVars.join(', ')}
                   </p>
                 )}
               </div>
@@ -1761,13 +2067,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 role="alert"
                 className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
               >
-                <strong className="font-semibold">Upload Gagal:</strong> {logoUploadError}
+                <strong className="font-semibold">{bi('Unggah Gagal:', 'Upload Failed:')}</strong>{' '}
+                {logoUploadError}
               </div>
             )}
 
             {logoUploadSuccess && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
-                <strong className="font-semibold">Upload Berhasil:</strong> {logoUploadSuccess}
+                <strong className="font-semibold">
+                  {bi('Unggah Berhasil:', 'Upload Successful:')}
+                </strong>{' '}
+                {logoUploadSuccess}
               </div>
             )}
 
@@ -1780,7 +2090,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                       activeLogoUrl ||
                       getBrandLogoSrc(logoVersion, '/images/smart-tech-logo.png')
                     }
-                    alt="Pratinjau Logo Smart Tech"
+                    alt={bi('Pratinjau Logo Smart Tech', 'Smart Tech Logo Preview')}
                     width="80"
                     height="80"
                     decoding="async"
@@ -1802,7 +2112,10 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="md:col-span-8 space-y-3">
                 <div>
                   <label className="block text-xs font-semibold text-[#171E24] mb-1.5">
-                    Pilih File Logo Baru (PNG / JPG / WebP — Maks. 2 MB)
+                    {bi(
+                      'Pilih File Logo Baru (PNG / JPG / WebP — Maks. 2 MB)',
+                      'Select New Logo File (PNG / JPG / WebP — Max. 2 MB)'
+                    )}
                   </label>
                   <input
                     type="file"
@@ -1825,14 +2138,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     }
                     className="min-h-[40px] bg-[#171E24] hover:bg-[#2F70F2] text-white text-xs font-semibold px-4 py-2 rounded-lg transition-colors cursor-pointer disabled:opacity-50"
                   >
-                    {isUploadingLogo ? 'Mengonversi WebP & Mengunggah...' : 'Terapkan Logo Baru'}
+                    {isUploadingLogo
+                      ? bi('Mengonversi WebP & Mengunggah...', 'Converting to WebP & Uploading...')
+                      : bi('Terapkan Logo Baru', 'Apply New Logo')}
                   </button>
                   <button
                     type="button"
                     onClick={() => setActiveTab('media-storage')}
                     className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
                   >
-                    Kelola Portfolio &amp; Media Storage
+                    {bi('Kelola Portofolio & Media Storage', 'Manage Portfolio & Media Storage')}
                   </button>
                 </div>
               </div>
@@ -1843,10 +2158,13 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
             <div className="pb-3 border-b border-slate-100">
               <h3 className="font-heading font-bold text-base text-[#171E24]">
-                Gambar Profil Perusahaan / Admin
+                {bi('Gambar Profil Perusahaan / Admin', 'Company / Admin Profile Image')}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Unggah gambar profil resmi (otomatis dikonversi ke WebP, maks. 2 MB) dengan URL permanen di PostgreSQL.
+                {bi(
+                  'Unggah gambar profil resmi (otomatis dikonversi ke WebP, maks. 2 MB) dengan URL permanen di PostgreSQL.',
+                  'Upload an official profile image (automatically converted to WebP, max. 2 MB) with a permanent URL in PostgreSQL.'
+                )}
               </p>
             </div>
 
@@ -1855,13 +2173,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 role="alert"
                 className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-2.5 text-xs text-rose-800"
               >
-                <strong className="font-semibold">Gagal Upload Profil:</strong> {profileUploadError}
+                <strong className="font-semibold">
+                  {bi('Gagal Unggah Profil:', 'Profile Upload Failed:')}
+                </strong>{' '}
+                {profileUploadError}
               </div>
             )}
 
             {profileUploadSuccess && (
               <div className="rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs text-emerald-800">
-                <strong className="font-semibold">Upload Berhasil:</strong> {profileUploadSuccess}
+                <strong className="font-semibold">
+                  {bi('Unggah Berhasil:', 'Upload Successful:')}
+                </strong>{' '}
+                {profileUploadSuccess}
               </div>
             )}
 
@@ -1870,7 +2194,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 {activeProfileImageUrl ? (
                   <img
                     src={activeProfileImageUrl}
-                    alt="Foto Profil Perusahaan"
+                    alt={bi('Foto Profil Perusahaan', 'Company Profile Photo')}
                     width="64"
                     height="64"
                     loading="lazy"
@@ -1898,15 +2222,21 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 />
                 {isUploadingProfileImage ? (
                   <p className="text-[11px] text-[#2F70F2] font-medium">
-                    Mengonversi ke WebP dan mengunggah gambar profil...
+                    {bi(
+                      'Mengonversi ke WebP dan mengunggah gambar profil...',
+                      'Converting to WebP and uploading profile image...'
+                    )}
                   </p>
                 ) : activeProfileImageUrl ? (
                   <p className="text-[11px] font-mono text-slate-500 truncate">
-                    URL aktif: {activeProfileImageUrl}
+                    {bi('URL aktif:', 'Active URL:')} {activeProfileImageUrl}
                   </p>
                 ) : (
                   <p className="text-[11px] text-slate-500">
-                    Belum ada foto profil kustom yang diunggah.
+                    {bi(
+                      'Belum ada foto profil kustom yang diunggah.',
+                      'No custom profile photo has been uploaded yet.'
+                    )}
                   </p>
                 )}
               </div>
@@ -1936,25 +2266,29 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
             <div className="pb-3 border-b border-slate-100">
               <h3 className="font-heading font-bold text-base text-[#171E24]">
-                Admin Users &amp; Sesi Aktif
+                {bi('Pengguna Admin & Sesi Aktif', 'Admin Users & Active Session')}
               </h3>
               <p className="text-xs text-slate-500 mt-0.5">
-                Akun administrator yang terautentikasi untuk mengakses Smart Tech Control Center.
+                {bi(
+                  'Akun administrator yang terautentikasi untuk mengakses Pusat Kendali Smart Tech.',
+                  'Authenticated administrator account with access to the Smart Tech Control Center.'
+                )}
               </p>
             </div>
 
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 rounded-xl bg-[#F0F7FF] border border-slate-200">
               <div>
                 <p className="font-semibold text-sm text-[#171E24]">
-                  {adminUser?.name || 'Administrator Smart Tech'}
+                  {adminUser?.name || bi('Administrator Smart Tech', 'Smart Tech Administrator')}
                 </p>
                 <p className="text-xs text-slate-600 mt-0.5">
-                  {adminUser?.email || 'admin@smarttech.id'} · Role: {adminUser?.role || 'Super Admin'}
+                  {adminUser?.email || 'admin@smarttech.id'} · {bi('Peran', 'Role')}:{' '}
+                  {translateRole(adminUser?.role || 'Super Admin')}
                 </p>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-semibold text-emerald-700">
-                  Terautentikasi (HttpOnly Session)
+                  {bi('Terautentikasi (Sesi HttpOnly)', 'Authenticated (HttpOnly Session)')}
                 </span>
                 {onNavigate && (
                   <button
@@ -1962,7 +2296,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                     onClick={() => onNavigate('/admin/users-roles')}
                     className="px-3 py-1.5 rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
                   >
-                    Kelola User &amp; Matriks RBAC
+                    {bi('Kelola Pengguna & Matriks RBAC', 'Manage Users & RBAC Matrix')}
                   </button>
                 )}
               </div>
@@ -1971,25 +2305,37 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="bg-white rounded-xl border border-slate-200 p-6 space-y-4">
             <h3 className="font-heading font-bold text-base text-[#171E24]">
-              Matriks Roles &amp; Permissions
+              {bi('Matriks Peran & Hak Akses', 'Roles & Permissions Matrix')}
             </h3>
             <div className="divide-y divide-slate-100 text-xs">
               {[
                 {
-                  role: 'Super Admin',
-                  scope: 'Akses penuh: Overview, Leads & Sales, Demo Approval, Projects, Finance, Website & Demo, Settings & Audit Logs.',
+                  role: bi('Super Admin', 'Super Admin'),
+                  scope: bi(
+                    'Akses penuh: Ringkasan, Prospek & Penjualan, Persetujuan Demo, Proyek, Keuangan, Website & Demo, Pengaturan & Log Audit.',
+                    'Full access: Overview, Leads & Sales, Demo Approvals, Projects, Finance, Website & Demo, Settings & Audit Logs.'
+                  ),
                 },
                 {
-                  role: 'Sales / Marketing PIC',
-                  scope: 'Mengelola Leads, Follow-up WhatsApp/Email, Proposal, dan peninjauan antrean Demo Requests.',
+                  role: bi('PIC Penjualan / Pemasaran', 'Sales / Marketing PIC'),
+                  scope: bi(
+                    'Mengelola Prospek, tindak lanjut WhatsApp/Email, Proposal, dan peninjauan antrean Permintaan Demo.',
+                    'Manages Leads, WhatsApp/Email follow-ups, Proposals, and Demo Request review queues.'
+                  ),
                 },
                 {
-                  role: 'Project Operations',
-                  scope: 'Mengelola Projects, Milestones, Sprint Tasks, Revisi, Dokumen Proyek, dan Jadwal.',
+                  role: bi('Operasional Proyek', 'Project Operations'),
+                  scope: bi(
+                    'Mengelola Proyek, Milestone, Tugas Sprint, Revisi, Dokumen Proyek, dan Jadwal.',
+                    'Manages Projects, Milestones, Sprint Tasks, Revisions, Project Documents, and Schedules.'
+                  ),
                 },
                 {
-                  role: 'Client Portal User',
-                  scope: 'Akses terbatas khusus klien untuk melihat progres proyek, berkas deliverable, dan invoice miliknya di /portal.',
+                  role: bi('Pengguna Portal Klien', 'Client Portal User'),
+                  scope: bi(
+                    'Akses terbatas khusus klien untuk melihat progres proyek, berkas hasil kerja, dan faktur miliknya di /portal.',
+                    'Restricted client-only access to view project progress, deliverable files, and invoices at /portal.'
+                  ),
                 },
               ].map((item) => (
                 <div key={item.role} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-1.5">
@@ -2010,17 +2356,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         >
           <div className="pb-3 border-b border-slate-100">
             <h3 className="font-heading font-bold text-base text-[#171E24]">
-              Client Portal &amp; Security Settings
+              {bi('Pengaturan Portal Klien & Keamanan', 'Client Portal & Security Settings')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Konfigurasi keamanan akses portal, persetujuan demo 168 jam, dan kontrol akses pengujian.
+              {bi(
+                'Konfigurasi keamanan akses portal, persetujuan demo 168 jam, dan kontrol akses pengujian.',
+                'Configure portal access security, 168-hour demo approvals, and testing access controls.'
+              )}
             </p>
           </div>
 
           <div className="p-4 bg-[#F0F7FF] rounded-xl border border-slate-200 space-y-1.5 text-xs">
-            <p className="font-semibold text-[#171E24]">Client Portal Endpoint: /portal</p>
+            <p className="font-semibold text-[#171E24]">
+              {bi('Endpoint Portal Klien:', 'Client Portal Endpoint:')} /portal
+            </p>
             <p className="text-slate-600">
-              Klien dapat memantau progres milestone, mengunduh dokumen yang diizinkan, serta mengecek status invoice termin menggunakan kode akses / akun klien.
+              {bi(
+                'Klien dapat memantau progres milestone, mengunduh dokumen yang diizinkan, serta mengecek status faktur termin menggunakan kode akses / akun klien.',
+                'Clients can track milestone progress, download authorized documents, and check installment invoice status using their access code or client account.'
+              )}
             </p>
             {onNavigate && (
               <button
@@ -2028,7 +2382,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => onNavigate('/portal')}
                 className="inline-flex items-center gap-1 text-[#2F70F2] font-semibold hover:underline cursor-pointer pt-1"
               >
-                <span>Buka Client Portal</span>
+                <span>{bi('Buka Portal Klien', 'Open Client Portal')}</span>
                 <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
               </button>
             )}
@@ -2046,10 +2400,16 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               />
               <div className="space-y-0.5">
                 <span className="block text-xs font-bold text-[#171E24]">
-                  Aktifkan Tombol &ldquo;Demo Access&rdquo; pada Halaman Login Portal (Production Override)
+                  {bi(
+                    'Aktifkan Tombol "Akses Demo" pada Halaman Masuk Portal (Production Override)',
+                    'Enable "Demo Access" Button on Portal Login Page (Production Override)'
+                  )}
                 </span>
                 <span className="block text-[11px] text-slate-500 leading-relaxed">
-                  Secara default fitur informasi akses pengujian hanya aktif di lingkungan development/staging dan nonaktif otomatis di production. Centang hanya jika diperlukan sementara saat pengujian.
+                  {bi(
+                    'Secara default fitur informasi akses pengujian hanya aktif di lingkungan development/staging dan nonaktif otomatis di production. Centang hanya jika diperlukan sementara saat pengujian.',
+                    'By default, test access info is only active in development/staging environments and automatically disabled in production. Check only if temporarily required during testing.'
+                  )}
                 </span>
               </div>
             </label>
@@ -2057,15 +2417,25 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             <div className="p-3.5 rounded-lg border border-slate-200">
-              <span className="font-semibold text-[#171E24] block">Demo Access Gate Policy</span>
+              <span className="font-semibold text-[#171E24] block">
+                {bi('Kebijakan Gerbang Akses Demo', 'Demo Access Gate Policy')}
+              </span>
               <span className="text-slate-500 mt-0.5 block">
-                Wajib persetujuan admin sebelum token akses 168 jam aktif.
+                {bi(
+                  'Wajib persetujuan admin sebelum token akses 168 jam aktif.',
+                  'Admin approval is required before the 168-hour access token becomes active.'
+                )}
               </span>
             </div>
             <div className="p-3.5 rounded-lg border border-slate-200">
-              <span className="font-semibold text-[#171E24] block">Session &amp; Password Hashing</span>
+              <span className="font-semibold text-[#171E24] block">
+                {bi('Sesi & Enkripsi Kata Sandi', 'Session & Password Hashing')}
+              </span>
               <span className="text-slate-500 mt-0.5 block">
-                Token sesi server-side &amp; password terenkripsi scrypt.
+                {bi(
+                  'Token sesi sisi server & kata sandi terenkripsi scrypt.',
+                  'Server-side session tokens & scrypt-hashed passwords.'
+                )}
               </span>
             </div>
           </div>
@@ -2076,7 +2446,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               disabled={saving}
               className="min-h-[40px] bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold px-5 py-2 rounded-lg cursor-pointer disabled:opacity-50"
             >
-              {saving ? 'Menyimpan...' : 'Simpan Pengaturan Keamanan'}
+              {saving
+                ? bi('Menyimpan...', 'Saving...')
+                : bi('Simpan Pengaturan Keamanan', 'Save Security Settings')}
             </button>
           </div>
         </form>
@@ -2087,34 +2459,49 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
           <div className="pb-3 border-b border-slate-100">
             <h3 className="font-heading font-bold text-base text-[#171E24]">
-              Integrations &amp; System Configuration
+              {bi('Integrasi & Konfigurasi Sistem', 'Integrations & System Configuration')}
             </h3>
             <p className="text-xs text-slate-500 mt-0.5">
-              Ringkasan integrasi operasional Smart Tech yang sedang aktif.
+              {bi(
+                'Ringkasan integrasi operasional Smart Tech yang sedang aktif.',
+                'Summary of active Smart Tech operational integrations.'
+              )}
             </p>
           </div>
 
           <div className="divide-y divide-slate-100 text-xs">
             {[
               {
-                name: 'CRM & Demo Access Gate (168 Jam)',
-                desc: 'Sinkronisasi otomatis registrasi demo ke CRM Leads, antrean persetujuan admin, dan notifikasi kedaluwarsa.',
-                status: 'Aktif',
+                name: bi('CRM & Gerbang Akses Demo (168 Jam)', 'CRM & Demo Access Gate (168 Hours)'),
+                desc: bi(
+                  'Sinkronisasi otomatis registrasi demo ke Prospek CRM, antrean persetujuan admin, dan notifikasi kedaluwarsa.',
+                  'Automatic sync of demo registrations to CRM Leads, admin approval queues, and expiration alerts.'
+                ),
+                status: bi('Aktif', 'Active'),
               },
               {
-                name: 'WhatsApp Follow-Up Template',
-                desc: 'Tautan tindak lanjut WhatsApp langsung dari Overview, Leads & Sales, dan Demo Approval Requests.',
-                status: 'Aktif',
+                name: bi('Template Tindak Lanjut WhatsApp', 'WhatsApp Follow-Up Templates'),
+                desc: bi(
+                  'Tautan tindak lanjut WhatsApp langsung dari Ringkasan, Prospek & Penjualan, dan Permintaan Persetujuan Demo.',
+                  'Direct WhatsApp follow-up links from Overview, Leads & Sales, and Demo Approval Requests.'
+                ),
+                status: bi('Aktif', 'Active'),
               },
               {
-                name: 'Email Notification Service',
-                desc: 'Pengiriman email konfirmasi pengajuan demo, persetujuan, penolakan, dan tindak lanjut leads.',
-                status: 'Terkonfigurasi',
+                name: bi('Layanan Notifikasi Email', 'Email Notification Service'),
+                desc: bi(
+                  'Pengiriman email konfirmasi pengajuan demo, persetujuan, penolakan, dan tindak lanjut prospek.',
+                  'Sends demo request confirmation, approval, rejection, and lead follow-up emails.'
+                ),
+                status: bi('Terkonfigurasi', 'Configured'),
               },
               {
-                name: 'Manual Invoicing & Bank Transfer',
-                desc: 'Alur penagihan DP, termin proyek, pelunasan akhir, dan verifikasi transfer internal.',
-                status: 'Aktif',
+                name: bi('Penagihan Manual & Transfer Bank', 'Manual Invoicing & Bank Transfer'),
+                desc: bi(
+                  'Alur penagihan uang muka (DP), termin proyek, pelunasan akhir, dan verifikasi transfer internal.',
+                  'Workflow for down payments, milestone installments, final settlements, and internal transfer verification.'
+                ),
+                status: bi('Aktif', 'Active'),
               },
             ].map((item) => (
               <div key={item.name} className="py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
@@ -2130,14 +2517,17 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
           {onNavigate && (
             <div className="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
               <span className="text-xs text-slate-500">
-                Pengaturan katalog layanan &amp; paket harga publik tersedia pada menu Website &amp; Demo.
+                {bi(
+                  'Pengaturan katalog layanan & paket harga publik tersedia pada menu Website & Demo.',
+                  'Public service catalog & pricing package settings are available under the Website & Demo menu.'
+                )}
               </span>
               <button
                 type="button"
                 onClick={() => onNavigate('/admin/website-demo')}
                 className="min-h-[38px] px-3.5 py-1.5 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer"
               >
-                Buka Website &amp; Demo
+                {bi('Buka Website & Demo', 'Open Website & Demo')}
               </button>
             </div>
           )}
@@ -2149,7 +2539,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
         <div className="bg-white p-6 rounded-xl border border-slate-200 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h3 className="font-heading font-bold text-base text-[#171E24]">
-              Audit Aktivitas Sistem ({logs.length})
+              {bi('Audit Aktivitas Sistem', 'System Activity Audit')} ({logs.length})
             </h3>
             {onNavigate && (
               <button
@@ -2157,14 +2547,19 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 onClick={() => onNavigate('/admin/audit-logs')}
                 className="px-3 py-1.5 rounded-lg bg-[#172554] text-white text-xs font-semibold cursor-pointer"
               >
-                Buka Audit Logs &amp; Impersonation Lengkap
+                {bi(
+                  'Buka Log Audit & Impersonasi Lengkap',
+                  'Open Full Audit Logs & Impersonation'
+                )}
               </button>
             )}
           </div>
 
           <div className="divide-y divide-slate-100 max-h-[460px] overflow-y-auto">
             {logs.length === 0 ? (
-              <p className="py-8 text-center text-xs text-slate-500">Belum ada log audit.</p>
+              <p className="py-8 text-center text-xs text-slate-500">
+                {bi('Belum ada log audit.', 'No audit logs yet.')}
+              </p>
             ) : (
               logs.map((log) => (
                 <div key={log.id} className="py-3 flex flex-col sm:flex-row sm:items-start justify-between gap-2 text-xs">
@@ -2177,7 +2572,9 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                   </div>
                   <div className="sm:text-right shrink-0 font-mono tabular-nums text-[11px] text-slate-400">
                     <span className="block text-[#171E24] font-sans font-medium">{log.user}</span>
-                    <span>{new Date(log.timestamp).toLocaleString('id-ID')}</span>
+                    <span>
+                      {new Date(log.timestamp).toLocaleString(lang === 'en' ? 'en-US' : 'id-ID')}
+                    </span>
                   </div>
                 </div>
               ))

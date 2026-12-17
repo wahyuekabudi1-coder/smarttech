@@ -16,15 +16,20 @@ import {
   X,
 } from 'lucide-react';
 import type { SupportTicketCategory, SupportTicketRecord } from '../../types';
+import { useLanguage } from '../../i18n';
 
 export type SupportCategoryId = 'sales' | 'technical' | 'general' | 'billing';
 
 interface SupportCategoryOption {
   id: SupportCategoryId;
   title: SupportTicketCategory;
-  description: string;
-  subjectPlaceholder: string;
-  messagePlaceholder: string;
+  titleId: string;
+  descriptionId: string;
+  descriptionEn: string;
+  subjectPlaceholderId: string;
+  subjectPlaceholderEn: string;
+  messagePlaceholderId: string;
+  messagePlaceholderEn: string;
   icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean | 'true' | 'false' }>;
 }
 
@@ -32,31 +37,49 @@ const SUPPORT_CATEGORIES: SupportCategoryOption[] = [
   {
     id: 'sales',
     title: 'Sales Inquiry',
-    description:
+    titleId: 'Pertanyaan Penjualan',
+    descriptionId:
       'Untuk calon pelanggan yang ingin bertanya mengenai layanan, harga, atau kerja sama.',
-    subjectPlaceholder: 'Contoh: Permintaan penawaran website perusahaan / aplikasi mobile',
-    messagePlaceholder:
+    descriptionEn:
+      'For prospective clients asking about our services, pricing, or project partnerships.',
+    subjectPlaceholderId: 'Contoh: Permintaan penawaran website perusahaan / aplikasi mobile',
+    subjectPlaceholderEn: 'e.g. Quotation request for company website / mobile app',
+    messagePlaceholderId:
       'Jelaskan kebutuhan solusi digital, ruang lingkup proyek, atau pertanyaan kerja sama Anda...',
+    messagePlaceholderEn:
+      'Describe your digital solution needs, project scope, or partnership inquiry...',
     icon: Briefcase,
   },
   {
     id: 'technical',
     title: 'Technical Support',
-    description:
+    titleId: 'Dukungan Teknis',
+    descriptionId:
       'Untuk pelanggan yang membutuhkan bantuan teknis terkait website, aplikasi, atau sistem.',
-    subjectPlaceholder: 'Contoh: Kendala akses dashboard atau integrasi API produksi',
-    messagePlaceholder:
+    descriptionEn:
+      'For clients requiring technical assistance with websites, applications, or systems.',
+    subjectPlaceholderId: 'Contoh: Kendala akses dashboard atau integrasi API produksi',
+    subjectPlaceholderEn: 'e.g. Dashboard access issue or production API integration',
+    messagePlaceholderId:
       'Jelaskan kendala teknis yang dialami, URL atau modul terkait, dan langkah reproduksi singkat...',
+    messagePlaceholderEn:
+      'Describe the technical issue, affected URL or module, and brief steps to reproduce...',
     icon: Wrench,
   },
   {
     id: 'general',
     title: 'General Inquiry',
-    description:
-      'Untuk pertanyaan umum mengenai perusahaan dan layanan SmartTech.',
-    subjectPlaceholder: 'Contoh: Pertanyaan informasi layanan atau kemitraan resmi',
-    messagePlaceholder:
+    titleId: 'Pertanyaan Umum',
+    descriptionId:
+      'Untuk pertanyaan umum mengenai perusahaan dan layanan Smart Tech Digital Indonesia.',
+    descriptionEn:
+      'For general questions about Smart Tech Digital Indonesia and our services.',
+    subjectPlaceholderId: 'Contoh: Pertanyaan informasi layanan atau kemitraan resmi',
+    subjectPlaceholderEn: 'e.g. Service information or official partnership inquiry',
+    messagePlaceholderId:
       'Tuliskan pertanyaan umum Anda untuk tim Smart Tech Digital Indonesia...',
+    messagePlaceholderEn:
+      'Write your general inquiry for the Smart Tech Digital Indonesia team...',
     icon: HelpCircle,
   },
 ];
@@ -87,6 +110,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
   currentPath,
   onSuccessToast,
 }) => {
+  const { isId, lang, bi, translateStatus, translatePriority } = useLanguage();
   const [isOpen, setIsOpen] = useState(false);
   const [panelTab, setPanelTab] = useState<'new' | 'track'>('new');
   const [selectedCategory, setSelectedCategory] = useState<SupportCategoryOption | null>(null);
@@ -115,6 +139,13 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
   const formLoadedAtRef = useRef<number>(Date.now());
   const panelRef = useRef<HTMLDivElement | null>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
+
+  const localizeCategoryLabel = (title: string): string => {
+    const matched = SUPPORT_CATEGORIES.find((c) => c.title === title);
+    if (matched) return isId ? matched.titleId : matched.title;
+    if (title === 'Billing & Finance') return bi('Penagihan & Keuangan', 'Billing & Finance');
+    return title;
+  };
 
   useEffect(() => {
     if (!isOpen) return;
@@ -174,16 +205,28 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
     const cleanMessage = message.trim();
 
     if (cleanName.length < 2 || cleanName.length > 120) {
-      errors.fullName = 'Full Name wajib diisi (2–120 karakter).';
+      errors.fullName = bi(
+        'Nama lengkap wajib diisi (2–120 karakter).',
+        'Full name is required (2–120 characters).'
+      );
     }
     if (!cleanEmail || !isValidEmailFormat(cleanEmail)) {
-      errors.email = 'Masukkan alamat Email Address yang valid.';
+      errors.email = bi(
+        'Masukkan alamat email yang valid.',
+        'Please enter a valid email address.'
+      );
     }
     if (cleanSubject.length < 3 || cleanSubject.length > 140) {
-      errors.subject = 'Subject wajib diisi (minimal 3 karakter).';
+      errors.subject = bi(
+        'Subjek wajib diisi (minimal 3 karakter).',
+        'Subject is required (at least 3 characters).'
+      );
     }
     if (cleanMessage.length < 10 || cleanMessage.length > 2000) {
-      errors.message = 'Message wajib diisi (minimal 10 karakter).';
+      errors.message = bi(
+        'Pesan wajib diisi (minimal 10 karakter).',
+        'Message is required (at least 10 characters).'
+      );
     }
 
     setFieldErrors(errors);
@@ -251,7 +294,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
         }
         setSubmitError(
           payload?.message ||
-            'Permintaan tidak dapat diproses saat ini. Silakan periksa data Anda atau coba lagi.'
+            bi(
+              'Permintaan tidak dapat diproses saat ini. Silakan periksa data Anda atau coba lagi.',
+              'Your request could not be processed right now. Please review your details and try again.'
+            )
         );
         return;
       }
@@ -273,18 +319,27 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
 
       if (onSuccessToast) {
         onSuccessToast(
-          'Tiket Support Dibuat',
-          `Tiket ${resultData.ticketNumber} telah diteruskan ke Support Center SmartTech.`
+          bi('Tiket Bantuan Dibuat', 'Support Ticket Created'),
+          bi(
+            `Tiket ${resultData.ticketNumber} telah diteruskan ke Pusat Bantuan SmartTech.`,
+            `Ticket ${resultData.ticketNumber} has been forwarded to the SmartTech Support Center.`
+          )
         );
       }
     } catch (err: any) {
       if (err?.name === 'AbortError') {
         setSubmitError(
-          'Permintaan melebihi batas waktu koneksi. Silakan periksa koneksi Anda dan coba lagi.'
+          bi(
+            'Permintaan melebihi batas waktu koneksi. Silakan periksa koneksi Anda dan coba lagi.',
+            'The request timed out. Please check your internet connection and try again.'
+          )
         );
       } else {
         setSubmitError(
-          'Gagal menghubungi server Smart Tech Support Center. Silakan coba beberapa saat lagi.'
+          bi(
+            'Gagal menghubungi server Layanan Bantuan Pelanggan Smart Tech. Silakan coba beberapa saat lagi.',
+            'Unable to reach the Smart Tech Support Center server. Please try again shortly.'
+          )
         );
       }
     } finally {
@@ -300,7 +355,12 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
     setTrackedTicket(null);
 
     if (!trackNumber.trim() || !isValidEmailFormat(trackEmail)) {
-      setTrackError('Masukkan Nomor Tiket (mis. TKT-2026-0001) dan Email yang valid.');
+      setTrackError(
+        bi(
+          'Masukkan Nomor Tiket (mis. TKT-2026-0001) dan alamat email yang valid.',
+          'Please enter a valid Ticket Number (e.g. TKT-2026-0001) and email address.'
+        )
+      );
       return;
     }
 
@@ -318,10 +378,17 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
       if (res.ok && json?.success && json?.data) {
         setTrackedTicket(json.data);
       } else {
-        setTrackError(json?.message || 'Tiket tidak ditemukan.');
+        setTrackError(
+          json?.message || bi('Tiket tidak ditemukan.', 'Ticket not found.')
+        );
       }
     } catch {
-      setTrackError('Gagal menghubungi server Support Center.');
+      setTrackError(
+        bi(
+          'Gagal menghubungi server Pusat Bantuan.',
+          'Unable to connect to the Support Center server.'
+        )
+      );
     } finally {
       setTrackLoading(false);
     }
@@ -346,12 +413,25 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
       if (res.ok && json?.success && json?.data) {
         setTrackedTicket(json.data);
         setTrackReplyMsg('');
-        onSuccessToast?.('Balasan Terkirim', `Balasan untuk tiket ${trackedTicket.ticketNumber} tersimpan.`);
+        onSuccessToast?.(
+          bi('Balasan Terkirim', 'Reply Sent'),
+          bi(
+            `Balasan untuk tiket ${trackedTicket.ticketNumber} telah tersimpan.`,
+            `Your reply to ticket ${trackedTicket.ticketNumber} has been saved.`
+          )
+        );
       } else {
-        setTrackError(json?.message || 'Gagal mengirim balasan.');
+        setTrackError(
+          json?.message || bi('Gagal mengirim balasan.', 'Failed to send reply.')
+        );
       }
     } catch {
-      setTrackError('Koneksi gagal saat mengirim balasan.');
+      setTrackError(
+        bi(
+          'Koneksi gagal saat mengirim balasan.',
+          'Connection error while sending your reply.'
+        )
+      );
     } finally {
       setTrackReplySending(false);
     }
@@ -375,22 +455,27 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
               <div className="min-w-0">
                 <div className="flex items-center gap-2 text-[11px] font-semibold tracking-[0.14em] uppercase text-[#93C5FD] mb-1">
                   <Headset className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                  <span>SmartTech Customer Support</span>
+                  <span>
+                    {bi('Layanan Bantuan Pelanggan', 'SmartTech Customer Support')}
+                  </span>
                 </div>
                 <h2
                   id="smarttech-support-center-title"
                   className="font-heading font-bold text-lg text-white leading-snug"
                 >
-                  SmartTech Support Center
+                  {bi('Pusat Bantuan SmartTech', 'SmartTech Support Center')}
                 </h2>
                 <p className="text-xs sm:text-[13px] text-blue-100/90 mt-1">
-                  Terhubung langsung ke Support Center &amp; Command Center tim kami.
+                  {bi(
+                    'Terhubung langsung ke Pusat Bantuan & Command Center tim kami.',
+                    'Connected directly to our Support Center and operations team.'
+                  )}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={handleClosePanel}
-                aria-label="Close SmartTech Support Center"
+                aria-label={bi('Tutup Pusat Bantuan SmartTech', 'Close SmartTech Support Center')}
                 className="min-h-[40px] min-w-[40px] -mr-1 -mt-0.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
@@ -408,7 +493,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     : 'text-blue-100 hover:bg-white/10'
                 }`}
               >
-                Buat Tiket Bantuan
+                {bi('Buat Tiket Bantuan', 'Submit Ticket')}
               </button>
               <button
                 type="button"
@@ -419,7 +504,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     : 'text-blue-100 hover:bg-white/10'
                 }`}
               >
-                Lacak Status Tiket
+                {bi('Lacak Status Tiket', 'Track Ticket Status')}
               </button>
             </div>
           </div>
@@ -431,25 +516,25 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                 <form onSubmit={handleTrackLookup} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#172554] mb-1">
-                      Nomor Tiket *
+                      {bi('Nomor Tiket *', 'Ticket Number *')}
                     </label>
                     <input
                       type="text"
                       value={trackNumber}
                       onChange={(e) => setTrackNumber(e.target.value.toUpperCase())}
-                      placeholder="Contoh: TKT-2026-0001"
+                      placeholder={bi('Contoh: TKT-2026-0001', 'e.g. TKT-2026-0001')}
                       className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 font-mono text-xs uppercase text-[#171E24] focus:outline-none focus:border-[#2563EB]"
                     />
                   </div>
                   <div>
                     <label className="block text-xs font-semibold text-[#172554] mb-1">
-                      Email Pengajuan *
+                      {bi('Email Pengajuan *', 'Registered Email *')}
                     </label>
                     <input
                       type="email"
                       value={trackEmail}
                       onChange={(e) => setTrackEmail(e.target.value)}
-                      placeholder="nama@perusahaan.co.id"
+                      placeholder={bi('nama@perusahaan.co.id', 'name@company.com')}
                       className="w-full min-h-[40px] px-3 py-2 rounded-xl border border-slate-200 text-xs text-[#171E24] focus:outline-none focus:border-[#2563EB]"
                     />
                   </div>
@@ -468,7 +553,11 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     ) : (
                       <Search className="w-4 h-4" />
                     )}
-                    <span>{trackLoading ? 'Mencari Tiket...' : 'Cek Status Tiket'}</span>
+                    <span>
+                      {trackLoading
+                        ? bi('Mencari Tiket...', 'Searching Ticket...')
+                        : bi('Cek Status Tiket', 'Check Ticket Status')}
+                    </span>
                   </button>
                 </form>
 
@@ -480,13 +569,16 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                           {trackedTicket.ticketNumber}
                         </span>
                         <span className="px-2 py-0.5 rounded-full bg-[#2563EB] text-white text-[10px] font-semibold">
-                          {trackedTicket.status}
+                          {translateStatus(trackedTicket.status)}
                         </span>
                       </div>
                       <p className="font-semibold text-[#171E24]">{trackedTicket.subject}</p>
                       <p className="text-[11px] text-slate-600">
-                        Kategori: {trackedTicket.category} · Prioritas: {trackedTicket.priority}
-                        {trackedTicket.assignedTo ? ` · PIC: ${trackedTicket.assignedTo}` : ''}
+                        {bi('Kategori', 'Category')}: {localizeCategoryLabel(trackedTicket.category)} ·{' '}
+                        {bi('Prioritas', 'Priority')}: {translatePriority(trackedTicket.priority)}
+                        {trackedTicket.assignedTo
+                          ? ` · ${bi('Penanggung Jawab', 'Assigned To')}: ${trackedTicket.assignedTo}`
+                          : ''}
                       </p>
                     </div>
 
@@ -502,13 +594,20 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                         >
                           <div className="flex items-center justify-between gap-2 text-[10px] text-slate-500 mb-1">
                             <span className="font-semibold text-[#171E24]">
-                              {msg.senderName} ({msg.senderType === 'staff' ? 'Tim SmartTech' : 'Anda'})
+                              {msg.senderName} (
+                              {msg.senderType === 'staff'
+                                ? bi('Tim SmartTech', 'SmartTech Team')
+                                : bi('Anda', 'You')}
+                              )
                             </span>
                             <span>
-                              {new Date(msg.createdAt).toLocaleTimeString('id-ID', {
-                                hour: '2-digit',
-                                minute: '2-digit',
-                              })}
+                              {new Date(msg.createdAt).toLocaleTimeString(
+                                lang === 'id' ? 'id-ID' : 'en-US',
+                                {
+                                  hour: '2-digit',
+                                  minute: '2-digit',
+                                }
+                              )}
                             </span>
                           </div>
                           <p className="text-slate-700 whitespace-pre-wrap">{msg.message}</p>
@@ -522,13 +621,13 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                           type="text"
                           value={trackReplyMsg}
                           onChange={(e) => setTrackReplyMsg(e.target.value)}
-                          placeholder="Tulis balasan tambahan..."
+                          placeholder={bi('Tulis balasan tambahan...', 'Write a follow-up reply...')}
                           className="flex-1 min-h-[38px] px-3 py-1.5 rounded-xl border border-slate-200 text-xs focus:outline-none focus:border-[#2563EB]"
                         />
                         <button
                           type="submit"
                           disabled={trackReplySending || !trackReplyMsg.trim()}
-                          aria-label="Kirim Balasan"
+                          aria-label={bi('Kirim Balasan', 'Send Reply')}
                           className="min-h-[38px] px-3 rounded-xl bg-[#2563EB] hover:bg-[#1D4ED8] text-white disabled:opacity-50 cursor-pointer flex items-center justify-center"
                         >
                           <Send className="w-3.5 h-3.5" />
@@ -547,39 +646,51 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                   </div>
                   <div className="min-w-0">
                     <h3 className="font-heading font-bold text-sm sm:text-base text-[#172554]">
-                      Tiket Support Berhasil Dibuat
+                      {bi('Tiket Bantuan Berhasil Dibuat', 'Support Ticket Submitted')}
                     </h3>
                     <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                      Tim Smart Tech Digital Indonesia telah menerima tiket{' '}
-                      <span className="font-semibold text-[#172554]">
-                        {submittedResult.categoryTitle}
-                      </span>{' '}
-                      Anda dan langsung meneruskannya ke Support Center.
+                      {isId ? (
+                        <>
+                          Tim Smart Tech Digital Indonesia telah menerima tiket{' '}
+                          <span className="font-semibold text-[#172554]">
+                            {localizeCategoryLabel(submittedResult.categoryTitle)}
+                          </span>{' '}
+                          Anda dan langsung meneruskannya ke Pusat Bantuan.
+                        </>
+                      ) : (
+                        <>
+                          Smart Tech Digital Indonesia has received your{' '}
+                          <span className="font-semibold text-[#172554]">
+                            {localizeCategoryLabel(submittedResult.categoryTitle)}
+                          </span>{' '}
+                          ticket and routed it directly to our Support Center.
+                        </>
+                      )}
                     </p>
                   </div>
                 </div>
 
                 <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 text-xs">
                   <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Ticket Number</span>
+                    <span className="text-slate-500">{bi('Nomor Tiket', 'Ticket Number')}</span>
                     <span className="font-mono font-bold text-[#172554] tabular-nums">
                       {submittedResult.ticketNumber}
                     </span>
                   </div>
                   <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Category</span>
+                    <span className="text-slate-500">{bi('Kategori', 'Category')}</span>
                     <span className="font-medium text-slate-800">
-                      {submittedResult.categoryTitle}
+                      {localizeCategoryLabel(submittedResult.categoryTitle)}
                     </span>
                   </div>
                   <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <span className="text-slate-500">System Status</span>
+                    <span className="text-slate-500">{bi('Status Tiket', 'Ticket Status')}</span>
                     <span className="font-semibold text-[#2563EB]">
-                      {submittedResult.status}
+                      {translateStatus(submittedResult.status)}
                     </span>
                   </div>
                   <div className="px-4 py-3 flex items-center justify-between gap-3">
-                    <span className="text-slate-500">Registered Email</span>
+                    <span className="text-slate-500">{bi('Email Terdaftar', 'Registered Email')}</span>
                     <span className="font-medium text-slate-800 truncate max-w-[200px]">
                       {submittedResult.email}
                     </span>
@@ -589,12 +700,25 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                 <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs text-slate-600 leading-relaxed flex items-start gap-2.5">
                   <Mail className="w-4 h-4 text-[#2563EB] shrink-0 mt-0.5" aria-hidden="true" />
                   <div>
-                    Simpan Nomor Tiket{' '}
-                    <span className="font-mono font-semibold text-[#172554]">
-                      {submittedResult.ticketNumber}
-                    </span>{' '}
-                    untuk melacak progres &amp; membalas tim kami langsung melalui tab{' '}
-                    <span className="font-semibold text-[#172554]">Lacak Status Tiket</span>.
+                    {isId ? (
+                      <>
+                        Simpan Nomor Tiket{' '}
+                        <span className="font-mono font-semibold text-[#172554]">
+                          {submittedResult.ticketNumber}
+                        </span>{' '}
+                        untuk melacak progres &amp; membalas tim kami langsung melalui tab{' '}
+                        <span className="font-semibold text-[#172554]">Lacak Status Tiket</span>.
+                      </>
+                    ) : (
+                      <>
+                        Keep Ticket Number{' '}
+                        <span className="font-mono font-semibold text-[#172554]">
+                          {submittedResult.ticketNumber}
+                        </span>{' '}
+                        to track progress and reply to our team directly under the{' '}
+                        <span className="font-semibold text-[#172554]">Track Ticket Status</span> tab.
+                      </>
+                    )}
                   </div>
                 </div>
 
@@ -604,21 +728,21 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     onClick={() => setPanelTab('track')}
                     className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl bg-[#EFF6FF] hover:bg-[#DBEAFE] text-[#172554] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Lacak Tiket Ini
+                    {bi('Lacak Tiket Ini', 'Track This Ticket')}
                   </button>
                   <button
                     type="button"
                     onClick={handleResetAfterSuccess}
                     className="flex-1 min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-[#172554] text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Tiket Baru
+                    {bi('Tiket Baru', 'New Ticket')}
                   </button>
                   <button
                     type="button"
                     onClick={handleClosePanel}
                     className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#172554] hover:bg-[#1E3A8A] text-white text-xs font-semibold transition-colors cursor-pointer"
                   >
-                    Done
+                    {bi('Selesai', 'Done')}
                   </button>
                 </div>
               </div>
@@ -626,7 +750,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
               /* Step 1: Official Service Categories */
               <div className="space-y-4">
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Pilih kategori layanan di bawah ini agar permintaan Anda diteruskan langsung ke tim Smart Tech yang tepat.
+                  {bi(
+                    'Pilih kategori layanan di bawah ini agar permintaan Anda diteruskan langsung ke tim Smart Tech yang tepat.',
+                    'Select a category below so your request is routed directly to the right Smart Tech team.'
+                  )}
                 </p>
 
                 <div className="space-y-2.5">
@@ -645,7 +772,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="font-heading font-bold text-sm text-[#172554]">
-                              {category.title}
+                              {isId ? category.titleId : category.title}
                             </span>
                             <ArrowRight
                               className="w-4 h-4 text-slate-400 group-hover:text-[#2563EB] group-hover:translate-x-0.5 transition-all shrink-0"
@@ -653,7 +780,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                             />
                           </div>
                           <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-                            {category.description}
+                            {isId ? category.descriptionId : category.descriptionEn}
                           </p>
                         </div>
                       </button>
@@ -664,7 +791,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                 <div className="pt-3 border-t border-slate-100 flex items-center justify-between gap-2 text-[11px] text-slate-500">
                   <span className="inline-flex items-center gap-1.5">
                     <ShieldCheck className="w-3.5 h-3.5 text-[#2563EB] shrink-0" aria-hidden="true" />
-                    <span>Official Support Channel</span>
+                    <span>{bi('Kanal Bantuan Resmi', 'Official Support Channel')}</span>
                   </span>
                   <a
                     href="mailto:halo@smarttech.id"
@@ -684,10 +811,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2563EB] hover:text-[#1D4ED8] min-h-[36px] px-1 -ml-1 rounded-lg cursor-pointer"
                   >
                     <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Ganti Kategori</span>
+                    <span>{bi('Ganti Kategori', 'Change Category')}</span>
                   </button>
                   <span className="text-xs font-semibold text-[#172554]">
-                    {selectedCategory.title}
+                    {isId ? selectedCategory.titleId : selectedCategory.title}
                   </span>
                 </div>
 
@@ -706,7 +833,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     htmlFor="support-full-name"
                     className="block text-xs font-semibold text-[#172554] mb-1"
                   >
-                    Full Name <span className="text-red-500">*</span>
+                    {bi('Nama Lengkap', 'Full Name')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="support-full-name"
@@ -718,7 +845,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       setFullName(e.target.value);
                       if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: '' }));
                     }}
-                    placeholder="Contoh: Budi Santoso"
+                    placeholder={bi('Contoh: Budi Santoso', 'e.g. Alex Morgan')}
                     className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
                       fieldErrors.fullName ? 'border-red-400' : 'border-slate-200'
                     }`}
@@ -733,7 +860,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     htmlFor="support-email"
                     className="block text-xs font-semibold text-[#172554] mb-1"
                   >
-                    Email Address <span className="text-red-500">*</span>
+                    {bi('Alamat Email', 'Email Address')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="support-email"
@@ -745,7 +872,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       setEmail(e.target.value);
                       if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
                     }}
-                    placeholder="nama@perusahaan.co.id"
+                    placeholder={bi('nama@perusahaan.co.id', 'name@company.com')}
                     className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
                       fieldErrors.email ? 'border-red-400' : 'border-slate-200'
                     }`}
@@ -761,7 +888,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       htmlFor="support-company"
                       className="block text-xs font-semibold text-[#172554] mb-1"
                     >
-                      Company <span className="font-normal text-slate-400">(opsional)</span>
+                      {bi('Perusahaan', 'Company')}{' '}
+                      <span className="font-normal text-slate-400">
+                        ({bi('opsional', 'optional')})
+                      </span>
                     </label>
                     <input
                       id="support-company"
@@ -769,7 +899,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       type="text"
                       value={companyName}
                       onChange={(e) => setCompanyName(e.target.value)}
-                      placeholder="PT / Brand"
+                      placeholder={bi('PT / Merek', 'Company / Brand')}
                       className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
                     />
                   </div>
@@ -778,7 +908,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       htmlFor="support-phone"
                       className="block text-xs font-semibold text-[#172554] mb-1"
                     >
-                      WhatsApp <span className="font-normal text-slate-400">(opsional)</span>
+                      WhatsApp{' '}
+                      <span className="font-normal text-slate-400">
+                        ({bi('opsional', 'optional')})
+                      </span>
                     </label>
                     <input
                       id="support-phone"
@@ -786,7 +919,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       type="tel"
                       value={phone}
                       onChange={(e) => setPhone(e.target.value)}
-                      placeholder="0812..."
+                      placeholder={bi('0812...', '+62 812...')}
                       className="w-full min-h-[42px] px-3 py-2 rounded-xl border border-slate-200 text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB]"
                     />
                   </div>
@@ -797,7 +930,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     htmlFor="support-subject"
                     className="block text-xs font-semibold text-[#172554] mb-1"
                   >
-                    Subject <span className="text-red-500">*</span>
+                    {bi('Subjek', 'Subject')} <span className="text-red-500">*</span>
                   </label>
                   <input
                     id="support-subject"
@@ -809,7 +942,11 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       setSubject(e.target.value);
                       if (fieldErrors.subject) setFieldErrors((p) => ({ ...p, subject: '' }));
                     }}
-                    placeholder={selectedCategory.subjectPlaceholder}
+                    placeholder={
+                      isId
+                        ? selectedCategory.subjectPlaceholderId
+                        : selectedCategory.subjectPlaceholderEn
+                    }
                     className={`w-full min-h-[42px] px-3 py-2 rounded-xl border text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] ${
                       fieldErrors.subject ? 'border-red-400' : 'border-slate-200'
                     }`}
@@ -824,7 +961,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     htmlFor="support-message"
                     className="block text-xs font-semibold text-[#172554] mb-1"
                   >
-                    Message <span className="text-red-500">*</span>
+                    {bi('Pesan', 'Message')} <span className="text-red-500">*</span>
                   </label>
                   <textarea
                     id="support-message"
@@ -836,7 +973,11 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                       setMessage(e.target.value);
                       if (fieldErrors.message) setFieldErrors((p) => ({ ...p, message: '' }));
                     }}
-                    placeholder={selectedCategory.messagePlaceholder}
+                    placeholder={
+                      isId
+                        ? selectedCategory.messagePlaceholderId
+                        : selectedCategory.messagePlaceholderEn
+                    }
                     className={`w-full px-3 py-2.5 rounded-xl border text-sm text-[#171E24] bg-white focus:outline-none focus:ring-2 focus:ring-[#2563EB]/20 focus:border-[#2563EB] resize-y ${
                       fieldErrors.message ? 'border-red-400' : 'border-slate-200'
                     }`}
@@ -854,11 +995,11 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                   {isSubmitting ? (
                     <>
                       <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" />
-                      <span>Mengirim Tiket...</span>
+                      <span>{bi('Mengirim Tiket...', 'Submitting Ticket...')}</span>
                     </>
                   ) : (
                     <>
-                      <span>Submit Request</span>
+                      <span>{bi('Kirim Permintaan', 'Submit Request')}</span>
                       <ArrowRight className="w-4 h-4" aria-hidden="true" />
                     </>
                   )}
@@ -876,7 +1017,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
         onClick={() => (isOpen ? handleClosePanel() : handleOpenPanel())}
         aria-expanded={isOpen}
         aria-controls="smarttech-support-center-panel"
-        aria-label="SmartTech Customer Support — Need Help?"
+        aria-label={bi(
+          'Layanan Bantuan Pelanggan SmartTech — Butuh Bantuan?',
+          'SmartTech Customer Support — Need Help?'
+        )}
         className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 rounded-2xl bg-gradient-to-r from-[#0F1B44] via-[#172554] to-[#2563EB] hover:from-[#172554] hover:to-[#1D4ED8] text-white border border-white/15 shadow-lg hover:shadow-xl px-3.5 py-2.5 sm:px-4 sm:py-3 inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
           isOpen ? 'hidden sm:inline-flex' : 'inline-flex'
         }`}
@@ -890,10 +1034,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
         </span>
         <span className="text-left leading-tight pr-0.5">
           <span className="block font-heading font-bold text-xs sm:text-sm text-white whitespace-nowrap">
-            Need Help?
+            {bi('Butuh Bantuan?', 'Need Help?')}
           </span>
           <span className="block text-[10px] sm:text-[11px] text-blue-100/90 font-medium whitespace-nowrap">
-            Customer Support
+            {bi('Layanan Pelanggan', 'Customer Support')}
           </span>
         </span>
       </button>

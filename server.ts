@@ -511,7 +511,7 @@ app.use('/images', (_req: Request, res: Response) => {
   res.status(404).json({ success: false, error: 'Asset gambar tidak ditemukan.' });
 });
 app.get(
-  ['/favicon*', '/apple-touch-icon*', '/icon-*', '/site.webmanifest', '/smart-tech-logo*', '/screen.png'],
+  ['/favicon*', '/apple-touch-icon*', '/android-chrome-*', '/icon-*', '/site.webmanifest', '/smart-tech-logo*', '/screen.png'],
   (req, res, next) => {
     const safeBaseName = path.basename(req.path);
     const candidates = [
