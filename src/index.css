@@ -33,13 +33,13 @@
   --font-body: 'Inter', 'Inter Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-metric: 'Manrope', 'Manrope Fallback', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
-  /* Fluid Responsive Type Scale via clamp() — Smartphone-first legibility */
-  --text-hero: clamp(1.875rem, 1.25rem + 2.6vw, 3.375rem);      /* 30px -> 54px */
-  --text-display: clamp(1.625rem, 1.15rem + 2vw, 2.75rem);      /* 26px -> 44px */
-  --text-h1: clamp(1.5rem, 1.15rem + 1.5vw, 2.25rem);           /* 24px -> 36px */
-  --text-h2: clamp(1.3125rem, 1.05rem + 1.1vw, 1.875rem);       /* 21px -> 30px */
-  --text-h3: clamp(1.125rem, 0.98rem + 0.65vw, 1.375rem);       /* 18px -> 22px */
-  --text-h4: clamp(1rem, 0.94rem + 0.3vw, 1.125rem);            /* 16px -> 18px */
+  /* Fluid Responsive Type Scale via clamp() — Proportional Mobile (320px) to Desktop (1440px+) */
+  --text-hero: clamp(1.625rem, 1.15rem + 2.4vw, 3.25rem);       /* 26px -> 52px */
+  --text-display: clamp(1.5rem, 1.08rem + 1.9vw, 2.625rem);     /* 24px -> 42px */
+  --text-h1: clamp(1.375rem, 1.08rem + 1.45vw, 2.25rem);        /* 22px -> 36px */
+  --text-h2: clamp(1.25rem, 1rem + 1.1vw, 1.875rem);            /* 20px -> 30px */
+  --text-h3: clamp(1.0625rem, 0.95rem + 0.55vw, 1.375rem);      /* 17px -> 22px */
+  --text-h4: clamp(0.9375rem, 0.9rem + 0.25vw, 1.125rem);       /* 15px -> 18px */
   --text-lead: clamp(0.9375rem, 0.88rem + 0.3vw, 1.125rem);     /* 15px -> 18px */
   --text-body: clamp(0.875rem, 0.85rem + 0.15vw, 1rem);         /* 14px -> 16px */
   --text-body-sm: clamp(0.8125rem, 0.79rem + 0.1vw, 0.875rem);  /* 13px -> 14px */
@@ -226,6 +226,15 @@
     overflow-wrap: break-word;
   }
 
+  .type-h4 {
+    font-family: var(--font-heading);
+    font-size: var(--text-h4);
+    line-height: var(--leading-subhead);
+    letter-spacing: -0.01em;
+    font-weight: var(--weight-bold);
+    overflow-wrap: break-word;
+  }
+
   .type-lead {
     font-family: var(--font-body);
     font-size: var(--text-lead);
@@ -236,6 +245,12 @@
     font-family: var(--font-body);
     font-size: var(--text-body);
     line-height: var(--leading-body);
+  }
+
+  .type-caption {
+    font-family: var(--font-body);
+    font-size: var(--text-caption);
+    line-height: var(--leading-ui);
   }
 
   /* Manrope Key Metric & Pricing Numerals (tabular alignment, zero jitter) */
@@ -312,3 +327,99 @@
 ::-webkit-scrollbar-thumb:hover {
   background: #2563EB;
 }
+
+/* ============================================================================
+   Header Technology Striping — Subtle Signal Flow & Node Pulse (Reduced-Motion Safe)
+   ============================================================================ */
+@keyframes techStripSignalWave {
+  0% {
+    stroke-dashoffset: 488;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes techStripSignalCircuit {
+  0% {
+    stroke-dashoffset: 414;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes techStripNodePulse {
+  0%,
+  100% {
+    opacity: 0.62;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.tech-strip-edge-mask {
+  mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 3.5%, #000 96.5%, transparent 100%);
+}
+
+.tech-strip-signal-wave {
+  animation: techStripSignalWave 11s linear infinite;
+}
+
+.tech-strip-signal-circuit {
+  animation: techStripSignalCircuit 8.5s linear infinite;
+}
+
+.tech-strip-node-a {
+  animation: techStripNodePulse 5.2s ease-in-out infinite;
+}
+
+.tech-strip-node-b {
+  animation: techStripNodePulse 6.4s ease-in-out 1.4s infinite;
+}
+
+.tech-strip-node-c {
+  animation: techStripNodePulse 5.8s ease-in-out 2.7s infinite;
+}
+
+@keyframes techMotifFlowSlow {
+  0% {
+    stroke-dashoffset: 618;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes techMotifFlowMedium {
+  0% {
+    stroke-dashoffset: 566;
+  }
+  100% {
+    stroke-dashoffset: 0;
+  }
+}
+
+.tech-motif-flow-slow {
+  animation: techMotifFlowSlow 18s linear infinite;
+}
+
+.tech-motif-flow-medium {
+  animation: techMotifFlowMedium 13s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tech-strip-signal-wave,
+  .tech-strip-signal-circuit,
+  .tech-strip-node-a,
+  .tech-strip-node-b,
+  .tech-strip-node-c,
+  .tech-motif-flow-slow,
+  .tech-motif-flow-medium {
+    animation: none !important;
+    opacity: 0.9;
+  }
+}
+

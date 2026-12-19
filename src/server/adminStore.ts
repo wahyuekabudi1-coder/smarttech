@@ -37,6 +37,11 @@ import {
   insertDemoAccessAuditLogInPostgres,
   fetchDemoAccessAuditLogsFromPostgres,
 } from './db.ts';
+import {
+  createCanonicalContohLead,
+  isSampleContohLead,
+  SAMPLE_CONTOH_LEAD_ID,
+} from '../lib/crmSampleLead.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
@@ -964,7 +969,8 @@ export class AdminStore {
       .filter(p => p.status === 'Disetujui' || p.status === 'Dikonversi ke Proyek' || p.status === 'Terkirim')
       .reduce((acc, p) => acc + (p.totalPrice || 0), 0);
 
-    const allLeads = this.data.leads || [];
+    // Exclude canonical SAMPLE DATA (CONTOH) from all dashboard KPIs, conversion metrics & follow-up alerts
+    const allLeads = (this.data.leads || []).filter((l) => !isSampleContohLead(l));
     const unfollowedStatuses = new Set(['New Lead', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
     const unfollowedLeads = allLeads.filter(l => unfollowedStatuses.has(l.status)).length;
     const notifications = this.data.notifications || [];
@@ -1330,20 +1336,68 @@ export class AdminStore {
   }
 
   /**
-   * Removes exact lead IDs from in-memory CRM state after an authoritative cleanup
-   * (PostgreSQL or local JSON) so stale dummy leads never re-appear or get re-persisted.
+   * Removes exact cleaned IDs across CRM Leads & Demo collections in memory and ensures
+   * the single canonical CONTOH sample lead is synced without duplicating.
    */
-  public purgeLeadsFromMemoryByIds(ids: string[]): number {
-    if (!Array.isArray(ids) || ids.length === 0) return 0;
-    const idSet = new Set(ids.map((id) => String(id)));
-    const before = Array.isArray(this.data.leads) ? this.data.leads.length : 0;
-    this.data.leads = (this.data.leads || []).filter((l) => !idSet.has(String(l.id)));
-    if (Array.isArray(this.data.notifications)) {
-      this.data.notifications = this.data.notifications.map((n) =>
-        n && n.leadId && idSet.has(String(n.leadId)) ? { ...n, leadId: undefined } : n
+  public applyCleanupResultToMemory(payload: {
+    deletedLeadIds?: string[];
+    deletedDemoRegistrationIds?: string[];
+    deletedDemoSessionIds?: string[];
+    deletedDemoCodeIds?: string[];
+    deletedOwnerDemoCodeIds?: string[];
+    sampleLead?: Lead | null;
+  }): void {
+    const leadIdSet = new Set((payload.deletedLeadIds || []).map(String));
+    if (leadIdSet.size > 0) {
+      this.data.leads = (this.data.leads || []).filter((l) => !leadIdSet.has(String(l.id)));
+      if (Array.isArray(this.data.notifications)) {
+        this.data.notifications = this.data.notifications.map((n) =>
+          n && n.leadId && leadIdSet.has(String(n.leadId)) ? { ...n, leadId: undefined } : n
+        );
+      }
+    }
+
+    const regIdSet = new Set((payload.deletedDemoRegistrationIds || []).map(String));
+    if (regIdSet.size > 0 && Array.isArray(this.data.demoRegistrations)) {
+      this.data.demoRegistrations = this.data.demoRegistrations.filter(
+        (r) => !regIdSet.has(String(r.id))
       );
     }
-    return before - this.data.leads.length;
+
+    const sessIdSet = new Set((payload.deletedDemoSessionIds || []).map(String));
+    if (sessIdSet.size > 0 && Array.isArray(this.data.demoAccessSessions)) {
+      this.data.demoAccessSessions = this.data.demoAccessSessions.filter(
+        (s) => !sessIdSet.has(String(s.id))
+      );
+    }
+
+    const codeIdSet = new Set((payload.deletedDemoCodeIds || []).map(String));
+    if (codeIdSet.size > 0 && Array.isArray(this.data.demoAccessCodes)) {
+      this.data.demoAccessCodes = this.data.demoAccessCodes.filter(
+        (c) => !codeIdSet.has(String(c.id))
+      );
+    }
+
+    const ownerCodeIdSet = new Set((payload.deletedOwnerDemoCodeIds || []).map(String));
+    if (ownerCodeIdSet.size > 0 && Array.isArray(this.data.ownerDemoCodes)) {
+      this.data.ownerDemoCodes = this.data.ownerDemoCodes.filter(
+        (c) => !ownerCodeIdSet.has(String(c.id))
+      );
+    }
+
+    if (payload.sampleLead) {
+      const nonSample = (this.data.leads || []).filter(
+        (l) => !isSampleContohLead(l) && l.id !== SAMPLE_CONTOH_LEAD_ID
+      );
+      this.data.leads = [...nonSample, payload.sampleLead || createCanonicalContohLead()];
+    }
+  }
+
+  public purgeLeadsFromMemoryByIds(ids: string[]): number {
+    if (!Array.isArray(ids) || ids.length === 0) return 0;
+    const before = Array.isArray(this.data.leads) ? this.data.leads.length : 0;
+    this.applyCleanupResultToMemory({ deletedLeadIds: ids });
+    return before - (this.data.leads?.length || 0);
   }
 
   public getAllLeads(query?: {
@@ -1966,7 +2020,8 @@ export class AdminStore {
   }
 
   public getLeadAnalytics(fromDate?: string, toDate?: string): LeadAnalyticsData {
-    const allLeads = this.data.leads || [];
+    // Exclude canonical SAMPLE DATA (CONTOH) from all CRM analytics & conversion rates
+    const allLeads = (this.data.leads || []).filter((l) => !isSampleContohLead(l));
     const now = new Date();
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
     const startOfWeek = startOfToday - 6 * 86400000;
@@ -9704,7 +9759,7 @@ export class AdminStore {
     this.ensureMarketingCollections();
     const accounts = this.data.marketingAccounts || [];
     const referrals = this.data.marketingReferrals || [];
-    const leads = this.data.leads || [];
+    const leads = (this.data.leads || []).filter((l) => !isSampleContohLead(l));
     const clients = this.data.clients || [];
     const commissions = this.data.marketingCommissions || [];
 
@@ -10987,7 +11042,7 @@ export class AdminStore {
     const thirtyDaysAgoMs = Date.now() - 30 * 86400000;
     const projects = this.getCommandProjectsMonitor();
     const clients = this.data.clients || [];
-    const leads = this.data.leads || [];
+    const leads = (this.data.leads || []).filter((l) => !isSampleContohLead(l));
     const consultations = this.data.consultations || [];
     const proposals = this.data.proposals || [];
     const demoRegs = this.data.demoRegistrations || [];

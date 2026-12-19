@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { type Language } from '../../i18n';
+import { SoftNetwork } from './TechVisualMotifs';
 
 interface ProcessTestimonialsSectionProps {
   currentLang: Language;
@@ -175,12 +176,13 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
   return (
     <section
       id="proses"
-      className="py-16 lg:py-20 bg-white border-t border-neutral-border overflow-x-clip"
+      className="relative py-12 sm:py-16 lg:py-20 bg-white border-t border-neutral-border overflow-x-clip"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <SoftNetwork variant="section" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {/* Part 1: Compact 4-Step Horizontal Work Process */}
         <div>
-          <div className="max-w-2xl mb-10">
+          <div className="max-w-2xl mb-8 sm:mb-10">
             <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
               {isId ? 'Proses Kerja Terstruktur' : 'Structured Work Process'}
             </p>
@@ -192,11 +194,8 @@ export const ProcessTestimonialsSection: React.FC<ProcessTestimonialsSectionProp
           </div>
 
           <div className="relative">
-            {/* Subtle horizontal timeline hairline on desktop */}
-            <div
-              className="hidden lg:block absolute top-4 left-0 right-0 h-px bg-neutral-border"
-              aria-hidden="true"
-            />
+            {/* Subtle connected network timeline rail on desktop */}
+            <SoftNetwork variant="process-rail" />
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6 lg:gap-8 relative">
               {steps.map((step) => (
                 <div key={step.number} className="space-y-2.5">

@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { type Language, useLanguage } from '../../i18n';
 import { PageBreadcrumb } from '../common/PageBreadcrumb';
+import { GeometricTechAccent, NetworkNodes, TechnologyWave } from './TechVisualMotifs';
 
 interface AboutSectionProps {
   currentLang?: Language;
@@ -330,7 +331,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
           className="pointer-events-none absolute bottom-0 left-1/4 w-[380px] h-[380px] rounded-full bg-[#2F70F2]/25 blur-3xl"
         />
 
-        <div className="relative max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 lg:pt-14 lg:pb-28">
+        <GeometricTechAccent variant="dark" placement="right" />
+
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 pt-10 pb-20 lg:pt-14 lg:pb-28">
           <PageBreadcrumb
             items={[
               { label: isId ? 'Beranda' : 'Home', href: '/' },
@@ -370,14 +373,14 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                 <span>Digital Marketing</span>
               </div>
 
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 pt-3">
+              <div className="flex flex-wrap items-center gap-3 pt-3">
                 <a
                   href="/services/website-development"
                   onClick={(e) => {
                     e.preventDefault();
                     handleNavigate('/services/website-development');
                   }}
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-xl bg-white text-[#2F70F2] hover:bg-[#F0F7FF] font-semibold text-sm transition-colors duration-200 shadow-sm cursor-pointer text-center"
                 >
                   <span>{isId ? 'Jelajahi Layanan Kami' : 'Explore Our Services'}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -388,7 +391,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                     e.preventDefault();
                     handleConsultAction('Konsultasi Proyek', 'About Hero — Contact Our Team');
                   }}
-                  className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-xl bg-transparent border border-white/40 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                 >
                   <span>{isId ? 'Hubungi Tim Kami' : 'Contact Our Team'}</span>
                 </a>
@@ -604,8 +607,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
       {/* =====================================================================
           B. COMPANY INTRODUCTION (Editorial 2-Column)
       ===================================================================== */}
-      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <GeometricTechAccent variant="light" placement="corners" />
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-stretch">
             {/* Left Column: Corporate Narrative */}
             <div className="lg:col-span-6 flex flex-col justify-center space-y-6">
@@ -857,8 +861,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
       {/* =====================================================================
           D. OUR APPROACH — HOW WE CREATE VALUE
       ===================================================================== */}
-      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <GeometricTechAccent variant="light" placement="right" />
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-14 items-start">
             {/* Left Intro */}
             <div className="lg:col-span-4 space-y-4">
@@ -1031,8 +1036,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
       {/* =====================================================================
           F. WHY CHOOSE SMART TECH
       ===================================================================== */}
-      <section className="py-20 lg:py-24 bg-white border-b border-slate-200/80">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
+      <section className="relative overflow-hidden py-20 lg:py-24 bg-white border-b border-slate-200/80">
+        <NetworkNodes variant="editorial" />
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-16 items-start">
             {/* Left Editorial Column */}
             <div className="lg:col-span-5 lg:sticky lg:top-24 space-y-5">
@@ -1102,8 +1108,9 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
               aria-hidden="true"
               className="pointer-events-none absolute -bottom-24 -right-24 w-96 h-96 rounded-full bg-[#00D2D3]/15 blur-3xl"
             />
+            <TechnologyWave surface="dark" />
 
-            <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-end">
+            <div className="relative z-10 grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-end">
               {/* Left: Commitment Statement */}
               <div className="lg:col-span-7 space-y-6">
                 <p className="font-mono text-xs font-semibold tracking-[0.2em] text-[#00D2D3]">
@@ -1163,7 +1170,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                   </p>
                 </div>
 
-                <div className="flex flex-col sm:flex-row gap-3 pt-1">
+                <div className="flex flex-wrap items-center gap-3 pt-1">
                   <a
                     href="/konsultasi"
                     onClick={(e) => {
@@ -1173,7 +1180,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                         'About Commitment — Discuss Your Project'
                       );
                     }}
-                    className="w-full sm:flex-1 min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
+                    className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white hover:bg-[#F0F7FF] text-[#2F70F2] font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>{isId ? 'Diskusikan Proyek Anda' : 'Discuss Your Project'}</span>
                     <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1184,7 +1191,7 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                       e.preventDefault();
                       handleConsultAction('Informasi Layanan', 'About Commitment — Contact Us');
                     }}
-                    className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
+                    className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-transparent border border-white/35 hover:border-white hover:bg-white/10 text-white font-semibold text-sm transition-colors duration-200 cursor-pointer text-center"
                   >
                     <span>{isId ? 'Hubungi Kami' : 'Contact Us'}</span>
                   </a>

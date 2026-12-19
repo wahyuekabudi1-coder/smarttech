@@ -22,6 +22,7 @@ import {
   getLocalizedMobileThirdPartyCosts,
   localizeMobilePackage,
 } from '../../data/bilingualCatalogs';
+import { MinimalDigitalLines } from './TechVisualMotifs';
 
 export interface SelectedMobileAppPayload {
   packageId: MobileAppTierId | 'custom';
@@ -203,8 +204,9 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
       {/* ====================================================================
           HERO & VALUE PROPOSITION WITH SMARTPHONE + BACKEND VISUAL CHARACTER
       ==================================================================== */}
-      <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-12 pb-16 border-b border-white/10">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-12 pb-16 border-b border-white/10">
+        <MinimalDigitalLines variant="dark" />
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
           {asPage && (
             <PageBreadcrumb
               items={[
@@ -607,7 +609,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               onClick={() => scrollToMobileCard(activeMobileIndex - 1)}
               disabled={activeMobileIndex === 0}
               aria-label={isId ? 'Paket sebelumnya' : 'Previous package'}
-              className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
               <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -635,7 +637,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
               onClick={() => scrollToMobileCard(activeMobileIndex + 1)}
               disabled={activeMobileIndex === visiblePackages.length - 1}
               aria-label={isId ? 'Paket berikutnya' : 'Next package'}
-              className="w-10 h-10 rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-lg border border-slate-200 bg-white text-[#171E24] flex items-center justify-center disabled:opacity-35 cursor-pointer"
             >
               <ChevronRight className="w-5 h-5" aria-hidden="true" />
             </button>
@@ -905,7 +907,7 @@ export const MobileAppPricingSection: React.FC<MobileAppPricingSectionProps> = (
                       : 'Discuss Your Application Project',
                   })
                 }
-                className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
+                className="w-auto lg:w-full max-w-full self-start lg:self-stretch min-h-[44px] sm:min-h-[46px] py-2.5 sm:py-3 px-5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 text-center"
               >
                 <span>
                   {isId

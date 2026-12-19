@@ -171,15 +171,15 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy/60 backdrop-blur-xs"
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-navy/60 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-2xl border border-neutral-border"
+        className="bg-white rounded-2xl max-w-lg w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-6 shadow-2xl border border-neutral-border"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="space-y-5">
-          <div className="flex items-center justify-between">
+        <div className="space-y-4 sm:space-y-5">
+          <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-blue font-semibold">
               {bi('Spesifikasi Layanan', 'Service Specification')}
             </span>
@@ -187,15 +187,15 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
               type="button"
               onClick={onClose}
               aria-label={bi('Tutup detail layanan', 'Close service details')}
-              className="text-neutral-muted hover:text-navy cursor-pointer p-1"
+              className="min-w-[44px] min-h-[44px] w-11 h-11 -mr-1.5 rounded-xl text-neutral-muted hover:text-navy hover:bg-slate-100 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
               <span className="material-symbols-outlined text-xl">close</span>
             </button>
           </div>
 
           <div>
-            <h3 className="font-heading font-bold text-2xl text-navy">{s.title}</h3>
-            <div className="flex flex-wrap items-center gap-3 mt-2 font-mono text-xs text-neutral-muted">
+            <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy">{s.title}</h3>
+            <div className="flex flex-wrap items-center gap-2.5 sm:gap-3 mt-2 font-mono text-xs text-neutral-muted">
               <span>
                 {bi('Referensi Paket:', 'Package Reference:')}{' '}
                 <strong className="text-blue font-bold">{s.price}</strong>
@@ -227,11 +227,11 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
             {s.techStack}
           </div>
 
-          <div className="pt-3 flex items-center justify-end gap-3">
+          <div className="pt-3 flex flex-wrap items-center justify-end gap-2.5 sm:gap-3">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg text-xs font-semibold text-neutral-muted hover:text-navy cursor-pointer"
+              className="w-auto max-w-full min-h-[44px] px-4 py-2.5 rounded-lg text-xs font-semibold text-neutral-muted hover:text-navy hover:bg-slate-50 transition-colors cursor-pointer"
             >
               {bi('Tutup', 'Close')}
             </button>
@@ -241,7 +241,7 @@ export const ServiceDetailModal: React.FC<ServiceDetailModalProps> = ({
                 onClose();
                 onSelectService(s.title, s.categoryKey);
               }}
-              className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-semibold text-xs px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
+              className="w-auto max-w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-semibold text-xs px-5 py-2.5 rounded-lg transition-colors cursor-pointer"
             >
               <span>{bi('Diskusikan Kebutuhan Anda', 'Discuss Your Requirements')}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />

@@ -1661,11 +1661,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={openRedeemScreen}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">vpn_key</span>
                   <span>
@@ -1679,7 +1679,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   type="button"
                   onClick={() => verifyAccess(undefined, true)}
                   disabled={recheckingStatus}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 disabled:opacity-60 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 disabled:opacity-60 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
                 >
                   <span
                     className={`material-symbols-outlined text-base ${
@@ -1763,11 +1763,11 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 </div>
               )}
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-1">
+              <div className="flex flex-wrap items-center gap-3 pt-1">
                 <button
                   type="button"
                   onClick={() => onNavigate('/konsultasi')}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-sm transition-colors cursor-pointer"
                 >
                   <span>{bi('Hubungi Tim Smart Tech', 'Contact Smart Tech Team')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1775,7 +1775,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('/')}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
                 >
                   <span>{bi('Kembali ke Beranda', 'Back to Home')}</span>
                 </button>
@@ -1888,14 +1888,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 </p>
               </div>
 
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
+              <div className="flex flex-wrap items-center gap-3 pt-2">
                 <button
                   type="button"
                   onClick={() => {
                     setGateTab('register');
                     setStatus('gated');
                   }}
-                  className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-md shadow-[#2F70F2]/20 transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 sm:px-6 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-md shadow-[#2F70F2]/20 transition-colors cursor-pointer"
                 >
                   <span>{bi('Ajukan Request Demo Baru', 'Submit Request Demo')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -1903,7 +1903,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 <button
                   type="button"
                   onClick={openRedeemScreen}
-                  className="min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
                 >
                   <span className="material-symbols-outlined text-base">vpn_key</span>
                   <span>{bi('Punya Kode Baru?', 'Have a New Code?')}</span>
@@ -1944,12 +1944,12 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 'Something went wrong while verifying your demo access.'
               )}
           </p>
-          <div className="flex flex-col sm:flex-row items-center justify-center gap-3">
+          <div className="flex flex-wrap items-center justify-center gap-3">
             {status === 'error' && (
               <button
                 type="button"
                 onClick={() => verifyAccess()}
-                className="w-full sm:w-auto min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-semibold text-sm transition-colors cursor-pointer"
+                className="w-auto max-w-full min-h-[44px] inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-semibold text-sm transition-colors cursor-pointer"
               >
                 <span className="material-symbols-outlined text-base">refresh</span>
                 <span>{bi('Coba Lagi', 'Try Again')}</span>
@@ -1958,7 +1958,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/demos')}
-              className={`w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer ${
+              className={`w-auto max-w-full min-h-[44px] px-5 py-2.5 rounded-xl font-semibold text-sm transition-colors cursor-pointer ${
                 status === 'error'
                   ? 'border border-slate-300 hover:bg-slate-50 text-[#171E24]'
                   : 'bg-[#2F70F2] hover:bg-[#1D55CC] text-white'
@@ -1969,7 +1969,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             <button
               type="button"
               onClick={() => onNavigate('/konsultasi')}
-              className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
+              className="w-auto max-w-full min-h-[44px] px-5 py-2.5 rounded-xl border border-slate-300 hover:bg-slate-50 text-[#171E24] font-semibold text-sm transition-colors cursor-pointer"
             >
               {bi('Konsultasi Proyek', 'Project Consultation')}
             </button>
@@ -2718,7 +2718,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                   <button
                     type="submit"
                     disabled={lookupLoading}
-                    className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+                    className="w-auto max-w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
                   >
                     <span className="material-symbols-outlined text-base">
                       {lookupLoading ? 'progress_activity' : 'verified'}

@@ -15,6 +15,7 @@ import {
 import { type Language } from '../../i18n';
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
+import { HeaderTechStriping } from './HeaderTechStriping';
 
 interface HeaderProps {
   currentLang: Language;
@@ -169,151 +170,6 @@ function resolvePathNavId(pathname: string): NavId {
   }
   if (clean === '/demos' || clean.startsWith('/demo')) return 'demos';
   return 'home';
-}
-
-interface SignatureSegment {
-  id: string;
-  flexGrow: number;
-  gradientClass: string;
-  clipPath: string;
-  diagonalBevel?: 'right-slant' | 'left-slant' | 'chevron';
-  detail?: 'ticks' | 'circuit' | 'stripes' | 'terminal';
-}
-
-const TECH_SIGNATURE_SEGMENTS: readonly SignatureSegment[] = [
-  {
-    id: 'electric-blue',
-    flexGrow: 23,
-    gradientClass: 'bg-gradient-to-r from-[#1D4ED8] via-[#2563EB] via-75% to-[#38BDF8]',
-    clipPath: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
-    detail: 'ticks',
-  },
-  {
-    id: 'ice-blue',
-    flexGrow: 12,
-    gradientClass: 'bg-gradient-to-r from-[#38BDF8] via-[#38BDF8] via-70% to-[#06B6D4]',
-    clipPath: 'polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
-    diagonalBevel: 'right-slant',
-  },
-  {
-    id: 'cyan-teal',
-    flexGrow: 22,
-    gradientClass: 'bg-gradient-to-r from-[#06B6D4] via-[#06B6D4] via-75% to-[#0D9488]',
-    clipPath: 'polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%)',
-    diagonalBevel: 'right-slant',
-    detail: 'circuit',
-  },
-  {
-    id: 'teal-indigo',
-    flexGrow: 13,
-    gradientClass: 'bg-gradient-to-r from-[#0D9488] via-[#0D9488] via-65% to-[#6366F1]',
-    clipPath: 'polygon(14px 0, calc(100% - 14px) 0, 100% 100%, 0 100%)',
-    diagonalBevel: 'chevron',
-  },
-  {
-    id: 'indigo-blue',
-    flexGrow: 19,
-    gradientClass: 'bg-gradient-to-r from-[#6366F1] via-[#6366F1] via-75% to-[#2563EB]',
-    clipPath: 'polygon(0 0, 100% 0, calc(100% - 14px) 100%, 14px 100%)',
-    diagonalBevel: 'left-slant',
-    detail: 'stripes',
-  },
-  {
-    id: 'violet-cap',
-    flexGrow: 15,
-    gradientClass: 'bg-gradient-to-r from-[#2563EB] via-[#6366F1] to-[#7C3AED]',
-    clipPath: 'polygon(14px 0, 100% 0, 100% 100%, 0 100%)',
-    diagonalBevel: 'right-slant',
-    detail: 'terminal',
-  },
-];
-
-function renderSegmentMicroDetail(
-  detail?: SignatureSegment['detail'],
-  diagonalBevel?: SignatureSegment['diagonalBevel']
-) {
-  return (
-    <>
-      {diagonalBevel && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 16 6"
-          width="16"
-          height="6"
-          preserveAspectRatio="none"
-          className="pointer-events-none absolute left-0 top-0 h-[6px] w-4 opacity-75"
-          fill="none"
-        >
-          {diagonalBevel === 'left-slant' ? (
-            <line x1="0.8" y1="0" x2="14.8" y2="6" stroke="#E0F2FE" strokeWidth="1.1" />
-          ) : (
-            <line x1="14.4" y1="0" x2="0.4" y2="6" stroke="#E0F2FE" strokeWidth="1.1" />
-          )}
-        </svg>
-      )}
-      {detail === 'ticks' && (
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-0 flex items-center justify-end pr-4 gap-1.5"
-        >
-          <span className="h-full w-px bg-white/30 rotate-[24deg]" />
-          <span className="h-[3px] w-[3px] rounded-full bg-[#BAE6FD] shadow-[0_0_5px_rgba(186,230,253,0.95)]" />
-          <span className="h-full w-px bg-white/25 rotate-[24deg]" />
-        </div>
-      )}
-      {detail === 'circuit' && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 96 6"
-          width="96"
-          height="6"
-          className="pointer-events-none absolute left-4 top-0 h-[6px] w-24 opacity-85"
-          fill="none"
-        >
-          <path
-            d="M0 4.2H22L25.5 1.8H54L57.5 4.2H82"
-            stroke="#CCFBF1"
-            strokeOpacity="0.7"
-            strokeWidth="0.9"
-          />
-          <circle cx="25.5" cy="1.8" r="1.1" fill="#E0F2FE" />
-          <circle cx="57.5" cy="4.2" r="1.1" fill="#99F6E4" />
-          <circle cx="82" cy="4.2" r="1.2" fill="#FFFFFF" fillOpacity="0.95" />
-        </svg>
-      )}
-      {detail === 'stripes' && (
-        <div aria-hidden="true" className="pointer-events-none absolute inset-0 flex items-center justify-between px-4">
-          <svg viewBox="0 0 56 6" width="56" height="6" className="h-[6px] w-14 opacity-65" fill="none">
-            <path
-              d="M2 6L6 0M10 6L14 0M18 6L22 0M26 6L30 0M34 6L38 0M42 6L46 0"
-              stroke="#C7D2FE"
-              strokeWidth="0.95"
-            />
-          </svg>
-          <span className="h-[3px] w-1.5 rounded-full bg-[#93C5FD] shadow-[0_0_6px_rgba(147,197,253,0.95)]" />
-        </div>
-      )}
-      {detail === 'terminal' && (
-        <svg
-          aria-hidden="true"
-          viewBox="0 0 64 6"
-          width="64"
-          height="6"
-          className="pointer-events-none absolute right-2 top-0 h-[6px] w-16 opacity-85"
-          fill="none"
-        >
-          <path
-            d="M6 1.8H30L33.5 4.2H56"
-            stroke="#DDD6FE"
-            strokeOpacity="0.75"
-            strokeWidth="0.9"
-          />
-          <circle cx="6" cy="1.8" r="1" fill="#93C5FD" />
-          <circle cx="56" cy="4.2" r="1.3" fill="#EDE9FE" />
-        </svg>
-      )}
-    </>
-  );
 }
 
 export const Header: React.FC<HeaderProps> = ({
@@ -513,7 +369,7 @@ export const Header: React.FC<HeaderProps> = ({
 
         <div
           ref={navContainerRef}
-          className="relative max-w-[1280px] mx-auto px-3.5 sm:px-6 h-16 flex items-center justify-between gap-2.5 sm:gap-4"
+          className="relative max-w-[1280px] mx-auto px-3 sm:px-6 h-16 flex items-center justify-between gap-2 sm:gap-3 lg:gap-4"
         >
           {/* Left: Official Brand Identity — Original logo file & blue color preserved inside precision metallic bezel */}
           <a
@@ -545,7 +401,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Center: 5 Navigation Items inside precision dark metallic rail */}
           <nav
             aria-label={isId ? 'Navigasi Utama' : 'Main Navigation'}
-            className="hidden lg:flex items-center lg:gap-4 xl:gap-7 lg:text-[12px] xl:text-[13px] font-medium shrink-0 px-2 xl:px-3.5 py-1 rounded-xl bg-[#0B1433]/55 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+            className="hidden lg:flex items-center lg:gap-3 xl:gap-6 lg:text-[12px] xl:text-[13px] font-medium shrink-0 px-2.5 xl:px-3.5 py-1 rounded-xl bg-[#0B1433]/55 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
@@ -785,38 +641,8 @@ export const Header: React.FC<HeaderProps> = ({
           </div>
         </div>
 
-        {/* Smart Tech Digital Identity: Premium Technology Signature Bar */}
-        <div
-          aria-hidden="true"
-          data-testid="technology-accent-strip"
-          className="relative w-full bg-[#070E26] border-t border-white/10 shadow-[0_3px_14px_rgba(37,99,235,0.36),0_1px_5px_rgba(6,182,212,0.24)]"
-        >
-          {/* Thin luminous metallic highlight line */}
-          <div className="h-px w-full bg-gradient-to-r from-[#2563EB]/30 via-[#38BDF8]/65 to-[#7C3AED]/35" />
-
-          {/* Asymmetric Diagonal Geometric & Micro-Circuit Ribbon */}
-          <div className="relative h-[6px] w-full flex overflow-hidden">
-            {TECH_SIGNATURE_SEGMENTS.map((segment, index) => (
-              <div
-                key={segment.id}
-                style={{
-                  flex: `${segment.flexGrow} 1 0%`,
-                  clipPath: segment.clipPath,
-                  marginLeft: index > 0 ? '-10px' : undefined,
-                }}
-                className={`relative h-full min-w-0 overflow-hidden ${segment.gradientClass}`}
-              >
-                {renderSegmentMicroDetail(segment.detail, segment.diagonalBevel)}
-              </div>
-            ))}
-
-            {/* Subtle top glass/metallic specular sheen across entire ribbon */}
-            <div className="pointer-events-none absolute inset-x-0 top-0 h-[2px] bg-gradient-to-b from-white/30 to-transparent" />
-          </div>
-
-          {/* Subtle bottom cyan/electric-blue ambient glow seam */}
-          <div className="h-px w-full bg-gradient-to-r from-[#2563EB]/40 via-[#38BDF8]/70 to-[#7C3AED]/40" />
-        </div>
+        {/* Smart Tech Digital Identity: Wave Network + Digital Circuit Technology Striping */}
+        <HeaderTechStriping />
 
         {/* Mobile & Tablet Drawer Navigation */}
         {mobileMenuOpen && (

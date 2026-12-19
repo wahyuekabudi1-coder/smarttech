@@ -19,6 +19,7 @@ import {
   localizeDemoCategory,
   localizeMobileShowcaseItem,
 } from '../../data/bilingualCatalogs';
+import { PrecisionCircuitFrame, TechnologyWave } from './TechVisualMotifs';
 
 interface DemoShowcaseSectionProps {
   currentLang: Language;
@@ -142,9 +143,10 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
   return (
     <section
       id="inspirasi"
-      className="py-16 lg:py-20 bg-ice overflow-x-clip"
+      className="relative py-16 lg:py-20 bg-ice overflow-x-clip"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <PrecisionCircuitFrame variant="section" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {asPage && (
           <PageBreadcrumb
             items={[
@@ -414,6 +416,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         className="w-full h-full object-cover object-[50%_20%] group-hover:scale-[1.03] transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-[#241A18]/75 via-[#241A18]/20 to-transparent" />
+                      <PrecisionCircuitFrame variant="card-corners" />
                       <div className="absolute bottom-4 left-5 right-5 text-white">
                         <span className="text-[10px] uppercase tracking-[0.22em] text-[#C7A46A] font-medium block">
                           ÉLANE BOUTIQUE · Custom Showcase
@@ -445,8 +448,8 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         </p>
                       </div>
 
-                      <div className="pt-4 border-t border-neutral-border/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-4">
-                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+                      <div className="pt-4 border-t border-neutral-border/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3.5 sm:gap-4">
+                        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                           <button
                             type="button"
                             onClick={() => onNavigate('/demo/fashion-boutique')}
@@ -455,7 +458,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                                 ? 'Lihat Demo Fashion Rental & Boutique Website'
                                 : 'View Fashion Rental & Boutique Website Demo'
                             }
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-5 rounded-lg bg-[#6D263D] hover:bg-[#531C2E] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                            className="w-auto max-w-full inline-flex items-center justify-center gap-2 min-h-[44px] py-2.5 px-5 rounded-lg bg-[#6D263D] hover:bg-[#531C2E] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
                             <span>{isId ? 'Lihat Demo' : 'View Demo'}</span>
                             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -464,7 +467,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate('/demo/fashion-boutique')}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start px-3 sm:px-0 rounded-lg border border-[#6D263D]/25 sm:border-0 text-xs font-semibold text-[#6D263D] hover:underline cursor-pointer"
+                            className="w-auto max-w-full min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center px-3.5 sm:px-0 rounded-lg border border-[#6D263D]/25 sm:border-0 text-xs font-semibold text-[#6D263D] hover:underline cursor-pointer"
                           >
                             {isId ? 'Ajukan Akses Demo' : 'Request Demo Access'}
                           </button>
@@ -553,6 +556,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-navy/80 via-navy/20 to-transparent" />
+                      <PrecisionCircuitFrame variant="card-corners" />
                       <div className="absolute bottom-3 left-4 right-4 text-white">
                         <div className="text-[11px] text-white/85 truncate">
                           {demo.industryLabel} · {demo.categoryTitle}
@@ -675,6 +679,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         className="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-500"
                       />
                       <div className="absolute inset-0 bg-gradient-to-t from-navy/85 via-navy/25 to-transparent" />
+                      <PrecisionCircuitFrame variant="card-corners" />
                       <div className="absolute bottom-4 left-5 right-5 text-white">
                         <p className="text-[11px] text-white/85 font-medium">
                           {app.categoryLabel} · {app.platformLabel}
@@ -704,14 +709,14 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                       </div>
 
                       <div className="pt-4 border-t border-neutral-border/70 flex flex-col sm:flex-row sm:flex-wrap sm:items-center justify-between gap-3">
-                        <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3">
+                        <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
                           <button
                             type="button"
                             onClick={() => onNavigate(`/demo/${app.slug}`)}
                             aria-label={
                               isId ? `Lihat Demo ${app.name}` : `View Demo ${app.name}`
                             }
-                            className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-navy hover:bg-blue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
+                            className="w-auto max-w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-5 py-2.5 rounded-xl bg-navy hover:bg-blue text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer"
                           >
                             <span>{isId ? 'Lihat Demo' : 'View Demo'}</span>
                             <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -720,7 +725,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                           <button
                             type="button"
                             onClick={() => onNavigate(`/demo/${app.slug}`)}
-                            className="w-full sm:w-auto min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center sm:justify-start gap-1 px-3 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
+                            className="w-auto max-w-full min-h-[44px] sm:min-h-[36px] inline-flex items-center justify-center gap-1 px-3.5 sm:px-0 rounded-xl border border-blue/25 sm:border-0 text-xs font-semibold text-blue hover:text-blue-hover transition-colors cursor-pointer"
                           >
                             <span>{isId ? 'Ajukan Akses Demo' : 'Request Demo Access'}</span>
                             <ArrowRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
@@ -730,7 +735,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                         <button
                           type="button"
                           onClick={() => handleConsultApp(app)}
-                          className="min-h-[40px] sm:min-h-[36px] text-xs font-medium text-neutral-muted hover:text-navy transition-colors cursor-pointer text-center sm:text-right"
+                          className="w-auto self-start sm:self-auto min-h-[40px] sm:min-h-[36px] text-xs font-medium text-neutral-muted hover:text-navy transition-colors cursor-pointer text-left sm:text-right"
                         >
                           {isId ? 'Konsultasikan' : 'Consult Us'}
                         </button>
@@ -744,57 +749,60 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         )}
 
         {/* Streamlined Footer Bar */}
-        <div className="mt-8 pt-6 border-t border-neutral-border flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
-          {compactHomepage ? (
-            <a
-              href="/demos"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate('/demos');
+        <div className="relative overflow-hidden mt-8 rounded-2xl bg-white/75 border border-neutral-border px-5 py-4 sm:px-6 sm:py-5">
+          <TechnologyWave surface="light" />
+          <div className="relative z-10 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3.5 sm:gap-4">
+            {compactHomepage ? (
+              <a
+                href="/demos"
+                onClick={(e) => {
+                  e.preventDefault();
+                  onNavigate('/demos');
+                }}
+                className="w-auto max-w-full inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-left sm:text-center"
+              >
+                <span>
+                  {isId
+                    ? `Lihat Semua Demo (${DEMO_LIST.length + 1} Website & ${MOBILE_APP_SHOWCASE_ITEMS.length} Aplikasi)`
+                    : `View All Demos (${DEMO_LIST.length + 1} Websites & ${MOBILE_APP_SHOWCASE_ITEMS.length} Mobile Apps)`}
+                </span>
+                <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
+                  grid_view
+                </span>
+              </a>
+            ) : (
+              <div className="text-xs text-neutral-muted">
+                {isId ? 'Menampilkan ' : 'Showing '}
+                <strong className="text-navy tabular-nums">
+                  {(showWebsiteSection ? displayedDemos.length + 1 : 0) +
+                    (showAppSection ? filteredMobileApps.length : 0)}
+                </strong>{' '}
+                {isId
+                  ? 'demo interaktif dalam 2 kategori utama (Demo Website & Demo Aplikasi).'
+                  : 'interactive demos across 2 primary categories (Website Demos & Mobile App Demos).'}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={() => {
+                recordLeadTouchpoint('Demo Showcase', 'Permintaan Demo Khusus — Demo Showcase');
+                if (onRequestCustomDemo) {
+                  onRequestCustomDemo();
+                } else {
+                  onNavigate('/konsultasi');
+                }
               }}
-              className="w-full sm:w-auto inline-flex items-center justify-center gap-2 min-h-[44px] px-4 sm:px-5 py-2.5 rounded-xl bg-white hover:bg-navy hover:text-white text-navy border border-neutral-border text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
+              className="w-auto max-w-full min-h-[44px] text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center justify-start sm:justify-end gap-1.5 cursor-pointer text-left sm:text-right"
             >
               <span>
                 {isId
-                  ? `Lihat Semua Demo (${DEMO_LIST.length + 1} Website & ${MOBILE_APP_SHOWCASE_ITEMS.length} Aplikasi)`
-                  : `View All Demos (${DEMO_LIST.length + 1} Websites & ${MOBILE_APP_SHOWCASE_ITEMS.length} Mobile Apps)`}
+                  ? 'Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus'
+                  : 'Need a custom demo tailored to your workflow? Request Custom Demo'}
               </span>
-              <span className="material-symbols-outlined text-base shrink-0" aria-hidden="true">
-                grid_view
-              </span>
-            </a>
-          ) : (
-            <div className="text-xs text-neutral-muted">
-              {isId ? 'Menampilkan ' : 'Showing '}
-              <strong className="text-navy tabular-nums">
-                {(showWebsiteSection ? displayedDemos.length + 1 : 0) +
-                  (showAppSection ? filteredMobileApps.length : 0)}
-              </strong>{' '}
-              {isId
-                ? 'demo interaktif dalam 2 kategori utama (Demo Website & Demo Aplikasi).'
-                : 'interactive demos across 2 primary categories (Website Demos & Mobile App Demos).'}
-            </div>
-          )}
-
-          <button
-            type="button"
-            onClick={() => {
-              recordLeadTouchpoint('Demo Showcase', 'Permintaan Demo Khusus — Demo Showcase');
-              if (onRequestCustomDemo) {
-                onRequestCustomDemo();
-              } else {
-                onNavigate('/konsultasi');
-              }
-            }}
-            className="w-full sm:w-auto min-h-[44px] text-xs sm:text-sm font-semibold text-blue hover:text-blue-hover transition-colors inline-flex items-center justify-center sm:justify-end gap-1.5 cursor-pointer text-center sm:text-right"
-          >
-            <span>
-              {isId
-                ? 'Butuh demo khusus sesuai alur bisnis? Minta Demo Khusus'
-                : 'Need a custom demo tailored to your workflow? Request Custom Demo'}
-            </span>
-            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </button>
+              <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
+            </button>
+          </div>
         </div>
       </div>
     </section>

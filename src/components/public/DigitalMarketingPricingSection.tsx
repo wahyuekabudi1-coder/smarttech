@@ -14,6 +14,7 @@ import {
   getLocalizedGoogleAdsGuide,
   localizeDigitalMarketingPackage,
 } from '../../data/bilingualCatalogs';
+import { MinimalDigitalLines } from './TechVisualMotifs';
 
 export interface SelectedDigitalMarketingPayload {
   packageId: DigitalMarketingTierId | 'custom';
@@ -116,9 +117,10 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
   return (
     <section
       id="harga-digital-marketing"
-      className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
+      className="relative py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <MinimalDigitalLines variant="light" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {asPage && (
           <PageBreadcrumb
             items={[
@@ -518,7 +520,7 @@ export const DigitalMarketingPricingSection: React.FC<DigitalMarketingPricingSec
                       : 'Discuss Your Marketing Strategy',
                   })
                 }
-                className="w-full min-h-[46px] py-3 px-4 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer flex items-center justify-center gap-1.5 text-center"
+                className="w-auto lg:w-full max-w-full self-start lg:self-stretch min-h-[44px] sm:min-h-[46px] py-2.5 sm:py-3 px-5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs sm:text-sm font-semibold transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5 text-center"
               >
                 <span>
                   {isId

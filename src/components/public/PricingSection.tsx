@@ -19,6 +19,7 @@ import {
   getLocalizedSolutionGuides,
   localizeWebsitePackage,
 } from '../../data/bilingualCatalogs';
+import { MinimalDigitalLines } from './TechVisualMotifs';
 
 export interface SelectedPricingPayload {
   packageId: PricingTierId | 'custom';
@@ -184,9 +185,10 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
   return (
     <section
       id="harga"
-      className="py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
+      className="relative py-16 lg:py-20 bg-[#F0F7FF] border-t border-slate-200 overflow-x-clip"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <MinimalDigitalLines variant="light" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {asPage && (
           <PageBreadcrumb
             className="mb-6"
@@ -720,7 +722,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   e.preventDefault();
                   onNavigate('/pricing/digital-marketing');
                 }}
-                className="w-full sm:w-auto self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center sm:text-left"
+                className="w-auto max-w-full self-start sm:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-left"
               >
                 <span>
                   {isId
@@ -782,7 +784,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
           onClick={() => setActivePackageId(null)}
         >
           <div
-            className="bg-white w-full max-w-4xl max-h-[90vh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
+            className="bg-white w-full max-w-4xl max-h-[90dvh] rounded-2xl shadow-2xl border border-slate-200 flex flex-col overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal Top Bar with Quick Package Switcher */}
@@ -809,7 +811,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   type="button"
                   onClick={() => setActivePackageId(null)}
                   aria-label={isId ? 'Tutup detail paket' : 'Close package details'}
-                  className="w-9 h-9 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#171E24] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
+                  className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-lg border border-slate-200 bg-white text-slate-500 hover:text-[#171E24] flex items-center justify-center shrink-0 cursor-pointer transition-colors"
                 >
                   <span className="material-symbols-outlined text-lg">close</span>
                 </button>
@@ -995,11 +997,11 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                   </>
                 )}
               </div>
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center gap-2.5 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2.5 shrink-0">
                 <button
                   type="button"
                   onClick={() => setActivePackageId(null)}
-                  className="w-full sm:w-auto min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] px-4 py-2.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-[#171E24] transition-colors cursor-pointer"
                 >
                   {isId ? 'Tutup' : 'Close'}
                 </button>
@@ -1010,7 +1012,7 @@ export const PricingSection: React.FC<PricingSectionProps> = ({
                     setActivePackageId(null);
                     emitPackageSelection(selected);
                   }}
-                  className="w-full sm:w-auto min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
+                  className="w-auto max-w-full min-h-[44px] px-5 py-2.5 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer inline-flex items-center justify-center gap-1.5"
                 >
                   <span>{activePackage.ctaLabel}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />

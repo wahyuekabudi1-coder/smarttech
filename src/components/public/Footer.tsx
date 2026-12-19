@@ -7,6 +7,7 @@ import {
 import { OwnerQuickDemoModal } from './OwnerQuickDemoModal';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
 import { useLanguage } from '../../i18n';
+import { SubtleCircuitFooter } from './TechVisualMotifs';
 
 interface FooterProps {
   onNavigate: (path: string) => void;
@@ -76,9 +77,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
   };
 
   return (
-    <footer className="bg-navy text-white pt-14 pb-10 border-t border-white/10">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-8 lg:gap-10 pb-10 border-b border-white/10">
+    <footer className="relative overflow-hidden bg-navy text-white pt-10 pb-8 sm:pt-14 sm:pb-10 border-t border-white/10">
+      <SubtleCircuitFooter />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-7 sm:gap-8 lg:gap-10 pb-8 sm:pb-10 border-b border-white/10">
           {/* Column 1: Official Brand Name & Description */}
           <div className="lg:col-span-4 space-y-3.5">
             <a

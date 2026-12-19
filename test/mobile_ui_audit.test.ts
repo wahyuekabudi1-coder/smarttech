@@ -29,20 +29,27 @@ assert.ok(
   header.includes('fixed top-0 left-0 right-0 w-full z-40 safe-top bg-gradient-to-r from-[#0B1433] via-[#172554] to-[#111D47]'),
   'Header must use Deep Navy with Midnight Blue gradient across top and scroll states'
 );
+const techStriping = read('src/components/public/HeaderTechStriping.tsx');
 assert.ok(
-  header.includes('data-testid="technology-accent-strip"') &&
-    header.includes('h-[6px] w-full flex overflow-hidden') &&
-    header.includes('TECH_SIGNATURE_SEGMENTS') &&
-    header.includes("clipPath: 'polygon(") &&
-    header.includes("detail: 'circuit'"),
-  'Header must render asymmetric diagonal multi-segment Technology Signature Bar with micro-circuit details directly below header boundary'
+  header.includes('<HeaderTechStriping />') &&
+    techStriping.includes('data-testid="technology-accent-strip"') &&
+    techStriping.includes('data-testid="tech-strip-desktop"') &&
+    techStriping.includes('data-testid="tech-strip-tablet"') &&
+    techStriping.includes('data-testid="tech-strip-mobile"') &&
+    techStriping.includes('overflow-hidden'),
+  'Header must render responsive Wave Network + Digital Circuit HeaderTechStriping directly below header boundary with overflow protection'
 );
-for (const techColor of ['#2563EB', '#06B6D4', '#0D9488', '#6366F1', '#7C3AED', '#38BDF8']) {
+for (const brandColor of ['#070E26', '#0B1433', '#2563EB', '#38BDF8', '#00D2D3', '#06B6D4']) {
   assert.ok(
-    header.includes(techColor),
-    `Technology Signature Bar must include required palette color ${techColor}`
+    techStriping.includes(brandColor),
+    `HeaderTechStriping must use existing SmartTech brand palette color ${brandColor}`
   );
 }
+assert.match(
+  css,
+  /@media\s*\(prefers-reduced-motion:\s*reduce\)/,
+  'Striping animations must respect prefers-reduced-motion'
+);
 assert.ok(
   !header.includes('bg-navy/95') && !header.includes('backdrop-blur'),
   'Header must not use semi-transparent backdrop-blur that washes out the logo on scroll'
@@ -102,7 +109,12 @@ for (const rel of ['src/components/public/DemoAccessGate.tsx', 'src/components/p
 
 // 4. Button overflow & mobile stacking across public sections and mobile demos
 const hero = read('src/components/public/Hero.tsx');
-assert.ok(hero.includes('flex-col sm:flex-row') && hero.includes('min-h-[48px]'), 'Hero CTAs must stack cleanly on mobile');
+assert.ok(
+  hero.includes('flex flex-wrap items-center gap-3') &&
+    hero.includes('w-auto max-w-full min-h-[44px] sm:min-h-[48px]') &&
+    !hero.includes('w-full sm:w-auto'),
+  'Hero CTAs must use proportional auto-width sizing on mobile without full-width edge-to-edge stretching'
+);
 assert.ok(
   hero.includes('#FFFFFF') && hero.includes('#EFF6FF') && hero.includes('#E0F7FF'),
   'Hero must use bright futuristic white / ice-blue / soft-cyan background layers'
@@ -160,4 +172,189 @@ assert.ok(
   'AdminLayout notification dropdown must stay within 320px-375px viewport bounds'
 );
 
-console.log('✅ All Mobile UI/UX Audit & Header/Logo assertions passed!');
+// 6. Website-Wide Technology Visual Theme Alignment (One Theme, Distinct Motifs per Section)
+const motifs = read('src/components/public/TechVisualMotifs.tsx');
+for (const exportName of [
+  'export const DigitalFlow',
+  'export const GeometricTechAccent',
+  'export const CircuitPattern',
+  'export const NetworkNodes',
+  'export const PrecisionCircuitFrame',
+  'export const MinimalDigitalLines',
+  'export const SoftNetwork',
+  'export const TechnologyWave',
+  'export const SubtleCircuitFooter',
+]) {
+  assert.ok(motifs.includes(exportName), `TechVisualMotifs must export ${exportName}`);
+}
+
+// Verify decorative safety & responsive desktop/tablet/mobile compositions
+assert.ok(
+  motifs.includes('aria-hidden="true"') &&
+    motifs.includes('pointer-events-none') &&
+    motifs.includes('hidden lg:block') &&
+    motifs.includes('hidden sm:block lg:hidden') &&
+    motifs.includes('block sm:hidden'),
+  'TechVisualMotifs must provide pointer-events-none, aria-hidden, and dedicated Desktop/Tablet/Mobile SVG compositions'
+);
+
+// Verify strict brand palette lock inside TechVisualMotifs.tsx (no off-brand hex colors)
+const ALLOWED_TECH_MOTIF_HEXES = new Set([
+  '#070E26',
+  '#0B1433',
+  '#172554',
+  '#171E24',
+  '#1D4ED8',
+  '#2563EB',
+  '#2F70F2',
+  '#60A5FA',
+  '#93C5FD',
+  '#00D2D3',
+  '#06B6D4',
+  '#38BDF8',
+  '#BAE6FD',
+  '#E0F2FE',
+  '#FFFFFF',
+]);
+const motifHexMatches = motifs.match(/#[0-9A-Fa-f]{6}\b/g) || [];
+assert.ok(motifHexMatches.length > 0, 'TechVisualMotifs must use SmartTech brand colors');
+for (const hex of motifHexMatches) {
+  assert.ok(
+    ALLOWED_TECH_MOTIF_HEXES.has(hex.toUpperCase()),
+    `Off-brand hex color ${hex} detected in TechVisualMotifs.tsx`
+  );
+}
+
+// Verify CSS reduced-motion rule covers all new subtle motif animations
+assert.ok(
+  css.includes('.tech-motif-flow-slow') &&
+    css.includes('.tech-motif-flow-medium') &&
+    /@media\s*\(prefers-reduced-motion:\s*reduce\)[\s\S]*\.tech-motif-flow-slow[\s\S]*\.tech-motif-flow-medium/.test(
+      css
+    ),
+  'Global CSS must pause .tech-motif-flow-slow and .tech-motif-flow-medium under prefers-reduced-motion: reduce'
+);
+
+// Verify unique section motif mapping across all public pages and sections
+const sectionMotifChecks: Array<[string, string[]]> = [
+  ['src/components/public/Hero.tsx', ['<DigitalFlow />']],
+  ['src/components/public/EngineeringBanner.tsx', ['<NetworkNodes variant="banner" />']],
+  [
+    'src/components/public/DemoShowcaseSection.tsx',
+    ['<PrecisionCircuitFrame variant="section" />', '<PrecisionCircuitFrame variant="card-corners" />', '<TechnologyWave surface="light" />'],
+  ],
+  [
+    'src/components/public/ServicesSection.tsx',
+    [
+      '<CircuitPattern variant="section" />',
+      '<CircuitPattern variant="card-web" />',
+      '<CircuitPattern variant="card-mobile" />',
+      '<CircuitPattern variant="card-marketing" />',
+      '<CircuitPattern variant="connector" />',
+    ],
+  ],
+  ['src/components/public/PricingSection.tsx', ['<MinimalDigitalLines variant="light" />']],
+  [
+    'src/components/public/ProcessTestimonialsSection.tsx',
+    ['<SoftNetwork variant="section" />', '<SoftNetwork variant="process-rail" />'],
+  ],
+  ['src/components/public/TestimonialsSection.tsx', ['<SoftNetwork variant="section" />']],
+  ['src/components/public/Footer.tsx', ['<SubtleCircuitFooter />']],
+  [
+    'src/components/public/AboutSection.tsx',
+    ['<GeometricTechAccent', '<NetworkNodes variant="editorial" />', '<TechnologyWave surface="dark" />'],
+  ],
+  [
+    'src/components/public/PortfolioSection.tsx',
+    ['<PrecisionCircuitFrame variant="section" />', '<PrecisionCircuitFrame variant="card-corners" />'],
+  ],
+  [
+    'src/components/public/ServicesCategoryPage.tsx',
+    ['<CircuitPattern variant="hero-dark" />', '<TechnologyWave surface="dark" />'],
+  ],
+  ['src/components/public/MobileAppPricingSection.tsx', ['<MinimalDigitalLines variant="dark" />']],
+  ['src/components/public/DigitalMarketingPricingSection.tsx', ['<MinimalDigitalLines variant="light" />']],
+  ['src/components/public/InquirySection.tsx', ['<TechnologyWave surface="light" />']],
+  ['src/App.tsx', ['<TechnologyWave surface="dark" />']],
+];
+
+for (const [relPath, tokens] of sectionMotifChecks) {
+  const src = read(relPath);
+  for (const token of tokens) {
+    assert.ok(src.includes(token), `${relPath} must mount ${token}`);
+  }
+}
+
+// 7. Responsive Size & Layout Optimization (Proportional CTAs, Modals, Toast, Floating Controls, Fluid Typography)
+assert.ok(
+  !/button\s*\{[^}]*width:\s*100%/.test(css),
+  'Global CSS must not force width: 100% on all buttons'
+);
+assert.ok(
+  css.includes('--text-hero: clamp(') &&
+    css.includes('.type-h4') &&
+    css.includes('.type-caption'),
+  'Global CSS must maintain fluid clamp() typography tokens and .type-h4/.type-caption utilities'
+);
+
+for (const relPath of [
+  'src/components/public/Hero.tsx',
+  'src/components/public/DemoShowcaseSection.tsx',
+  'src/components/public/AboutSection.tsx',
+  'src/components/public/ServicesCategoryPage.tsx',
+  'src/components/public/PricingSection.tsx',
+  'src/components/public/DemoAccessGate.tsx',
+  'src/components/public/InquirySection.tsx',
+]) {
+  const src = read(relPath);
+  assert.ok(
+    src.includes('w-auto max-w-full'),
+    `${relPath} must use proportional w-auto max-w-full sizing for mobile CTAs`
+  );
+  assert.ok(
+    !/<(?:button|a)\b[^>]*w-full sm:w-auto/.test(src),
+    `${relPath} must not contain blanket w-full sm:w-auto stretching on CTA buttons or links`
+  );
+}
+
+const appSrc = read('src/App.tsx');
+assert.ok(
+  appSrc.includes('w-auto max-w-full min-h-[44px] sm:min-h-[48px]'),
+  'App.tsx portfolio CTA banner must use proportional auto-width mobile buttons'
+);
+
+for (const modalRel of [
+  'src/components/public/PortfolioDetailModal.tsx',
+  'src/components/public/ServiceDetailModal.tsx',
+]) {
+  const src = read(modalRel);
+  assert.ok(
+    src.includes('max-h-[90dvh] overflow-y-auto') &&
+      src.includes('min-w-[44px] min-h-[44px]'),
+    `${modalRel} must enforce max-h-[90dvh] overflow-y-auto viewport containment and 44x44px close touch target`
+  );
+}
+
+const ownerModal = read('src/components/public/OwnerQuickDemoModal.tsx');
+assert.ok(
+  ownerModal.includes('max-h-[90dvh]') && ownerModal.includes('min-w-[44px] min-h-[44px]'),
+  'OwnerQuickDemoModal must use dynamic viewport height max-h-[90dvh] and 44x44px close button'
+);
+
+const toastSrc = read('src/components/common/Toast.tsx');
+assert.ok(
+  toastSrc.includes('left-3 right-3 sm:left-auto') &&
+    toastSrc.includes('max-w-[calc(100vw-1.5rem)]'),
+  'Toast container must stay within 320px-430px mobile viewport bounds without horizontal overflow'
+);
+
+const floatingSupport = read('src/components/public/FloatingCustomerSupport.tsx');
+assert.ok(
+  floatingSupport.includes('hidden sm:block') &&
+    floatingSupport.includes('min-h-[44px] min-w-[44px]'),
+  'FloatingCustomerSupport must keep mobile trigger compact and panel close target >=44x44px'
+);
+
+console.log('✅ All Mobile UI/UX Audit, Header/Logo, Technology Theme & Responsive Size Optimization assertions passed!');
+
+

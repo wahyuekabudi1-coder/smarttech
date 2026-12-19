@@ -593,7 +593,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
         if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden text-[#171E24]">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[90dvh] flex flex-col overflow-hidden text-[#171E24]">
         {/* Header */}
         <div className="bg-[#171E24] text-white px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-3 min-w-0">
@@ -619,7 +619,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
             type="button"
             onClick={onClose}
             aria-label={bi('Tutup modal', 'Close modal')}
-            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
             <X className="w-4 h-4" />
           </button>

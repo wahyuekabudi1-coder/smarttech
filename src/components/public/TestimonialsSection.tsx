@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLanguage } from '../../i18n';
+import { SoftNetwork } from './TechVisualMotifs';
 
 interface TestimonialItem {
   id: string;
@@ -147,10 +148,11 @@ export const TestimonialsSection: React.FC = () => {
   };
 
   return (
-    <section id="testimoni" className="py-20 bg-ice border-t border-neutral-border overflow-hidden">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+    <section id="testimoni" className="relative py-12 sm:py-16 lg:py-20 bg-ice border-t border-neutral-border overflow-hidden">
+      <SoftNetwork variant="section" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {/* Header with Title & Navigation Controls */}
-        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-10">
+        <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-8 sm:mb-10">
           <div>
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
               {bi('Bukti Pengalaman Klien', 'Client Feedback')}
@@ -170,14 +172,14 @@ export const TestimonialsSection: React.FC = () => {
           <div className="flex items-center gap-3 shrink-0 self-start sm:self-auto">
             <button
               onClick={handlePrev}
-              className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
               aria-label={bi('Testimoni Sebelumnya', 'Previous Testimonial')}
             >
               <ChevronLeft className="w-5 h-5" aria-hidden="true" />
             </button>
             <button
               onClick={handleNext}
-              className="w-10 h-10 rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
+              className="w-11 h-11 min-w-[44px] min-h-[44px] rounded-xl bg-white border border-neutral-border hover:border-blue text-navy hover:text-blue flex items-center justify-center transition-colors shadow-xs cursor-pointer active:scale-95"
               aria-label={bi('Testimoni Berikutnya', 'Next Testimonial')}
             >
               <ChevronRight className="w-5 h-5" aria-hidden="true" />

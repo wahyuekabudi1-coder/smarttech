@@ -22,6 +22,7 @@ import {
   getLocalizedServiceSeoDetail,
   localizeServiceItem,
 } from '../../data/bilingualCatalogs';
+import { CircuitPattern, TechnologyWave } from './TechVisualMotifs';
 
 export interface SelectedServicePayload {
   serviceLine:
@@ -138,8 +139,9 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
   return (
     <div className="bg-[#F0F7FF] text-[#171E24] min-h-screen">
       {/* Hero Banner with Distinct Visual Character per Service Line */}
-      <section className="bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-24 pb-16 border-b border-white/10">
-        <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <section className="relative overflow-hidden bg-gradient-to-br from-[#172554] via-[#1E3A8A] to-[#2F70F2] text-white pt-24 pb-16 border-b border-white/10">
+        <CircuitPattern variant="hero-dark" />
+        <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
           <PageBreadcrumb
             variant="dark"
             className="mb-5"
@@ -220,7 +222,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
               </p>
 
               {/* Primary Hero Actions */}
-              <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 mt-7">
+              <div className="flex flex-wrap items-center gap-3 mt-6 sm:mt-7">
                 <button
                   type="button"
                   onClick={() =>
@@ -239,7 +241,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       ctaLabel: headerConfig.primaryCta,
                     })
                   }
-                  className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#2F70F2] font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer shadow-sm text-center"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 bg-white hover:bg-slate-100 text-[#2F70F2] font-semibold text-sm px-5 py-2.5 sm:py-3 rounded-xl transition-colors cursor-pointer shadow-sm text-center"
                 >
                   <span>{headerConfig.primaryCta}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -250,7 +252,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     e.preventDefault();
                     onNavigate(targetPricingRoute);
                   }}
-                  className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm px-5 py-3 rounded-xl transition-colors cursor-pointer text-center"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 text-white border border-white/25 font-semibold text-sm px-5 py-2.5 sm:py-3 rounded-xl transition-colors cursor-pointer text-center"
                 >
                   <span>
                     {isWebDev
@@ -468,7 +470,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                 e.preventDefault();
                 onNavigate(targetPricingRoute);
               }}
-              className="w-full sm:w-auto self-start md:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center"
+              className="w-auto max-w-full self-start md:self-auto min-h-[44px] inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-white border border-slate-200 hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer text-center"
             >
               <span>
                 {isWebDev
@@ -692,8 +694,9 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
           </div>
 
           {/* Pricing Cross-Link Banner */}
-          <div className="mt-14 rounded-2xl bg-[#171E24] text-white p-7 sm:p-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
-            <div className="max-w-2xl">
+          <div className="relative overflow-hidden mt-14 rounded-2xl bg-[#171E24] text-white p-7 sm:p-9 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-6">
+            <TechnologyWave surface="dark" />
+            <div className="relative z-10 max-w-2xl">
               <div className="font-mono text-xs text-[#00D2D3] font-semibold tracking-wider mb-1.5">
                 {isWebDev
                   ? isId
@@ -734,14 +737,14 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                       : 'Four monthly Google Ads management plans starting from Rp1,500,000/month (Management Fee Only — Advertising Budget Not Included, paid directly by the client to Google).'}
               </p>
             </div>
-            <div className="w-full lg:w-auto flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3 shrink-0">
+            <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
               <a
                 href={targetPricingRoute}
                 onClick={(e) => {
                   e.preventDefault();
                   onNavigate(targetPricingRoute);
                 }}
-                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-sm font-semibold transition-colors cursor-pointer text-center"
+                className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 rounded-xl bg-[#2F70F2] hover:bg-[#255ED4] text-white text-sm font-semibold transition-colors cursor-pointer text-center"
               >
                 <span>
                   {isWebDev
@@ -772,7 +775,7 @@ export const ServicesCategoryPage: React.FC<ServicesCategoryPageProps> = ({
                     ctaLabel: headerConfig.primaryCta,
                   })
                 }
-                className="w-full sm:w-auto min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer text-center"
+                className="w-auto max-w-full min-h-[44px] sm:min-h-[46px] inline-flex items-center justify-center gap-2 px-5 py-2.5 sm:py-3 rounded-xl bg-white/10 hover:bg-white/15 border border-white/20 text-white text-sm font-semibold transition-colors cursor-pointer text-center"
               >
                 <span>{headerConfig.primaryCta}</span>
               </button>

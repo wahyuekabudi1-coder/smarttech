@@ -12,6 +12,7 @@ import {
   runLocalJsonLeadCleanup,
   runPostgresLeadCleanup,
 } from './src/server/crmLeadCleanup.ts';
+import { isSampleContohLead } from './src/lib/crmSampleLead.ts';
 import {
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
@@ -5270,10 +5271,13 @@ app.get('/api/admin/leads', async (req: Request, res: Response) => {
     formType: typeof formType === 'string' ? formType : undefined,
   });
   const uncontactedSet = new Set(['New Lead', 'New Demo Request', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
-  const uncontacted = list.filter(l => uncontactedSet.has(l.status)).length;
+  const realList = list.filter((l) => !isSampleContohLead(l));
+  const sampleCount = list.length - realList.length;
+  const uncontacted = realList.filter((l) => uncontactedSet.has(l.status)).length;
   res.json({
     success: true,
-    total: list.length,
+    total: realList.length,
+    sampleCount,
     uncontacted,
     filters: adminStore.getLeadFilterOptions(),
     data: list,
@@ -5285,16 +5289,18 @@ app.get('/api/admin/leads/export', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   await adminStore.reconcileLeadsFromPostgres();
   const { search, status, marketing, source, service, dateFrom, dateTo, from, to, formType } = req.query;
-  const list = adminStore.getAllLeads({
-    search: typeof search === 'string' ? search : undefined,
-    status: typeof status === 'string' ? status : undefined,
-    marketing: typeof marketing === 'string' ? marketing : undefined,
-    source: typeof source === 'string' ? source : undefined,
-    service: typeof service === 'string' ? service : undefined,
-    dateFrom: typeof (dateFrom || from) === 'string' ? String(dateFrom || from) : undefined,
-    dateTo: typeof (dateTo || to) === 'string' ? String(dateTo || to) : undefined,
-    formType: typeof formType === 'string' ? formType : undefined,
-  });
+  const list = adminStore
+    .getAllLeads({
+      search: typeof search === 'string' ? search : undefined,
+      status: typeof status === 'string' ? status : undefined,
+      marketing: typeof marketing === 'string' ? marketing : undefined,
+      source: typeof source === 'string' ? source : undefined,
+      service: typeof service === 'string' ? service : undefined,
+      dateFrom: typeof (dateFrom || from) === 'string' ? String(dateFrom || from) : undefined,
+      dateTo: typeof (dateTo || to) === 'string' ? String(dateTo || to) : undefined,
+      formType: typeof formType === 'string' ? formType : undefined,
+    })
+    .filter((l) => !isSampleContohLead(l));
 
   const headers = [
     'Lead ID',
@@ -5390,15 +5396,22 @@ app.post('/api/admin/leads/cleanup-execute', requireSuperAdmin, async (req: Requ
     const actor = ((req as any).adminUser?.email || 'SUPER_ADMIN') as string;
     if (pool) {
       const report = await runPostgresLeadCleanup(pool, { dryRun: false, actor });
-      if (report.deletedIds.length > 0) {
-        adminStore.purgeLeadsFromMemoryByIds(report.deletedIds);
+      if (report.executed) {
+        adminStore.applyCleanupResultToMemory({
+          deletedLeadIds: report.deletedIds,
+          deletedDemoRegistrationIds: report.deletedDemoRegistrationIds,
+          deletedDemoSessionIds: report.deletedDemoSessionIds,
+          deletedDemoCodeIds: report.deletedDemoCodeIds,
+          deletedOwnerDemoCodeIds: report.deletedOwnerDemoCodeIds,
+          sampleLead: report.sampleLead,
+        });
         await adminStore.syncFromPostgresIfStale(true);
       }
       adminStore.logActivity(
         actor,
         'Lead',
-        'Pembersihan Dummy/Test Leads',
-        `PostgreSQL cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} proven dummy/test leads dihapus, ${report.realCustomerKept} real customer leads & ${report.uncertainKept} uncertain leads dipertahankan.`
+        'Cleanup Total CRM Leads & Demo Data',
+        `PostgreSQL cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} dummy leads, ${report.deletedDemoRegistrationIds.length} dummy demo regs, ${report.deletedDemoSessionIds.length} dummy sessions dihapus. Real leads dipertahankan: ${report.realCustomerKept}, Uncertain: ${report.uncertainKept}, Sample CONTOH: ${report.sampleLeadId}.`
       );
       return res.json({ success: true, data: report });
     }
@@ -5411,15 +5424,22 @@ app.post('/api/admin/leads/cleanup-execute', requireSuperAdmin, async (req: Requ
       dryRun: false,
       actor,
     });
-    if (report.deletedIds.length > 0) {
-      adminStore.purgeLeadsFromMemoryByIds(report.deletedIds);
+    if (report.executed) {
+      adminStore.applyCleanupResultToMemory({
+        deletedLeadIds: report.deletedIds,
+        deletedDemoRegistrationIds: report.deletedDemoRegistrationIds,
+        deletedDemoSessionIds: report.deletedDemoSessionIds,
+        deletedDemoCodeIds: report.deletedDemoCodeIds,
+        deletedOwnerDemoCodeIds: report.deletedOwnerDemoCodeIds,
+        sampleLead: report.sampleLead,
+      });
     }
     const postAudit = auditCrmLeads(adminStore.getAllLeads());
     adminStore.logActivity(
       actor,
       'Lead',
-      'Pembersihan Dummy/Test Leads',
-      `Local store cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} proven dummy/test leads dihapus, ${postAudit.realCustomerCount} real customer leads & ${postAudit.uncertainCount} uncertain leads dipertahankan.`
+      'Cleanup Total CRM Leads & Demo Data',
+      `Local store cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} dummy leads, ${report.deletedDemoRegistrationIds.length} dummy demo regs, ${report.deletedDemoSessionIds.length} dummy sessions dihapus. Real leads dipertahankan: ${postAudit.realCustomerCount}, Sample CONTOH: ${report.sampleLeadId}.`
     );
     return res.json({ success: true, data: report });
   } catch (err: any) {

@@ -1,11 +1,12 @@
 #!/usr/bin/env tsx
 /**
- * Safe CRM Leads Cleanup CLI — PT. SmartTech Digital Indonesia
+ * Safe Total CRM Leads & Demo Data Cleanup CLI — PT. SmartTech Digital Indonesia
  *
  * GOLDEN RULE:
- *   REAL CUSTOMER LEADS -> KEEP
- *   SYSTEM-GENERATED DEMO / SEED / TEST LEADS -> DELETE (only with concrete proof)
- *   IF UNCERTAIN -> KEEP
+ *   1. REAL CUSTOMER LEADS -> KEEP
+ *   2. DUMMY / TESTING / DEMO / SEED LEADS -> DELETE (only with concrete proof)
+ *   3. SAMPLE CONTOH -> KEEP EXACTLY ONE (`LEAD-SAMPLE-CONTOH`)
+ *   4. IF UNCERTAIN -> KEEP
  *
  * Usage:
  *   Dry-run (default, read-only):
@@ -45,29 +46,48 @@ function resolveDatabaseUrl(): string | undefined {
 }
 
 function printReport(report: LeadCleanupExecutionReport): void {
-  console.log('\n================================================================');
-  console.log(' CRM LEADS CLEANUP REPORT — PT. SmartTech Digital Indonesia');
-  console.log('================================================================');
+  const d = report.audit.demoDataAudit;
+  console.log('\n====================================================================');
+  console.log(' TOTAL CRM LEADS & DEMO DATA CLEANUP REPORT — PT. SmartTech Digital');
+  console.log('====================================================================');
   console.log(`Mode             : ${report.dryRun ? 'DRY-RUN (NO CHANGES MADE)' : 'EXECUTED'}`);
-  console.log(`Storage          : ${report.storageMode}`);
+  console.log(`Database Target  : ${report.databaseTarget}`);
   console.log(`Timestamp        : ${report.executedAt}`);
   console.log(`Actor            : ${report.executedBy}`);
+  console.log(`Sample CONTOH ID : ${report.sampleLeadId}`);
   if (report.backupId) console.log(`Backup ID        : ${report.backupId}`);
   if (report.backupPath) console.log(`Backup File      : ${report.backupPath}`);
-  console.log('----------------------------------------------------------------');
-  console.log(`1. Total Leads Before Cleanup      : ${report.totalBefore}`);
-  console.log(`2. Real Customer Leads Kept        : ${report.realCustomerKept}`);
+  console.log('--------------------------------------------------------------------');
+  console.log('| Kategori                | Sebelum | Dihapus | Sesudah |');
+  console.log('|-------------------------|--------:|--------:|--------:|');
   console.log(
-    `3. Proven Dummy/Test Leads ${report.dryRun ? 'Found ' : 'Deleted'} : ${
-      report.dryRun ? report.audit.provenDummyCount : report.provenDummyDeleted
-    }`
+    `| Real Customer Leads     | ${String(report.audit.realCustomerCount).padStart(7)} | ${String(0).padStart(7)} | ${String(report.realCustomerKept).padStart(7)} |`
   );
-  console.log(`4. Uncertain Leads Kept            : ${report.uncertainKept}`);
-  console.log(`5. Total Leads After Cleanup       : ${report.totalAfter}`);
-  console.log('----------------------------------------------------------------');
+  console.log(
+    `| Dummy / Testing / Demo  | ${String(report.audit.provenDummyCount).padStart(7)} | ${String(report.dryRun ? 0 : report.provenDummyDeleted).padStart(7)} | ${String(report.dryRun ? report.audit.provenDummyCount : 0).padStart(7)} |`
+  );
+  console.log(
+    `| Sample CONTOH           | ${String(report.sampleContohBefore).padStart(7)} | ${String(0).padStart(7)} | ${String(report.sampleContohAfter).padStart(7)} |`
+  );
+  if (report.audit.uncertainCount > 0) {
+    console.log(
+      `| Uncertain (Kept)        | ${String(report.audit.uncertainCount).padStart(7)} | ${String(0).padStart(7)} | ${String(report.uncertainKept).padStart(7)} |`
+    );
+  }
+  console.log('--------------------------------------------------------------------');
+  console.log(
+    `Demo Registrations : ${d.demoRegistrationsBefore} before | ${d.realDemoRegistrationsCount} real kept | ${report.dryRun ? d.dummyDemoRegistrationsCount + ' dummy found' : report.deletedDemoRegistrationIds.length + ' dummy deleted'}`
+  );
+  console.log(
+    `Demo Sessions      : ${d.demoSessionsBefore} before | ${report.dryRun ? d.dummyDemoSessionIds.length + ' dummy found' : report.deletedDemoSessionIds.length + ' dummy deleted'}`
+  );
+  console.log(
+    `Owner Demo Codes   : ${d.ownerDemoCodesBefore} before | ${report.dryRun ? d.dummyOwnerDemoCodeIds.length + ' dummy found' : report.deletedOwnerDemoCodeIds.length + ' dummy deleted'}`
+  );
+  console.log('--------------------------------------------------------------------');
 
   if (report.audit.realCustomerLeads.length > 0) {
-    console.log('\n[A] REAL CUSTOMER LEADS (KEPT):');
+    console.log('\n[1] REAL CUSTOMER LEADS (KEPT):');
     for (const l of report.audit.realCustomerLeads) {
       console.log(
         `  - ${l.id} | ${l.name} | ${l.email} | WA: ${l.whatsapp || '-'} | Source: ${l.source || '-'} | Status: ${l.status || '-'}`
@@ -75,34 +95,36 @@ function printReport(report: LeadCleanupExecutionReport): void {
     }
   }
 
-  if (report.audit.uncertainLeads.length > 0) {
-    console.log('\n[C] UNCERTAIN LEADS (KEPT):');
-    for (const l of report.audit.uncertainLeads) {
+  if (report.audit.sampleContohLeads.length > 0) {
+    console.log('\n[3] SAMPLE CONTOH (KEPT = 1):');
+    for (const s of report.audit.sampleContohLeads) {
+      console.log(`  - ${s.id} | ${s.name} | Label: ${s.company} | Status: ${s.status}`);
+    }
+  } else {
+    console.log(`\n[3] SAMPLE CONTOH: Akan dibuat otomatis sebagai ${report.sampleLeadId} saat --execute.`);
+  }
+
+  if (report.audit.provenDummyLeads.length > 0) {
+    console.log(
+      `\n[2] PROVEN DUMMY LEADS (${report.dryRun ? 'TARGET DELETE IDs' : 'DELETED IDs'} — ${report.audit.provenDummyLeads.length}):`
+    );
+    for (const l of report.audit.provenDummyLeads) {
+      console.log(`  - ${l.id} | ${l.name} | ${l.email} (${l.evidenceRef || l.reason})`);
+    }
+  }
+
+  if (d.dummyDemoDetails.length > 0) {
+    console.log(
+      `\n[2B] PROVEN DUMMY DEMO RECORDS (${report.dryRun ? 'TARGET DELETE IDs' : 'DELETED IDs'} — ${d.dummyDemoDetails.length}):`
+    );
+    for (const item of d.dummyDemoDetails) {
       console.log(
-        `  - ${l.id} | ${l.name} | ${l.email} | Source: ${l.source || '-'} | Reason: ${l.reason}`
+        `  - [${item.entityType}] ${item.id} | ${item.name || item.code || item.demoSlug || '-'} | ${item.email || item.leadId || '-'} (${item.evidenceRef || item.reason})`
       );
     }
   }
 
-  if (report.audit.provenDummyLeads.length > 0) {
-    const grouped = new Map<string, { count: number; reason: string; evidenceRef?: string }>();
-    for (const l of report.audit.provenDummyLeads) {
-      const key = `${l.email || l.name} (${l.evidenceRef || l.reason})`;
-      const existing = grouped.get(key);
-      if (existing) {
-        existing.count += 1;
-      } else {
-        grouped.set(key, { count: 1, reason: l.reason, evidenceRef: l.evidenceRef });
-      }
-    }
-    console.log(
-      `\n[B] PROVEN DUMMY / SEED / TEST LEADS (${report.dryRun ? 'CANDIDATES TO DELETE' : 'DELETED'}):`
-    );
-    for (const [key, info] of grouped.entries()) {
-      console.log(`  - ${info.count}x ${key}`);
-    }
-  }
-  console.log('================================================================\n');
+  console.log('====================================================================\n');
 }
 
 async function main() {

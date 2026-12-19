@@ -11,6 +11,13 @@ import {
   runLocalJsonLeadCleanup,
   runPostgresLeadCleanup,
 } from '../src/server/crmLeadCleanup.ts';
+import {
+  SAMPLE_CONTOH_DESCRIPTION,
+  SAMPLE_CONTOH_LABEL,
+  SAMPLE_CONTOH_LEAD_ID,
+  SAMPLE_CONTOH_STATUS,
+  createCanonicalContohLead,
+} from '../src/lib/crmSampleLead.ts';
 
 process.env.NODE_ENV = 'test';
 process.env.ADMIN_EMAIL = 'owner@smarttech.id';
@@ -122,6 +129,27 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
       });
       assert.equal(syntheticProspect.classification, 'PROVEN_DUMMY_TEST');
     });
+
+    it('classifies canonical CONTOH lead as SAMPLE_CONTOH and deduplicates extra CONTOH records', () => {
+      const canonical = createCanonicalContohLead();
+      const res = classifyLeadForCleanup(canonical);
+      assert.equal(res.classification, 'SAMPLE_CONTOH');
+
+      const audit = auditCrmLeads([
+        canonical,
+        {
+          ...canonical,
+          id: 'LEAD-SAMPLE-DUPLICATE-2',
+          name: 'CONTOH',
+          isSample: true,
+          status: 'Contoh',
+        },
+      ]);
+      assert.equal(audit.sampleContohCount, 1);
+      assert.equal(audit.provenDummyCount, 1);
+      assert.equal(audit.sampleContohLeads[0].id, SAMPLE_CONTOH_LEAD_ID);
+      assert.equal(audit.provenDummyLeads[0].id, 'LEAD-SAMPLE-DUPLICATE-2');
+    });
   });
 
   describe('2. Transactional PostgreSQL Cleanup Engine (Snapshot + Parameterized Exact IDs)', () => {
@@ -170,7 +198,44 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
         },
       ];
 
-      let appStateValue = {
+      let pgDemoRequests = [
+        {
+          id: 'DREQ-REAL-1',
+          lead_id: 'LEAD-REAL-1',
+          full_name: 'Tumpang Go',
+          email: 'tumpanggo@gmail.com',
+          whatsapp: '08524539855',
+        },
+        {
+          id: 'DREQ-DUMMY-1',
+          lead_id: 'LEAD-GUEST-999',
+          full_name: 'Tamu Meeting (DEMOSDI722)',
+          email: 'guest-demosdi722@demo.smarttechindo.com',
+          whatsapp: '-',
+        },
+      ];
+
+      let pgDemoSessions = [
+        {
+          id: 'DSESS-DUMMY-1',
+          request_id: 'DREQ-DUMMY-1',
+          lead_id: 'LEAD-GUEST-999',
+          demo_slug: 'hotel-resort',
+        },
+      ];
+
+      let pgOwnerCodes = [
+        {
+          id: 'ODC-DUMMY-1',
+          code: 'DEMOSDI722',
+          prospect_email: 'guest-demosdi722@demo.smarttechindo.com',
+          prospect_name: 'Tamu Meeting (DEMOSDI722)',
+          request_id: 'DREQ-DUMMY-1',
+          lead_id: 'LEAD-GUEST-999',
+        },
+      ];
+
+      let appStateValue: any = {
         leads: pgLeadsTable.map((r) => ({
           id: r.id,
           name: r.name,
@@ -180,6 +245,16 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
           status: r.status,
           createdAt: r.created_at,
         })),
+        demoRegistrations: [
+          { id: 'DREQ-REAL-1', leadId: 'LEAD-REAL-1', fullName: 'Tumpang Go', email: 'tumpanggo@gmail.com' },
+          { id: 'DREQ-DUMMY-1', leadId: 'LEAD-GUEST-999', fullName: 'Tamu Meeting (DEMOSDI722)', email: 'guest-demosdi722@demo.smarttechindo.com' },
+        ],
+        demoAccessSessions: [
+          { id: 'DSESS-DUMMY-1', registrationId: 'DREQ-DUMMY-1', leadId: 'LEAD-GUEST-999', demoSlug: 'hotel-resort' },
+        ],
+        ownerDemoCodes: [
+          { id: 'ODC-DUMMY-1', code: 'DEMOSDI722', prospectEmail: 'guest-demosdi722@demo.smarttechindo.com', leadId: 'LEAD-GUEST-999', requestId: 'DREQ-DUMMY-1' },
+        ],
         notifications: [
           { id: 'N-1', leadId: 'LEAD-REAL-1', title: 'Real' },
           { id: 'N-2', leadId: 'LEAD-GUEST-999', title: 'Dummy' },
@@ -191,12 +266,24 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
       const mockClient = {
         query: async (sql: string, params?: any[]) => {
           queries.push({ sql: sql.trim(), params });
-          const norm = sql.trim().toUpperCase();
+          const norm = sql.trim().toUpperCase().replace(/\s+/g, ' ');
           if (norm === 'BEGIN' || norm === 'COMMIT' || norm === 'ROLLBACK') {
             return { rows: [], rowCount: 0 };
           }
           if (norm.startsWith('SELECT * FROM LEADS')) {
             return { rows: [...pgLeadsTable], rowCount: pgLeadsTable.length };
+          }
+          if (norm.startsWith('SELECT * FROM DEMO_ACCESS_REQUESTS')) {
+            return { rows: [...pgDemoRequests], rowCount: pgDemoRequests.length };
+          }
+          if (norm.startsWith('SELECT * FROM DEMO_ACCESS_SESSIONS')) {
+            return { rows: [...pgDemoSessions], rowCount: pgDemoSessions.length };
+          }
+          if (norm.startsWith('SELECT * FROM DEMO_ACCESS_CODES')) {
+            return { rows: [], rowCount: 0 };
+          }
+          if (norm.startsWith('SELECT * FROM OWNER_DEMO_CODES')) {
+            return { rows: [...pgOwnerCodes], rowCount: pgOwnerCodes.length };
           }
           if (norm.startsWith('SELECT VALUE FROM APP_STATE')) {
             return { rows: [{ value: JSON.parse(JSON.stringify(appStateValue)) }], rowCount: 1 };
@@ -211,11 +298,44 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
           if (norm.startsWith('UPDATE ADMIN_NOTIFICATIONS SET LEAD_ID = NULL')) {
             return { rows: [], rowCount: 1 };
           }
+          if (norm.startsWith('DELETE FROM DEMO_ACCESS_SESSIONS WHERE ID = ANY($1::TEXT[])')) {
+            const ids = new Set<string>(params?.[0] || []);
+            const before = pgDemoSessions.length;
+            pgDemoSessions = pgDemoSessions.filter((r) => !ids.has(r.id));
+            return { rows: [], rowCount: before - pgDemoSessions.length };
+          }
+          if (norm.startsWith('DELETE FROM DEMO_ACCESS_REQUESTS WHERE ID = ANY($1::TEXT[])')) {
+            const ids = new Set<string>(params?.[0] || []);
+            const before = pgDemoRequests.length;
+            pgDemoRequests = pgDemoRequests.filter((r) => !ids.has(r.id));
+            return { rows: [], rowCount: before - pgDemoRequests.length };
+          }
+          if (norm.startsWith('DELETE FROM OWNER_DEMO_CODES WHERE ID = ANY($1::TEXT[])')) {
+            const ids = new Set<string>(params?.[0] || []);
+            const before = pgOwnerCodes.length;
+            pgOwnerCodes = pgOwnerCodes.filter((r) => !ids.has(r.id));
+            return { rows: [], rowCount: before - pgOwnerCodes.length };
+          }
           if (norm.startsWith('DELETE FROM LEADS WHERE ID = ANY($1::TEXT[])')) {
             const ids = new Set<string>(params?.[0] || []);
             const before = pgLeadsTable.length;
             pgLeadsTable = pgLeadsTable.filter((r) => !ids.has(r.id));
             return { rows: [], rowCount: before - pgLeadsTable.length };
+          }
+          if (norm.startsWith('INSERT INTO LEADS')) {
+            const sampleId = params?.[0];
+            pgLeadsTable = pgLeadsTable.filter((r) => r.id !== sampleId);
+            pgLeadsTable.push({
+              id: sampleId,
+              name: params?.[1],
+              email: params?.[7] || '',
+              whatsapp: params?.[8] || '',
+              source: params?.[11] || 'SAMPLE DATA',
+              status: params?.[14] || 'Contoh',
+              access_status: '',
+              created_at: params?.[22] || new Date().toISOString(),
+            });
+            return { rows: [], rowCount: 1 };
           }
           if (norm.startsWith('UPDATE APP_STATE SET VALUE = $1::JSONB')) {
             appStateValue = JSON.parse(params?.[0] || '{}');
@@ -242,6 +362,9 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
       assert.equal(dryReport.realCustomerKept, 1);
       assert.equal(dryReport.uncertainKept, 1);
       assert.equal(dryReport.audit.provenDummyCount, 2);
+      assert.equal(dryReport.audit.demoDataAudit.dummyDemoRegistrationsCount, 1);
+      assert.equal(dryReport.audit.demoDataAudit.dummyDemoSessionIds.length, 1);
+      assert.equal(dryReport.audit.demoDataAudit.dummyOwnerDemoCodeIds.length, 1);
       assert.equal(pgLeadsTable.length, 4, 'Dry-run must not mutate leads');
       assert.equal(backups.length, 0, 'Dry-run must not write backup');
 
@@ -253,17 +376,25 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
       assert.equal(execReport.realCustomerKept, 1);
       assert.equal(execReport.uncertainKept, 1);
       assert.equal(execReport.provenDummyDeleted, 2);
-      assert.equal(execReport.totalAfter, 2);
+      assert.equal(execReport.sampleContohAfter, 1);
+      assert.equal(execReport.sampleLeadId, SAMPLE_CONTOH_LEAD_ID);
+      assert.equal(execReport.totalAfter, 3); // 1 real + 1 uncertain + 1 canonical CONTOH
       assert.deepEqual(execReport.deletedIds.sort(), ['LEAD-2026-001', 'LEAD-GUEST-999']);
+      assert.equal(execReport.deletedDemoRegistrationIds.length, 1);
+      assert.equal(execReport.deletedDemoSessionIds.length, 1);
+      assert.equal(execReport.deletedOwnerDemoCodeIds.length, 1);
 
       assert.deepEqual(
         pgLeadsTable.map((r) => r.id).sort(),
-        ['LEAD-REAL-1', 'LEAD-UNCERTAIN-1']
+        ['LEAD-REAL-1', SAMPLE_CONTOH_LEAD_ID, 'LEAD-UNCERTAIN-1']
       );
       assert.deepEqual(
-        appStateValue.leads.map((l) => l.id).sort(),
-        ['LEAD-REAL-1', 'LEAD-UNCERTAIN-1']
+        appStateValue.leads.map((l: any) => l.id).sort(),
+        ['LEAD-REAL-1', SAMPLE_CONTOH_LEAD_ID, 'LEAD-UNCERTAIN-1']
       );
+      assert.deepEqual(pgDemoRequests.map((r) => r.id), ['DREQ-REAL-1']);
+      assert.equal(pgDemoSessions.length, 0);
+      assert.equal(pgOwnerCodes.length, 0);
       assert.equal(appStateValue.notifications[0].leadId, 'LEAD-REAL-1');
       assert.equal(appStateValue.notifications[1].leadId, undefined);
       assert.equal(backups.length, 1);
@@ -303,6 +434,26 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
               status: 'Baru',
             },
           ],
+          demoRegistrations: [
+            {
+              id: 'DREQ-REAL-KEEP',
+              leadId: 'LEAD-REAL-KEEP',
+              fullName: 'PT Pelanggan Asli',
+              email: 'direktur@pelangganasli.co.id',
+            },
+            {
+              id: 'DREQ-DUMMY-DEL',
+              leadId: 'LEAD-DUMMY-DEL',
+              fullName: 'Smoke Test Client',
+              email: 'smoke@test.id',
+            },
+          ],
+          demoAccessSessions: [
+            { id: 'DSESS-DUMMY-DEL', registrationId: 'DREQ-DUMMY-DEL', leadId: 'LEAD-DUMMY-DEL', demoSlug: 'hotel-resort' },
+          ],
+          ownerDemoCodes: [
+            { id: 'ODC-DUMMY-DEL', code: 'DEMOSDI999', usedByEmail: 'guest-demosdi999@demo.smarttechindo.com' },
+          ],
           notifications: [{ id: 'N1', leadId: 'LEAD-DUMMY-DEL' }],
         }),
         'utf8'
@@ -318,11 +469,28 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
       assert.equal(report.executed, true);
       assert.equal(report.provenDummyDeleted, 1);
       assert.equal(report.realCustomerKept, 1);
+      assert.equal(report.sampleContohAfter, 1);
+      assert.equal(report.deletedDemoRegistrationIds.length, 1);
+      assert.equal(report.deletedDemoSessionIds.length, 1);
+      assert.equal(report.deletedOwnerDemoCodeIds.length, 1);
       assert.ok(report.backupPath && fs.existsSync(report.backupPath));
 
       const afterStore = JSON.parse(fs.readFileSync(storePath, 'utf8'));
-      assert.equal(afterStore.leads.length, 1);
-      assert.equal(afterStore.leads[0].id, 'LEAD-REAL-KEEP');
+      assert.equal(afterStore.leads.length, 2); // 1 real + 1 canonical CONTOH
+      assert.deepEqual(
+        afterStore.leads.map((l: any) => l.id).sort(),
+        ['LEAD-REAL-KEEP', SAMPLE_CONTOH_LEAD_ID]
+      );
+      const sample = afterStore.leads.find((l: any) => l.id === SAMPLE_CONTOH_LEAD_ID);
+      assert.equal(sample.name, 'CONTOH');
+      assert.equal(sample.sampleLabel, SAMPLE_CONTOH_LABEL);
+      assert.equal(sample.status, SAMPLE_CONTOH_STATUS);
+      assert.equal(sample.description, SAMPLE_CONTOH_DESCRIPTION);
+      assert.equal(sample.email, '');
+      assert.equal(sample.whatsapp, '-');
+      assert.deepEqual(afterStore.demoRegistrations.map((r: any) => r.id), ['DREQ-REAL-KEEP']);
+      assert.equal(afterStore.demoAccessSessions.length, 0);
+      assert.equal(afterStore.ownerDemoCodes.length, 0);
       assert.equal(afterStore.notifications[0].leadId, undefined);
 
       fs.rmSync(tmpDir, { recursive: true, force: true });
@@ -467,6 +635,58 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
         body: JSON.stringify({}),
       });
       assert.equal(noConfirmRes.status, 400);
+    });
+
+    it('excludes canonical CONTOH sample lead from CRM KPIs, analytics, API totals, and CSV export', async () => {
+      // Ensure strictly 1 canonical CONTOH exists alongside real leads
+      const execRes = await fetch(`${baseUrl}/api/admin/leads/cleanup-execute`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechTest',
+          Cookie: cookieHeader(adminJar),
+        },
+        body: JSON.stringify({ confirm: true }),
+      });
+      assert.equal(execRes.status, 200);
+      const execJson: any = await execRes.json();
+      assert.equal(execJson.data.sampleContohAfter, 1);
+
+      // 1. GET /api/admin/leads shows CONTOH in list, but excludes it from `total`
+      const leadsRes = await fetch(`${baseUrl}/api/admin/leads`, {
+        headers: { Cookie: cookieHeader(adminJar) },
+      });
+      assert.equal(leadsRes.status, 200);
+      const leadsJson: any = await leadsRes.json();
+      const sampleRows = leadsJson.data.filter((l: any) => l.id === SAMPLE_CONTOH_LEAD_ID);
+      assert.equal(sampleRows.length, 1, 'Exactly one canonical CONTOH lead must appear in leads list');
+      assert.equal(leadsJson.sampleCount, 1);
+      assert.equal(leadsJson.total, leadsJson.data.length - 1, 'total must exclude CONTOH sample lead');
+
+      // 2. GET /api/admin/dashboard KPI totalLeads excludes CONTOH
+      const dashRes = await fetch(`${baseUrl}/api/admin/dashboard`, {
+        headers: { Cookie: cookieHeader(adminJar) },
+      });
+      assert.equal(dashRes.status, 200);
+      const dashJson: any = await dashRes.json();
+      assert.equal(dashJson.data.kpi.totalLeads, leadsJson.total, 'Dashboard KPI totalLeads must exclude CONTOH');
+
+      // 3. GET /api/admin/leads/analytics excludes CONTOH
+      const analyticsRes = await fetch(`${baseUrl}/api/admin/leads/analytics`, {
+        headers: { Cookie: cookieHeader(adminJar) },
+      });
+      assert.equal(analyticsRes.status, 200);
+      const analyticsJson: any = await analyticsRes.json();
+      assert.equal(analyticsJson.data.totals.totalLeads, leadsJson.total, 'Analytics totalLeads must exclude CONTOH');
+
+      // 4. GET /api/admin/leads/export excludes CONTOH from CSV
+      const csvRes = await fetch(`${baseUrl}/api/admin/leads/export`, {
+        headers: { Cookie: cookieHeader(adminJar) },
+      });
+      assert.equal(csvRes.status, 200);
+      const csvText = await csvRes.text();
+      assert.equal(csvText.includes(SAMPLE_CONTOH_LEAD_ID), false, 'CSV export must NOT include LEAD-SAMPLE-CONTOH');
+      assert.equal(csvText.includes('SAMPLE DATA'), false, 'CSV export must NOT include SAMPLE DATA row');
     });
   });
 });

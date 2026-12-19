@@ -2,6 +2,7 @@ import React from 'react';
 import { type Language, translations } from '../../i18n';
 import { resolveResponsiveImage } from '../../lib/imageOptimization';
 import type { PortfolioMediaOverride } from '../../types';
+import { PrecisionCircuitFrame } from './TechVisualMotifs';
 
 interface PortfolioSectionProps {
   currentLang: Language;
@@ -67,10 +68,11 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
   ];
 
   return (
-    <section id="portfolio" className="py-20 bg-white border-t border-neutral-border">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+    <section id="portfolio" className="relative overflow-hidden py-12 sm:py-16 lg:py-20 bg-white border-t border-neutral-border">
+      <PrecisionCircuitFrame variant="section" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {/* Section Header */}
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-12">
+        <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-8 sm:mb-12">
           <div>
             <span className="font-mono text-xs text-blue font-semibold uppercase tracking-wider block mb-2">
               {t.portfolio_tag}
@@ -90,7 +92,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
         </div>
 
         {/* 4 Projects Grid */}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 sm:gap-8">
           {projects.map((p) => {
             const override = portfolioImages?.[p.key];
             const effectiveSrc = override?.url || p.image;
@@ -104,7 +106,7 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                 key={p.key}
                 className="bg-ice rounded-2xl border border-neutral-border overflow-hidden group hover:border-blue transition-all shadow-xs hover:shadow-md flex flex-col"
               >
-                <div className="h-64 sm:h-72 overflow-hidden relative bg-neutral-subtle">
+                <div className="h-52 sm:h-64 lg:h-72 overflow-hidden relative bg-neutral-subtle">
                   <picture className="contents">
                     {resolved?.webpSrcSet && (
                       <source
@@ -140,11 +142,12 @@ export const PortfolioSection: React.FC<PortfolioSectionProps> = ({
                       }}
                     />
                   </picture>
-                  <div className="absolute top-4 left-4 font-mono text-[11px] bg-white text-navy font-semibold px-3 py-1 rounded-md border border-neutral-border shadow-xs">
+                  <PrecisionCircuitFrame variant="card-corners" />
+                  <div className="absolute top-4 left-4 z-10 font-mono text-[11px] bg-white text-navy font-semibold px-3 py-1 rounded-md border border-neutral-border shadow-xs">
                     {p.tag}
                   </div>
                 </div>
-              <div className="p-6 flex flex-col justify-between flex-1 gap-4 bg-white">
+              <div className="p-4 sm:p-6 flex flex-col justify-between flex-1 gap-4 bg-white">
                 <div>
                   <h3 className="font-heading font-bold text-xl text-navy">{p.title}</h3>
                   <p className="text-neutral-muted text-sm mt-1">{p.desc}</p>

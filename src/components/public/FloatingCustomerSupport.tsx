@@ -476,7 +476,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                 type="button"
                 onClick={handleClosePanel}
                 aria-label={bi('Tutup Pusat Bantuan SmartTech', 'Close SmartTech Support Center')}
-                className="min-h-[40px] min-w-[40px] -mr-1 -mt-0.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
+                className="min-h-[44px] min-w-[44px] -mr-1 -mt-0.5 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
               >
                 <X className="w-4 h-4" aria-hidden="true" />
               </button>
@@ -1021,11 +1021,11 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
           'Layanan Bantuan Pelanggan SmartTech — Butuh Bantuan?',
           'SmartTech Customer Support — Need Help?'
         )}
-        className={`fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-40 rounded-2xl bg-gradient-to-r from-[#0F1B44] via-[#172554] to-[#2563EB] hover:from-[#172554] hover:to-[#1D4ED8] text-white border border-white/15 shadow-lg hover:shadow-xl px-3.5 py-2.5 sm:px-4 sm:py-3 inline-flex items-center gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
+        className={`fixed bottom-3.5 right-3.5 sm:bottom-6 sm:right-6 z-40 min-h-[44px] rounded-2xl bg-gradient-to-r from-[#0F1B44] via-[#172554] to-[#2563EB] hover:from-[#172554] hover:to-[#1D4ED8] text-white border border-white/15 shadow-lg hover:shadow-xl px-3 py-2 sm:px-4 sm:py-2.5 inline-flex items-center gap-2 sm:gap-3 transition-all duration-200 hover:-translate-y-0.5 cursor-pointer ${
           isOpen ? 'hidden sm:inline-flex' : 'inline-flex'
         }`}
       >
-        <span className="w-9 h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
+        <span className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-white/15 flex items-center justify-center shrink-0">
           {isOpen ? (
             <X className="w-4 h-4 text-white" aria-hidden="true" />
           ) : (
@@ -1036,7 +1036,7 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
           <span className="block font-heading font-bold text-xs sm:text-sm text-white whitespace-nowrap">
             {bi('Butuh Bantuan?', 'Need Help?')}
           </span>
-          <span className="block text-[10px] sm:text-[11px] text-blue-100/90 font-medium whitespace-nowrap">
+          <span className="hidden sm:block text-[11px] text-blue-100/90 font-medium whitespace-nowrap">
             {bi('Layanan Pelanggan', 'Customer Support')}
           </span>
         </span>

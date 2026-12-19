@@ -16,6 +16,7 @@ import {
   type DigitalMarketingPackageConfig,
 } from '../../data/pricingPackages';
 import type { LeadSourceCategory } from '../../types';
+import { TechnologyWave } from './TechVisualMotifs';
 
 type ConsultationServiceLine =
   | 'Website Development'
@@ -846,8 +847,9 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
     formData.followUpPreference !== 'Tidak ingin dihubungi dahulu, hanya meminta informasi';
 
   return (
-    <section id="kontak" className="py-20 bg-ice border-t border-neutral-border">
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+    <section id="kontak" className="relative overflow-hidden py-20 bg-ice border-t border-neutral-border">
+      <TechnologyWave surface="light" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
           {/* Left Column: Heading, Structured Process & Official Email Only (No Public WhatsApp) */}
           <div className="lg:col-span-5 space-y-6">
@@ -1022,7 +1024,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
           </div>
 
           {/* Right Column: Two-Step Lead Capture Form or Success State */}
-          <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-border p-6 sm:p-8 shadow-sm">
+          <div className="lg:col-span-7 bg-white rounded-2xl border border-neutral-border p-5 sm:p-8 shadow-sm">
             {isSubmitted ? (
               <div className="flex flex-col items-center justify-center py-6 text-center space-y-5">
                 <div className="w-16 h-16 rounded-full bg-emerald-50 border border-emerald-200 flex items-center justify-center text-emerald-600">
@@ -1816,7 +1818,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       <button
                         type="button"
                         onClick={handleNextStep}
-                        className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-7 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
+                        className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-6 sm:px-7 py-3 sm:py-3.5 rounded-lg shadow-sm transition-all cursor-pointer"
                       >
                         <span>{bi('Lanjutkan', 'Continue')}</span>
                         <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -2122,12 +2124,12 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     </div>
 
                     {/* Step 2 Buttons: Kembali & Kirim Permintaan */}
-                    <div className="pt-2 pb-2 flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-between gap-3">
+                    <div className="pt-2 pb-2 flex flex-wrap items-center justify-between gap-3">
                       <button
                         type="button"
                         onClick={handlePrevStep}
                         disabled={isSubmitting}
-                        className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-3.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
+                        className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-1.5 px-5 py-3 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy font-semibold text-sm transition-colors cursor-pointer disabled:opacity-60"
                       >
                         <ArrowLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                         <span>{bi('Kembali', 'Back')}</span>
@@ -2136,7 +2138,7 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                       <button
                         type="submit"
                         disabled={isSubmitting}
-                        className="w-full sm:flex-initial min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-8 py-3.5 rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
+                        className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm px-6 sm:px-8 py-3 rounded-lg shadow-sm transition-all cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
                       >
                         {isSubmitting ? (
                           <>

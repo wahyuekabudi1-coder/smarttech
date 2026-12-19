@@ -30,6 +30,7 @@ import { FloatingCustomerSupport } from './components/public/FloatingCustomerSup
 import { DEMO_WEBSITES, type DemoWebsiteConfig } from './data/demoWebsites';
 import type { MobileAppShowcaseItem } from './data/mobileDemos';
 import { ProcessTestimonialsSection } from './components/public/ProcessTestimonialsSection';
+import { TechnologyWave } from './components/public/TechVisualMotifs';
 import type { ActiveImpersonationBanner, AdminPrimarySection } from './components/admin/AdminLayout';
 import type { PortalImpersonationMeta } from './components/portal/PortalDashboard';
 import { Toast, type ToastData } from './components/common/Toast';
@@ -1983,8 +1984,9 @@ const AppContent: React.FC = () => {
             />
           </Suspense>
           <div className="max-w-[1280px] mx-auto px-4 sm:px-6 pt-12">
-            <div className="bg-navy rounded-3xl p-8 sm:p-10 text-white flex flex-col md:flex-row items-center justify-between gap-6 shadow-xl">
-              <div>
+            <div className="relative overflow-hidden bg-navy rounded-3xl p-6 sm:p-8 lg:p-10 text-white flex flex-col md:flex-row items-start md:items-center justify-between gap-6 shadow-xl">
+              <TechnologyWave surface="dark" />
+              <div className="relative z-10">
                 <span className="font-mono text-xs uppercase tracking-wider text-blue-soft font-semibold block mb-1">
                   {bi('Arsitektur Siap Kustom', 'Custom-Ready Architecture')}
                 </span>
@@ -1998,14 +2000,14 @@ const AppContent: React.FC = () => {
                   )}
                 </p>
               </div>
-              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+              <div className="relative z-10 flex flex-wrap items-center gap-3 shrink-0">
                 <a
                   href="/demos"
                   onClick={(e) => {
                     e.preventDefault();
                     navigate('/demos');
                   }}
-                  className="inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm px-5 py-3.5 rounded-xl transition-all shrink-0 cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-white/10 hover:bg-white/20 border border-white/20 text-white font-semibold text-sm px-5 py-3 rounded-xl transition-all shrink-0 cursor-pointer"
                 >
                   <span>{bi('Lihat Demo Interaktif', 'Explore Interactive Demos')}</span>
                 </a>
@@ -2026,7 +2028,7 @@ const AppContent: React.FC = () => {
                     );
                     navigate('/konsultasi');
                   }}
-                  className="inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-6 py-3.5 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
+                  className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-blue hover:bg-blue-hover text-white font-semibold text-sm sm:text-base px-5 sm:px-6 py-3 rounded-xl shadow-md transition-all shrink-0 cursor-pointer"
                 >
                   <span>{bi('Diskusikan Kebutuhan Anda', 'Discuss Your Requirements')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />

@@ -129,34 +129,45 @@ export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
   if (!p) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-navy/60 backdrop-blur-xs">
-      <div className="bg-white rounded-2xl max-w-xl w-full p-6 sm:p-7 shadow-2xl border border-neutral-border animate-in fade-in zoom-in-95 duration-200">
-        <div className="space-y-5">
-          <div className="flex items-center justify-between">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onClick={onClose}
+      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-navy/60 backdrop-blur-xs"
+    >
+      <div
+        onClick={(e) => e.stopPropagation()}
+        className="bg-white rounded-2xl max-w-xl w-full max-h-[90dvh] overflow-y-auto p-5 sm:p-7 shadow-2xl border border-neutral-border animate-in fade-in zoom-in-95 duration-200"
+      >
+        <div className="space-y-4 sm:space-y-5">
+          <div className="flex items-center justify-between gap-3">
             <span className="font-mono text-xs text-blue bg-blue-soft px-2.5 py-1 rounded border border-blue-border font-semibold">
               {p.category}
             </span>
             <button
+              type="button"
               onClick={onClose}
               aria-label={bi('Tutup detail portofolio', 'Close portfolio details')}
-              className="text-neutral-muted hover:text-navy cursor-pointer"
+              className="min-w-[44px] min-h-[44px] w-11 h-11 -mr-1.5 rounded-xl text-neutral-muted hover:text-navy hover:bg-slate-100 flex items-center justify-center transition-colors shrink-0 cursor-pointer"
             >
               <span className="material-symbols-outlined text-xl">close</span>
             </button>
           </div>
 
           <div>
-            <h3 className="font-heading font-bold text-2xl text-navy">{p.title}</h3>
+            <h3 className="font-heading font-bold text-xl sm:text-2xl text-navy">{p.title}</h3>
             <p className="text-neutral-muted text-sm mt-1.5 leading-relaxed">{p.summary}</p>
           </div>
 
-          <div className="grid grid-cols-3 gap-3 py-3 border-t border-b border-neutral-border">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 sm:gap-3 py-3 border-t border-b border-neutral-border">
             {p.metrics.map((m, i) => (
               <div key={i} className="bg-ice p-3 rounded-xl border border-neutral-border text-center">
                 <span className="block font-mono text-[10px] text-neutral-muted uppercase">
                   {m.label}
                 </span>
-                <span className="font-heading font-bold text-lg text-blue">{m.val}</span>
+                <span className="font-heading font-bold text-base sm:text-lg text-blue break-words">
+                  {m.val}
+                </span>
               </div>
             ))}
           </div>
@@ -164,26 +175,28 @@ export const PortfolioDetailModal: React.FC<PortfolioDetailModalProps> = ({
           <div className="space-y-1.5 text-xs text-neutral-muted">
             <div>
               <strong className="text-navy">{bi('Arsitektur & Stack:', 'Architecture & Stack:')}</strong>{' '}
-              <span className="font-mono text-blue">{p.stack}</span>
+              <span className="font-mono text-blue break-words">{p.stack}</span>
             </div>
             <div>
               <strong className="text-navy">{bi('Dampak Bisnis:', 'Business Impact:')}</strong> {p.outcome}
             </div>
           </div>
 
-          <div className="pt-4 flex items-center justify-end gap-3">
+          <div className="pt-3 sm:pt-4 flex flex-wrap items-center justify-end gap-2.5 sm:gap-3">
             <button
+              type="button"
               onClick={onClose}
-              className="px-4 py-2.5 rounded-lg text-xs font-mono text-neutral-muted hover:text-navy cursor-pointer"
+              className="w-auto max-w-full min-h-[44px] px-4 py-2.5 rounded-lg text-xs font-mono text-neutral-muted hover:text-navy hover:bg-slate-50 transition-colors cursor-pointer"
             >
               {bi('Tutup', 'Close')}
             </button>
             <button
+              type="button"
               onClick={() => {
                 onClose();
                 onDiscussArchitecture(p.title, p.category);
               }}
-              className="inline-flex items-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-medium text-xs px-5 py-2.5 rounded-lg shadow-sm transition-all cursor-pointer"
+              className="w-auto max-w-full min-h-[44px] inline-flex items-center justify-center gap-1.5 bg-blue hover:bg-blue-hover text-white font-medium text-xs px-5 py-2.5 rounded-lg shadow-sm transition-all cursor-pointer"
             >
               <span>{bi('Diskusikan Kebutuhan Anda', 'Discuss Your Requirements')}</span>
               <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />

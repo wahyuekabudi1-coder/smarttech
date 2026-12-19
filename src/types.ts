@@ -60,7 +60,8 @@ export type LeadStatus =
   | 'Tertarik'
   | 'Follow-up Lagi'
   | 'Tidak Tertarik'
-  | 'Menjadi Klien';
+  | 'Menjadi Klien'
+  | 'Contoh';
 
 export type LeadSourceCategory =
   | 'Website Demo Request'
@@ -196,6 +197,8 @@ export interface Lead {
     expiresAt?: string;
     selectedService?: string;
   }>;
+  isSample?: boolean;
+  sampleLabel?: string;
   createdAt: string;
   updatedAt: string;
 }

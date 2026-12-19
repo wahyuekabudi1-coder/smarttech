@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Lead, LeadStatus, LeadNote, LeadSourceCategory } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { isSampleContohLead, SAMPLE_CONTOH_DESCRIPTION, SAMPLE_CONTOH_LABEL } from '../../lib/crmSampleLead';
 import { useLanguage, type Language } from '../../i18n';
 import {
   INDUSTRY_OPTIONS,
@@ -114,6 +115,8 @@ const getStatusBadgeClass = (status: LeadStatus) => {
     case 'Not Qualified':
     case 'Tidak Tertarik':
       return 'bg-slate-100 text-slate-600 border-slate-200';
+    case 'Contoh':
+      return 'bg-slate-100 text-slate-700 border-slate-300 border-dashed';
     default:
       return 'bg-gray-100 text-gray-800 border-gray-200';
   }
@@ -269,6 +272,13 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [dynamicSources, setDynamicSources] = useState<string[]>([]);
   const [dynamicServices, setDynamicServices] = useState<string[]>([]);
   const [exportingCsv, setExportingCsv] = useState(false);
+
+  // Super Admin CRM & Demo Data Cleanup Audit Modal State
+  const [cleanupModalOpen, setCleanupModalOpen] = useState(false);
+  const [cleanupLoading, setCleanupLoading] = useState(false);
+  const [cleanupExecuting, setCleanupExecuting] = useState(false);
+  const [cleanupReport, setCleanupReport] = useState<any | null>(null);
+  const [cleanupError, setCleanupError] = useState<string | null>(null);
 
   // Digital Follow-up Tabs in Detail View
   const [followUpTab, setFollowUpTab] = useState<'whatsapp' | 'email' | 'schedule' | 'note'>('whatsapp');
@@ -2310,8 +2320,76 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // ==========================================================================
   // VIEW: LIST OF LEADS (Default Full Page)
   // ==========================================================================
-  const totalLeads = leads.length;
-  const uncontactedLeads = leads.filter(
+  const openCleanupAuditModal = async () => {
+    setCleanupModalOpen(true);
+    setCleanupLoading(true);
+    setCleanupError(null);
+    setCleanupReport(null);
+    try {
+      const res = await adminFetch('/api/admin/leads/cleanup-audit');
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCleanupError(
+          data.error ||
+            bi(
+              'Hanya Super Admin yang dapat menjalankan audit pembersihan CRM.',
+              'Only Super Admin can run CRM cleanup audits.'
+            )
+        );
+      } else {
+        setCleanupReport(data.data);
+      }
+    } catch {
+      setCleanupError(bi('Gagal memuat audit pembersihan database.', 'Failed to load cleanup audit.'));
+    } finally {
+      setCleanupLoading(false);
+    }
+  };
+
+  const handleExecuteCleanup = async () => {
+    setCleanupExecuting(true);
+    setCleanupError(null);
+    try {
+      const res = await adminFetch('/api/admin/leads/cleanup-execute', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      });
+      const data = await res.json();
+      if (!res.ok || !data.success) {
+        setCleanupError(
+          data.error || bi('Gagal mengeksekusi pembersihan database.', 'Failed to execute cleanup.')
+        );
+      } else {
+        setCleanupReport(data.data);
+        onToast(
+          bi('Pembersihan CRM Selesai', 'CRM Cleanup Complete'),
+          bi(
+            `${data.data.provenDummyDeleted} dummy leads & ${data.data.deletedDemoRegistrationIds?.length || 0} dummy demo dihapus. ${data.data.realCustomerKept} leads asli dipertahankan + 1 sample CONTOH.`,
+            `${data.data.provenDummyDeleted} dummy leads & ${data.data.deletedDemoRegistrationIds?.length || 0} dummy demo records removed. ${data.data.realCustomerKept} real leads kept + 1 CONTOH sample.`
+          ),
+          'success'
+        );
+        // Refresh leads list immediately
+        const listRes = await adminFetch('/api/admin/leads');
+        if (listRes.ok) {
+          const listJson = await listRes.json();
+          if (listJson.success && Array.isArray(listJson.data)) {
+            setLeads(listJson.data);
+          }
+        }
+      }
+    } catch {
+      setCleanupError(bi('Terjadi kesalahan jaringan saat cleanup.', 'Network error during cleanup.'));
+    } finally {
+      setCleanupExecuting(false);
+    }
+  };
+
+  // Exclude canonical SAMPLE DATA (CONTOH) from all CRM KPI counts
+  const realCustomerLeads = leads.filter((l) => !isSampleContohLead(l));
+  const totalLeads = realCustomerLeads.length;
+  const uncontactedLeads = realCustomerLeads.filter(
     (l) =>
       l.status === 'New Lead' ||
       l.status === 'New Demo Request' ||
@@ -2319,7 +2397,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       l.status === 'Baru' ||
       l.status === 'Belum Dihubungi'
   ).length;
-  const inProgressLeads = leads.filter((l) =>
+  const inProgressLeads = realCustomerLeads.filter((l) =>
     [
       'Contacted',
       'Follow-up',
@@ -2336,7 +2414,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       'Follow-up Lagi',
     ].includes(l.status)
   ).length;
-  const wonLeads = leads.filter((l) => l.status === 'Won' || l.status === 'Menjadi Klien').length;
+  const wonLeads = realCustomerLeads.filter((l) => l.status === 'Won' || l.status === 'Menjadi Klien').length;
 
   const mergedSourceOptions = Array.from(
     new Set([...LEAD_SOURCE_OPTIONS, ...dynamicSources].filter(Boolean))
@@ -2372,6 +2450,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={openCleanupAuditModal}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+          >
+            <span className="material-symbols-outlined text-sm">cleaning_services</span>
+            <span>{bi('Audit & Bersihkan Dummy', 'Audit & Clean Dummy Data')}</span>
+          </button>
           <button
             type="button"
             onClick={handleExportCsv}
@@ -2603,20 +2689,30 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 {/* Mobile Card List (< md) */}
                 <div className="md:hidden divide-y divide-slate-100">
                   {visibleLeads.map((lead) => {
-                    const waDigits = (lead.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
+                    const isSample = isSampleContohLead(lead);
+                    const waDigits = isSample
+                      ? ''
+                      : (lead.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
                     return (
-                      <div key={lead.id} className="p-4 space-y-2.5">
+                      <div key={lead.id} className={`p-4 space-y-2.5 ${isSample ? 'bg-slate-50/90' : ''}`}>
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <p className="font-semibold text-sm text-[#171E24] truncate">
                               {lead.name}
+                              {isSample && (
+                                <span className="ml-2 text-[10px] font-mono font-semibold text-slate-500">
+                                  · {SAMPLE_CONTOH_LABEL}
+                                </span>
+                              )}
                             </p>
                             <p className="text-xs text-slate-500 truncate">
-                              {lead.company || bi('Personal', 'Individual')} · {translateLeadOption(lead.source, lang)}
+                              {isSample
+                                ? SAMPLE_CONTOH_DESCRIPTION
+                                : `${lead.company || bi('Personal', 'Individual')} · ${translateLeadOption(lead.source, lang)}`}
                             </p>
                           </div>
                           <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${getStatusBadgeClass(lead.status)}`}>
-                            {translateStatus(lead.status)}
+                            {isSample ? 'Contoh' : translateStatus(lead.status)}
                           </span>
                         </div>
 
@@ -2679,15 +2775,30 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-neutral-border">
-                      {visibleLeads.map((lead) => (
-                        <tr key={lead.id} className="hover:bg-slate-50/70 transition-colors">
+                      {visibleLeads.map((lead) => {
+                        const isSample = isSampleContohLead(lead);
+                        return (
+                        <tr key={lead.id} className={`transition-colors ${isSample ? 'bg-slate-50/90 hover:bg-slate-100/70' : 'hover:bg-slate-50/70'}`}>
                           <td className="px-4 py-3">
-                            <div className="font-semibold text-navy text-sm">{lead.name}</div>
-                            {lead.company && (
-                              <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
-                                {lead.company}
-                                {lead.industry ? ` · ${translateLeadOption(lead.industry, lang)}` : ''}
+                            <div className="font-semibold text-navy text-sm flex items-center gap-2">
+                              <span>{lead.name}</span>
+                              {isSample && (
+                                <span className="text-[10px] font-mono font-semibold text-slate-500">
+                                  · {SAMPLE_CONTOH_LABEL}
+                                </span>
+                              )}
+                            </div>
+                            {isSample ? (
+                              <div className="text-[11px] text-slate-500 max-w-[230px]">
+                                {lead.description || SAMPLE_CONTOH_DESCRIPTION}
                               </div>
+                            ) : (
+                              lead.company && (
+                                <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
+                                  {lead.company}
+                                  {lead.industry ? ` · ${translateLeadOption(lead.industry, lang)}` : ''}
+                                </div>
+                              )
                             )}
                             <span className="text-[10px] text-slate-400 font-mono">
                               {lead.id}
@@ -2788,7 +2899,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             </div>
                           </td>
                         </tr>
-                      ))}
+                        );
+                      })}
                     </tbody>
                   </table>
                 </div>
@@ -2797,6 +2909,194 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           </div>
         );
       })()}
+
+      {/* Super Admin CRM & Demo Data Cleanup Audit Modal */}
+      {cleanupModalOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/55 p-4"
+          onClick={() => !cleanupExecuting && setCleanupModalOpen(false)}
+        >
+          <div
+            className="w-full max-w-2xl max-h-[88vh] overflow-y-auto bg-white rounded-xl border border-slate-200 shadow-2xl p-6 space-y-5"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-4 border-b border-slate-200 pb-4">
+              <div>
+                <h3 className="font-heading font-bold text-lg text-navy">
+                  {bi('Audit & Pembersihan Data Dummy CRM', 'CRM Dummy Data Audit & Cleanup')}
+                </h3>
+                <p className="text-xs text-slate-500 mt-1">
+                  {bi(
+                    'Mempertahankan 100% leads asli customer, menghapus data dummy/testing/seed/demo yang terbukti, dan menyisakan tepat 1 sample CONTOH dengan backup otomatis.',
+                    'Preserves 100% of real customer leads, deletes proven dummy/testing/seed/demo records, and keeps exactly 1 CONTOH sample with automatic backup.'
+                  )}
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={cleanupExecuting}
+                onClick={() => setCleanupModalOpen(false)}
+                className="text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
+                aria-label="Close"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            {cleanupLoading && (
+              <div className="py-8 text-center text-sm text-slate-500">
+                {bi('Memeriksa seluruh tabel CRM & Demo di database...', 'Auditing CRM & Demo tables in database...')}
+              </div>
+            )}
+
+            {cleanupError && (
+              <div className="p-3.5 rounded-lg bg-red-50 border border-red-200 text-red-700 text-xs">
+                {cleanupError}
+              </div>
+            )}
+
+            {!cleanupLoading && cleanupReport && (
+              <div className="space-y-4">
+                <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1 bg-slate-50 p-3 rounded-lg border border-slate-200">
+                  <span>
+                    <strong>Database:</strong> {cleanupReport.databaseTarget}
+                  </span>
+                  <span>
+                    <strong>Sample ID:</strong> {cleanupReport.sampleLeadId}
+                  </span>
+                  {cleanupReport.backupId && (
+                    <span>
+                      <strong>Backup ID:</strong> {cleanupReport.backupId}
+                    </span>
+                  )}
+                </div>
+
+                <div className="overflow-x-auto border border-slate-200 rounded-lg">
+                  <table className="w-full text-xs text-left">
+                    <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 font-semibold">
+                      <tr>
+                        <th className="px-3 py-2.5">{bi('Kategori', 'Category')}</th>
+                        <th className="px-3 py-2.5 text-right">{bi('Sebelum', 'Before')}</th>
+                        <th className="px-3 py-2.5 text-right">{bi('Dihapus', 'Deleted')}</th>
+                        <th className="px-3 py-2.5 text-right">{bi('Sesudah', 'After')}</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-200 tabular-nums">
+                      <tr>
+                        <td className="px-3 py-2 font-medium text-emerald-700">Real Customer Leads</td>
+                        <td className="px-3 py-2 text-right">{cleanupReport.audit?.realCustomerCount ?? 0}</td>
+                        <td className="px-3 py-2 text-right">0</td>
+                        <td className="px-3 py-2 text-right font-semibold">{cleanupReport.realCustomerKept ?? 0}</td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-medium text-red-700">Dummy / Testing / Demo Leads</td>
+                        <td className="px-3 py-2 text-right">{cleanupReport.audit?.provenDummyCount ?? 0}</td>
+                        <td className="px-3 py-2 text-right">
+                          {cleanupReport.executed ? cleanupReport.provenDummyDeleted : 0}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold">
+                          {cleanupReport.executed ? 0 : cleanupReport.audit?.provenDummyCount ?? 0}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-medium text-slate-700">Sample CONTOH</td>
+                        <td className="px-3 py-2 text-right">{cleanupReport.sampleContohBefore ?? 0}</td>
+                        <td className="px-3 py-2 text-right">0</td>
+                        <td className="px-3 py-2 text-right font-semibold">
+                          {cleanupReport.executed ? cleanupReport.sampleContohAfter : cleanupReport.sampleContohBefore ?? 0}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td className="px-3 py-2 font-medium text-slate-600">
+                          Dummy Demo Registrations / Sessions / Codes
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {(cleanupReport.audit?.demoDataAudit?.dummyDemoRegistrationsCount ?? 0) +
+                            (cleanupReport.audit?.demoDataAudit?.dummyDemoSessionIds?.length ?? 0) +
+                            (cleanupReport.audit?.demoDataAudit?.dummyOwnerDemoCodeIds?.length ?? 0)}
+                        </td>
+                        <td className="px-3 py-2 text-right">
+                          {cleanupReport.executed
+                            ? (cleanupReport.deletedDemoRegistrationIds?.length ?? 0) +
+                              (cleanupReport.deletedDemoSessionIds?.length ?? 0) +
+                              (cleanupReport.deletedOwnerDemoCodeIds?.length ?? 0)
+                            : 0}
+                        </td>
+                        <td className="px-3 py-2 text-right font-semibold">
+                          {cleanupReport.executed
+                            ? 0
+                            : (cleanupReport.audit?.demoDataAudit?.dummyDemoRegistrationsCount ?? 0) +
+                              (cleanupReport.audit?.demoDataAudit?.dummyDemoSessionIds?.length ?? 0) +
+                              (cleanupReport.audit?.demoDataAudit?.dummyOwnerDemoCodeIds?.length ?? 0)}
+                        </td>
+                      </tr>
+                    </tbody>
+                  </table>
+                </div>
+
+                {(cleanupReport.audit?.provenDummyLeads?.length > 0 ||
+                  cleanupReport.audit?.demoDataAudit?.dummyDemoDetails?.length > 0) &&
+                  !cleanupReport.executed && (
+                    <div className="space-y-1.5">
+                      <p className="text-xs font-semibold text-navy">
+                        {bi(
+                          'Target ID Dummy yang akan dihapus (0 leads asli dalam daftar ini):',
+                          'Dummy target IDs to be deleted (0 real leads in this list):'
+                        )}
+                      </p>
+                      <div className="max-h-36 overflow-y-auto rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-[11px] font-mono text-slate-600 space-y-1">
+                        {(cleanupReport.audit?.provenDummyLeads || []).slice(0, 40).map((item: any) => (
+                          <div key={item.id}>
+                            [LEAD] {item.id} — {item.name} ({item.email || '-'})
+                          </div>
+                        ))}
+                        {(cleanupReport.audit?.demoDataAudit?.dummyDemoDetails || [])
+                          .slice(0, 40)
+                          .map((item: any) => (
+                            <div key={`${item.entityType}-${item.id}`}>
+                              [{item.entityType.toUpperCase()}] {item.id} — {item.name || item.code || item.demoSlug}
+                            </div>
+                          ))}
+                      </div>
+                    </div>
+                  )}
+
+                {cleanupReport.executed && (
+                  <div className="p-3.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs">
+                    {bi(
+                      `Pembersihan berhasil dieksekusi dengan backup ${cleanupReport.backupId}. Seluruh ${cleanupReport.realCustomerKept} leads asli customer tetap aman dan tepat 1 data sample (${cleanupReport.sampleLeadId}) dipertahankan.`,
+                      `Cleanup executed with backup ${cleanupReport.backupId}. All ${cleanupReport.realCustomerKept} real customer leads remain intact with 1 sample record (${cleanupReport.sampleLeadId}).`
+                    )}
+                  </div>
+                )}
+
+                <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-200">
+                  <button
+                    type="button"
+                    disabled={cleanupExecuting}
+                    onClick={() => setCleanupModalOpen(false)}
+                    className="px-4 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold cursor-pointer"
+                  >
+                    {bi('Tutup', 'Close')}
+                  </button>
+                  {!cleanupReport.executed && (
+                    <button
+                      type="button"
+                      disabled={cleanupExecuting}
+                      onClick={handleExecuteCleanup}
+                      className="px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer disabled:opacity-60"
+                    >
+                      {cleanupExecuting
+                        ? bi('Mengeksekusi Backup & Cleanup...', 'Running Backup & Cleanup...')
+                        : bi('Backup & Eksekusi Pembersihan', 'Backup & Execute Cleanup')}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

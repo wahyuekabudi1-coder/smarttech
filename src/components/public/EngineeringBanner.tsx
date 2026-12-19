@@ -1,5 +1,6 @@
 import React from 'react';
 import { useLanguage } from '../../i18n';
+import { NetworkNodes } from './TechVisualMotifs';
 
 const TRUST_POINTS = [
   {
@@ -42,9 +43,10 @@ export const EngineeringBanner: React.FC = () => {
           ? 'Keunggulan & Komitmen Smart Tech Digital Indonesia'
           : 'Smart Tech Digital Indonesia Commitments'
       }
-      className="bg-white border-y border-neutral-border py-6"
+      className="relative overflow-hidden bg-white border-y border-neutral-border py-6"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <NetworkNodes variant="banner" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-5 lg:gap-8">
           {TRUST_POINTS.map((item) => (
             <div key={item.title} className="flex items-start gap-3">

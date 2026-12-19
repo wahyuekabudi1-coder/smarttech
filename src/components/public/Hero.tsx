@@ -15,6 +15,7 @@ import {
   getInitialLogoVersion,
 } from '../../lib/imageOptimization';
 import { recordLeadTouchpoint } from '../../lib/leadTracking';
+import { DigitalFlow } from './TechVisualMotifs';
 
 interface HeroProps {
   currentLang: Language;
@@ -143,7 +144,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
   return (
     <section
       id="home"
-      className="relative pt-24 pb-16 sm:pb-20 lg:pt-28 lg:pb-24 overflow-x-clip bg-gradient-to-br from-[#FFFFFF] via-[#EFF6FF] via-55% to-[#E0F7FF]"
+      className="relative pt-20 pb-14 sm:pt-24 sm:pb-20 lg:pt-28 lg:pb-24 overflow-x-clip bg-gradient-to-br from-[#FFFFFF] via-[#EFF6FF] via-55% to-[#E0F7FF]"
     >
       {/* Bright Futuristic Atmospheric & Geometric Technology Backdrop */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
@@ -184,44 +185,8 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
           className="hidden lg:block absolute top-14 -right-12 h-[340px] w-[220px] bg-gradient-to-b from-[#EFF6FF]/75 via-[#DBEAFE]/40 to-transparent -rotate-[22deg] rounded-3xl border border-[#BFDBFE]/45"
         />
 
-        {/* Subtle circuit-inspired architectural SVG traces */}
-        <svg
-          viewBox="0 0 1440 640"
-          preserveAspectRatio="none"
-          className="absolute inset-0 w-full h-full opacity-60"
-          fill="none"
-        >
-          <defs>
-            <linearGradient id="heroCircuitLeft" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0%" stopColor="#93C5FD" stopOpacity="0.1" />
-              <stop offset="50%" stopColor="#2563EB" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#06B6D4" stopOpacity="0.05" />
-            </linearGradient>
-            <linearGradient id="heroCircuitRight" x1="0" y1="0" x2="1" y2="0">
-              <stop offset="0%" stopColor="#38BDF8" stopOpacity="0.1" />
-              <stop offset="55%" stopColor="#2563EB" stopOpacity="0.34" />
-              <stop offset="100%" stopColor="#06B6D4" stopOpacity="0.24" />
-            </linearGradient>
-          </defs>
-
-          {/* Left subtle trace framing */}
-          <path d="M-20 130H110L150 170H265" stroke="url(#heroCircuitLeft)" strokeWidth="1.2" />
-          <circle cx="265" cy="170" r="2.8" fill="#60A5FA" fillOpacity="0.55" />
-          <path d="M-20 470H90L135 425H230" stroke="url(#heroCircuitLeft)" strokeWidth="1.1" />
-          <circle cx="230" cy="425" r="2.5" fill="#38BDF8" fillOpacity="0.5" />
-
-          {/* Right luminous circuit matrix framing laptop & smartphone */}
-          <path d="M840 92H1015L1060 137H1450" stroke="url(#heroCircuitRight)" strokeWidth="1.3" />
-          <circle cx="840" cy="92" r="3" fill="#2563EB" fillOpacity="0.48" />
-          <circle cx="1060" cy="137" r="3" fill="#06B6D4" fillOpacity="0.6" />
-
-          <path d="M1190 500H1310L1350 460H1450" stroke="url(#heroCircuitRight)" strokeWidth="1.2" />
-          <circle cx="1190" cy="500" r="2.8" fill="#38BDF8" fillOpacity="0.55" />
-
-          {/* Abstract light-blue diagonal beam highlights */}
-          <line x1="760" y1="0" x2="1080" y2="520" stroke="#FFFFFF" strokeOpacity="0.7" strokeWidth="1.5" />
-          <line x1="980" y1="0" x2="1320" y2="540" stroke="#BAE6FD" strokeOpacity="0.45" strokeWidth="1.2" />
-        </svg>
+        {/* Unified SmartTech Digital Flow technology layer (responsive Desktop / Tablet / Mobile) */}
+        <DigitalFlow />
 
         {/* Bottom Abstract Smooth Blue Technology Waves transitioning cleanly into white Trust Bar */}
         <svg
@@ -288,14 +253,14 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
             </p>
 
             {/* Primary & Secondary CTAs */}
-            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-3.5 pt-2">
+            <div className="flex flex-wrap items-center gap-3 pt-2">
               <a
                 href="/konsultasi"
                 onClick={(e) => {
                   e.preventDefault();
                   handleConsultClick();
                 }}
-                className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#2563EB] via-[#2563EB] to-[#1D4ED8] hover:from-[#3B82F6] hover:via-[#2563EB] hover:to-[#1D4ED8] text-white font-semibold text-sm sm:text-base px-6 py-3 rounded-xl border border-[#60A5FA]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_24px_-6px_rgba(37,99,235,0.45)] transition-all cursor-pointer text-center"
+                className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-gradient-to-r from-[#2563EB] via-[#2563EB] to-[#1D4ED8] hover:from-[#3B82F6] hover:via-[#2563EB] hover:to-[#1D4ED8] text-white font-semibold text-sm sm:text-base px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl border border-[#60A5FA]/40 shadow-[inset_0_1px_0_rgba(255,255,255,0.28),0_10px_24px_-6px_rgba(37,99,235,0.45)] transition-all cursor-pointer text-center"
               >
                 <span>{isId ? 'Mulai Konsultasi' : 'Start Consultation'}</span>
                 <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
@@ -304,7 +269,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
               <button
                 type="button"
                 onClick={handleDemoScroll}
-                className="w-full sm:w-auto min-h-[48px] inline-flex items-center justify-center gap-2 bg-white/95 hover:bg-[#EFF6FF] text-[#172554] font-semibold text-sm sm:text-base px-6 py-3 rounded-xl border border-[#BFDBFE] hover:border-[#2563EB]/60 shadow-[0_6px_18px_-6px_rgba(23,37,84,0.12)] transition-all cursor-pointer text-center"
+                className="w-auto max-w-full min-h-[44px] sm:min-h-[48px] inline-flex items-center justify-center gap-2 bg-white/95 hover:bg-[#EFF6FF] text-[#172554] font-semibold text-sm sm:text-base px-5 py-2.5 sm:px-6 sm:py-3 rounded-xl border border-[#BFDBFE] hover:border-[#2563EB]/60 shadow-[0_6px_18px_-6px_rgba(23,37,84,0.12)] transition-all cursor-pointer text-center"
               >
                 <span>{isId ? 'Lihat Demo Website' : 'Explore Website Demos'}</span>
                 <ArrowUpRight className="w-4 h-4 shrink-0 text-[#2563EB]" aria-hidden="true" />
@@ -603,7 +568,7 @@ export const Hero: React.FC<HeroProps> = ({ currentLang, onNavigate }) => {
               </div>
 
               {/* 3D Modern Smartphone Showcase — Cleanly Overlapping Bottom-Right */}
-              <div className="relative z-20 mx-auto mt-5 sm:mt-0 sm:mx-0 sm:absolute sm:right-0 lg:-right-2 sm:bottom-3 w-[200px] sm:w-[168px] xl:w-[186px]">
+              <div className="relative z-20 mx-auto mt-5 sm:mt-0 sm:mx-0 sm:absolute sm:right-0 lg:-right-2 sm:bottom-3 w-[176px] sm:w-[168px] xl:w-[186px]">
                 <div className="relative transition-transform duration-500 ease-out sm:[transform:perspective(1100px)_rotateY(-11deg)_rotateX(3deg)]">
                   {/* Smartphone Titanium / Dark-Slate Frame */}
                   <div className="relative rounded-[24px] bg-gradient-to-br from-[#334155] via-[#0F172A] to-[#020617] p-[5px] ring-1 ring-white/30 shadow-[0_22px_42px_-10px_rgba(11,20,51,0.55),0_0_24px_rgba(37,99,235,0.24)]">

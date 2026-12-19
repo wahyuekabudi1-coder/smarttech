@@ -1,6 +1,7 @@
 import React from 'react';
 import { ArrowRight } from 'lucide-react';
 import { type Language } from '../../i18n';
+import { CircuitPattern } from './TechVisualMotifs';
 
 interface ServicesSectionProps {
   currentLang: Language;
@@ -81,9 +82,10 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
   return (
     <section
       id="layanan"
-      className="py-16 lg:py-20 bg-white border-t border-neutral-border"
+      className="relative overflow-hidden py-16 lg:py-20 bg-white border-t border-neutral-border"
     >
-      <div className="max-w-[1280px] mx-auto px-4 sm:px-6">
+      <CircuitPattern variant="section" />
+      <div className="relative z-10 max-w-[1280px] mx-auto px-4 sm:px-6">
         {/* Compact Section Header */}
         <div className="max-w-3xl mb-8">
           <p className="font-mono text-xs text-blue font-semibold tracking-wider mb-1.5">
@@ -103,10 +105,12 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
 
         {/* Three Separated Core Pillar Cards */}
         {onNavigate && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 mb-10">
-            {/* Pillar 1: Website Development */}
-            <div className="rounded-2xl p-6 bg-[#F0F7FF] border border-slate-200 flex flex-col justify-between gap-5">
-              <div>
+          <div className="mb-6">
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+              {/* Pillar 1: Website Development */}
+              <div className="relative overflow-hidden rounded-2xl p-6 bg-[#F0F7FF] border border-slate-200 flex flex-col justify-between gap-5">
+                <CircuitPattern variant="card-web" />
+                <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
                   <span className="font-bold text-[#2F70F2]">
                     {isId ? '01 · Pengembangan Website' : '01 · Website Development'}
@@ -129,7 +133,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   {isId ? 'Mulai Rp2.900.000' : 'Starting at IDR 2,900,000'}
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+              <div className="relative z-10 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
                 <a
                   href="/services/website-development"
                   onClick={(e) => {
@@ -155,8 +159,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             </div>
 
             {/* Pillar 2: Mobile Application Development */}
-            <div className="rounded-2xl p-6 bg-[#171E24] text-white border border-slate-800 flex flex-col justify-between gap-5">
-              <div>
+            <div className="relative overflow-hidden rounded-2xl p-6 bg-[#171E24] text-white border border-slate-800 flex flex-col justify-between gap-5">
+              <CircuitPattern variant="card-mobile" />
+              <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
                   <span className="font-bold text-[#00D2D3]">
                     {isId ? '02 · Aplikasi Mobile' : '02 · Mobile Application'}
@@ -175,7 +180,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   {isId ? 'Mulai Rp25.000.000' : 'Starting at IDR 25,000,000'}
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-white/10">
+              <div className="relative z-10 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-white/10">
                 <a
                   href="/services/mobile-application-development"
                   onClick={(e) => {
@@ -201,8 +206,9 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
             </div>
 
             {/* Pillar 3: Digital Marketing */}
-            <div className="rounded-2xl p-6 bg-[#E8FBFB]/70 border border-slate-200 flex flex-col justify-between gap-5">
-              <div>
+            <div className="relative overflow-hidden rounded-2xl p-6 bg-[#E8FBFB]/70 border border-slate-200 flex flex-col justify-between gap-5">
+              <CircuitPattern variant="card-marketing" />
+              <div className="relative z-10">
                 <div className="flex items-center justify-between gap-2 mb-3 text-[11px] font-mono">
                   <span className="font-bold text-[#00AEB0]">03 · Digital Marketing</span>
                   <span className="text-slate-500">
@@ -223,7 +229,7 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                   {isId ? 'Mulai Rp1.500.000 / bulan' : 'Starting at IDR 1,500,000 / month'}
                 </div>
               </div>
-              <div className="grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
+              <div className="relative z-10 grid grid-cols-2 sm:flex sm:flex-wrap items-center gap-2 pt-3 border-t border-slate-200/80">
                 <a
                   href="/services/digital-marketing"
                   onClick={(e) => {
@@ -247,6 +253,8 @@ export const ServicesSection: React.FC<ServicesSectionProps> = ({
                 </a>
               </div>
             </div>
+            </div>
+            <CircuitPattern variant="connector" />
           </div>
         )}
 
