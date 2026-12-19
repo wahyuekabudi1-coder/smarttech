@@ -7,6 +7,7 @@ import {
   isPostgresConfigured,
   isServerlessRuntime,
   getDatabaseIdentityDiagnostics,
+  getOwnerDemoDbHealthState,
   initializeDatabaseSchema,
   seedPostgresFromJson,
   syncNormalizedTables,
@@ -543,7 +544,11 @@ export class AdminStore {
 
   constructor() {
     this.data = this.loadOrInit();
-    if (isPostgresConfigured) {
+    // On Vercel/serverless, do NOT fire the full 25-table DDL/app_state sync eagerly on module import!
+    // Targeted hot routes (/api/owner-demo-codes/*, /api/demo-access/*) query their own indexed
+    // tables directly without contending with cold-start schema migrations.
+    // Full app_state routes lazily trigger initPostgresStore() via waitForReady().
+    if (isPostgresConfigured && !isServerlessRuntime()) {
       this.pgInitPromise = this.initPostgresStore();
     }
   }
@@ -647,6 +652,7 @@ export class AdminStore {
         this.lastSyncTime = new Date(metaRes.rows[0].updated_at).getTime();
       }
     } catch (err) {
+      this.pgInitPromise = null;
       console.error('[AdminStore] Failed to initialize PostgreSQL store sync:', err);
     }
   }
@@ -673,6 +679,9 @@ export class AdminStore {
   }
 
   public async waitForReady(): Promise<void> {
+    if (!this.pgInitPromise && pool && isPostgresConfigured) {
+      this.pgInitPromise = this.initPostgresStore();
+    }
     if (this.pgInitPromise) {
       await this.withPgTimeout(this.pgInitPromise, 7500, 'pgInitPromise');
     }
@@ -5440,7 +5449,8 @@ export class AdminStore {
    * (never stores raw PINs, raw session tokens, or unhashed secrets).
    */
   public recordDemoAccessAuditLog(
-    entry: Omit<DemoAccessAuditLogRecord, 'id' | 'accessedAt'> & { accessedAt?: string }
+    entry: Omit<DemoAccessAuditLogRecord, 'id' | 'accessedAt'> & { accessedAt?: string },
+    options?: { deferDbWrite?: boolean }
   ): DemoAccessAuditLogRecord {
     this.ensureDemoCollections();
     const record: DemoAccessAuditLogRecord = {
@@ -5463,7 +5473,7 @@ export class AdminStore {
     if (this.data.demoAccessAuditLogs!.length > 500) {
       this.data.demoAccessAuditLogs = this.data.demoAccessAuditLogs!.slice(0, 500);
     }
-    if (pool) {
+    if (pool && !options?.deferDbWrite) {
       insertDemoAccessAuditLogInPostgres(record).catch(() => undefined);
     }
     return record;
@@ -6318,6 +6328,7 @@ export class AdminStore {
       );
       dbErr.code = 'ECONNREFUSED';
       dbErr.ownerDemoStage = 'database_not_configured';
+      dbErr.ownerDemoFailureReason = 'DB_NOT_CONFIGURED';
       throw dbErr;
     }
     if (pool) {
@@ -6436,13 +6447,22 @@ export class AdminStore {
     // (e.g. Vercel) when PostgreSQL is unavailable — otherwise Instance A returns 201 while
     // Instance B rejects the code with "Kode akses tidak ditemukan di sistem."
     if (isServerlessRuntime() && !pool) {
+      const dbIdentity = getDatabaseIdentityDiagnostics();
+      const dbHealth = getOwnerDemoDbHealthState();
       console.error('[OwnerDemoCode GENERATE] Blocked ephemeral RAM fallback on serverless without PostgreSQL:', {
         timestamp: nowIso,
         operation: 'OWNER_DEMO_CODE_GENERATE',
-        dbSaveSuccess: false,
-        demoCategory: categoryOption.key,
-        storage: getDatabaseIdentityDiagnostics(),
-        failureReason: 'DB_NOT_CONFIGURED_IN_SERVERLESS',
+        codeRef: null,
+        dbConnected: dbHealth.dbConnected,
+        tableExists: dbHealth.tableExists,
+        dbInsertSuccess: false,
+        dbLookupFound: false,
+        storageMode: dbIdentity.storageMode,
+        environment: dbIdentity.environment,
+        targetDemoSlug: categoryOption.key,
+        httpStatus: 503,
+        failureReason: 'DB_NOT_CONFIGURED',
+        storage: dbIdentity,
       });
       return {
         success: false,
@@ -6612,9 +6632,12 @@ export class AdminStore {
         if (pgRes.duplicate) {
           continue;
         }
-        if (!pgRes.inserted || !pgRes.record) {
-          const persistErr: any = new Error('PostgreSQL did not confirm insertion of owner_demo_codes row.');
+        if (!pgRes.inserted || !pgRes.verifiedReadBack || !pgRes.record) {
+          const persistErr: any = new Error(
+            'PostgreSQL did not confirm insertion and read-back verification of owner_demo_codes row.'
+          );
           persistErr.ownerDemoStage = 'verify_insert_owner_demo_code';
+          persistErr.ownerDemoFailureReason = 'INSERT_FAILED';
           throw persistErr;
         }
         persistedRecord = {
@@ -6640,15 +6663,42 @@ export class AdminStore {
         if (this.data.activityLogs.length > 200) {
           this.data.activityLogs = this.data.activityLogs.slice(0, 200);
         }
-        pool
-          .query(
-            `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
-             VALUES ($1, $2, $3, $4, $5, $6)
-             ON CONFLICT (id) DO NOTHING`,
-            [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
-          )
-          .catch(() => undefined);
-        upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined);
+
+        // Structured audit log (NEVER logs PIN, secret, or auth token)
+        const auditRecord = this.recordDemoAccessAuditLog(
+          {
+            codeRef: persistedRecord.code,
+            accessPath: 'GENERATED',
+            customerName: cleanName,
+            customerEmail: cleanEmail,
+            leadId: lead.id,
+            demoSlug: categoryOption.key,
+            verificationStatus: 'ISSUED',
+            reason: 'sales_code_generated',
+            accessedAt: nowIso,
+          },
+          { deferDbWrite: true }
+        );
+
+        // Cleanly await bounded secondary writes BEFORE returning HTTP 201 so Vercel Serverless
+        // never freezes open pool.connect() transactions mid-flight (prevents zombie timeouts!).
+        // Primary `owner_demo_codes` row is already durably committed & verified above.
+        await this.withPgTimeout(
+          Promise.allSettled([
+            pool
+              .query(
+                `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
+                 VALUES ($1, $2, $3, $4, $5, $6)
+                 ON CONFLICT (id) DO NOTHING`,
+                [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
+              )
+              .catch(() => undefined),
+            upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined),
+            insertDemoAccessAuditLogInPostgres(auditRecord).catch(() => undefined),
+          ]),
+          2500,
+          'generate_owner_demo_secondary_writes'
+        );
 
         if (!isServerlessRuntime()) {
           try {
@@ -6666,21 +6716,19 @@ export class AdminStore {
           `Sales ${safeOwnerName} menerbitkan kode ${code} (${categoryOption.labelId}) untuk ${cleanName} (${cleanBusiness}).`,
           { skipNormalizedSync: true }
         );
+        this.recordDemoAccessAuditLog({
+          codeRef: persistedRecord.code,
+          accessPath: 'GENERATED',
+          customerName: cleanName,
+          customerEmail: cleanEmail,
+          leadId: lead.id,
+          demoSlug: categoryOption.key,
+          verificationStatus: 'ISSUED',
+          reason: 'sales_code_generated',
+          accessedAt: nowIso,
+        });
         this.saveData(undefined, { skipNormalizedSync: true });
       }
-
-      // Structured audit log (NEVER logs PIN, secret, or auth token)
-      this.recordDemoAccessAuditLog({
-        codeRef: persistedRecord.code,
-        accessPath: 'GENERATED',
-        customerName: cleanName,
-        customerEmail: cleanEmail,
-        leadId: lead.id,
-        demoSlug: categoryOption.key,
-        verificationStatus: 'ISSUED',
-        reason: 'sales_code_generated',
-        accessedAt: nowIso,
-      });
 
       return {
         success: true,
@@ -6884,6 +6932,16 @@ export class AdminStore {
     success: boolean;
     errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'server_error';
     reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'db_not_configured';
+    failureReason?:
+      | 'DB_NOT_CONFIGURED'
+      | 'NOT_FOUND'
+      | 'EXPIRED'
+      | 'REVOKED'
+      | 'ALREADY_USED'
+      | 'CATEGORY_MISMATCH'
+      | 'INVALID_FORMAT'
+      | 'REQUEST_DEMO_REQUIRED';
+    dbLookupFound?: boolean;
     statusCode?: number;
     error?: string;
     ownerCode?: OwnerDemoCodeRecord;
@@ -6894,8 +6952,22 @@ export class AdminStore {
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
     const canonicalCode = AdminStore.normalizeOwnerDemoCodeInput(params.code);
+
+    const persistAuditSafely = async (
+      entry: Omit<DemoAccessAuditLogRecord, 'id' | 'accessedAt'> & { accessedAt?: string }
+    ) => {
+      const auditRec = this.recordDemoAccessAuditLog(entry, { deferDbWrite: true });
+      if (pool) {
+        await this.withPgTimeout(
+          insertDemoAccessAuditLogInPostgres(auditRec).catch(() => false),
+          1500,
+          'redeem_audit_log_write'
+        );
+      }
+    };
+
     if (!canonicalCode) {
-      this.recordDemoAccessAuditLog({
+      await persistAuditSafely({
         codeRef: 'DEMOSDI-INVALID',
         accessPath: 'GENERATED',
         demoId: params.demoId,
@@ -6908,6 +6980,8 @@ export class AdminStore {
         success: false,
         errorCode: 'invalid',
         reason: 'invalid_format',
+        failureReason: 'INVALID_FORMAT',
+        dbLookupFound: false,
         statusCode: 400,
         error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
       };
@@ -6916,19 +6990,29 @@ export class AdminStore {
     // CRITICAL SERVERLESS GUARD: Never misclassify missing PostgreSQL connection in serverless
     // as "Kode akses tidak ditemukan di sistem."
     if (isServerlessRuntime() && !pool) {
+      const dbIdentity = getDatabaseIdentityDiagnostics();
+      const dbHealth = getOwnerDemoDbHealthState();
       console.error('[OwnerDemoCode REDEEM] PostgreSQL pool unavailable in serverless runtime:', {
         timestamp: nowIso,
         operation: 'OWNER_DEMO_CODE_REDEEM',
         codeRef: canonicalCode,
-        targetDemoSlug: params.canonicalSlug,
+        dbConnected: dbHealth.dbConnected,
+        tableExists: dbHealth.tableExists,
+        dbInsertSuccess: null,
         dbLookupFound: false,
-        storage: getDatabaseIdentityDiagnostics(),
-        failureReason: 'DB_NOT_CONFIGURED_IN_SERVERLESS',
+        storageMode: dbIdentity.storageMode,
+        environment: dbIdentity.environment,
+        targetDemoSlug: params.canonicalSlug,
+        httpStatus: 503,
+        failureReason: 'DB_NOT_CONFIGURED',
+        storage: dbIdentity,
       });
       return {
         success: false,
         errorCode: 'server_error',
         reason: 'db_not_configured',
+        failureReason: 'DB_NOT_CONFIGURED',
+        dbLookupFound: false,
         statusCode: 503,
         error: 'Koneksi database PostgreSQL sedang tidak tersedia saat memverifikasi kode demo. Silakan coba lagi.',
       };
@@ -6946,6 +7030,8 @@ export class AdminStore {
         success: false,
         errorCode: 'already_used',
         reason: 'already_used',
+        failureReason: 'ALREADY_USED',
+        dbLookupFound: true,
         statusCode: 409,
         error: 'Kode sudah digunakan. Setiap kode hanya dapat digunakan satu kali.',
       };
@@ -6985,7 +7071,7 @@ export class AdminStore {
       }
 
       if (!existingRecord) {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           customerName: params.customerInfo?.fullName,
@@ -7000,13 +7086,15 @@ export class AdminStore {
           success: false,
           errorCode: 'invalid',
           reason: 'not_found',
+          failureReason: 'NOT_FOUND',
+          dbLookupFound: false,
           statusCode: 401,
           error: 'Kode tidak valid. Kode akses tidak ditemukan di sistem.',
         };
       }
 
       if (existingRecord.status === 'REVOKED') {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           customerName: existingRecord.customerName || params.customerInfo?.fullName,
@@ -7022,13 +7110,15 @@ export class AdminStore {
           success: false,
           errorCode: 'revoked',
           reason: 'revoked',
+          failureReason: 'REVOKED',
+          dbLookupFound: true,
           statusCode: 403,
           error: 'Kode tidak valid. Kode akses ini telah dicabut oleh administrator.',
         };
       }
 
       if (existingRecord.status === 'USED') {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           customerName: existingRecord.customerName || params.customerInfo?.fullName,
@@ -7044,6 +7134,8 @@ export class AdminStore {
           success: false,
           errorCode: 'already_used',
           reason: 'already_used',
+          failureReason: 'ALREADY_USED',
+          dbLookupFound: true,
           statusCode: 409,
           error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
         };
@@ -7052,7 +7144,7 @@ export class AdminStore {
       // Check expiration BEFORE consuming the code
       const codeExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : NaN;
       if (Number.isFinite(codeExpiresMs) && nowMs >= codeExpiresMs) {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           customerName: existingRecord.customerName || params.customerInfo?.fullName,
@@ -7068,6 +7160,8 @@ export class AdminStore {
           success: false,
           errorCode: 'expired',
           reason: 'expired',
+          failureReason: 'EXPIRED',
+          dbLookupFound: true,
           statusCode: 410,
           error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk mendapatkan kode baru.',
         };
@@ -7082,7 +7176,7 @@ export class AdminStore {
           targetDemo?.category
         )
       ) {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           customerName: existingRecord.customerName || params.customerInfo?.fullName,
@@ -7098,6 +7192,8 @@ export class AdminStore {
           success: false,
           errorCode: 'wrong_demo',
           reason: 'wrong_demo',
+          failureReason: 'CATEGORY_MISMATCH',
+          dbLookupFound: true,
           statusCode: 403,
           error: `Kode tidak sesuai dengan kategori demo. Kode ini diterbitkan khusus untuk kategori ${existingRecord.demoCategoryLabel || existingRecord.demoCategory}.`,
         };
@@ -7126,7 +7222,7 @@ export class AdminStore {
         if (!regDemoMatch) {
           reg = undefined;
         } else if (reg.revokedAt) {
-          this.recordDemoAccessAuditLog({
+          await persistAuditSafely({
             codeRef: canonicalCode,
             accessPath: 'GENERATED',
             customerName: reg.fullName,
@@ -7143,6 +7239,8 @@ export class AdminStore {
             success: false,
             errorCode: 'revoked',
             reason: 'revoked',
+            failureReason: 'REVOKED',
+            dbLookupFound: true,
             statusCode: 403,
             error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan oleh administrator.',
           };
@@ -7161,7 +7259,7 @@ export class AdminStore {
       );
 
       if (!reg && !hasEmbeddedCustomer && !hasInlineIdentity) {
-        this.recordDemoAccessAuditLog({
+        await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
           demoId: targetDemo?.id || params.demoId,
@@ -7174,6 +7272,8 @@ export class AdminStore {
           success: false,
           errorCode: 'request_demo_required',
           reason: 'request_demo_required',
+          failureReason: 'REQUEST_DEMO_REQUIRED',
+          dbLookupFound: true,
           statusCode: 400,
           error: 'Anda wajib mengisi formulir Request Demo atau identitas lengkap terlebih dahulu sebelum menggunakan kode demo ini.',
         };
@@ -7237,6 +7337,8 @@ export class AdminStore {
             success: false,
             errorCode: 'invalid',
             reason: 'not_found',
+            failureReason: 'NOT_FOUND',
+            dbLookupFound: false,
             statusCode: 401,
             error: 'Kode tidak valid. Kode akses tidak ditemukan di database.',
           };
@@ -7247,6 +7349,8 @@ export class AdminStore {
             success: false,
             errorCode: 'revoked',
             reason: 'revoked',
+            failureReason: 'REVOKED',
+            dbLookupFound: true,
             statusCode: 403,
             error: 'Kode tidak valid. Kode akses ini telah dicabut oleh administrator.',
           };
@@ -7256,6 +7360,8 @@ export class AdminStore {
             success: false,
             errorCode: 'expired',
             reason: 'expired',
+            failureReason: 'EXPIRED',
+            dbLookupFound: true,
             statusCode: 410,
             error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk kode baru.',
           };
@@ -7266,6 +7372,8 @@ export class AdminStore {
             success: false,
             errorCode: 'already_used',
             reason: 'already_used',
+            failureReason: 'ALREADY_USED',
+            dbLookupFound: true,
             statusCode: 409,
             error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
           };
@@ -7411,44 +7519,45 @@ export class AdminStore {
         { skipNormalizedSync: true }
       );
 
-      this.recordDemoAccessAuditLog({
-        codeRef: canonicalCode,
-        accessPath: 'GENERATED',
-        customerName: freshReg.fullName,
-        customerEmail: freshReg.email,
-        leadId: freshReg.leadId,
-        requestId: freshReg.id,
-        demoId: freshReg.demoId,
-        demoSlug: freshReg.demoSlug,
-        verificationStatus: 'GRANTED',
-        reason: 'sales_code_redeemed',
-        sessionId: sessionRecord.id,
-        sessionExpiresAt: demoExpiresAtIso,
-        accessedAt: nowIso,
-      });
+      const grantedAuditRec = this.recordDemoAccessAuditLog(
+        {
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: freshReg.fullName,
+          customerEmail: freshReg.email,
+          leadId: freshReg.leadId,
+          requestId: freshReg.id,
+          demoId: freshReg.demoId,
+          demoSlug: freshReg.demoSlug,
+          verificationStatus: 'GRANTED',
+          reason: 'sales_code_redeemed',
+          sessionId: sessionRecord.id,
+          sessionExpiresAt: demoExpiresAtIso,
+          accessedAt: nowIso,
+        },
+        { deferDbWrite: true }
+      );
 
       // Fast targeted PostgreSQL persistence (only affected rows — zero 19-table flush!)
+      // Awaited cleanly before HTTP 200 so Vercel Serverless never freezes in-flight connections.
       if (pool) {
-        await Promise.all([
-          upsertDemoRequestInPostgres(freshReg),
-          upsertDemoSessionInPostgres(sessionRecord),
-          lead ? upsertLeadAndActivitiesInPostgres(lead) : Promise.resolve(false),
-        ]).catch((persistErr: any) => {
-          console.error('[OwnerDemoCode REDEEM] Secondary PostgreSQL session/request persistence warning:', {
-            timestamp: nowIso,
-            codeRef: canonicalCode,
-            requestId: freshReg.id,
-            sessionId: sessionRecord.id,
-            pgCode: persistErr?.code || null,
-            detail: persistErr?.message || String(persistErr),
-          });
-        });
+        await this.withPgTimeout(
+          Promise.allSettled([
+            upsertDemoRequestInPostgres(freshReg),
+            upsertDemoSessionInPostgres(sessionRecord),
+            lead ? upsertLeadAndActivitiesInPostgres(lead) : Promise.resolve(false),
+            insertDemoAccessAuditLogInPostgres(grantedAuditRec),
+          ]),
+          2500,
+          'redeem_owner_demo_secondary_writes'
+        );
       } else {
         this.saveData(undefined, { skipNormalizedSync: true });
       }
 
       return {
         success: true,
+        dbLookupFound: true,
         ownerCode: existingRecord,
         registration: freshReg,
         session: sessionRecord,

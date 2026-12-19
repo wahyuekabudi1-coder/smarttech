@@ -99,22 +99,37 @@ function shouldUseSsl(urlStr: string): false | { rejectUnauthorized: boolean } {
   ) {
     return false;
   }
+  if (lower.includes('sslmode=verify-full') || lower.includes('sslmode=verify-ca')) {
+    return { rejectUnauthorized: true };
+  }
   return { rejectUnauthorized: false };
 }
 
 let poolInitWarning: string | null = null;
 let pool: pg.Pool | null = null;
+let lastDbConnectedAt: string | null = null;
+let ownerDemoTableVerified = false;
+
 if (isPostgresConfigured) {
   try {
+    const serverless = isServerlessRuntime();
     pool = new Pool({
       connectionString: databaseUrl,
       ssl: shouldUseSsl(databaseUrl),
-      max: isServerlessRuntime() ? 6 : 10,
-      idleTimeoutMillis: isServerlessRuntime() ? 10000 : 30000,
-      connectionTimeoutMillis: 5000,
-      statement_timeout: 8000,
-      query_timeout: 9000,
-      allowExitOnIdle: isServerlessRuntime(),
+      // Serverless + Neon PgBouncer best practice: keep per-instance concurrency low (3)
+      // while giving Neon scale-to-zero computes generous cold wake-up headroom (15s).
+      // Avoid startup `statement_timeout` option which is fragile on Neon PgBouncer poolers.
+      max: serverless ? 3 : 10,
+      idleTimeoutMillis: serverless ? 5000 : 30000,
+      connectionTimeoutMillis: 15000,
+      query_timeout: 15000,
+      keepAlive: true,
+      keepAliveInitialDelayMillis: 10000,
+      allowExitOnIdle: serverless,
+    });
+
+    pool.on('connect', () => {
+      lastDbConnectedAt = new Date().toISOString();
     });
 
     pool.on('error', (err) => {
@@ -128,6 +143,75 @@ if (isPostgresConfigured) {
 } else if (databaseUrl) {
   poolInitWarning = `Configured ${resolvedDatabaseEnvSource || 'DATABASE_URL'} failed PostgreSQL URL validation`;
   console.warn('[PostgreSQL]', poolInitWarning);
+}
+
+/**
+ * Detects transient Neon cold wake-up / dropped idle pooler connection errors
+ * where a single idempotent retry safely recovers without surfacing a false outage.
+ */
+export function isTransientPgConnectionError(err: any): boolean {
+  const code = typeof err?.code === 'string' ? err.code : '';
+  const msg = String(err?.message || '').toLowerCase();
+  if (
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === '57P01' ||
+    code === '57P02' ||
+    code === '57P03' ||
+    code === '08000' ||
+    code === '08003' ||
+    code === '08006'
+  ) {
+    return true;
+  }
+  return (
+    msg.includes('connection terminated unexpectedly') ||
+    msg.includes('client has encountered a connection error') ||
+    msg.includes('socket hang up') ||
+    msg.includes('econnreset')
+  );
+}
+
+async function queryWithTransientRetry<R extends pg.QueryResultRow = any>(
+  text: string,
+  params?: any[],
+  options?: { maxRetries?: number }
+): Promise<pg.QueryResult<R>> {
+  if (!pool) {
+    const err: any = new Error('PostgreSQL pool is not configured.');
+    err.code = 'ECONNREFUSED';
+    err.ownerDemoFailureReason = 'DB_NOT_CONFIGURED';
+    throw err;
+  }
+  const retries = options?.maxRetries ?? 1;
+  let lastErr: any;
+  for (let attempt = 0; attempt <= retries; attempt++) {
+    try {
+      const result = await pool.query<R>(text, params);
+      lastDbConnectedAt = new Date().toISOString();
+      return result;
+    } catch (err: any) {
+      lastErr = err;
+      if (attempt < retries && isTransientPgConnectionError(err)) {
+        await new Promise((resolve) => setTimeout(resolve, 150));
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
+export function getOwnerDemoDbHealthState(): {
+  dbConnected: boolean;
+  tableExists: boolean;
+  lastDbConnectedAt: string | null;
+} {
+  return {
+    dbConnected: Boolean(pool && lastDbConnectedAt),
+    tableExists: Boolean(pool && ownerDemoTableVerified),
+    lastDbConnectedAt,
+  };
 }
 
 export interface DatabaseIdentityDiagnostics {
@@ -199,30 +283,29 @@ export { pool };
  * 10. processed_events
  */
 const DB_SCHEMA_VERSION = '2026-12-sales-demosdi-v3';
+const FULL_SCHEMA_ADVISORY_LOCK_KEY = 88421031;
+const OWNER_DEMO_ADVISORY_LOCK_KEY = 88421032;
 
-export async function initializeDatabaseSchema(): Promise<boolean> {
-  if (!pool) return false;
+let initializeDatabaseSchemaPromise: Promise<boolean> | null = null;
 
-  const client = await pool.connect();
+async function checkCoreSchemaUpToDate(client: pg.PoolClient): Promise<boolean> {
   try {
-    // Fast-path: if core tables and current schema version already exist, skip DDL locks on cold start
-    try {
-      const schemaCheck = await client.query(`
-        SELECT
-          (SELECT value->>'version' FROM app_state WHERE key = 'db_schema_version' LIMIT 1) AS version,
-          to_regclass('public.demo_access_codes') AS codes_tbl,
-          to_regclass('public.demo_access_sessions') AS sessions_tbl,
-          to_regclass('public.owner_demo_codes') AS owner_demo_codes_tbl,
-          to_regclass('public.demo_access_audit_logs') AS audit_logs_tbl,
-          to_regclass('public.admin_sessions') AS admin_sessions_tbl,
-          to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
-          to_regclass('public.admin_users') AS admin_users_tbl,
-          to_regclass('public.support_tickets') AS support_tickets_tbl,
-          to_regclass('public.impersonation_sessions') AS imp_sessions_tbl
-      `);
-      const row = schemaCheck.rows[0];
-      if (
-        row &&
+    const schemaCheck = await client.query(`
+      SELECT
+        (SELECT value->>'version' FROM app_state WHERE key = 'db_schema_version' LIMIT 1) AS version,
+        to_regclass('public.demo_access_codes') AS codes_tbl,
+        to_regclass('public.demo_access_sessions') AS sessions_tbl,
+        to_regclass('public.owner_demo_codes') AS owner_demo_codes_tbl,
+        to_regclass('public.demo_access_audit_logs') AS audit_logs_tbl,
+        to_regclass('public.admin_sessions') AS admin_sessions_tbl,
+        to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
+        to_regclass('public.admin_users') AS admin_users_tbl,
+        to_regclass('public.support_tickets') AS support_tickets_tbl,
+        to_regclass('public.impersonation_sessions') AS imp_sessions_tbl
+    `);
+    const row = schemaCheck.rows[0];
+    return Boolean(
+      row &&
         row.version === DB_SCHEMA_VERSION &&
         row.codes_tbl &&
         row.sessions_tbl &&
@@ -233,15 +316,37 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         row.admin_users_tbl &&
         row.support_tickets_tbl &&
         row.imp_sessions_tbl
-      ) {
+    );
+  } catch {
+    return false;
+  }
+}
+
+export async function initializeDatabaseSchema(): Promise<boolean> {
+  if (!pool) return false;
+  if (initializeDatabaseSchemaPromise) {
+    return initializeDatabaseSchemaPromise;
+  }
+
+  initializeDatabaseSchemaPromise = (async () => {
+    const client = await pool!.connect();
+    try {
+      lastDbConnectedAt = new Date().toISOString();
+      // Fast-path: if core tables and current schema version already exist, skip DDL locks on cold start
+      if (await checkCoreSchemaUpToDate(client)) {
         return true;
       }
-    } catch {
-      // app_state may not exist yet on brand-new database; fall through to full DDL
-    }
 
-    await client.query('BEGIN');
-    await client.query(`SET LOCAL lock_timeout = '3000ms'`);
+      await client.query('BEGIN');
+      await client.query(`SET LOCAL lock_timeout = '8000ms'`);
+      // Serialize concurrent serverless cold-start migrations across Vercel Lambda instances
+      await client.query(`SELECT pg_advisory_xact_lock(${FULL_SCHEMA_ADVISORY_LOCK_KEY})`);
+
+      // Double-check after acquiring advisory lock so waiting instances exit immediately
+      if (await checkCoreSchemaUpToDate(client)) {
+        await client.query('COMMIT');
+        return true;
+      }
 
     // Key-value store for resilient JSON snapshot backups & atomic synchronizations
     await client.query(`
@@ -1027,11 +1132,15 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     try {
       await client.query('ROLLBACK');
     } catch (_) {}
+    initializeDatabaseSchemaPromise = null;
     console.error('[PostgreSQL] Failed to initialize schema:', err);
     throw err;
   } finally {
     client.release();
   }
+  })();
+
+  return initializeDatabaseSchemaPromise;
 }
 
 let adminSessionsSchemaPromise: Promise<boolean> | null = null;
@@ -2186,8 +2295,28 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
   };
 }
 
+export type OwnerDemoFailureReason =
+  | 'DB_NOT_CONFIGURED'
+  | 'DB_CONNECTION_TIMEOUT'
+  | 'DB_QUERY_ERROR'
+  | 'SCHEMA_NOT_READY'
+  | 'INSERT_FAILED'
+  | 'NOT_FOUND'
+  | 'EXPIRED'
+  | 'REVOKED'
+  | 'ALREADY_USED'
+  | 'CATEGORY_MISMATCH'
+  | 'INVALID_FORMAT'
+  | 'REQUEST_DEMO_REQUIRED';
+
 export interface ClassifiedPostgresError {
   errorCode: 'DB_TIMEOUT' | 'DB_UNAVAILABLE' | 'DB_SAVE_ERROR' | 'SERVER_ERROR';
+  failureReason:
+    | 'DB_NOT_CONFIGURED'
+    | 'DB_CONNECTION_TIMEOUT'
+    | 'SCHEMA_NOT_READY'
+    | 'INSERT_FAILED'
+    | 'DB_QUERY_ERROR';
   httpStatus: 503 | 504;
   publicMessage: string;
   pgCode: string | null;
@@ -2203,6 +2332,19 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
   const rawMessage = typeof err?.message === 'string' ? err.message : String(err || 'Unknown error');
   const lower = rawMessage.toLowerCase();
   const technicalDetail = pgCode ? `[${pgCode}] ${rawMessage}` : rawMessage;
+  const explicitReason = typeof err?.ownerDemoFailureReason === 'string' ? err.ownerDemoFailureReason : null;
+  const stage = typeof err?.ownerDemoStage === 'string' ? err.ownerDemoStage : null;
+
+  if (explicitReason === 'DB_NOT_CONFIGURED' || stage === 'database_not_configured') {
+    return {
+      errorCode: 'DB_UNAVAILABLE',
+      failureReason: 'DB_NOT_CONFIGURED',
+      httpStatus: 503,
+      publicMessage: 'Koneksi database PostgreSQL belum aktif di server. Hubungi administrator sistem.',
+      pgCode,
+      technicalDetail,
+    };
+  }
 
   if (
     pgCode === '57014' ||
@@ -2210,12 +2352,45 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
     lower.includes('timeout') ||
     lower.includes('timed out') ||
     lower.includes('canceling statement due to statement timeout') ||
-    lower.includes('query read timeout')
+    lower.includes('query read timeout') ||
+    lower.includes('connection terminated due to connection timeout')
   ) {
     return {
       errorCode: 'DB_TIMEOUT',
+      failureReason: 'DB_CONNECTION_TIMEOUT',
       httpStatus: 504,
       publicMessage: 'Permintaan memakan waktu terlalu lama. Silakan coba lagi.',
+      pgCode,
+      technicalDetail,
+    };
+  }
+
+  if (
+    explicitReason === 'SCHEMA_NOT_READY' ||
+    err?.ownerDemoSchemaError === true ||
+    pgCode === '42P01' ||
+    pgCode === '42703' ||
+    pgCode === '42P07'
+  ) {
+    return {
+      errorCode: 'DB_SAVE_ERROR',
+      failureReason: 'SCHEMA_NOT_READY',
+      httpStatus: 503,
+      publicMessage: 'Skema database sedang diperbarui. Silakan coba kembali dalam beberapa saat.',
+      pgCode,
+      technicalDetail,
+    };
+  }
+
+  if (
+    explicitReason === 'INSERT_FAILED' ||
+    stage === 'verify_insert_owner_demo_code'
+  ) {
+    return {
+      errorCode: 'DB_SAVE_ERROR',
+      failureReason: 'INSERT_FAILED',
+      httpStatus: 503,
+      publicMessage: 'Gagal memastikan penyimpanan kode demo ke database. Silakan coba lagi.',
       pgCode,
       technicalDetail,
     };
@@ -2238,6 +2413,7 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
   ) {
     return {
       errorCode: 'DB_UNAVAILABLE',
+      failureReason: 'DB_CONNECTION_TIMEOUT',
       httpStatus: 503,
       publicMessage: 'Koneksi database sedang terganggu. Silakan coba lagi dalam beberapa saat.',
       pgCode,
@@ -2246,8 +2422,6 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
   }
 
   if (
-    pgCode === '42P01' ||
-    pgCode === '42703' ||
     pgCode === '23502' ||
     pgCode === '23503' ||
     pgCode === '23514' ||
@@ -2256,8 +2430,9 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
   ) {
     return {
       errorCode: 'DB_SAVE_ERROR',
+      failureReason: stage === 'insert_owner_demo_code' ? 'INSERT_FAILED' : 'DB_QUERY_ERROR',
       httpStatus: 503,
-      publicMessage: 'Gagal menyimpan kode demo ke database. Silakan coba lagi.',
+      publicMessage: 'Gagal memproses data kode demo di database. Silakan coba lagi.',
       pgCode,
       technicalDetail,
     };
@@ -2265,8 +2440,9 @@ export function classifyPostgresError(err: any): ClassifiedPostgresError {
 
   return {
     errorCode: 'SERVER_ERROR',
+    failureReason: stage === 'insert_owner_demo_code' ? 'INSERT_FAILED' : 'DB_QUERY_ERROR',
     httpStatus: 503,
-    publicMessage: 'Terjadi gangguan pada server saat menghasilkan kode demo. Silakan coba lagi.',
+    publicMessage: 'Terjadi gangguan pada server saat memproses kode demo. Silakan coba lagi.',
     pgCode,
     technicalDetail,
   };
@@ -2292,6 +2468,12 @@ export function getPoolDiagnostics(): {
 let ensureOwnerDemoCodesTablePromise: Promise<boolean> | null = null;
 
 const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
+  'id',
+  'code',
+  'status',
+  'created_by_email',
+  'created_by_name',
+  'created_at',
   'expires_at',
   'demo_category',
   'demo_category_label',
@@ -2303,23 +2485,78 @@ const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
   'revoked_at',
   'revoked_by',
   'revoked_reason',
+  'used_at',
+  'used_by_name',
+  'used_by_email',
+  'used_by_whatsapp',
+  'used_by_business',
+  'used_demo_id',
+  'used_demo_slug',
+  'used_demo_name',
+  'used_request_id',
+  'used_lead_id',
+  'used_session_id',
+  'demo_access_status',
+  'updated_at',
+] as const;
+
+const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE';`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_email VARCHAR(255) NOT NULL DEFAULT '';`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(255) NOT NULL DEFAULT '';`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_name VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_email VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_whatsapp VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_business VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_slug VARCHAR(128);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_name VARCHAR(255);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_request_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_lead_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_session_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`,
+] as const;
+
+const OWNER_DEMO_CODES_INDEX_STATEMENTS = [
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`,
 ] as const;
 
 /**
- * Lightweight, single-flight, self-healing DDL bootstrap exclusively for `owner_demo_codes`.
- * Runs a lock-free read-only `to_regclass` + column completeness check first so warm/existing
- * tables never acquire DDL locks, while still migrating any missing column from older schemas.
+ * Lightweight, single-flight, advisory-locked, self-healing DDL bootstrap exclusively
+ * for `owner_demo_codes`. Runs a lock-free read-only `to_regclass` + full column completeness
+ * check first so healthy tables NEVER acquire DDL locks, while safely migrating any missing
+ * table or columns non-destructively without dropping data.
  */
 export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): Promise<boolean> {
   if (!pool) return false;
   if (options?.force) {
     ensureOwnerDemoCodesTablePromise = null;
+    ownerDemoTableVerified = false;
   }
   if (!ensureOwnerDemoCodesTablePromise) {
     ensureOwnerDemoCodesTablePromise = (async () => {
       try {
-        // 1. Lock-free read-only existence & required column check (~5-15ms, zero DDL locks)
-        const checkRes = await pool!.query(
+        // 1. Lock-free read-only existence & full column completeness check (~5-15ms, zero DDL locks)
+        const checkRes = await queryWithTransientRetry(
           `SELECT to_regclass('public.owner_demo_codes') AS tbl,
                   (
                     SELECT COUNT(*)::int FROM information_schema.columns
@@ -2329,104 +2566,101 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
                   ) AS matched_columns`,
           [OWNER_DEMO_CODES_REQUIRED_COLUMNS]
         );
-        if (checkRes.rows[0]?.tbl) {
-          const matchedCount = Number(checkRes.rows[0]?.matched_columns || 0);
-          if (matchedCount < OWNER_DEMO_CODES_REQUIRED_COLUMNS.length) {
-            try {
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
-              await pool!.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
-              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
-              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
-              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
-              await pool!.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
-            } catch (alterErr: any) {
-              // Do NOT cache a failed migration promise forever; allow next request to retry cleanly
-              ensureOwnerDemoCodesTablePromise = null;
-              console.warn(
-                '[PostgreSQL] Migration warning on owner_demo_codes:',
-                alterErr?.code || '',
-                alterErr?.message
-              );
-              throw alterErr;
-            }
-          }
+        const tableExists = Boolean(checkRes.rows[0]?.tbl);
+        const matchedCount = Number(checkRes.rows[0]?.matched_columns || 0);
+        if (tableExists && matchedCount >= OWNER_DEMO_CODES_REQUIRED_COLUMNS.length) {
+          ownerDemoTableVerified = true;
           return true;
         }
 
-        // 2. Table does not exist yet: create table and indexes
-        await pool!.query(`
-          CREATE TABLE IF NOT EXISTS owner_demo_codes (
-            id VARCHAR(64) PRIMARY KEY,
-            code VARCHAR(32) UNIQUE NOT NULL,
-            status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
-            created_by_email VARCHAR(255) NOT NULL,
-            created_by_name VARCHAR(255) NOT NULL,
-            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-            expires_at TIMESTAMPTZ,
-            demo_category VARCHAR(64),
-            demo_category_label VARCHAR(255),
-            customer_name VARCHAR(255),
-            customer_email VARCHAR(255),
-            customer_whatsapp VARCHAR(64),
-            customer_business VARCHAR(255),
-            lead_id VARCHAR(64),
-            revoked_at TIMESTAMPTZ,
-            revoked_by VARCHAR(255),
-            revoked_reason TEXT,
-            used_at TIMESTAMPTZ,
-            used_by_name VARCHAR(255),
-            used_by_email VARCHAR(255),
-            used_by_whatsapp VARCHAR(64),
-            used_by_business VARCHAR(255),
-            used_demo_id VARCHAR(64),
-            used_demo_slug VARCHAR(128),
-            used_demo_name VARCHAR(255),
-            used_request_id VARCHAR(64),
-            used_lead_id VARCHAR(64),
-            used_session_id VARCHAR(64),
-            demo_access_status VARCHAR(32),
-            updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          );
-        `);
-        try {
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`
-          );
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`
-          );
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`
-          );
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`
-          );
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`
-          );
-          await pool!.query(
-            `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`
-          );
-        } catch (idxErr: any) {
-          console.warn(
-            '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
-            idxErr?.code || '',
-            idxErr?.message
-          );
+        // 2. Non-destructive idempotent DDL migration (serialized with PG advisory lock when client connect is available)
+        const runDdl = async (exec: (sql: string, params?: any[]) => Promise<any>) => {
+          if (!tableExists) {
+            await exec(`
+              CREATE TABLE IF NOT EXISTS owner_demo_codes (
+                id VARCHAR(64) PRIMARY KEY,
+                code VARCHAR(32) UNIQUE NOT NULL,
+                status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE',
+                created_by_email VARCHAR(255) NOT NULL,
+                created_by_name VARCHAR(255) NOT NULL,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                expires_at TIMESTAMPTZ,
+                demo_category VARCHAR(64),
+                demo_category_label VARCHAR(255),
+                customer_name VARCHAR(255),
+                customer_email VARCHAR(255),
+                customer_whatsapp VARCHAR(64),
+                customer_business VARCHAR(255),
+                lead_id VARCHAR(64),
+                revoked_at TIMESTAMPTZ,
+                revoked_by VARCHAR(255),
+                revoked_reason TEXT,
+                used_at TIMESTAMPTZ,
+                used_by_name VARCHAR(255),
+                used_by_email VARCHAR(255),
+                used_by_whatsapp VARCHAR(64),
+                used_by_business VARCHAR(255),
+                used_demo_id VARCHAR(64),
+                used_demo_slug VARCHAR(128),
+                used_demo_name VARCHAR(255),
+                used_request_id VARCHAR(64),
+                used_lead_id VARCHAR(64),
+                used_session_id VARCHAR(64),
+                demo_access_status VARCHAR(32),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+              );
+            `);
+          } else {
+            for (const stmt of OWNER_DEMO_CODES_ALTER_STATEMENTS) {
+              await exec(stmt);
+            }
+          }
+
+          for (const idxStmt of OWNER_DEMO_CODES_INDEX_STATEMENTS) {
+            try {
+              await exec(idxStmt);
+            } catch (idxErr: any) {
+              console.warn(
+                '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
+                idxErr?.code || '',
+                idxErr?.message
+              );
+            }
+          }
+        };
+
+        if (typeof pool!.connect === 'function') {
+          const client = await pool!.connect();
+          try {
+            lastDbConnectedAt = new Date().toISOString();
+            await client.query('BEGIN');
+            await client.query(`SET LOCAL lock_timeout = '8000ms'`);
+            await client.query(`SELECT pg_advisory_xact_lock(${OWNER_DEMO_ADVISORY_LOCK_KEY})`);
+            await runDdl((sql, params) => client.query(sql, params));
+            await client.query('COMMIT');
+          } catch (txErr) {
+            try {
+              await client.query('ROLLBACK');
+            } catch (_) {}
+            throw txErr;
+          } finally {
+            client.release();
+          }
+        } else {
+          await runDdl((sql, params) => queryWithTransientRetry(sql, params));
         }
+
+        ownerDemoTableVerified = true;
         return true;
-      } catch (err) {
+      } catch (err: any) {
         // Reset cached promise on failure so subsequent requests retry cleanly
         ensureOwnerDemoCodesTablePromise = null;
+        ownerDemoTableVerified = false;
+        if (err && typeof err === 'object' && !err.ownerDemoFailureReason) {
+          if (err.code === '42P01' || err.code === '42703' || err.code === '42P07') {
+            err.ownerDemoSchemaError = true;
+          }
+        }
         throw err;
       }
     })();
@@ -2456,7 +2690,7 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
     await ensureOwnerDemoCodesTable();
     let res;
     try {
-      res = await pool.query(
+      res = await queryWithTransientRetry(
         `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
          FROM owner_demo_codes
          ORDER BY created_at DESC`
@@ -2464,7 +2698,7 @@ export async function fetchOwnerDemoCodesFromPostgres(options?: {
     } catch (queryErr: any) {
       if (isOwnerDemoSchemaMissingError(queryErr)) {
         await ensureOwnerDemoCodesTable({ force: true });
-        res = await pool.query(
+        res = await queryWithTransientRetry(
           `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
            FROM owner_demo_codes
            ORDER BY created_at DESC`
@@ -2487,12 +2721,12 @@ export async function fetchOwnerDemoCodeStringsFromPostgres(): Promise<string[]>
   if (!pool) return [];
   await ensureOwnerDemoCodesTable();
   try {
-    const res = await pool.query(`SELECT code FROM owner_demo_codes`);
+    const res = await queryWithTransientRetry(`SELECT code FROM owner_demo_codes`);
     return res.rows.map((r: any) => String(r.code || '').trim().toUpperCase()).filter(Boolean);
   } catch (queryErr: any) {
     if (isOwnerDemoSchemaMissingError(queryErr)) {
       await ensureOwnerDemoCodesTable({ force: true });
-      const res = await pool.query(`SELECT code FROM owner_demo_codes`);
+      const res = await queryWithTransientRetry(`SELECT code FROM owner_demo_codes`);
       return res.rows.map((r: any) => String(r.code || '').trim().toUpperCase()).filter(Boolean);
     }
     throw queryErr;
@@ -2508,7 +2742,7 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
 
   const runLookup = async () => {
     // 1. Primary fast indexed exact match on UNIQUE(code)
-    const exactRes = await pool!.query(
+    const exactRes = await queryWithTransientRetry(
       `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
        FROM owner_demo_codes
        WHERE code = $1
@@ -2519,7 +2753,7 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
       return mapPgOwnerDemoCodeRow(exactRes.rows[0]);
     }
     // 2. Resilient normalized fallback in case any legacy/manual row has whitespace or mixed casing
-    const normalizedRes = await pool!.query(
+    const normalizedRes = await queryWithTransientRetry(
       `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
        FROM owner_demo_codes
        WHERE UPPER(BTRIM(code)) = $1
@@ -2544,12 +2778,13 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
 
 export async function insertOwnerDemoCodeInPostgres(
   record: PgOwnerDemoCodeRow
-): Promise<{ inserted: boolean; duplicate: boolean; record?: PgOwnerDemoCodeRow }> {
+): Promise<{ inserted: boolean; duplicate: boolean; verifiedReadBack?: boolean; record?: PgOwnerDemoCodeRow }> {
   if (!pool) return { inserted: false, duplicate: false };
   const canonicalCode = String(record.code || '').trim().toUpperCase();
 
-  const runInsert = async () => {
-    const res = await pool!.query(
+  const runInsertAndVerify = async () => {
+    // Step 1: Authoritative INSERT with RETURNING
+    const res = await queryWithTransientRetry(
       `INSERT INTO owner_demo_codes (
          id, code, status, created_by_email, created_by_name, created_at, expires_at,
          demo_category, demo_category_label,
@@ -2571,21 +2806,50 @@ export async function insertOwnerDemoCodeInPostgres(
         record.customerWhatsapp || null,
         record.customerBusiness || null,
         record.leadId || null,
-      ]
+      ],
+      { maxRetries: 0 }
     );
     if (!res.rows[0] || String(res.rows[0].code || '').trim().toUpperCase() !== canonicalCode) {
-      throw new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
+      const err: any = new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
+      err.ownerDemoStage = 'verify_insert_owner_demo_code';
+      err.ownerDemoFailureReason = 'INSERT_FAILED';
+      throw err;
     }
+
+    // Step 2: Mandatory post-INSERT read-back verification proving committed visibility
+    // across pooled connections BEFORE returning HTTP 201 to Sales.
+    const verifyRes = await queryWithTransientRetry(
+      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+       FROM owner_demo_codes
+       WHERE code = $1
+       LIMIT 1`,
+      [canonicalCode]
+    );
+    const verifiedRow = verifyRes.rows[0];
+    if (
+      !verifiedRow ||
+      String(verifiedRow.code || '').trim().toUpperCase() !== canonicalCode ||
+      String(verifiedRow.id || '') !== String(res.rows[0].id || record.id)
+    ) {
+      const err: any = new Error(
+        'PostgreSQL read-back verification failed: newly inserted owner_demo_codes row is not visible.'
+      );
+      err.ownerDemoStage = 'verify_insert_owner_demo_code';
+      err.ownerDemoFailureReason = 'INSERT_FAILED';
+      throw err;
+    }
+
     return {
       inserted: true,
       duplicate: false,
-      record: mapPgOwnerDemoCodeRow(res.rows[0]),
+      verifiedReadBack: true,
+      record: mapPgOwnerDemoCodeRow(verifiedRow),
     };
   };
 
   await ensureOwnerDemoCodesTable();
   try {
-    return await runInsert();
+    return await runInsertAndVerify();
   } catch (err: any) {
     if (err?.code === '23505') {
       return { inserted: false, duplicate: true };
@@ -2593,7 +2857,7 @@ export async function insertOwnerDemoCodeInPostgres(
     if (isOwnerDemoSchemaMissingError(err)) {
       await ensureOwnerDemoCodesTable({ force: true });
       try {
-        return await runInsert();
+        return await runInsertAndVerify();
       } catch (retryErr: any) {
         if (retryErr?.code === '23505') {
           return { inserted: false, duplicate: true };
@@ -2614,7 +2878,7 @@ export async function revokeOwnerDemoCodeInPostgres(params: {
   if (!pool) return { revoked: false };
   const canonical = String(params.code || '').trim().toUpperCase();
   await ensureOwnerDemoCodesTable();
-  const res = await pool.query(
+  const res = await queryWithTransientRetry(
     `UPDATE owner_demo_codes
      SET status = 'REVOKED',
          revoked_at = $2,
@@ -2659,7 +2923,7 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   const canonical = String(params.code || '').trim().toUpperCase();
 
   const runClaim = async () => {
-    const updateRes = await pool!.query(
+    const updateRes = await queryWithTransientRetry(
       `UPDATE owner_demo_codes
        SET status = 'USED',
            used_at = $2,
@@ -2693,14 +2957,15 @@ export async function claimOwnerDemoCodeInPostgres(params: {
         params.usedLeadId,
         params.usedSessionId,
         params.demoAccessStatus,
-      ]
+      ],
+      { maxRetries: 0 }
     );
 
     if (updateRes.rowCount && updateRes.rows[0]) {
       return { outcome: 'claimed' as const, record: mapPgOwnerDemoCodeRow(updateRes.rows[0]) };
     }
 
-    const checkRes = await pool!.query(
+    const checkRes = await queryWithTransientRetry(
       `SELECT status, expires_at FROM owner_demo_codes WHERE code = $1 OR UPPER(BTRIM(code)) = $1 LIMIT 1`,
       [canonical]
     );
@@ -2740,8 +3005,13 @@ export async function claimOwnerDemoCodeInPostgres(params: {
 export function __setTestPoolOverride(overridePool: pg.Pool | null): void {
   if (process.env.NODE_ENV !== 'test') return;
   pool = overridePool;
+  lastDbConnectedAt = null;
+  ownerDemoTableVerified = false;
+  initializeDatabaseSchemaPromise = null;
   ensureOwnerDemoCodesTablePromise = null;
   ensureDemoGeneratorSessionTablePromise = null;
+  ensureDemoAuditTablePromise = null;
+  ensureDemoAccessCoreTablesPromise = null;
 }
 
 // ============================================================================
@@ -3389,45 +3659,200 @@ export async function fetchLeadsAndActivitiesFromPostgres(): Promise<{
 // ============================================================================
 
 let ensureDemoAuditTablePromise: Promise<boolean> | null = null;
+let ensureDemoAccessCoreTablesPromise: Promise<boolean> | null = null;
+const DEMO_AUDIT_ADVISORY_LOCK_KEY = 88421033;
+const DEMO_CORE_ADVISORY_LOCK_KEY = 88421034;
 
-export async function ensureDemoAuditTable(): Promise<boolean> {
+export async function ensureDemoAuditTable(options?: { force?: boolean }): Promise<boolean> {
   if (!pool) return false;
+  if (options?.force) {
+    ensureDemoAuditTablePromise = null;
+  }
   if (!ensureDemoAuditTablePromise) {
     ensureDemoAuditTablePromise = (async () => {
       try {
-        const chk = await pool!.query(
+        const chk = await queryWithTransientRetry(
           `SELECT to_regclass('public.demo_access_audit_logs') AS tbl`
         );
         if (chk.rows[0]?.tbl) return true;
-        await pool!.query(`
-          CREATE TABLE IF NOT EXISTS demo_access_audit_logs (
-            id VARCHAR(64) PRIMARY KEY,
-            code_ref VARCHAR(64),
-            access_path VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN',
-            customer_name VARCHAR(255),
-            customer_email VARCHAR(255),
-            lead_id VARCHAR(64),
-            request_id VARCHAR(64),
-            demo_id VARCHAR(64),
-            demo_slug VARCHAR(128) NOT NULL,
-            verification_status VARCHAR(32) NOT NULL,
-            reason VARCHAR(128),
-            session_id VARCHAR(64),
-            session_expires_at TIMESTAMPTZ,
-            accessed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
-          );
-        `);
-        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_accessed_at ON demo_access_audit_logs (accessed_at DESC);`).catch(() => {});
-        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_slug_accessed ON demo_access_audit_logs (demo_slug, accessed_at DESC);`).catch(() => {});
-        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_demo_audit_lead_id ON demo_access_audit_logs (lead_id);`).catch(() => {});
+
+        const runAuditDdl = async (exec: (sql: string, params?: any[]) => Promise<any>) => {
+          await exec(`
+            CREATE TABLE IF NOT EXISTS demo_access_audit_logs (
+              id VARCHAR(64) PRIMARY KEY,
+              code_ref VARCHAR(64),
+              access_path VARCHAR(32) NOT NULL DEFAULT 'UNKNOWN',
+              customer_name VARCHAR(255),
+              customer_email VARCHAR(255),
+              lead_id VARCHAR(64),
+              request_id VARCHAR(64),
+              demo_id VARCHAR(64),
+              demo_slug VARCHAR(128) NOT NULL,
+              verification_status VARCHAR(32) NOT NULL,
+              reason VARCHAR(128),
+              session_id VARCHAR(64),
+              session_expires_at TIMESTAMPTZ,
+              accessed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          `);
+          await exec(`CREATE INDEX IF NOT EXISTS idx_demo_audit_accessed_at ON demo_access_audit_logs (accessed_at DESC);`).catch(() => {});
+          await exec(`CREATE INDEX IF NOT EXISTS idx_demo_audit_slug_accessed ON demo_access_audit_logs (demo_slug, accessed_at DESC);`).catch(() => {});
+          await exec(`CREATE INDEX IF NOT EXISTS idx_demo_audit_lead_id ON demo_access_audit_logs (lead_id);`).catch(() => {});
+        };
+
+        if (typeof pool!.connect === 'function') {
+          const client = await pool!.connect();
+          try {
+            lastDbConnectedAt = new Date().toISOString();
+            await client.query('BEGIN');
+            await client.query(`SET LOCAL lock_timeout = '8000ms'`);
+            await client.query(`SELECT pg_advisory_xact_lock(${DEMO_AUDIT_ADVISORY_LOCK_KEY})`);
+            await runAuditDdl((sql, params) => client.query(sql, params));
+            await client.query('COMMIT');
+          } catch (txErr) {
+            try {
+              await client.query('ROLLBACK');
+            } catch (_) {}
+            throw txErr;
+          } finally {
+            client.release();
+          }
+        } else {
+          await runAuditDdl((sql, params) => queryWithTransientRetry(sql, params));
+        }
+
         return true;
-      } catch (err) {
+      } catch (err: any) {
         ensureDemoAuditTablePromise = null;
+        console.warn('[PostgreSQL] ensureDemoAuditTable warning:', err?.code || '', err?.message || err);
         return false;
       }
     })();
   }
   return ensureDemoAuditTablePromise;
+}
+
+/**
+ * Lightweight, non-blocking bootstrap for `demo_access_requests` and `demo_access_sessions`
+ * so serverless cold-start Redemption works cleanly even without running the full 25-table DDL.
+ */
+export async function ensureDemoAccessCoreTables(options?: { force?: boolean }): Promise<boolean> {
+  if (!pool) return false;
+  if (options?.force) {
+    ensureDemoAccessCoreTablesPromise = null;
+  }
+  if (!ensureDemoAccessCoreTablesPromise) {
+    ensureDemoAccessCoreTablesPromise = (async () => {
+      try {
+        const chk = await queryWithTransientRetry(
+          `SELECT to_regclass('public.demo_access_requests') AS req_tbl,
+                  to_regclass('public.demo_access_sessions') AS sess_tbl`
+        );
+        if (chk.rows[0]?.req_tbl && chk.rows[0]?.sess_tbl) {
+          return true;
+        }
+
+        const runCoreDdl = async (exec: (sql: string, params?: any[]) => Promise<any>) => {
+          await exec(`
+            CREATE TABLE IF NOT EXISTS demo_access_requests (
+              id VARCHAR(64) PRIMARY KEY,
+              lead_id VARCHAR(64) NOT NULL,
+              full_name VARCHAR(255) NOT NULL,
+              email VARCHAR(255) NOT NULL,
+              whatsapp VARCHAR(64) NOT NULL,
+              business_name VARCHAR(255) NOT NULL,
+              business_category VARCHAR(128),
+              business_website VARCHAR(255),
+              selected_service VARCHAR(128) NOT NULL,
+              demo_id VARCHAR(64) NOT NULL,
+              demo_name VARCHAR(255) NOT NULL,
+              demo_slug VARCHAR(128) NOT NULL,
+              demo_url TEXT,
+              approval_status VARCHAR(32) NOT NULL DEFAULT 'Pending Approval',
+              access_status VARCHAR(32) NOT NULL DEFAULT 'Not Granted',
+              pipeline_status VARCHAR(64) NOT NULL DEFAULT 'New Demo Request',
+              sales_pic VARCHAR(128),
+              access_grant_token_hash VARCHAR(128),
+              registered_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              reviewed_at TIMESTAMPTZ,
+              reviewed_by VARCHAR(128),
+              approved_at TIMESTAMPTZ,
+              approved_by VARCHAR(128),
+              rejected_at TIMESTAMPTZ,
+              rejected_by VARCHAR(128),
+              rejection_reason TEXT,
+              granted_at TIMESTAMPTZ,
+              expires_at TIMESTAMPTZ,
+              revoked_at TIMESTAMPTZ,
+              revoked_by VARCHAR(128),
+              revoke_reason TEXT,
+              first_accessed_at TIMESTAMPTZ,
+              last_accessed_at TIMESTAMPTZ,
+              total_access_count INTEGER NOT NULL DEFAULT 0,
+              admin_notes JSONB DEFAULT '[]'::jsonb,
+              approval_history JSONB DEFAULT '[]'::jsonb,
+              extensions JSONB DEFAULT '[]'::jsonb,
+              customer_notification JSONB DEFAULT '{}'::jsonb,
+              code_status VARCHAR(32) DEFAULT 'Not Issued',
+              active_code_id VARCHAR(64),
+              code_issued_at TIMESTAMPTZ,
+              code_expires_at TIMESTAMPTZ,
+              code_redeemed_at TIMESTAMPTZ,
+              demo_access_started_at TIMESTAMPTZ,
+              demo_duration_hours INTEGER DEFAULT 168,
+              active_session_id VARCHAR(64),
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          `);
+          await exec(`
+            CREATE TABLE IF NOT EXISTS demo_access_sessions (
+              id VARCHAR(64) PRIMARY KEY,
+              request_id VARCHAR(64) NOT NULL,
+              lead_id VARCHAR(64) NOT NULL,
+              code_id VARCHAR(64) NOT NULL,
+              demo_id VARCHAR(64) NOT NULL,
+              demo_slug VARCHAR(128) NOT NULL,
+              status VARCHAR(32) NOT NULL DEFAULT 'Active',
+              started_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+              expires_at TIMESTAMPTZ NOT NULL,
+              last_accessed_at TIMESTAMPTZ,
+              revoked_at TIMESTAMPTZ,
+              access_count INTEGER NOT NULL DEFAULT 0,
+              updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            );
+          `);
+        };
+
+        if (typeof pool!.connect === 'function') {
+          const client = await pool!.connect();
+          try {
+            lastDbConnectedAt = new Date().toISOString();
+            await client.query('BEGIN');
+            await client.query(`SET LOCAL lock_timeout = '8000ms'`);
+            await client.query(`SELECT pg_advisory_xact_lock(${DEMO_CORE_ADVISORY_LOCK_KEY})`);
+            await runCoreDdl((sql, params) => client.query(sql, params));
+            await client.query('COMMIT');
+          } catch (txErr) {
+            try {
+              await client.query('ROLLBACK');
+            } catch (_) {}
+            throw txErr;
+          } finally {
+            client.release();
+          }
+        } else {
+          await runCoreDdl((sql, params) => queryWithTransientRetry(sql, params));
+        }
+
+        return true;
+      } catch (err: any) {
+        ensureDemoAccessCoreTablesPromise = null;
+        console.warn('[PostgreSQL] ensureDemoAccessCoreTables warning:', err?.code || '', err?.message || err);
+        return false;
+      }
+    })();
+  }
+  return ensureDemoAccessCoreTablesPromise;
 }
 
 function toIsoOpt(val: any): string | undefined {
@@ -3640,7 +4065,9 @@ export async function claimDemoAccessCodeInPostgres(
 export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
   if (!pool || !reg?.id) return false;
   try {
-    await pool.query(
+    const coreReady = await ensureDemoAccessCoreTables();
+    if (!coreReady) return false;
+    await queryWithTransientRetry(
       `INSERT INTO demo_access_requests (
          id, lead_id, full_name, email, whatsapp, business_name, business_category,
          business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
@@ -3759,7 +4186,9 @@ export async function upsertDemoSessionInPostgres(sess: {
 }): Promise<boolean> {
   if (!pool || !sess?.id) return false;
   try {
-    await pool.query(
+    const coreReady = await ensureDemoAccessCoreTables();
+    if (!coreReady) return false;
+    await queryWithTransientRetry(
       `INSERT INTO demo_access_sessions (
          id, request_id, lead_id, code_id, demo_id, demo_slug,
          status, started_at, expires_at, last_accessed_at, revoked_at, access_count, updated_at
@@ -3865,9 +4294,8 @@ export async function insertDemoAccessAuditLogInPostgres(entry: {
   accessedAt: string;
 }): Promise<boolean> {
   if (!pool) return false;
-  try {
-    await ensureDemoAuditTable();
-    await pool.query(
+  const runInsert = () =>
+    queryWithTransientRetry(
       `INSERT INTO demo_access_audit_logs (
          id, code_ref, access_path, customer_name, customer_email, lead_id,
          request_id, demo_id, demo_slug, verification_status, reason,
@@ -3891,19 +4319,32 @@ export async function insertDemoAccessAuditLogInPostgres(entry: {
         entry.accessedAt,
       ]
     );
+  try {
+    const ready = await ensureDemoAuditTable();
+    if (!ready) return false;
+    try {
+      await runInsert();
+    } catch (insertErr: any) {
+      if (insertErr?.code === '42P01') {
+        const recreated = await ensureDemoAuditTable({ force: true });
+        if (!recreated) return false;
+        await runInsert();
+      } else {
+        throw insertErr;
+      }
+    }
     return true;
   } catch (err: any) {
-    console.warn('[PostgreSQL] insertDemoAccessAuditLogInPostgres warning:', err?.message);
+    console.warn('[PostgreSQL] insertDemoAccessAuditLogInPostgres warning:', err?.code || '', err?.message);
     return false;
   }
 }
 
 export async function fetchDemoAccessAuditLogsFromPostgres(limit = 100): Promise<any[] | null> {
   if (!pool) return null;
-  try {
-    await ensureDemoAuditTable();
-    const safeLimit = Math.min(500, Math.max(1, Number(limit) || 100));
-    const res = await pool.query(
+  const safeLimit = Math.min(500, Math.max(1, Number(limit) || 100));
+  const runSelect = () =>
+    queryWithTransientRetry(
       `SELECT id, code_ref, access_path, customer_name, customer_email, lead_id,
               request_id, demo_id, demo_slug, verification_status, reason,
               session_id, session_expires_at, accessed_at
@@ -3912,6 +4353,21 @@ export async function fetchDemoAccessAuditLogsFromPostgres(limit = 100): Promise
        LIMIT $1`,
       [safeLimit]
     );
+  try {
+    const ready = await ensureDemoAuditTable();
+    if (!ready) return null;
+    let res;
+    try {
+      res = await runSelect();
+    } catch (selectErr: any) {
+      if (selectErr?.code === '42P01') {
+        const recreated = await ensureDemoAuditTable({ force: true });
+        if (!recreated) return null;
+        res = await runSelect();
+      } else {
+        throw selectErr;
+      }
+    }
     return res.rows.map((r: any) => ({
       id: r.id,
       codeRef: r.code_ref || undefined,
@@ -3929,7 +4385,7 @@ export async function fetchDemoAccessAuditLogsFromPostgres(limit = 100): Promise
       accessedAt: toIsoOpt(r.accessed_at) || new Date().toISOString(),
     }));
   } catch (err: any) {
-    console.warn('[PostgreSQL] fetchDemoAccessAuditLogsFromPostgres warning:', err?.message);
+    console.warn('[PostgreSQL] fetchDemoAccessAuditLogsFromPostgres warning:', err?.code || '', err?.message);
     return null;
   }
 }

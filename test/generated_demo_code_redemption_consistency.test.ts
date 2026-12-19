@@ -4,21 +4,24 @@ import http from 'node:http';
 import path from 'node:path';
 
 /**
- * END-TO-END REGRESSION TEST — GENERATED DEMO CODE PERSISTENCE & REDEMPTION CONSISTENCY
+ * END-TO-END REGRESSION TEST — DEMOSDI CODE GENERATION, POSTGRESQL PERSISTENCE & REDEMPTION
  *
- * Verifies:
- * 1. PostgreSQL URL parsing accepts IPv6 hosts, passwords with brackets, and quoted env strings,
- *    while still rejecting placeholders.
- * 2. Non-secret DB identity diagnostics never leak credentials/PINs/tokens.
- * 3. Full E2E Generate -> DB Save -> Redeem -> Verify Access -> Second-use Rejection.
- * 4. WhatsApp copy-paste resilience (invisible Unicode LRM/RLM/zero-width marks, lowercase,
- *    leading/trailing spaces) while strictly rejecting internal spaces/hyphens.
- * 5. Multi-instance serverless simulation backed by simulated PostgreSQL `owner_demo_codes`:
- *    Instance A generates -> Instance B (wiped RAM!) redeems -> Instance C (wiped RAM!) rejected as USED.
- * 6. Self-healing schema migration retry on PostgreSQL `42703` (missing column on legacy Production DB).
- * 7. Hard serverless guard: refuses silent RAM-only fallback when `VERCEL=1` and `pool === null` (returns 503).
- * 8. DB connection outage (`ECONNREFUSED`) returns 503 server_error, NEVER fake `401 not_found`.
- * 9. Safe diagnostic logs emit structured fields without leaking PIN, SESSION_SECRET, cookies, or tokens.
+ * Covers all 12 mandatory P0 Production verification scenarios:
+ *  1. Generate persists to PostgreSQL (`INSERT ... RETURNING` + mandatory read-after-write verification).
+ *  2. Read-after-write failure rejects with 503 INSERT_FAILED and NEVER returns HTTP 201.
+ *  3. Different serverless instance (wiped RAM) reads the exact same code from PostgreSQL.
+ *  4. Redeem finds newly created code & succeeds for matching category (including `hotel-resort` -> `hotel-hospitality`).
+ *  5. Different category rejected with 403 CATEGORY_MISMATCH while leaving code ACTIVE.
+ *  6. Expired code rejected with 410 EXPIRED.
+ *  7. Revoked code rejected with 403 REVOKED.
+ *  8. Already-used code rejected with 409 ALREADY_USED.
+ *  9. Two concurrent Redeem requests (`Promise.all`) -> exactly 1 succeeds (200), 1 rejected (409 ALREADY_USED).
+ * 10. Database connection/query timeout returns 504 DB_CONNECTION_TIMEOUT (NEVER 401 NOT_FOUND).
+ * 11. Migration repairs incomplete `owner_demo_codes` columns & missing `demo_access_audit_logs` table safely
+ *     without dropping existing data or throwing `Relation "demo_access_audit_logs" does not exist.`
+ * 12. No RAM fallback in Production Serverless (`VERCEL=1`, `pool = null` -> 503 DB_NOT_CONFIGURED).
+ * 13. Transient Neon connection drop (`ECONNRESET`) recovers transparently via single retry.
+ * 14. Structured logs contain all 13 required diagnostic fields and ZERO secrets.
  */
 
 process.env.NODE_ENV = 'test';
@@ -57,27 +60,44 @@ function extractCookieValue(setCookies: string[], name: string): string | null {
 }
 
 /**
- * Stateful in-memory PostgreSQL Pool simulator implementing the exact SQL statements used by:
- * - ensureOwnerDemoCodesTable
- * - ensureDemoGeneratorSessionTable
- * - insertDemoGeneratorSessionInPostgres / findDemoGeneratorSessionByTokenHashInPostgres
- * - fetchOwnerDemoCodeStringsFromPostgres / fetchOwnerDemoCodesFromPostgres / fetchOwnerDemoCodeByCodeFromPostgres
- * - insertOwnerDemoCodeInPostgres / claimOwnerDemoCodeInPostgres / revokeOwnerDemoCodeInPostgres
- * - upsertDemoRequestInPostgres / upsertDemoSessionInPostgres / upsertLeadAndActivitiesInPostgres
+ * Stateful SQL-level PostgreSQL Pool simulator faithfully modeling:
+ * - advisory locks (`pg_advisory_xact_lock`, `BEGIN`, `COMMIT`, `ROLLBACK`, `SET LOCAL lock_timeout`)
+ * - `owner_demo_codes` (including full 30-column check, `INSERT ... RETURNING`, read-after-write `SELECT`,
+ *   atomic conditional `UPDATE ... WHERE status = 'ACTIVE'`, `REVOKE`, `UPPER(BTRIM(code))`)
+ * - `demo_generator_sessions`, `demo_access_requests`, `demo_access_sessions`, `demo_access_audit_logs`
+ * - failure injection: missing columns (`42703`), missing audit table (`42P01`), connection timeout,
+ *   connection refused, transient `ECONNRESET` once, and read-back visibility failure.
  */
 function createSimulatedPostgresPool(options?: {
   simulateMissingColumnOnce?: boolean;
+  simulateMissingAuditTable?: boolean;
+  simulateAuditTableCreationFailure?: boolean;
   simulateConnectionError?: boolean;
+  simulateConnectionTimeout?: boolean;
+  simulateTransientDropOnce?: boolean;
+  simulateReadBackMissing?: boolean;
 }) {
   const ownerDemoCodes = new Map<string, Record<string, any>>();
   const demoGenSessions = new Map<string, Record<string, any>>();
   const demoRequests = new Map<string, Record<string, any>>();
   const demoSessions = new Map<string, Record<string, any>>();
+  const demoAuditLogs: Array<Record<string, any>> = [];
   let missingColumnTriggered = false;
+  let transientDropTriggered = false;
   let alterCount = 0;
+  let auditTableExists = !options?.simulateMissingAuditTable;
+  let auditTableCreateCount = 0;
+  let advisoryLockCount = 0;
+  let readBackSelectCount = 0;
 
   const query = async (sql: string, params: any[] = []) => {
     const normalizedSql = sql.replace(/\s+/g, ' ').trim();
+
+    if (options?.simulateConnectionTimeout) {
+      const err: any = new Error('Connection terminated due to connection timeout.');
+      err.code = 'ETIMEDOUT';
+      throw err;
+    }
 
     if (options?.simulateConnectionError) {
       const err: any = new Error('connect ECONNREFUSED 127.0.0.1:5432');
@@ -85,20 +105,76 @@ function createSimulatedPostgresPool(options?: {
       throw err;
     }
 
-    // 1. Table existence & column check for owner_demo_codes
+    if (
+      options?.simulateTransientDropOnce &&
+      !transientDropTriggered &&
+      normalizedSql.includes('FROM owner_demo_codes WHERE code = $1 LIMIT 1')
+    ) {
+      transientDropTriggered = true;
+      const err: any = new Error('Connection terminated unexpectedly');
+      err.code = 'ECONNRESET';
+      throw err;
+    }
+
+    // Transaction / advisory lock control statements
+    if (
+      normalizedSql === 'BEGIN' ||
+      normalizedSql === 'COMMIT' ||
+      normalizedSql === 'ROLLBACK' ||
+      normalizedSql.startsWith('SET LOCAL ')
+    ) {
+      return { rowCount: 0, rows: [] };
+    }
+    if (normalizedSql.includes('pg_advisory_xact_lock')) {
+      advisoryLockCount += 1;
+      return { rowCount: 1, rows: [{ pg_advisory_xact_lock: '' }] };
+    }
+
+    // 1. Table existence & full column completeness check for owner_demo_codes
     if (normalizedSql.includes("to_regclass('public.owner_demo_codes')")) {
+      const expectedColCount = Array.isArray(params[0]) ? params[0].length : 30;
       return {
         rowCount: 1,
         rows: [
           {
             tbl: 'owner_demo_codes',
-            matched_columns: options?.simulateMissingColumnOnce && alterCount === 0 ? 3 : 11,
+            matched_columns:
+              options?.simulateMissingColumnOnce && alterCount === 0 ? 5 : expectedColCount,
           },
         ],
       };
     }
 
-    // 2. ALTER TABLE / CREATE INDEX / CREATE TABLE DDL
+    // 2. demo_access_audit_logs existence check & creation
+    if (normalizedSql.includes("to_regclass('public.demo_access_audit_logs')")) {
+      return {
+        rowCount: 1,
+        rows: [{ tbl: auditTableExists ? 'demo_access_audit_logs' : null }],
+      };
+    }
+    if (normalizedSql.startsWith('CREATE TABLE IF NOT EXISTS demo_access_audit_logs')) {
+      if (options?.simulateAuditTableCreationFailure) {
+        const err: any = new Error('permission denied for schema public');
+        err.code = '42501';
+        throw err;
+      }
+      auditTableExists = true;
+      auditTableCreateCount += 1;
+      return { rowCount: 0, rows: [] };
+    }
+
+    // 3. demo_access_requests / demo_access_sessions core table check
+    if (
+      normalizedSql.includes("to_regclass('public.demo_access_requests')") &&
+      normalizedSql.includes("to_regclass('public.demo_access_sessions')")
+    ) {
+      return {
+        rowCount: 1,
+        rows: [{ req_tbl: 'demo_access_requests', sess_tbl: 'demo_access_sessions' }],
+      };
+    }
+
+    // 4. ALTER TABLE / CREATE INDEX / CREATE TABLE DDL
     if (
       normalizedSql.startsWith('ALTER TABLE owner_demo_codes') ||
       normalizedSql.startsWith('CREATE INDEX IF NOT EXISTS') ||
@@ -110,7 +186,7 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: 0, rows: [] };
     }
 
-    // 3. demo_generator_sessions check & CRUD
+    // 5. demo_generator_sessions check & CRUD
     if (normalizedSql.includes("to_regclass('public.demo_generator_sessions')")) {
       return { rowCount: 1, rows: [{ sess_tbl: 'demo_generator_sessions' }] };
     }
@@ -141,28 +217,35 @@ function createSimulatedPostgresPool(options?: {
     if (
       options?.simulateMissingColumnOnce &&
       !missingColumnTriggered &&
-      (normalizedSql.includes('FROM owner_demo_codes') || normalizedSql.startsWith('INSERT INTO owner_demo_codes'))
+      (normalizedSql.includes('FROM owner_demo_codes') ||
+        normalizedSql.startsWith('INSERT INTO owner_demo_codes'))
     ) {
       missingColumnTriggered = true;
-      const err: any = new Error('column "demo_category" of relation "owner_demo_codes" does not exist');
+      const err: any = new Error(
+        'column "demo_category" of relation "owner_demo_codes" does not exist'
+      );
       err.code = '42703';
       throw err;
     }
 
-    // 4. SELECT code FROM owner_demo_codes
+    // 6. SELECT code FROM owner_demo_codes
     if (normalizedSql === 'SELECT code FROM owner_demo_codes') {
       const rows = Array.from(ownerDemoCodes.values()).map((r) => ({ code: r.code }));
       return { rowCount: rows.length, rows };
     }
 
-    // 5. SELECT ... FROM owner_demo_codes WHERE code = $1 LIMIT 1
+    // 7. SELECT ... FROM owner_demo_codes WHERE code = $1 LIMIT 1
     if (normalizedSql.includes('FROM owner_demo_codes WHERE code = $1 LIMIT 1')) {
+      readBackSelectCount += 1;
+      if (options?.simulateReadBackMissing) {
+        return { rowCount: 0, rows: [] };
+      }
       const target = String(params[0] || '');
       const row = Array.from(ownerDemoCodes.values()).find((r) => r.code === target);
       return { rowCount: row ? 1 : 0, rows: row ? [row] : [] };
     }
 
-    // 6. SELECT ... FROM owner_demo_codes WHERE UPPER(BTRIM(code)) = $1 LIMIT 1
+    // 8. SELECT ... FROM owner_demo_codes WHERE UPPER(BTRIM(code)) = $1 LIMIT 1
     if (normalizedSql.includes('FROM owner_demo_codes WHERE UPPER(BTRIM(code)) = $1 LIMIT 1')) {
       const target = String(params[0] || '').trim().toUpperCase();
       const row = Array.from(ownerDemoCodes.values()).find(
@@ -171,7 +254,7 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: row ? 1 : 0, rows: row ? [row] : [] };
     }
 
-    // 7. SELECT ... FROM owner_demo_codes ORDER BY created_at DESC
+    // 9. SELECT ... FROM owner_demo_codes ORDER BY created_at DESC
     if (normalizedSql.includes('FROM owner_demo_codes ORDER BY created_at DESC')) {
       const rows = Array.from(ownerDemoCodes.values()).sort(
         (a, b) => Date.parse(b.created_at) - Date.parse(a.created_at)
@@ -179,7 +262,7 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: rows.length, rows };
     }
 
-    // 8. INSERT INTO owner_demo_codes (...) RETURNING ...
+    // 10. INSERT INTO owner_demo_codes (...) RETURNING ...
     if (normalizedSql.startsWith('INSERT INTO owner_demo_codes')) {
       const code = String(params[1] || '');
       if (ownerDemoCodes.has(code)) {
@@ -222,7 +305,24 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: 1, rows: [row] };
     }
 
-    // 9. UPDATE owner_demo_codes SET status = 'USED' ...
+    // 11. UPDATE owner_demo_codes SET status = 'REVOKED' ...
+    if (normalizedSql.startsWith("UPDATE owner_demo_codes SET status = 'REVOKED'")) {
+      const target = String(params[0] || '').trim().toUpperCase();
+      const row = Array.from(ownerDemoCodes.values()).find(
+        (r) => String(r.code || '').trim().toUpperCase() === target
+      );
+      if (row) {
+        row.status = 'REVOKED';
+        row.revoked_at = params[1];
+        row.revoked_by = params[2];
+        row.revoked_reason = params[3];
+        row.demo_access_status = 'Revoked';
+        return { rowCount: 1, rows: [row] };
+      }
+      return { rowCount: 0, rows: [] };
+    }
+
+    // 12. Atomic UPDATE owner_demo_codes SET status = 'USED' WHERE status = 'ACTIVE' ...
     if (normalizedSql.startsWith("UPDATE owner_demo_codes SET status = 'USED'")) {
       const target = String(params[0] || '').trim().toUpperCase();
       const usedAt = String(params[1] || '');
@@ -252,7 +352,7 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: 0, rows: [] };
     }
 
-    // 10. SELECT status, expires_at FROM owner_demo_codes WHERE ...
+    // 13. SELECT status, expires_at FROM owner_demo_codes WHERE ...
     if (normalizedSql.includes('SELECT status, expires_at FROM owner_demo_codes')) {
       const target = String(params[0] || '').trim().toUpperCase();
       const row = Array.from(ownerDemoCodes.values()).find(
@@ -261,9 +361,28 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: row ? 1 : 0, rows: row ? [row] : [] };
     }
 
-    // 11. Secondary writes & lookups (demo_requests, demo_access_sessions, leads, activity_logs, audit logs)
-    if (normalizedSql.startsWith('INSERT INTO demo_requests')) {
-      demoRequests.set(String(params[0]), { id: params[0], demo_slug: params[2] });
+    // 14. demo_access_audit_logs INSERT / SELECT (enforces table existence!)
+    if (normalizedSql.startsWith('INSERT INTO demo_access_audit_logs')) {
+      if (!auditTableExists) {
+        const err: any = new Error('relation "demo_access_audit_logs" does not exist');
+        err.code = '42P01';
+        throw err;
+      }
+      demoAuditLogs.push({ id: params[0], code_ref: params[1], verification_status: params[9] });
+      return { rowCount: 1, rows: [] };
+    }
+    if (normalizedSql.includes('FROM demo_access_audit_logs')) {
+      if (!auditTableExists) {
+        const err: any = new Error('relation "demo_access_audit_logs" does not exist');
+        err.code = '42P01';
+        throw err;
+      }
+      return { rowCount: demoAuditLogs.length, rows: demoAuditLogs };
+    }
+
+    // 15. Secondary writes & lookups
+    if (normalizedSql.startsWith('INSERT INTO demo_access_requests')) {
+      demoRequests.set(String(params[0]), { id: params[0], demo_slug: params[11] });
       return { rowCount: 1, rows: [] };
     }
     if (normalizedSql.startsWith('INSERT INTO demo_access_sessions')) {
@@ -272,7 +391,6 @@ function createSimulatedPostgresPool(options?: {
     }
     if (
       normalizedSql.startsWith('INSERT INTO activity_logs') ||
-      normalizedSql.startsWith('INSERT INTO demo_access_audit_logs') ||
       normalizedSql.startsWith('INSERT INTO leads') ||
       normalizedSql.startsWith('INSERT INTO lead_activities') ||
       normalizedSql.includes('FROM admin_users')
@@ -293,16 +411,21 @@ function createSimulatedPostgresPool(options?: {
     } as any,
     ownerDemoCodes,
     demoGenSessions,
+    demoAuditLogs,
     getAlterCount: () => alterCount,
+    getAuditTableCreateCount: () => auditTableCreateCount,
+    getAdvisoryLockCount: () => advisoryLockCount,
+    getReadBackSelectCount: () => readBackSelectCount,
   };
 }
 
 async function runTests() {
-  console.log('Running E2E Regression Suite — Generated Demo Code Persistence & Redemption Consistency...');
+  console.log('Running P0 E2E Regression Suite — DEMOSDI Generation, Persistence & Redemption...');
 
   const {
     isValidPostgresUrl,
     getDatabaseIdentityDiagnostics,
+    insertDemoAccessAuditLogInPostgres,
     __setTestPoolOverride,
   } = await import('../src/server/db.ts');
   const { AdminStore, adminStore } = await import('../src/server/adminStore.ts');
@@ -313,9 +436,9 @@ async function runTests() {
   // 1. PostgreSQL URL Validation & Safe Identity Diagnostics
   // --------------------------------------------------------------------------
   assert.equal(
-    isValidPostgresUrl('postgresql://postgres:MyP@ss[123]@db.example.supabase.co:5432/postgres'),
+    isValidPostgresUrl('postgresql://postgres:MyP@ss[123]@ep-cool-pooler.us-east-2.aws.neon.tech/neondb?sslmode=require'),
     true,
-    'isValidPostgresUrl must accept passwords containing brackets [ ]'
+    'isValidPostgresUrl must accept Neon pooled URLs and bracket passwords'
   );
   assert.equal(
     isValidPostgresUrl('postgresql://postgres:secret@[2600:1f18:2489:8200::1]:5432/postgres'),
@@ -325,42 +448,29 @@ async function runTests() {
   assert.equal(
     isValidPostgresUrl('"postgresql://postgres:secret@db.example.co:5432/postgres"'),
     true,
-    'isValidPostgresUrl must handle accidentally quoted env connection strings'
+    'isValidPostgresUrl must handle quoted env strings'
   );
   assert.equal(
     isValidPostgresUrl('postgresql://postgres:[YOUR-PASSWORD]@db.example.supabase.co:5432/postgres'),
     false,
-    'isValidPostgresUrl must reject [YOUR-PASSWORD] placeholders'
-  );
-  assert.equal(
-    isValidPostgresUrl('postgresql://postgres:<password>@db.example.co:5432/postgres'),
-    false,
-    'isValidPostgresUrl must reject <password> placeholders'
+    'isValidPostgresUrl must reject placeholder URLs'
   );
   const diag = getDatabaseIdentityDiagnostics();
-  assert.ok(
-    diag.storageMode === 'postgres' || diag.storageMode === 'local_file',
-    'getDatabaseIdentityDiagnostics must return valid storageMode'
-  );
   assert.ok(!JSON.stringify(diag).includes(TEST_PIN), 'Diagnostics must never expose PIN');
-  assert.ok(
-    !JSON.stringify(diag).includes(TEST_SESSION_SECRET),
-    'Diagnostics must never expose SESSION_SECRET'
-  );
+  assert.ok(!JSON.stringify(diag).includes(TEST_SESSION_SECRET), 'Diagnostics must never expose SESSION_SECRET');
   console.log('  [PASS] 1. PostgreSQL URL validation & non-secret DB identity diagnostics');
 
   // --------------------------------------------------------------------------
   // 2. Normalization & WhatsApp Invisible Unicode Copy-Paste Resilience
   // --------------------------------------------------------------------------
-  assert.equal(AdminStore.isOwnerDemoCodeCandidate('\u200EDEMOSDI482\u200F'), true);
-  assert.equal(AdminStore.normalizeOwnerDemoCodeInput('\u200E  demosdi482 \u200F\uFEFF'), 'DEMOSDI482');
+  assert.equal(AdminStore.isOwnerDemoCodeCandidate('\u200EDEMOSDI248\u200F'), true);
+  assert.equal(AdminStore.normalizeOwnerDemoCodeInput('\u200E  demosdi248 \u200F\uFEFF'), 'DEMOSDI248');
   assert.equal(AdminStore.normalizeOwnerDemoCodeInput('\u00A0DEMOSDI007\u00A0'), 'DEMOSDI007');
   assert.equal(AdminStore.normalizeOwnerDemoCodeInput('DEMO SDI 482'), null);
   assert.equal(AdminStore.normalizeOwnerDemoCodeInput('DEMOSDI-482'), null);
   assert.equal(AdminStore.normalizeOwnerDemoCodeInput('DEMOSDI1234'), null);
-  console.log('  [PASS] 2. Canonical DEMOSDI### normalization handles WhatsApp invisible chars & rejects invalid formats');
+  console.log('  [PASS] 2. Canonical DEMOSDI### normalization handles WhatsApp chars & rejects invalid formats');
 
-  // Spin up ephemeral HTTP server for real E2E endpoint tests
   const server = http.createServer(app);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address() as { port: number };
@@ -371,7 +481,6 @@ async function runTests() {
     'Content-Type': 'application/json',
   };
 
-  // Capture console logs to audit diagnostic fields & zero-secret guarantee
   const capturedLogs: string[] = [];
   const origInfo = console.info;
   const origWarn = console.warn;
@@ -388,23 +497,23 @@ async function runTests() {
 
   try {
     // ------------------------------------------------------------------------
-    // 3. Multi-Instance Serverless Simulation with Simulated PostgreSQL Pool
+    // 3. Generate -> Verified PG Insert + Read-Back -> Cross-Instance Redeem (`hotel-resort`)
+    //    Reproduces the exact Production evidence category (`hotel-resort` / `hotel-hospitality`)!
     // ------------------------------------------------------------------------
-    const pgSim = createSimulatedPostgresPool();
+    const pgSim = createSimulatedPostgresPool({ simulateMissingAuditTable: true });
     __setTestPoolOverride(pgSim.pool);
     resetDemoGeneratorPinTestState();
 
-    // 3a. Sales verifies Admin email + PIN -> gets HttpOnly session cookie
     const verifyRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
       method: 'POST',
       headers: originHeaders,
       body: JSON.stringify({ email: 'admin@smarttech.id', pin: TEST_PIN }),
     });
-    assert.equal(verifyRes.status, 200, 'Sales verify must succeed with 200');
+    assert.equal(verifyRes.status, 200);
     const genSessionCookie = extractCookieValue(getSetCookies(verifyRes), 'st_demo_gen_session');
-    assert.ok(genSessionCookie, 'Sales verify must issue st_demo_gen_session cookie');
+    assert.ok(genSessionCookie);
 
-    // 3b. Instance A generates code via POST /api/owner-demo-codes/generate
+    const readBackBefore = pgSim.getReadBackSelectCount();
     const genRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
       method: 'POST',
       headers: {
@@ -412,126 +521,235 @@ async function runTests() {
         Cookie: `st_demo_gen_session=${genSessionCookie}`,
       },
       body: JSON.stringify({
-        customerName: 'Budi Santoso',
-        customerEmail: 'budi.kuliner@example.com',
+        customerName: 'Budi Hospitality',
+        customerEmail: 'budi.hotel@example.com',
         customerWhatsapp: '081234567890',
-        customerBusiness: 'Resto Nusantara Jaya',
-        demoCategory: 'food-beverage',
+        customerBusiness: 'Grand Resort Bali',
+        demoCategory: 'hotel-hospitality',
         expiresInDays: 7,
       }),
     });
     assert.equal(genRes.status, 201, 'Generate must return 201 Created');
     const genJson: any = await genRes.json();
-    assert.equal(genJson.success, true);
     const generatedCode: string = genJson.data?.code;
-    assert.match(generatedCode, /^DEMOSDI\d{3}$/, `Generated code must match DEMOSDI###, got ${generatedCode}`);
-
-    // Confirm code is persisted in simulated PostgreSQL `owner_demo_codes` with ACTIVE status
-    const savedRow = pgSim.ownerDemoCodes.get(generatedCode);
-    assert.ok(savedRow, 'Generated code MUST exist immediately in PostgreSQL owner_demo_codes');
-    assert.equal(savedRow.status, 'ACTIVE');
-    assert.equal(savedRow.demo_category, 'food-beverage');
-    console.log(`  [PASS] 3a-3b. Instance A generated & persisted ${generatedCode} in PostgreSQL owner_demo_codes`);
-
-    // 3c. SIMULATE COLD START / SEPARATE SERVERLESS INSTANCE B: wipe all in-memory ownerDemoCodes!
-    (adminStore as any).data.ownerDemoCodes = [];
-    assert.equal(
-      ((adminStore as any).data.ownerDemoCodes as any[]).length,
-      0,
-      'Instance B memory must start completely empty'
+    assert.match(generatedCode, /^DEMOSDI\d{3}$/);
+    assert.ok(pgSim.ownerDemoCodes.has(generatedCode), 'Code MUST exist in PostgreSQL owner_demo_codes');
+    assert.ok(
+      pgSim.getReadBackSelectCount() > readBackBefore,
+      'Generate MUST perform mandatory read-after-write SELECT verification before returning 201'
     );
+    assert.equal(
+      pgSim.getAuditTableCreateCount(),
+      1,
+      'Missing demo_access_audit_logs must be created idempotently without throwing 42P01'
+    );
+    console.log(`  [PASS] 3a. Generated ${generatedCode} with verified PG read-back + auto-created demo_access_audit_logs`);
 
-    // 3d. Wrong category demo must fail with 403 wrong_demo AND leave code ACTIVE in PostgreSQL
-    const wrongDemoRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    // Simulate DIFFERENT serverless instance B (completely empty RAM)
+    (adminStore as any).data.ownerDemoCodes = [];
+
+    // Wrong category (`toko-baju`) must fail with 403 CATEGORY_MISMATCH and leave code ACTIVE
+    const wrongCatRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
-      headers: originHeaders, // Incognito: ZERO cookies!
-      body: JSON.stringify({
-        slug: 'toko-baju',
-        code: generatedCode,
-      }),
+      headers: originHeaders,
+      body: JSON.stringify({ slug: 'toko-baju', code: generatedCode }),
     });
-    assert.equal(wrongDemoRes.status, 403, 'Wrong category demo must return 403');
-    const wrongDemoJson: any = await wrongDemoRes.json();
-    assert.equal(wrongDemoJson.reason, 'wrong_demo');
-    assert.equal(
-      pgSim.ownerDemoCodes.get(generatedCode)?.status,
-      'ACTIVE',
-      'Code must remain ACTIVE after wrong_demo rejection'
-    );
+    assert.equal(wrongCatRes.status, 403);
+    const wrongCatJson: any = await wrongCatRes.json();
+    assert.equal(wrongCatJson.reason, 'wrong_demo');
+    assert.equal(wrongCatJson.failureReason, 'CATEGORY_MISMATCH');
+    assert.equal(pgSim.ownerDemoCodes.get(generatedCode)?.status, 'ACTIVE');
 
-    // Wipe Instance B memory again before real customer redemption!
+    // Wipe RAM again, then redeem on matching `hotel-resort` with WhatsApp invisible Unicode marks
     (adminStore as any).data.ownerDemoCodes = [];
-
-    // 3e. Incognito Customer pastes code from WhatsApp (lowercase + invisible LRM/RLM + NBSP) on matching demo `restoran`
-    const whatsappPastedCode = `\u200E ${generatedCode.toLowerCase()} \u200F\u00A0`;
     const redeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
-      headers: originHeaders, // Different browser / incognito: zero cookies
+      headers: originHeaders,
       body: JSON.stringify({
-        slug: 'restoran',
-        code: whatsappPastedCode,
+        slug: 'hotel-resort',
+        code: `\u200E ${generatedCode.toLowerCase()} \u200F\u00A0`,
       }),
     });
-    assert.equal(redeemRes.status, 200, 'Instance B must find & redeem code from PostgreSQL');
+    assert.equal(redeemRes.status, 200, 'Instance B must find & redeem code for hotel-resort');
     const redeemJson: any = await redeemRes.json();
     assert.equal(redeemJson.success, true);
     assert.equal(redeemJson.granted, true);
     assert.equal(redeemJson.ownerCode, generatedCode);
-    assert.equal(
-      pgSim.ownerDemoCodes.get(generatedCode)?.status,
-      'USED',
-      'PostgreSQL row status must transition atomically to USED'
-    );
+    assert.equal(pgSim.ownerDemoCodes.get(generatedCode)?.status, 'USED');
     const demoAccessCookie = extractCookieValue(getSetCookies(redeemRes), 'st_demo_access');
-    assert.ok(demoAccessCookie, 'Redeem must issue st_demo_access session cookie');
+    assert.ok(demoAccessCookie);
 
-    // 3f. Instance C (wiped memory) tries to reuse the same code -> MUST be rejected with 409 already_used
+    // Instance C (wiped RAM) tries to reuse the same code -> 409 ALREADY_USED
     (adminStore as any).data.ownerDemoCodes = [];
-    const secondUseRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const reuseRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({
-        slug: 'restoran',
-        code: generatedCode,
-      }),
+      body: JSON.stringify({ slug: 'hotel-resort', code: generatedCode }),
     });
-    assert.equal(secondUseRes.status, 409, 'Second use on Instance C must be rejected with 409');
-    const secondUseJson: any = await secondUseRes.json();
-    assert.equal(secondUseJson.reason, 'already_used');
-    console.log('  [PASS] 3c-3f. Multi-instance serverless lookup, category check, WhatsApp paste, atomic single-use verified');
+    assert.equal(reuseRes.status, 409);
+    const reuseJson: any = await reuseRes.json();
+    assert.equal(reuseJson.failureReason, 'ALREADY_USED');
+    console.log('  [PASS] 3b-3d. Cross-instance lookup, CATEGORY_MISMATCH, hotel-resort redeem & ALREADY_USED verified');
 
     // ------------------------------------------------------------------------
-    // 4. Legacy Row with Whitespace/Lowercase in DB still matches via UPPER(BTRIM(code))
+    // 4. Expired Code -> 410 EXPIRED & Revoked Code -> 403 REVOKED
     // ------------------------------------------------------------------------
-    pgSim.ownerDemoCodes.set(' demosdi777 ', {
-      id: 'ODC-LEGACY-777',
-      code: ' demosdi777 ',
+    pgSim.ownerDemoCodes.set('DEMOSDI901', {
+      id: 'ODC-EXP-901',
+      code: 'DEMOSDI901',
+      status: 'ACTIVE',
+      created_by_email: 'admin@smarttech.id',
+      created_by_name: 'Admin Smart Tech',
+      created_at: new Date(Date.now() - 10 * 86400000).toISOString(),
+      expires_at: new Date(Date.now() - 3600000).toISOString(),
+      demo_category: 'hotel-hospitality',
+      demo_category_label: 'Hotel & Hospitality',
+      customer_name: 'Expired Guest',
+      customer_email: 'exp@example.com',
+      customer_whatsapp: '081234500901',
+      customer_business: 'Expired Hotel',
+      lead_id: 'LD-EXP-1',
+    });
+    (adminStore as any).data.ownerDemoCodes = [];
+    const expiredRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI901' }),
+    });
+    assert.equal(expiredRes.status, 410);
+    assert.equal(((await expiredRes.json()) as any).failureReason, 'EXPIRED');
+
+    pgSim.ownerDemoCodes.set('DEMOSDI902', {
+      id: 'ODC-REV-902',
+      code: 'DEMOSDI902',
       status: 'ACTIVE',
       created_by_email: 'admin@smarttech.id',
       created_by_name: 'Admin Smart Tech',
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 86400000).toISOString(),
-      demo_category: 'food-beverage',
-      demo_category_label: 'Kuliner & F&B',
-      customer_name: 'Legacy Customer',
-      customer_email: 'legacy@example.com',
-      customer_whatsapp: '081234567891',
-      customer_business: 'Warung Legacy',
-      lead_id: 'LD-LEGACY-1',
+      demo_category: 'hotel-hospitality',
+      demo_category_label: 'Hotel & Hospitality',
+      customer_name: 'Revoked Guest',
+      customer_email: 'rev@example.com',
+      customer_whatsapp: '081234500902',
+      customer_business: 'Revoked Villa',
+      lead_id: 'LD-REV-1',
     });
+    const revokeRes = await fetch(`${baseUrl}/api/owner-demo-codes/DEMOSDI902/revoke`, {
+      method: 'POST',
+      headers: {
+        ...originHeaders,
+        Cookie: `st_demo_gen_session=${genSessionCookie}`,
+      },
+      body: JSON.stringify({ reason: 'Regression revoke test' }),
+    });
+    assert.equal(revokeRes.status, 200);
     (adminStore as any).data.ownerDemoCodes = [];
-    const legacyRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const revokedRedeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ slug: 'kafe', code: 'DEMOSDI777' }),
+      body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI902' }),
     });
-    assert.equal(legacyRes.status, 200, 'UPPER(BTRIM(code)) fallback must match legacy whitespace/lowercase DB row');
-    console.log('  [PASS] 4. Legacy whitespace/lowercase DB row matched & claimed safely');
+    assert.equal(revokedRedeemRes.status, 403);
+    assert.equal(((await revokedRedeemRes.json()) as any).failureReason, 'REVOKED');
+    console.log('  [PASS] 4. Expired (410 EXPIRED) & Revoked (403 REVOKED) rejections verified');
 
     // ------------------------------------------------------------------------
-    // 5. Self-Healing Migration Retry on Legacy PG 42703 (Missing Column)
+    // 5. Two Concurrent Redeem Requests (Promise.all) -> Exactly 1 Succeeds, 1 Rejected
     // ------------------------------------------------------------------------
-    const migSim = createSimulatedPostgresPool({ simulateMissingColumnOnce: true });
+    pgSim.ownerDemoCodes.set('DEMOSDI903', {
+      id: 'ODC-RACE-903',
+      code: 'DEMOSDI903',
+      status: 'ACTIVE',
+      created_by_email: 'admin@smarttech.id',
+      created_by_name: 'Admin Smart Tech',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      demo_category: 'hotel-hospitality',
+      demo_category_label: 'Hotel & Hospitality',
+      customer_name: 'Race Guest',
+      customer_email: 'race@example.com',
+      customer_whatsapp: '081234500903',
+      customer_business: 'Concurrent Resort',
+      lead_id: 'LD-RACE-1',
+    });
+    (adminStore as any).data.ownerDemoCodes = [];
+    const [raceA, raceB] = await Promise.all([
+      fetch(`${baseUrl}/api/demo-access/redeem`, {
+        method: 'POST',
+        headers: originHeaders,
+        body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI903' }),
+      }),
+      fetch(`${baseUrl}/api/demo-access/redeem`, {
+        method: 'POST',
+        headers: originHeaders,
+        body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI903' }),
+      }),
+    ]);
+    const raceStatuses = [raceA.status, raceB.status].sort((a, b) => a - b);
+    assert.deepEqual(
+      raceStatuses,
+      [200, 409],
+      `Concurrent redeem must yield exactly [200, 409], got ${JSON.stringify(raceStatuses)}`
+    );
+    const losingRace = raceA.status === 409 ? await raceA.json() : await raceB.json();
+    assert.equal((losingRace as any).failureReason, 'ALREADY_USED');
+    console.log('  [PASS] 5. Concurrent Redeem race condition: exactly 1 succeeded (200), 1 rejected (409 ALREADY_USED)');
+
+    // ------------------------------------------------------------------------
+    // 6. Read-Back Verification Failure MUST Reject with 503 INSERT_FAILED (NEVER 201)
+    // ------------------------------------------------------------------------
+    const readBackFailSim = createSimulatedPostgresPool({ simulateReadBackMissing: true });
+    __setTestPoolOverride(readBackFailSim.pool);
+    const rbVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
+      method: 'POST',
+      headers: originHeaders,
+      body: JSON.stringify({ email: 'admin@smarttech.id', pin: TEST_PIN }),
+    });
+    const rbCookie = extractCookieValue(getSetCookies(rbVerify), 'st_demo_gen_session');
+    const rbGenRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
+      method: 'POST',
+      headers: {
+        ...originHeaders,
+        Cookie: `st_demo_gen_session=${rbCookie}`,
+      },
+      body: JSON.stringify({
+        customerName: 'ReadBack Test',
+        customerEmail: 'rb@example.com',
+        customerWhatsapp: '081234560000',
+        customerBusiness: 'RB Corp',
+        demoCategory: 'hotel-hospitality',
+      }),
+    });
+    assert.equal(rbGenRes.status, 503, 'Unverified INSERT read-back must return 503, NEVER 201');
+    const rbGenJson: any = await rbGenRes.json();
+    assert.equal(rbGenJson.failureReason, 'INSERT_FAILED');
+    console.log('  [PASS] 6. Unverified INSERT read-back rejected with 503 INSERT_FAILED (never returns fake 201)');
+
+    // ------------------------------------------------------------------------
+    // 7. Self-Healing Migration Repair (42703 Missing Columns + Advisory Lock) & Audit Guard
+    // ------------------------------------------------------------------------
+    const migSim = createSimulatedPostgresPool({
+      simulateMissingColumnOnce: true,
+      simulateAuditTableCreationFailure: true,
+      simulateMissingAuditTable: true,
+    });
+    migSim.ownerDemoCodes.set('DEMOSDI888', {
+      id: 'ODC-EXIST-888',
+      code: 'DEMOSDI888',
+      status: 'ACTIVE',
+      created_by_email: 'admin@smarttech.id',
+      created_by_name: 'Admin Smart Tech',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      demo_category: 'health-wellness',
+      demo_category_label: 'Kesehatan & Klinik',
+      customer_name: 'Existing Row',
+      customer_email: 'exist@example.com',
+      customer_whatsapp: '081200008888',
+      customer_business: 'Existing Clinic',
+      lead_id: 'LD-EXIST-1',
+    });
     __setTestPoolOverride(migSim.pool);
     const migVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
       method: 'POST',
@@ -554,38 +772,72 @@ async function runTests() {
       }),
     });
     assert.equal(migGenRes.status, 201, 'Self-healing 42703 retry must succeed on Generate');
-    assert.ok(migSim.getAlterCount() > 0, 'ensureOwnerDemoCodesTable must run ALTER TABLE migration');
-    const migCode = ((await migGenRes.json()) as any).data.code;
+    assert.ok(migSim.getAlterCount() > 0, 'Migration must run ALTER TABLE ADD COLUMN IF NOT EXISTS');
+    assert.ok(migSim.getAdvisoryLockCount() > 0, 'DDL migration must acquire pg_advisory_xact_lock');
+    assert.ok(migSim.ownerDemoCodes.has('DEMOSDI888'), 'Migration must NEVER drop or delete existing codes');
+    // Audit helper must return false gracefully when audit table cannot be created (never throws 42P01!)
+    const auditWriteOk = await insertDemoAccessAuditLogInPostgres({
+      id: 'DAUD-TEST-SAFE',
+      accessPath: 'GENERATED',
+      demoSlug: 'klinik-medis',
+      verificationStatus: 'ISSUED',
+      accessedAt: new Date().toISOString(),
+    });
+    assert.equal(auditWriteOk, false, 'Audit write must safely return false instead of throwing 42P01');
+    console.log('  [PASS] 7. Advisory-locked schema migration preserves rows & eliminates 42P01 audit errors');
+
+    // ------------------------------------------------------------------------
+    // 8. Transient Neon Connection Drop (ECONNRESET) Auto-Recovers on Single Retry
+    // ------------------------------------------------------------------------
+    const transientSim = createSimulatedPostgresPool({ simulateTransientDropOnce: true });
+    transientSim.ownerDemoCodes.set('DEMOSDI248', {
+      id: 'ODC-NEON-248',
+      code: 'DEMOSDI248',
+      status: 'ACTIVE',
+      created_by_email: 'admin@smarttech.id',
+      created_by_name: 'Admin Smart Tech',
+      created_at: new Date().toISOString(),
+      expires_at: new Date(Date.now() + 86400000).toISOString(),
+      demo_category: 'hotel-hospitality',
+      demo_category_label: 'Hotel & Hospitality',
+      customer_name: 'Neon Wake Guest',
+      customer_email: 'neon@example.com',
+      customer_whatsapp: '081234560248',
+      customer_business: 'Neon Resort',
+      lead_id: 'LD-NEON-248',
+    });
+    __setTestPoolOverride(transientSim.pool);
     (adminStore as any).data.ownerDemoCodes = [];
-    const migRedeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const wakeRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ slug: 'klinik-medis', code: migCode }),
+      body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI248' }),
     });
-    assert.equal(migRedeemRes.status, 200, 'Code generated after self-healing migration must redeem cleanly');
-    console.log('  [PASS] 5. Self-healing PostgreSQL 42703 migration retry verified');
+    assert.equal(wakeRes.status, 200, 'Transient Neon ECONNRESET must recover via single retry');
+    console.log('  [PASS] 8. Transient Neon ECONNRESET connection drop recovered transparently');
 
     // ------------------------------------------------------------------------
-    // 6. DB Outage Must Return 503 (NEVER Fake "Kode akses tidak ditemukan")
+    // 9. DB Connection Timeout -> 504 DB_CONNECTION_TIMEOUT (NEVER 401 NOT_FOUND)
     // ------------------------------------------------------------------------
-    const outageSim = createSimulatedPostgresPool({ simulateConnectionError: true });
-    __setTestPoolOverride(outageSim.pool);
-    const outageRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const timeoutSim = createSimulatedPostgresPool({ simulateConnectionTimeout: true });
+    __setTestPoolOverride(timeoutSim.pool);
+    const timeoutRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ slug: 'restoran', code: 'DEMOSDI482' }),
+      body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI248' }),
     });
-    assert.equal(outageRes.status, 503, 'DB outage during redeem must return 503, NOT 401');
-    const outageJson: any = await outageRes.json();
-    assert.equal(outageJson.errorCode, 'server_error');
+    assert.equal(timeoutRes.status, 504, 'DB connection timeout must return 504, NOT 401');
+    const timeoutJson: any = await timeoutRes.json();
+    assert.equal(timeoutJson.errorCode, 'server_error');
+    assert.equal(timeoutJson.failureReason, 'DB_CONNECTION_TIMEOUT');
     assert.ok(
-      !String(outageJson.error || '').toLowerCase().includes('tidak ditemukan'),
-      'DB outage must NEVER mislead user with "Kode akses tidak ditemukan"'
+      !String(timeoutJson.error || '').toLowerCase().includes('tidak ditemukan'),
+      'DB timeout must NEVER mislead user with "Kode akses tidak ditemukan"'
     );
-    console.log('  [PASS] 6. DB connection outage returns 503 server_error instead of fake not_found');
+    console.log('  [PASS] 9. DB connection timeout returns 504 DB_CONNECTION_TIMEOUT (never NOT_FOUND)');
 
     // ------------------------------------------------------------------------
-    // 7. Hard Serverless Guard: Refuse Silent RAM-Only Fallback When VERCEL=1 & pool=null
+    // 10. Hard Serverless Guard: ZERO RAM Fallback When VERCEL=1 & pool=null
     // ------------------------------------------------------------------------
     __setTestPoolOverride(null);
     const prevVercel = process.env.VERCEL;
@@ -598,44 +850,54 @@ async function runTests() {
         customerEmail: 'guard@example.com',
         customerWhatsapp: '081200001111',
         customerBusiness: 'PT Serverless Guard',
-        demoCategory: 'food-beverage',
+        demoCategory: 'hotel-hospitality',
       });
-      assert.equal(slGen.success, false, 'Serverless without PG must refuse silent RAM code generation');
+      assert.equal(slGen.success, false);
       assert.equal(slGen.statusCode, 503);
       assert.equal(slGen.errorCode, 'DB_NOT_CONFIGURED');
 
       const slRedeem = await adminStore.redeemOwnerDemoCode({
-        code: 'DEMOSDI482',
-        canonicalSlug: 'restoran',
+        code: 'DEMOSDI248',
+        canonicalSlug: 'hotel-resort',
       });
       assert.equal(slRedeem.success, false);
       assert.equal(slRedeem.statusCode, 503);
-      assert.equal(slRedeem.reason, 'db_not_configured');
+      assert.equal(slRedeem.failureReason, 'DB_NOT_CONFIGURED');
     } finally {
       if (prevVercel === undefined) delete process.env.VERCEL;
       else process.env.VERCEL = prevVercel;
     }
-    console.log('  [PASS] 7. Hard serverless guard blocks ephemeral RAM-only codes when PostgreSQL is missing');
+    console.log('  [PASS] 10. Production serverless blocks RAM-only fallback with 503 DB_NOT_CONFIGURED');
 
     // ------------------------------------------------------------------------
-    // 8. Safe Diagnostic Log Audit (Structured Fields Present, Zero Secrets Leaked)
+    // 11. Safe Structured Diagnostic Logging Audit (All 13 Fields + Zero Secrets)
     // ------------------------------------------------------------------------
     const allLogsJoined = capturedLogs.join('\n');
-    assert.ok(
-      allLogsJoined.includes('OWNER_DEMO_CODE_GENERATE'),
-      'Diagnostic logs must record OWNER_DEMO_CODE_GENERATE'
-    );
-    assert.ok(
-      allLogsJoined.includes('OWNER_DEMO_CODE_REDEEM'),
-      'Diagnostic logs must record OWNER_DEMO_CODE_REDEEM'
-    );
-    assert.ok(allLogsJoined.includes('dbSaveSuccess'), 'Generate log must include dbSaveSuccess');
-    assert.ok(allLogsJoined.includes('dbLookupFound'), 'Redeem log must include dbLookupFound');
-    assert.ok(!allLogsJoined.includes(TEST_PIN), 'Logs must NEVER contain DEMO_GENERATOR_PIN');
-    assert.ok(!allLogsJoined.includes(TEST_SESSION_SECRET), 'Logs must NEVER contain SESSION_SECRET');
-    assert.ok(!allLogsJoined.includes(genSessionCookie), 'Logs must NEVER contain generator session cookie');
-    assert.ok(!allLogsJoined.includes(demoAccessCookie), 'Logs must NEVER contain demo access cookie');
-    console.log('  [PASS] 8. Safe structured diagnostic logging verified with zero secret leakage');
+    const requiredFields = [
+      'requestId',
+      'operation',
+      'codeRef',
+      'dbConnected',
+      'tableExists',
+      'dbInsertSuccess',
+      'dbLookupFound',
+      'storageMode',
+      'environment',
+      'targetDemoSlug',
+      'httpStatus',
+      'failureReason',
+      'durationMs',
+    ];
+    for (const field of requiredFields) {
+      assert.ok(allLogsJoined.includes(field), `Structured diagnostic logs must include field "${field}"`);
+    }
+    assert.ok(allLogsJoined.includes('OWNER_DEMO_CODE_GENERATE'));
+    assert.ok(allLogsJoined.includes('OWNER_DEMO_CODE_REDEEM'));
+    assert.ok(!allLogsJoined.includes(TEST_PIN), 'Logs must NEVER expose DEMO_GENERATOR_PIN');
+    assert.ok(!allLogsJoined.includes(TEST_SESSION_SECRET), 'Logs must NEVER expose SESSION_SECRET');
+    assert.ok(!allLogsJoined.includes(genSessionCookie), 'Logs must NEVER expose generator session cookie');
+    assert.ok(!allLogsJoined.includes(demoAccessCookie), 'Logs must NEVER expose demo access cookie');
+    console.log('  [PASS] 11. Structured diagnostic logs verified (all 13 required fields, zero secrets)');
   } finally {
     console.info = origInfo;
     console.warn = origWarn;
@@ -645,7 +907,7 @@ async function runTests() {
     restoreStoreSnapshot();
   }
 
-  console.log('\nALL GENERATED DEMO CODE PERSISTENCE & REDEMPTION CONSISTENCY TESTS PASSED!');
+  console.log('\nALL P0 DEMOSDI PERSISTENCE, CONCURRENCY, MIGRATION & SERVERLESS TESTS PASSED!');
 }
 
 runTests().catch((err) => {

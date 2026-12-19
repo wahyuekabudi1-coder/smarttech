@@ -10,6 +10,7 @@ import { AdminStore, adminStore } from './src/server/adminStore.ts';
 import {
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
+  getOwnerDemoDbHealthState,
   getPoolDiagnostics,
   isPostgresConfigured,
   isServerlessRuntime,
@@ -4005,16 +4006,46 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
 
     if (!ownerRedemption.success || !ownerRedemption.registration || !ownerRedemption.session) {
       const reason = ownerRedemption.reason || ownerRedemption.errorCode || 'invalid';
+      const standardizedFailureReason =
+        ownerRedemption.failureReason ||
+        (reason === 'not_found'
+          ? 'NOT_FOUND'
+          : reason === 'expired'
+            ? 'EXPIRED'
+            : reason === 'revoked'
+              ? 'REVOKED'
+              : reason === 'already_used'
+                ? 'ALREADY_USED'
+                : reason === 'wrong_demo'
+                  ? 'CATEGORY_MISMATCH'
+                  : reason === 'db_not_configured'
+                    ? 'DB_NOT_CONFIGURED'
+                    : reason === 'invalid_format'
+                      ? 'INVALID_FORMAT'
+                      : 'DB_QUERY_ERROR');
       const lookupFound =
-        reason !== 'not_found' &&
-        reason !== 'invalid_format' &&
-        reason !== 'db_not_configured';
+        typeof ownerRedemption.dbLookupFound === 'boolean'
+          ? ownerRedemption.dbLookupFound
+          : reason !== 'not_found' &&
+            reason !== 'invalid_format' &&
+            reason !== 'db_not_configured';
+      const dbIdentity = getDatabaseIdentityDiagnostics();
+      const dbHealth = getOwnerDemoDbHealthState();
       console.warn('[OwnerDemoCode REDEEM] Denied:', {
         timestamp: new Date().toISOString(),
-        operation: 'OWNER_DEMO_CODE_REDEEM',
         requestId: redeemRequestId,
+        operation: 'OWNER_DEMO_CODE_REDEEM',
         codeRef: normalizedOwnerCode || 'INVALID_FORMAT',
+        dbConnected: dbHealth.dbConnected,
+        tableExists: dbHealth.tableExists,
+        dbInsertSuccess: null,
         dbLookupFound: lookupFound,
+        storageMode: dbIdentity.storageMode,
+        environment: dbIdentity.environment,
+        targetDemoSlug: demo.slug,
+        httpStatus: ownerRedemption.statusCode || 401,
+        failureReason: standardizedFailureReason,
+        durationMs: Date.now() - startedAt,
         codeStatus:
           reason === 'already_used'
             ? 'USED'
@@ -4027,17 +4058,15 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
                   : reason === 'invalid_format'
                     ? 'INVALID_FORMAT'
                     : 'ACTIVE',
-        targetDemoSlug: demo.slug,
-        httpStatus: ownerRedemption.statusCode || 401,
-        failureReason: reason,
-        durationMs: Date.now() - startedAt,
-        storage: getDatabaseIdentityDiagnostics(),
+        storage: dbIdentity,
       });
       return res.status(ownerRedemption.statusCode || 401).json({
         success: false,
         granted: false,
+        requestId: redeemRequestId,
         errorCode: ownerRedemption.errorCode || 'invalid',
         reason,
+        failureReason: standardizedFailureReason,
         error: ownerRedemption.error || 'Kode demo tidak valid.',
       });
     }
@@ -4057,19 +4086,26 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
 
     setDemoAccessCookie(req, res, token);
 
+    const dbIdentity = getDatabaseIdentityDiagnostics();
+    const dbHealth = getOwnerDemoDbHealthState();
     console.info('[OwnerDemoCode REDEEM] Granted:', {
       timestamp: new Date().toISOString(),
-      operation: 'OWNER_DEMO_CODE_REDEEM',
       requestId: redeemRequestId,
+      operation: 'OWNER_DEMO_CODE_REDEEM',
       codeRef: ownerRedemption.ownerCode?.code || normalizedOwnerCode,
+      dbConnected: dbHealth.dbConnected,
+      tableExists: dbHealth.tableExists,
+      dbInsertSuccess: null,
       dbLookupFound: true,
-      codeStatus: ownerRedemption.ownerCode?.status || 'USED',
-      demoCategory: ownerRedemption.ownerCode?.demoCategory || null,
+      storageMode: dbIdentity.storageMode,
+      environment: dbIdentity.environment,
       targetDemoSlug: demo.slug,
       httpStatus: 200,
       failureReason: null,
       durationMs: Date.now() - startedAt,
-      storage: getDatabaseIdentityDiagnostics(),
+      codeStatus: ownerRedemption.ownerCode?.status || 'USED',
+      demoCategory: ownerRedemption.ownerCode?.demoCategory || null,
+      storage: dbIdentity,
     });
 
     return res.status(200).json({
@@ -4165,29 +4201,43 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
   });
   } catch (err: any) {
     const classified = classifyPostgresError(err);
+    const dbIdentity = getDatabaseIdentityDiagnostics();
+    const dbHealth = getOwnerDemoDbHealthState();
+    const rawCodeInput = typeof req.body?.code === 'string' ? req.body.code : '';
+    const safeCodeRef = AdminStore.normalizeOwnerDemoCodeInput(rawCodeInput) || null;
     console.error('[OwnerDemoCode REDEEM] Server/DB Error:', {
       timestamp: new Date().toISOString(),
-      operation: 'OWNER_DEMO_CODE_REDEEM',
       requestId: redeemRequestId,
-      targetDemoSlug: slugForLog || null,
+      operation: 'OWNER_DEMO_CODE_REDEEM',
+      codeRef: safeCodeRef,
+      dbConnected: dbHealth.dbConnected,
+      tableExists: dbHealth.tableExists,
+      dbInsertSuccess: null,
       dbLookupFound: false,
+      storageMode: dbIdentity.storageMode,
+      environment: dbIdentity.environment,
+      targetDemoSlug: slugForLog || null,
       httpStatus: classified.httpStatus,
+      failureReason: classified.failureReason,
+      durationMs: Date.now() - startedAt,
       errorCode: classified.errorCode,
       pgCode: classified.pgCode,
-      failureReason: classified.errorCode,
-      durationMs: Date.now() - startedAt,
-      storage: getDatabaseIdentityDiagnostics(),
+      storage: dbIdentity,
       poolStats: getPoolDiagnostics(),
     });
     return res.status(classified.httpStatus).json({
       success: false,
       granted: false,
+      requestId: redeemRequestId,
       errorCode: 'server_error',
-      reason: classified.errorCode.toLowerCase(),
+      reason: classified.failureReason.toLowerCase(),
+      failureReason: classified.failureReason,
       error:
-        classified.errorCode === 'DB_TIMEOUT'
+        classified.failureReason === 'DB_CONNECTION_TIMEOUT'
           ? 'Permintaan validasi kode memakan waktu terlalu lama. Silakan coba lagi.'
-          : 'Terjadi gangguan pada server saat memvalidasi kode akses demo. Silakan coba lagi.',
+          : classified.failureReason === 'SCHEMA_NOT_READY'
+            ? 'Skema database sedang diperbarui saat validasi kode demo. Silakan coba lagi.'
+            : 'Terjadi gangguan pada server saat memvalidasi kode akses demo. Silakan coba lagi.',
     });
   }
 });
@@ -4528,39 +4578,58 @@ app.post(
       });
 
       if (!result.success || !result.record) {
+        const dbIdentity = getDatabaseIdentityDiagnostics();
+        const dbHealth = getOwnerDemoDbHealthState();
+        const failureReason = result.errorCode || 'INSERT_FAILED';
         console.warn('[OwnerDemoCode GENERATE] Rejected:', {
           timestamp: new Date().toISOString(),
-          operation: 'OWNER_DEMO_CODE_GENERATE',
           requestId,
-          dbSaveSuccess: false,
+          operation: 'OWNER_DEMO_CODE_GENERATE',
+          codeRef: null,
+          dbConnected: dbHealth.dbConnected,
+          tableExists: dbHealth.tableExists,
+          dbInsertSuccess: false,
+          dbLookupFound: false,
+          storageMode: dbIdentity.storageMode,
+          environment: dbIdentity.environment,
+          targetDemoSlug: demoCategory || null,
+          httpStatus: result.statusCode || 409,
+          failureReason,
+          durationMs: Date.now() - startedAt,
           codeStatus: null,
           demoCategory: demoCategory || null,
-          httpStatus: result.statusCode || 409,
-          failureReason: result.errorCode || 'GENERATE_FAILED',
-          durationMs: Date.now() - startedAt,
-          storage: getDatabaseIdentityDiagnostics(),
+          storage: dbIdentity,
         });
         return res.status(result.statusCode || 409).json({
           success: false,
           requestId,
           code: result.errorCode || 'GENERATE_FAILED',
+          failureReason,
           error: result.error || 'Gagal menghasilkan kode demo baru.',
         });
       }
 
       const durationMs = Date.now() - startedAt;
+      const dbIdentity = getDatabaseIdentityDiagnostics();
+      const dbHealth = getOwnerDemoDbHealthState();
       console.info('[OwnerDemoCode GENERATE] Saved:', {
         timestamp: new Date().toISOString(),
-        operation: 'OWNER_DEMO_CODE_GENERATE',
         requestId,
+        operation: 'OWNER_DEMO_CODE_GENERATE',
         codeRef: result.record.code,
-        dbSaveSuccess: true,
-        codeStatus: result.record.status,
-        demoCategory: result.record.demoCategory || null,
+        dbConnected: dbHealth.dbConnected,
+        tableExists: dbHealth.tableExists,
+        dbInsertSuccess: true,
+        dbLookupFound: true,
+        storageMode: dbIdentity.storageMode,
+        environment: dbIdentity.environment,
+        targetDemoSlug: result.record.demoCategory || null,
         httpStatus: 201,
         failureReason: null,
         durationMs,
-        storage: getDatabaseIdentityDiagnostics(),
+        codeStatus: result.record.status,
+        demoCategory: result.record.demoCategory || null,
+        storage: dbIdentity,
       });
       if (durationMs > 2000) {
         console.warn('[OwnerDemoCodes POST /generate] Slow execution:', {
@@ -4577,22 +4646,31 @@ app.post(
       });
     } catch (err: any) {
       const classified = classifyPostgresError(err);
+      const dbIdentity = getDatabaseIdentityDiagnostics();
+      const dbHealth = getOwnerDemoDbHealthState();
       console.error('[OwnerDemoCode GENERATE] Failure:', {
         timestamp: new Date().toISOString(),
-        operation: 'OWNER_DEMO_CODE_GENERATE',
         requestId,
-        stage: err?.ownerDemoStage || 'generate_owner_demo_code',
-        dbSaveSuccess: false,
-        errorCode: classified.errorCode,
+        operation: 'OWNER_DEMO_CODE_GENERATE',
+        codeRef: null,
+        dbConnected: dbHealth.dbConnected,
+        tableExists: dbHealth.tableExists,
+        dbInsertSuccess: false,
+        dbLookupFound: false,
+        storageMode: dbIdentity.storageMode,
+        environment: dbIdentity.environment,
+        targetDemoSlug: typeof req.body?.demoCategory === 'string' ? req.body.demoCategory.trim() : null,
         httpStatus: classified.httpStatus,
+        failureReason: classified.failureReason,
+        durationMs: Date.now() - startedAt,
+        stage: err?.ownerDemoStage || 'generate_owner_demo_code',
+        errorCode: classified.errorCode,
         pgCode: classified.pgCode,
         pgSeverity: err?.severity || null,
         pgTable: err?.table || null,
         pgConstraint: err?.constraint || null,
         errName: err?.name || null,
-        failureReason: classified.errorCode,
-        durationMs: Date.now() - startedAt,
-        storage: getDatabaseIdentityDiagnostics(),
+        storage: dbIdentity,
         poolStats: getPoolDiagnostics(),
         detail: classified.technicalDetail,
       });
@@ -4600,6 +4678,7 @@ app.post(
         success: false,
         requestId,
         code: classified.errorCode,
+        failureReason: classified.failureReason,
         error: classified.publicMessage,
       });
     }
