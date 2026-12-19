@@ -16,6 +16,7 @@ export interface DemoSessionGrantRef {
   demoSlug: string;
   sessionId?: string;
   accessPath?: 'GENERATED' | 'REQUEST_APPROVED';
+  allCategories?: boolean;
 }
 
 export interface DemoAccessSessionPayload {
@@ -52,14 +53,18 @@ function resolveDemoSigningSecret(): string {
 const DEMO_SIGNING_SECRET = resolveDemoSigningSecret();
 
 export const DEMO_SESSION_COOKIE_NAME = 'st_demo_access';
-export const DEMO_ACCESS_DURATION_HOURS = 168; // 7 × 24 hours
+export const DEMO_ACCESS_DURATION_HOURS = 168; // 7 × 24 hours (Request Demo approval path)
 export const DEMO_SESSION_TTL_MS = DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+export const QUICK_DEMO_ACCESS_DURATION_HOURS = 6; // 6 hours (360 minutes) for Admin Quick Demo Codes
+export const QUICK_DEMO_SESSION_TTL_MS = QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+export const ALL_DEMO_CATEGORIES_SLUG = '*';
 // Unactivated codes do NOT expire merely from waiting to be redeemed unless Admin explicitly sets a deadline (> 0).
 export const DEMO_CODE_EXPIRATION_HOURS_DEFAULT = 0;
 export const DEMO_CODE_EXPIRATION_MS_DEFAULT = 0;
 export const DEMO_EXPIRING_SOON_WINDOW_MS = 24 * 60 * 60 * 1000; // 24 hours
-// Cookie max-age covers up to 30 days so admin extensions beyond 7 days remain seamlessly recognized
-// while authoritative expiration is ALWAYS checked against the persistent grant's expiresAt on the server.
+// Cookie max-age persists across browser close/reopen without resetting the server timer,
+// and lets the server distinguish an expired signed session (prompting Request Demo) from a brand-new visitor.
+// Authoritative expiration is ALWAYS strictly enforced on the backend via signed token exp + DB expiresAt.
 const COOKIE_MAX_AGE_SEC = 30 * 24 * 60 * 60;
 
 // Unambiguous Crockford-style 32-character alphabet (excludes 0/O/1/I/L for error-free mobile typing)
@@ -232,18 +237,36 @@ export function issueDemoAccessSession(params: {
   expiresAtMs?: number;
   sessionId?: string;
   accessPath?: 'GENERATED' | 'REQUEST_APPROVED';
+  allCategories?: boolean;
+  nowMs?: number;
 }): { token: string; session: DemoAccessSessionPayload } {
-  const now = Date.now();
+  const now = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
+  const isAllCategories =
+    Boolean(params.allCategories) || params.demoSlug === ALL_DEMO_CATEGORIES_SLUG;
+  const effectiveSlug = isAllCategories ? ALL_DEMO_CATEGORIES_SLUG : params.demoSlug;
+
+  // For Admin Quick Demo sessions (6 hours, cross-category), strictly cap signed token exp to the exact
+  // activation expiration timestamp (now + 6h) so the signed token itself expires on the backend at 6h.
+  // For Request Demo (7-day) sessions that admins may extend later, allow up to 30d envelope while DB expiresAt governs.
   const tokenExp =
-    typeof params.expiresAtMs === 'number' && params.expiresAtMs > now
-      ? Math.max(params.expiresAtMs, now + 30 * 24 * 60 * 60 * 1000)
-      : now + 30 * 24 * 60 * 60 * 1000;
+    isAllCategories || params.accessPath === 'GENERATED'
+      ? typeof params.expiresAtMs === 'number' && params.expiresAtMs > now
+        ? params.expiresAtMs
+        : now + QUICK_DEMO_SESSION_TTL_MS
+      : typeof params.expiresAtMs === 'number' && params.expiresAtMs > now
+        ? Math.max(params.expiresAtMs, now + 30 * 24 * 60 * 60 * 1000)
+        : now + 30 * 24 * 60 * 60 * 1000;
 
   // Preserve previously granted demo request refs ONLY for the exact same customer tenant (leadId)
-  const existing = params.existingToken ? verifyDemoAccessToken(params.existingToken) : null;
+  const existing = params.existingToken ? verifyDemoAccessToken(params.existingToken, now) : null;
   const grantMap = new Map<
     string,
-    { requestId: string; sessionId?: string; accessPath?: 'GENERATED' | 'REQUEST_APPROVED' }
+    {
+      requestId: string;
+      sessionId?: string;
+      accessPath?: 'GENERATED' | 'REQUEST_APPROVED';
+      allCategories?: boolean;
+    }
   >();
   if (existing && existing.leadId === params.leadId && Array.isArray(existing.grants)) {
     for (const g of existing.grants) {
@@ -252,15 +275,17 @@ export function issueDemoAccessSession(params: {
           requestId: g.requestId,
           sessionId: g.sessionId,
           accessPath: g.accessPath,
+          allCategories: g.allCategories,
         });
       }
     }
   }
   const activeSid = params.sessionId || crypto.randomBytes(16).toString('hex');
-  grantMap.set(params.demoSlug, {
+  grantMap.set(effectiveSlug, {
     requestId: params.registrationId,
     sessionId: activeSid,
     accessPath: params.accessPath,
+    allCategories: isAllCategories || undefined,
   });
 
   const grants: DemoSessionGrantRef[] = Array.from(grantMap.entries()).map(
@@ -269,6 +294,7 @@ export function issueDemoAccessSession(params: {
       requestId: ref.requestId,
       sessionId: ref.sessionId,
       accessPath: ref.accessPath,
+      allCategories: ref.allCategories,
     })
   );
   const allowedSlugs = Array.from(grantMap.keys());
@@ -288,19 +314,31 @@ export function issueDemoAccessSession(params: {
   return { token: `${encoded}.${sig}`, session: payload };
 }
 
-export function verifyDemoAccessToken(
-  token: string | null | undefined
-): DemoAccessSessionPayload | null {
-  if (!token || typeof token !== 'string') return null;
+export function verifyDemoAccessTokenWithStatus(
+  token: string | null | undefined,
+  nowMs = Date.now()
+): {
+  status: 'valid' | 'expired' | 'invalid';
+  payload: DemoAccessSessionPayload | null;
+} {
+  if (!token || typeof token !== 'string') {
+    return { status: 'invalid', payload: null };
+  }
   const trimmed = token.trim();
   const parts = trimmed.split('.');
-  if (parts.length !== 2) return null;
+  if (parts.length !== 2) {
+    return { status: 'invalid', payload: null };
+  }
 
   const [encoded, sig] = parts;
-  if (!encoded || !sig) return null;
+  if (!encoded || !sig) {
+    return { status: 'invalid', payload: null };
+  }
 
   const expectedSig = signPayload(encoded);
-  if (!safeEqual(sig, expectedSig)) return null;
+  if (!safeEqual(sig, expectedSig)) {
+    return { status: 'invalid', payload: null };
+  }
 
   try {
     const parsed = JSON.parse(
@@ -314,24 +352,33 @@ export function verifyDemoAccessToken(
       !Array.isArray(parsed.allowedSlugs) ||
       typeof parsed.exp !== 'number'
     ) {
-      return null;
-    }
-
-    if (Date.now() > parsed.exp) {
-      return null;
+      return { status: 'invalid', payload: null };
     }
 
     if (!Array.isArray(parsed.grants)) {
       parsed.grants = parsed.allowedSlugs.map((demoSlug) => ({
         demoSlug,
         requestId: parsed.registrationId,
+        allCategories: demoSlug === ALL_DEMO_CATEGORIES_SLUG || undefined,
       }));
     }
 
-    return parsed;
+    if (nowMs >= parsed.exp) {
+      return { status: 'expired', payload: parsed };
+    }
+
+    return { status: 'valid', payload: parsed };
   } catch {
-    return null;
+    return { status: 'invalid', payload: null };
   }
+}
+
+export function verifyDemoAccessToken(
+  token: string | null | undefined,
+  nowMs = Date.now()
+): DemoAccessSessionPayload | null {
+  const result = verifyDemoAccessTokenWithStatus(token, nowMs);
+  return result.status === 'valid' ? result.payload : null;
 }
 
 export function hasDemoSlugAccess(
@@ -339,6 +386,10 @@ export function hasDemoSlugAccess(
   canonicalSlug: string
 ): boolean {
   if (!session) return false;
+  if (session.allowedSlugs.includes(ALL_DEMO_CATEGORIES_SLUG)) return true;
+  if (session.grants.some((g) => g.allCategories || g.demoSlug === ALL_DEMO_CATEGORIES_SLUG)) {
+    return true;
+  }
   return session.allowedSlugs.includes(canonicalSlug);
 }
 
@@ -347,7 +398,12 @@ export function getGrantRefForSlug(
   canonicalSlug: string
 ): DemoSessionGrantRef | null {
   if (!session) return null;
-  return session.grants.find((g) => g.demoSlug === canonicalSlug) || null;
+  const exact = session.grants.find((g) => g.demoSlug === canonicalSlug);
+  if (exact) return exact;
+  return (
+    session.grants.find((g) => Boolean(g.allCategories) || g.demoSlug === ALL_DEMO_CATEGORIES_SLUG) ||
+    null
+  );
 }
 
 export function parseCookies(req: Request): Record<string, string> {

@@ -37,10 +37,6 @@ import {
   insertDemoAccessAuditLogInPostgres,
   fetchDemoAccessAuditLogsFromPostgres,
 } from './db.ts';
-import {
-  getDemoCategoryOptionByKey,
-  doesDemoCategoryMatchSlug,
-} from '../lib/demoCategoryMap.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
@@ -114,6 +110,8 @@ import { DEMO_LIST } from '../data/demoWebsites.ts';
 import {
   DEMO_ACCESS_DURATION_HOURS,
   DEMO_SESSION_TTL_MS,
+  QUICK_DEMO_ACCESS_DURATION_HOURS,
+  ALL_DEMO_CATEGORIES_SLUG,
   DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
   DEMO_EXPIRING_SOON_WINDOW_MS,
   formatJakartaDateTime,
@@ -4906,7 +4904,9 @@ export class AdminStore {
         expiresAt,
       };
     }
-    if (remainingMs <= DEMO_EXPIRING_SOON_WINDOW_MS) {
+    const expiringSoonWindowMs =
+      durationHours <= 12 ? 60 * 60 * 1000 : DEMO_EXPIRING_SOON_WINDOW_MS;
+    if (remainingMs <= expiringSoonWindowMs) {
       return {
         approvalStatus,
         codeStatus: 'Redeemed',
@@ -5266,8 +5266,25 @@ export class AdminStore {
       };
     }
 
+    const activeSid = expectedSessionId || reg.activeSessionId;
+    const sess = activeSid
+      ? (this.data.demoAccessSessions || []).find((s) => s.id === activeSid)
+      : undefined;
+
+    // Authoritative cross-category check: ONLY honored when backed by a persisted wildcard DB session
+    // (demoSlug === '*') that matches reg.activeSessionId (never trusted from client input).
+    const isAllCategorySession = Boolean(
+      sess &&
+        sess.demoSlug === ALL_DEMO_CATEGORIES_SLUG &&
+        reg.activeSessionId &&
+        sess.id === reg.activeSessionId
+    );
+
     // Strict tenant & demo slug isolation
-    if (reg.demoSlug !== canonicalSlug || (expectedLeadId && reg.leadId !== expectedLeadId)) {
+    if (
+      (expectedLeadId && reg.leadId !== expectedLeadId) ||
+      (!isAllCategorySession && reg.demoSlug !== canonicalSlug)
+    ) {
       return {
         allowed: false,
         tenantMismatch: true,
@@ -5281,10 +5298,6 @@ export class AdminStore {
     }
 
     const evalRes = this.evaluateDemoGrantStatus(reg, nowMs);
-    const activeSid = expectedSessionId || reg.activeSessionId;
-    const sess = activeSid
-      ? (this.data.demoAccessSessions || []).find((s) => s.id === activeSid)
-      : undefined;
 
     const isRedeemedActiveGrant =
       evalRes.approvalStatus === 'Approved' &&
@@ -5295,6 +5308,7 @@ export class AdminStore {
         evalRes.accessStatus === 'Extended');
 
     let sessionValid = true;
+    let sessionExpired = false;
     if (
       (expectedSessionId && isDemoSessionRevoked(expectedSessionId)) ||
       (reg.activeSessionId && isDemoSessionRevoked(reg.activeSessionId))
@@ -5308,17 +5322,19 @@ export class AdminStore {
       }
       if (sess) {
         const sessExpMs = Date.parse(sess.expiresAt);
-        if (
+        if (Number.isFinite(sessExpMs) && nowMs >= sessExpMs) {
+          sessionExpired = true;
+          sessionValid = false;
+        } else if (
           sess.status !== 'Active' ||
           Boolean(sess.revokedAt) ||
-          sess.demoSlug !== canonicalSlug ||
-          (expectedLeadId && sess.leadId !== expectedLeadId) ||
-          (Number.isFinite(sessExpMs) && nowMs >= sessExpMs)
+          (sess.demoSlug !== ALL_DEMO_CATEGORIES_SLUG && sess.demoSlug !== canonicalSlug) ||
+          (expectedLeadId && sess.leadId !== expectedLeadId)
         ) {
           sessionValid = false;
         }
       }
-      // Defense-in-depth: if linked to a Sales-generated DEMOSDI### code that was revoked, deny immediately
+      // Defense-in-depth: if linked to an Admin-generated DEMOSDI### code that was revoked, deny immediately
       const linkedOwnerCode = (this.data.ownerDemoCodes || []).find(
         (c) =>
           (c.usedRequestId && c.usedRequestId === reg.id) ||
@@ -5331,17 +5347,25 @@ export class AdminStore {
       sessionValid = false;
     }
 
-    const effectiveAccessStatus: DemoAccessStatus =
-      isRedeemedActiveGrant && !sessionValid ? 'Revoked' : evalRes.accessStatus;
+    const effectiveAccessStatus: DemoAccessStatus = sessionExpired
+      ? 'Expired'
+      : isRedeemedActiveGrant && !sessionValid
+        ? 'Revoked'
+        : evalRes.accessStatus;
 
-    const allowed = isRedeemedActiveGrant && sessionValid;
+    const allowed = isRedeemedActiveGrant && sessionValid && !sessionExpired;
+    const sessRemainingMs =
+      sess && Number.isFinite(Date.parse(sess.expiresAt))
+        ? Math.max(0, Date.parse(sess.expiresAt) - nowMs)
+        : evalRes.remainingMs;
+    const effectiveRemainingMs = allowed ? Math.min(evalRes.remainingMs, sessRemainingMs) : 0;
 
     return {
       allowed,
       approvalStatus: evalRes.approvalStatus,
       codeStatus: evalRes.codeStatus,
       accessStatus: effectiveAccessStatus,
-      remainingMs: allowed ? evalRes.remainingMs : 0,
+      remainingMs: effectiveRemainingMs,
       codeRemainingMs: evalRes.codeRemainingMs,
       registration: reg,
       session: sess,
@@ -6365,11 +6389,11 @@ export class AdminStore {
   public async generateOwnerDemoCode(params: {
     ownerEmail: string;
     ownerName: string;
-    customerName: string;
-    customerEmail: string;
-    customerWhatsapp: string;
-    customerBusiness: string;
-    demoCategory: string;
+    customerName?: string;
+    customerEmail?: string;
+    customerWhatsapp?: string;
+    customerBusiness?: string;
+    demoCategory?: string;
     expiresInDays?: number;
     nowMs?: number;
   }): Promise<{
@@ -6386,55 +6410,34 @@ export class AdminStore {
     const nowIso = new Date(nowMs).toISOString();
 
     const safeOwnerEmail = (params.ownerEmail || '').trim() || 'owner@smarttech.id';
-    const safeOwnerName = (params.ownerName || '').trim() || 'Sales SmartTech';
+    const safeOwnerName = (params.ownerName || '').trim() || 'Admin SmartTech';
 
+    // Optional prospect metadata (never blocks instant quick code generation during sales meetings)
     const cleanName = String(params.customerName || '').trim();
     const cleanEmail = String(params.customerEmail || '').trim().toLowerCase();
     const cleanWhatsapp = String(params.customerWhatsapp || '').trim();
     const cleanBusiness = String(params.customerBusiness || '').trim();
     const cleanWaDigits = cleanWhatsapp.replace(/\D/g, '');
-    const categoryOption = getDemoCategoryOptionByKey(params.demoCategory);
 
-    if (cleanName.length < 2) {
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return {
         success: false,
         statusCode: 400,
         errorCode: 'VALIDATION_ERROR',
-        error: 'Nama calon pelanggan wajib diisi minimal 2 karakter.',
+        error: 'Format email calon pelanggan tidak valid.',
       };
     }
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+    if (cleanWhatsapp && (cleanWaDigits.length < 8 || cleanWaDigits.length > 16)) {
       return {
         success: false,
         statusCode: 400,
         errorCode: 'VALIDATION_ERROR',
-        error: 'Email calon pelanggan wajib diisi dengan format yang valid.',
+        error: 'Nomor WhatsApp calon pelanggan harus terdiri dari 8–16 digit.',
       };
     }
-    if (cleanWaDigits.length < 8 || cleanWaDigits.length > 16) {
-      return {
-        success: false,
-        statusCode: 400,
-        errorCode: 'VALIDATION_ERROR',
-        error: 'Nomor WhatsApp calon pelanggan wajib diisi (8–16 digit).',
-      };
-    }
-    if (cleanBusiness.length < 2) {
-      return {
-        success: false,
-        statusCode: 400,
-        errorCode: 'VALIDATION_ERROR',
-        error: 'Nama bisnis atau perusahaan calon pelanggan wajib diisi.',
-      };
-    }
-    if (!categoryOption) {
-      return {
-        success: false,
-        statusCode: 400,
-        errorCode: 'VALIDATION_ERROR',
-        error: 'Kategori demo wajib dipilih dari daftar kategori resmi SmartTech.',
-      };
-    }
+
+    // Quick access codes are NEVER bound to a single demo category — one valid code unlocks ALL demo categories for 6 hours.
+    const allCategoriesLabel = 'Semua Kategori Demo (6 Jam)';
 
     const rawDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays)
@@ -6459,7 +6462,7 @@ export class AdminStore {
         dbLookupFound: false,
         storageMode: dbIdentity.storageMode,
         environment: dbIdentity.environment,
-        targetDemoSlug: categoryOption.key,
+        targetDemoSlug: ALL_DEMO_CATEGORIES_SLUG,
         httpStatus: 503,
         failureReason: 'DB_NOT_CONFIGURED',
         storage: dbIdentity,
@@ -6513,90 +6516,93 @@ export class AdminStore {
     }
 
     const maxAttempts = Math.min(25, availableDigits.length);
+    const hasOptionalProspect = Boolean(cleanName || cleanEmail || cleanWhatsapp || cleanBusiness);
+
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
       const pickIdx = crypto.randomInt(0, availableDigits.length);
       const digits = availableDigits.splice(pickIdx, 1)[0];
       const code = `DEMOSDI${digits}`;
 
-      // Record or update CRM Lead immediately (with status "Not Granted" — NEVER opens demo!)
-      const canonicalWa = this.normalizeWhatsAppCanonical(cleanWhatsapp);
-      let lead = this.data.leads.find((l) => {
-        const lEmail = (l.email || '').trim().toLowerCase();
-        const lWa = this.normalizeWhatsAppCanonical(l.whatsapp || l.phone || '');
-        return (
-          (cleanEmail && lEmail && lEmail === cleanEmail) ||
-          (canonicalWa && lWa && lWa === canonicalWa)
-        );
-      });
-
-      const leadActivity: LeadActivity = {
-        id: this.generateLeadActivityId(),
-        leadId: lead ? lead.id : '',
-        activityType: 'demo',
-        channel: 'Sales Demo Code Generator',
-        date: nowIso,
-        user: safeOwnerName,
-        action: `Kode Demo Sales Diterbitkan (${code})`,
-        note: `Sales ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} untuk kategori "${categoryOption.labelId}". Berlaku hingga ${formatJakartaDateTime(expiresAtIso)}. Status akses: Menunggu pelanggan memasukkan kode secara manual di Private Demo Access.`,
-      };
-
-      if (lead) {
-        leadActivity.leadId = lead.id;
-        if (!lead.company) lead.company = cleanBusiness;
-        if (!lead.industry) lead.industry = categoryOption.labelId;
-        lead.serviceInterest = categoryOption.labelId;
-        if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
-          lead.assignedMarketing = safeOwnerName;
-        }
-        if (!lead.accessStatus) {
-          lead.accessStatus = 'Not Granted';
-        }
-        lead.updatedAt = nowIso;
-        if (!Array.isArray(lead.notes)) lead.notes = [];
-        lead.notes.unshift({
-          id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
-          date: nowIso,
-          author: safeOwnerName,
-          type: 'Catatan',
-          content: `Kode demo ${code} diterbitkan oleh Sales ${safeOwnerName} (${safeOwnerEmail}) untuk kategori ${categoryOption.labelId}.`,
+      // Optional CRM Lead creation/update ONLY if Admin entered prospect info (never required for instant meeting code)
+      let lead: Lead | undefined;
+      if (hasOptionalProspect) {
+        const canonicalWa = cleanWhatsapp ? this.normalizeWhatsAppCanonical(cleanWhatsapp) : '';
+        lead = this.data.leads.find((l) => {
+          const lEmail = (l.email || '').trim().toLowerCase();
+          const lWa = this.normalizeWhatsAppCanonical(l.whatsapp || l.phone || '');
+          return (
+            (cleanEmail && lEmail && lEmail === cleanEmail) ||
+            (canonicalWa && lWa && lWa === canonicalWa)
+          );
         });
-        if (!Array.isArray(lead.activities)) lead.activities = [];
-        lead.activities.unshift(leadActivity);
-      } else {
-        const leadId = `LD-2026-${String(this.data.leads.length + 1).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-        leadActivity.leadId = leadId;
-        lead = {
-          id: leadId,
-          name: cleanName,
-          email: cleanEmail,
-          phone: cleanWhatsapp,
-          whatsapp: cleanWhatsapp,
-          company: cleanBusiness,
-          industry: categoryOption.labelId,
-          serviceInterest: categoryOption.labelId,
-          source: 'Sales Direct Demo',
-          interestSource: 'Sales Demo Code Generator',
-          formType: 'demo_request',
-          status: 'New Demo Request',
-          assignedMarketing: safeOwnerName,
-          accessStatus: 'Not Granted',
-          consentGiven: true,
-          registrationDate: nowIso.slice(0, 10),
-          registrationTime: nowIso.slice(11, 19),
-          notes: [
-            {
-              id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
-              date: nowIso,
-              author: safeOwnerName,
-              type: 'Catatan',
-              content: `Kode demo ${code} diterbitkan oleh Sales ${safeOwnerName} (${safeOwnerEmail}) untuk kategori ${categoryOption.labelId}.`,
-            },
-          ],
-          activities: [leadActivity],
-          createdAt: nowIso,
-          updatedAt: nowIso,
+
+        const leadActivity: LeadActivity = {
+          id: this.generateLeadActivityId(),
+          leadId: lead ? lead.id : '',
+          activityType: 'demo',
+          channel: 'Admin Quick Demo Code',
+          date: nowIso,
+          user: safeOwnerName,
+          action: `Kode Demo Cepat Diterbitkan (${code})`,
+          note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${allCategoriesLabel}). Berlaku untuk 1× aktivasi hingga ${formatJakartaDateTime(expiresAtIso)}. Setelah diaktifkan, akses semua kategori demo berlaku 6 jam.`,
         };
-        this.data.leads.unshift(lead);
+
+        if (lead) {
+          leadActivity.leadId = lead.id;
+          if (cleanBusiness && !lead.company) lead.company = cleanBusiness;
+          if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
+            lead.assignedMarketing = safeOwnerName;
+          }
+          if (!lead.accessStatus) {
+            lead.accessStatus = 'Not Granted';
+          }
+          lead.updatedAt = nowIso;
+          if (!Array.isArray(lead.notes)) lead.notes = [];
+          lead.notes.unshift({
+            id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+            date: nowIso,
+            author: safeOwnerName,
+            type: 'Catatan',
+            content: `Kode demo cepat ${code} (${allCategoriesLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
+          });
+          if (!Array.isArray(lead.activities)) lead.activities = [];
+          lead.activities.unshift(leadActivity);
+        } else {
+          const leadId = `LD-2026-${String(this.data.leads.length + 1).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+          leadActivity.leadId = leadId;
+          lead = {
+            id: leadId,
+            name: cleanName || cleanBusiness || `Prospek ${code}`,
+            email: cleanEmail || `prospect-${code.toLowerCase()}@demo.smarttechindo.com`,
+            phone: cleanWhatsapp || '-',
+            whatsapp: cleanWhatsapp || '-',
+            company: cleanBusiness || cleanName || `Prospek Meeting (${code})`,
+            industry: allCategoriesLabel,
+            serviceInterest: allCategoriesLabel,
+            source: 'Sales Direct Demo',
+            interestSource: 'Admin Quick Demo Code',
+            formType: 'demo_request',
+            status: 'New Demo Request',
+            assignedMarketing: safeOwnerName,
+            accessStatus: 'Not Granted',
+            consentGiven: true,
+            registrationDate: nowIso.slice(0, 10),
+            registrationTime: nowIso.slice(11, 19),
+            notes: [
+              {
+                id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+                date: nowIso,
+                author: safeOwnerName,
+                type: 'Catatan',
+                content: `Kode demo cepat ${code} (${allCategoriesLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
+              },
+            ],
+            activities: [leadActivity],
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          this.data.leads.unshift(lead);
+        }
       }
 
       const record: OwnerDemoCodeRecord = {
@@ -6607,13 +6613,13 @@ export class AdminStore {
         createdByName: safeOwnerName,
         createdAt: nowIso,
         expiresAt: expiresAtIso,
-        demoCategory: categoryOption.key,
-        demoCategoryLabel: categoryOption.labelId,
-        customerName: cleanName,
-        customerEmail: cleanEmail,
-        customerWhatsapp: cleanWhatsapp,
-        customerBusiness: cleanBusiness,
-        leadId: lead.id,
+        demoCategory: undefined,
+        demoCategoryLabel: allCategoriesLabel,
+        customerName: cleanName || undefined,
+        customerEmail: cleanEmail || undefined,
+        customerWhatsapp: cleanWhatsapp || undefined,
+        customerBusiness: cleanBusiness || undefined,
+        leadId: lead?.id,
         demoAccessStatus: 'Not Granted',
       };
 
@@ -6643,6 +6649,8 @@ export class AdminStore {
         persistedRecord = {
           ...record,
           ...pgRes.record,
+          demoCategory: undefined,
+          demoCategoryLabel: pgRes.record.demoCategoryLabel || allCategoriesLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
         };
         this.data.ownerDemoCodes = [
@@ -6651,51 +6659,53 @@ export class AdminStore {
             (item) => item.id !== persistedRecord.id && String(item.code || '').trim().toUpperCase() !== persistedRecord.code
           ),
         ];
+        const prospectSummary = cleanName || cleanBusiness ? ` untuk ${cleanName || cleanBusiness}` : '';
         const logEntry: ActivityLog = {
           id: `LOG-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
           timestamp: nowIso,
           user: safeOwnerName,
           module: 'Demo',
-          action: 'Generate Kode Demo Sales',
-          details: `Sales ${safeOwnerName} menerbitkan kode ${code} (${categoryOption.labelId}) untuk ${cleanName} (${cleanBusiness}).`,
+          action: 'Generate Kode Demo Cepat',
+          details: `Admin ${safeOwnerName} menerbitkan kode ${code} (${allCategoriesLabel})${prospectSummary}.`,
         };
         this.data.activityLogs.unshift(logEntry);
         if (this.data.activityLogs.length > 200) {
           this.data.activityLogs = this.data.activityLogs.slice(0, 200);
         }
 
-        // Structured audit log (NEVER logs PIN, secret, or auth token)
+        // Structured audit log (NEVER logs secrets, passwords, or auth tokens)
         const auditRecord = this.recordDemoAccessAuditLog(
           {
             codeRef: persistedRecord.code,
             accessPath: 'GENERATED',
-            customerName: cleanName,
-            customerEmail: cleanEmail,
-            leadId: lead.id,
-            demoSlug: categoryOption.key,
+            customerName: cleanName || undefined,
+            customerEmail: cleanEmail || undefined,
+            leadId: lead?.id,
+            demoSlug: ALL_DEMO_CATEGORIES_SLUG,
             verificationStatus: 'ISSUED',
-            reason: 'sales_code_generated',
+            reason: 'admin_quick_code_generated',
             accessedAt: nowIso,
           },
           { deferDbWrite: true }
         );
 
-        // Cleanly await bounded secondary writes BEFORE returning HTTP 201 so Vercel Serverless
-        // never freezes open pool.connect() transactions mid-flight (prevents zombie timeouts!).
-        // Primary `owner_demo_codes` row is already durably committed & verified above.
+        const secondaryWrites: Array<Promise<unknown>> = [
+          pool
+            .query(
+              `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
+               VALUES ($1, $2, $3, $4, $5, $6)
+               ON CONFLICT (id) DO NOTHING`,
+              [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
+            )
+            .catch(() => undefined),
+          insertDemoAccessAuditLogInPostgres(auditRecord).catch(() => undefined),
+        ];
+        if (lead) {
+          secondaryWrites.push(upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined));
+        }
+
         await this.withPgTimeout(
-          Promise.allSettled([
-            pool
-              .query(
-                `INSERT INTO activity_logs (id, timestamp, "user", module, action, details)
-                 VALUES ($1, $2, $3, $4, $5, $6)
-                 ON CONFLICT (id) DO NOTHING`,
-                [logEntry.id, logEntry.timestamp, logEntry.user, logEntry.module, logEntry.action, logEntry.details]
-              )
-              .catch(() => undefined),
-            upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined),
-            insertDemoAccessAuditLogInPostgres(auditRecord).catch(() => undefined),
-          ]),
+          Promise.allSettled(secondaryWrites),
           2500,
           'generate_owner_demo_secondary_writes'
         );
@@ -6709,22 +6719,23 @@ export class AdminStore {
         }
       } else {
         this.data.ownerDemoCodes!.unshift(persistedRecord);
+        const prospectSummary = cleanName || cleanBusiness ? ` untuk ${cleanName || cleanBusiness}` : '';
         this.logActivity(
           safeOwnerName,
           'Demo',
-          'Generate Kode Demo Sales',
-          `Sales ${safeOwnerName} menerbitkan kode ${code} (${categoryOption.labelId}) untuk ${cleanName} (${cleanBusiness}).`,
+          'Generate Kode Demo Cepat',
+          `Admin ${safeOwnerName} menerbitkan kode ${code} (${allCategoriesLabel})${prospectSummary}.`,
           { skipNormalizedSync: true }
         );
         this.recordDemoAccessAuditLog({
           codeRef: persistedRecord.code,
           accessPath: 'GENERATED',
-          customerName: cleanName,
-          customerEmail: cleanEmail,
-          leadId: lead.id,
-          demoSlug: categoryOption.key,
+          customerName: cleanName || undefined,
+          customerEmail: cleanEmail || undefined,
+          leadId: lead?.id,
+          demoSlug: ALL_DEMO_CATEGORIES_SLUG,
           verificationStatus: 'ISSUED',
-          reason: 'sales_code_generated',
+          reason: 'admin_quick_code_generated',
           accessedAt: nowIso,
         });
         this.saveData(undefined, { skipNormalizedSync: true });
@@ -7167,39 +7178,10 @@ export class AdminStore {
         };
       }
 
-      // Check target demo category match BEFORE consuming the code (leaves code ACTIVE if customer opens wrong demo!)
-      if (
-        existingRecord.demoCategory &&
-        !doesDemoCategoryMatchSlug(
-          existingRecord.demoCategory,
-          targetDemo?.slug || params.canonicalSlug,
-          targetDemo?.category
-        )
-      ) {
-        await persistAuditSafely({
-          codeRef: canonicalCode,
-          accessPath: 'GENERATED',
-          customerName: existingRecord.customerName || params.customerInfo?.fullName,
-          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
-          leadId: existingRecord.leadId,
-          demoId: targetDemo?.id || params.demoId,
-          demoSlug: params.canonicalSlug,
-          verificationStatus: 'DENIED',
-          reason: 'wrong_demo',
-          accessedAt: nowIso,
-        });
-        return {
-          success: false,
-          errorCode: 'wrong_demo',
-          reason: 'wrong_demo',
-          failureReason: 'CATEGORY_MISMATCH',
-          dbLookupFound: true,
-          statusCode: 403,
-          error: `Kode tidak sesuai dengan kategori demo. Kode ini diterbitkan khusus untuk kategori ${existingRecord.demoCategoryLabel || existingRecord.demoCategory}.`,
-        };
-      }
+      // Quick access codes (DEMOSDI###) are NOT bound to a specific demo category.
+      // Any valid ACTIVE quick code can be redeemed on any active demo and grants 6-hour access to ALL demo categories.
 
-      // 2. Resolve customer identity: existing Request Demo -> embedded Sales code customer -> inline customerInfo
+      // 2. Resolve customer identity: existing Request Demo -> embedded customer -> inline customerInfo -> clean quick meeting guest
       let reg = params.registrationId
         ? this.getDemoRegistrationById(params.registrationId)
         : undefined;
@@ -7212,39 +7194,29 @@ export class AdminStore {
         }
       }
 
-      if (reg) {
-        const regDemoMatch =
-          reg.demoSlug === params.canonicalSlug ||
-          Boolean(
-            targetDemo &&
-              (reg.demoSlug === targetDemo.slug || reg.demoId.toUpperCase() === targetDemo.id.toUpperCase())
-          );
-        if (!regDemoMatch) {
-          reg = undefined;
-        } else if (reg.revokedAt) {
-          await persistAuditSafely({
-            codeRef: canonicalCode,
-            accessPath: 'GENERATED',
-            customerName: reg.fullName,
-            customerEmail: reg.email,
-            leadId: reg.leadId,
-            requestId: reg.id,
-            demoId: reg.demoId,
-            demoSlug: params.canonicalSlug,
-            verificationStatus: 'REVOKED',
-            reason: 'revoked',
-            accessedAt: nowIso,
-          });
-          return {
-            success: false,
-            errorCode: 'revoked',
-            reason: 'revoked',
-            failureReason: 'REVOKED',
-            dbLookupFound: true,
-            statusCode: 403,
-            error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan oleh administrator.',
-          };
-        }
+      if (reg && reg.revokedAt) {
+        await persistAuditSafely({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: reg.fullName,
+          customerEmail: reg.email,
+          leadId: reg.leadId,
+          requestId: reg.id,
+          demoId: reg.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'REVOKED',
+          reason: 'revoked',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'revoked',
+          reason: 'revoked',
+          failureReason: 'REVOKED',
+          dbLookupFound: true,
+          statusCode: 403,
+          error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan oleh administrator.',
+        };
       }
 
       const hasEmbeddedCustomer = Boolean(
@@ -7258,49 +7230,35 @@ export class AdminStore {
           params.customerInfo.businessName?.trim().length >= 2
       );
 
-      if (!reg && !hasEmbeddedCustomer && !hasInlineIdentity) {
-        await persistAuditSafely({
-          codeRef: canonicalCode,
-          accessPath: 'GENERATED',
-          demoId: targetDemo?.id || params.demoId,
-          demoSlug: params.canonicalSlug,
-          verificationStatus: 'DENIED',
-          reason: 'request_demo_required',
-          accessedAt: nowIso,
-        });
-        return {
-          success: false,
-          errorCode: 'request_demo_required',
-          reason: 'request_demo_required',
-          failureReason: 'REQUEST_DEMO_REQUIRED',
-          dbLookupFound: true,
-          statusCode: 400,
-          error: 'Anda wajib mengisi formulir Request Demo atau identitas lengkap terlebih dahulu sebelum menggunakan kode demo ini.',
-        };
-      }
-
       if (!reg && targetDemo) {
         const sourceIdentity = hasEmbeddedCustomer
           ? {
               fullName: existingRecord.customerName!.trim(),
               email: existingRecord.customerEmail!.trim(),
               whatsapp: (existingRecord.customerWhatsapp || '-').trim(),
-              businessName: (existingRecord.customerBusiness || existingRecord.customerName || 'Prospek Sales').trim(),
+              businessName: (existingRecord.customerBusiness || existingRecord.customerName || 'Prospek Meeting').trim(),
             }
-          : {
-              fullName: params.customerInfo!.fullName.trim(),
-              email: params.customerInfo!.email.trim(),
-              whatsapp: params.customerInfo!.whatsapp.trim(),
-              businessName: params.customerInfo!.businessName.trim(),
-            };
+          : hasInlineIdentity
+            ? {
+                fullName: params.customerInfo!.fullName.trim(),
+                email: params.customerInfo!.email.trim(),
+                whatsapp: params.customerInfo!.whatsapp.trim(),
+                businessName: params.customerInfo!.businessName.trim(),
+              }
+            : {
+                fullName: existingRecord.customerName?.trim() || `Tamu Meeting (${canonicalCode})`,
+                email: existingRecord.customerEmail?.trim() || `guest-${canonicalCode.toLowerCase()}@demo.smarttechindo.com`,
+                whatsapp: existingRecord.customerWhatsapp?.trim() || '-',
+                businessName: existingRecord.customerBusiness?.trim() || `Prospek Sales Meeting (${canonicalCode})`,
+              };
 
         const created = this.registerDemoAccess({
           fullName: sourceIdentity.fullName,
           email: sourceIdentity.email,
           whatsapp: sourceIdentity.whatsapp,
           businessName: sourceIdentity.businessName,
-          businessCategory: existingRecord.demoCategoryLabel || targetDemo.category || 'Website',
-          selectedService: existingRecord.demoCategoryLabel || targetDemo.category || 'Website',
+          businessCategory: 'Semua Kategori Demo (6 Jam)',
+          selectedService: 'Semua Kategori Demo (6 Jam)',
           demo: targetDemo,
           demoUrl: targetDemo.targetRoute || `/demo/${targetDemo.slug}`,
           visitorKey: `odc-${nowMs.toString(36)}`,
@@ -7310,7 +7268,9 @@ export class AdminStore {
       }
 
       const freshReg = this.getDemoRegistrationById(reg!.id) || reg!;
-      const durationHours = freshReg.demoDurationHours || DEMO_ACCESS_DURATION_HOURS;
+      // STRICT BUSINESS RULE: Quick demo codes grant exactly 6 hours (360 minutes) of cross-category access from activation.
+      const durationHours = QUICK_DEMO_ACCESS_DURATION_HOURS;
+      freshReg.demoDurationHours = durationHours;
       const demoExpiresAtIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
       const sessionId = `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
@@ -7395,14 +7355,14 @@ export class AdminStore {
       existingRecord.usedSessionId = sessionId;
       existingRecord.demoAccessStatus = 'Active';
 
-      // 5. Create active demo session and authorize access directly via Sales code
+      // 5. Create active cross-category ('*') 6-hour demo session persisted in PostgreSQL & memory
       const sessionRecord: DemoAccessSessionRecord = {
         id: sessionId,
         requestId: freshReg.id,
         leadId: freshReg.leadId,
         codeId: existingRecord.id,
         demoId: freshReg.demoId,
-        demoSlug: freshReg.demoSlug,
+        demoSlug: ALL_DEMO_CATEGORIES_SLUG,
         status: 'Active',
         startedAt: nowIso,
         expiresAt: demoExpiresAtIso,
@@ -7413,7 +7373,7 @@ export class AdminStore {
 
       freshReg.approvalStatus = 'Approved';
       freshReg.approvedAt = freshReg.approvedAt || nowIso;
-      freshReg.approvedBy = `Sales Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`;
+      freshReg.approvedBy = `Admin Quick Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`;
       freshReg.codeStatus = 'Redeemed';
       freshReg.activeCodeId = existingRecord.id;
       freshReg.codeIssuedAt = existingRecord.createdAt;

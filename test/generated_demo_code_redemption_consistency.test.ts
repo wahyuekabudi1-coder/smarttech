@@ -25,9 +25,9 @@ import path from 'node:path';
  */
 
 process.env.NODE_ENV = 'test';
-const TEST_PIN = 'SuperSecretPinForTest2026!';
+const TEST_ADMIN_PASSWORD = 'SuperSecretAdminPassForTest2026!';
 const TEST_SESSION_SECRET = 'SuperSecretSessionKeyThatMustNeverAppearInAnyLog2026!';
-process.env.DEMO_GENERATOR_PIN = TEST_PIN;
+process.env.ADMIN_PASSWORD = TEST_ADMIN_PASSWORD;
 process.env.SESSION_SECRET = TEST_SESSION_SECRET;
 process.env.ADMIN_EMAIL = 'admin@smarttech.id';
 
@@ -186,31 +186,45 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: 0, rows: [] };
     }
 
-    // 5. demo_generator_sessions check & CRUD
-    if (normalizedSql.includes("to_regclass('public.demo_generator_sessions')")) {
-      return { rowCount: 1, rows: [{ sess_tbl: 'demo_generator_sessions' }] };
+    // 5. admin_sessions check & CRUD
+    if (normalizedSql.includes("to_regclass('public.admin_sessions')")) {
+      return { rowCount: 1, rows: [{ tbl: 'admin_sessions' }] };
     }
-    if (normalizedSql.startsWith('INSERT INTO demo_generator_sessions')) {
+    if (normalizedSql.startsWith('INSERT INTO admin_sessions')) {
       const row = {
         id: params[0],
-        admin_email: params[1],
-        admin_name: params[2],
-        admin_role: params[3],
-        token_hash: params[4],
-        auth_method: params[5],
-        ip_address: params[6],
-        user_agent: params[7],
-        expires_at: params[8],
+        user_id: params[1],
+        admin_email: params[2],
+        admin_name: params[3],
+        role: params[4],
+        permissions: typeof params[5] === 'string' ? JSON.parse(params[5]) : params[5],
+        token_hash: params[6],
+        credential_version: params[7],
+        ip_address: params[8],
+        user_agent: params[9],
+        created_at: params[10],
+        expires_at: params[11],
+        last_activity_at: params[12],
         revoked_at: null,
-        created_at: params[9],
-        last_used_at: params[10],
+        revoke_reason: null,
       };
       demoGenSessions.set(String(row.token_hash), row);
       return { rowCount: 1, rows: [row] };
     }
-    if (normalizedSql.includes('FROM demo_generator_sessions WHERE token_hash = $1')) {
+    if (normalizedSql.includes('FROM admin_sessions WHERE token_hash = $1')) {
       const row = demoGenSessions.get(String(params[0]));
       return { rowCount: row ? 1 : 0, rows: row ? [row] : [] };
+    }
+    if (normalizedSql.startsWith('UPDATE admin_sessions SET last_activity_at')) {
+      return { rowCount: 1, rows: [] };
+    }
+    if (normalizedSql.startsWith('UPDATE admin_sessions SET revoked_at')) {
+      const row = demoGenSessions.get(String(params[1]));
+      if (row) {
+        row.revoked_at = new Date().toISOString();
+        row.revoke_reason = params[0] || 'logout';
+      }
+      return { rowCount: row ? 1 : 0, rows: [] };
     }
 
     // Simulate legacy PG 42703 missing column error once on SELECT/INSERT owner_demo_codes
@@ -429,7 +443,6 @@ async function runTests() {
     __setTestPoolOverride,
   } = await import('../src/server/db.ts');
   const { AdminStore, adminStore } = await import('../src/server/adminStore.ts');
-  const { resetDemoGeneratorPinTestState } = await import('../src/server/demoGeneratorPinAuth.ts');
   const { default: app } = await import('../server.ts');
 
   // --------------------------------------------------------------------------
@@ -456,7 +469,7 @@ async function runTests() {
     'isValidPostgresUrl must reject placeholder URLs'
   );
   const diag = getDatabaseIdentityDiagnostics();
-  assert.ok(!JSON.stringify(diag).includes(TEST_PIN), 'Diagnostics must never expose PIN');
+  assert.ok(!JSON.stringify(diag).includes(TEST_ADMIN_PASSWORD), 'Diagnostics must never expose Admin password');
   assert.ok(!JSON.stringify(diag).includes(TEST_SESSION_SECRET), 'Diagnostics must never expose SESSION_SECRET');
   console.log('  [PASS] 1. PostgreSQL URL validation & non-secret DB identity diagnostics');
 
@@ -502,34 +515,26 @@ async function runTests() {
     // ------------------------------------------------------------------------
     const pgSim = createSimulatedPostgresPool({ simulateMissingAuditTable: true });
     __setTestPoolOverride(pgSim.pool);
-    resetDemoGeneratorPinTestState();
 
     const verifyRes = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ email: 'admin@smarttech.id', pin: TEST_PIN }),
+      body: JSON.stringify({ email: 'admin@smarttech.id', password: TEST_ADMIN_PASSWORD }),
     });
     assert.equal(verifyRes.status, 200);
-    const genSessionCookie = extractCookieValue(getSetCookies(verifyRes), 'st_demo_gen_session');
-    assert.ok(genSessionCookie);
+    const adminSessionCookie = extractCookieValue(getSetCookies(verifyRes), 'st_admin_session');
+    assert.ok(adminSessionCookie);
 
     const readBackBefore = pgSim.getReadBackSelectCount();
     const genRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
       method: 'POST',
       headers: {
         ...originHeaders,
-        Cookie: `st_demo_gen_session=${genSessionCookie}`,
+        Cookie: `st_admin_session=${adminSessionCookie}`,
       },
-      body: JSON.stringify({
-        customerName: 'Budi Hospitality',
-        customerEmail: 'budi.hotel@example.com',
-        customerWhatsapp: '081234567890',
-        customerBusiness: 'Grand Resort Bali',
-        demoCategory: 'hotel-hospitality',
-        expiresInDays: 7,
-      }),
+      body: JSON.stringify({}),
     });
-    assert.equal(genRes.status, 201, 'Generate must return 201 Created');
+    assert.equal(genRes.status, 201, 'Generate must return 201 Created without PIN or category');
     const genJson: any = await genRes.json();
     const generatedCode: string = genJson.data?.code;
     assert.match(generatedCode, /^DEMOSDI\d{3}$/);
@@ -545,22 +550,7 @@ async function runTests() {
     );
     console.log(`  [PASS] 3a. Generated ${generatedCode} with verified PG read-back + auto-created demo_access_audit_logs`);
 
-    // Simulate DIFFERENT serverless instance B (completely empty RAM)
-    (adminStore as any).data.ownerDemoCodes = [];
-
-    // Wrong category (`toko-baju`) must fail with 403 CATEGORY_MISMATCH and leave code ACTIVE
-    const wrongCatRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
-      method: 'POST',
-      headers: originHeaders,
-      body: JSON.stringify({ slug: 'toko-baju', code: generatedCode }),
-    });
-    assert.equal(wrongCatRes.status, 403);
-    const wrongCatJson: any = await wrongCatRes.json();
-    assert.equal(wrongCatJson.reason, 'wrong_demo');
-    assert.equal(wrongCatJson.failureReason, 'CATEGORY_MISMATCH');
-    assert.equal(pgSim.ownerDemoCodes.get(generatedCode)?.status, 'ACTIVE');
-
-    // Wipe RAM again, then redeem on matching `hotel-resort` with WhatsApp invisible Unicode marks
+    // Simulate DIFFERENT serverless instance B (completely empty RAM) and redeem on `hotel-resort` with WhatsApp invisible Unicode marks
     (adminStore as any).data.ownerDemoCodes = [];
     const redeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
@@ -575,9 +565,19 @@ async function runTests() {
     assert.equal(redeemJson.success, true);
     assert.equal(redeemJson.granted, true);
     assert.equal(redeemJson.ownerCode, generatedCode);
+    assert.equal(redeemJson.grant?.allCategories, true);
+    assert.equal(redeemJson.grant?.durationHours, 6);
     assert.equal(pgSim.ownerDemoCodes.get(generatedCode)?.status, 'USED');
     const demoAccessCookie = extractCookieValue(getSetCookies(redeemRes), 'st_demo_access');
     assert.ok(demoAccessCookie);
+
+    // Same 6-hour session unlocks another category (`toko-baju`) without re-entering code
+    const crossCatRes = await fetch(`${baseUrl}/api/demo-access/verify?slug=toko-baju`, {
+      headers: { ...originHeaders, Cookie: `st_demo_access=${demoAccessCookie}` },
+    });
+    const crossCatJson: any = await crossCatRes.json();
+    assert.equal(crossCatRes.status, 200);
+    assert.equal(crossCatJson.granted, true);
 
     // Instance C (wiped RAM) tries to reuse the same code -> 409 ALREADY_USED
     (adminStore as any).data.ownerDemoCodes = [];
@@ -589,7 +589,7 @@ async function runTests() {
     assert.equal(reuseRes.status, 409);
     const reuseJson: any = await reuseRes.json();
     assert.equal(reuseJson.failureReason, 'ALREADY_USED');
-    console.log('  [PASS] 3b-3d. Cross-instance lookup, CATEGORY_MISMATCH, hotel-resort redeem & ALREADY_USED verified');
+    console.log('  [PASS] 3b-3d. Cross-instance lookup, 6-hour cross-category access & ALREADY_USED verified');
 
     // ------------------------------------------------------------------------
     // 4. Expired Code -> 410 EXPIRED & Revoked Code -> 403 REVOKED
@@ -639,7 +639,7 @@ async function runTests() {
       method: 'POST',
       headers: {
         ...originHeaders,
-        Cookie: `st_demo_gen_session=${genSessionCookie}`,
+        Cookie: `st_admin_session=${adminSessionCookie}`,
       },
       body: JSON.stringify({ reason: 'Regression revoke test' }),
     });
@@ -704,22 +704,16 @@ async function runTests() {
     const rbVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ email: 'admin@smarttech.id', pin: TEST_PIN }),
+      body: JSON.stringify({ email: 'admin@smarttech.id', password: TEST_ADMIN_PASSWORD }),
     });
-    const rbCookie = extractCookieValue(getSetCookies(rbVerify), 'st_demo_gen_session');
+    const rbCookie = extractCookieValue(getSetCookies(rbVerify), 'st_admin_session');
     const rbGenRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
       method: 'POST',
       headers: {
         ...originHeaders,
-        Cookie: `st_demo_gen_session=${rbCookie}`,
+        Cookie: `st_admin_session=${rbCookie}`,
       },
-      body: JSON.stringify({
-        customerName: 'ReadBack Test',
-        customerEmail: 'rb@example.com',
-        customerWhatsapp: '081234560000',
-        customerBusiness: 'RB Corp',
-        demoCategory: 'hotel-hospitality',
-      }),
+      body: JSON.stringify({}),
     });
     assert.equal(rbGenRes.status, 503, 'Unverified INSERT read-back must return 503, NEVER 201');
     const rbGenJson: any = await rbGenRes.json();
@@ -742,8 +736,8 @@ async function runTests() {
       created_by_name: 'Admin Smart Tech',
       created_at: new Date().toISOString(),
       expires_at: new Date(Date.now() + 86400000).toISOString(),
-      demo_category: 'health-wellness',
-      demo_category_label: 'Kesehatan & Klinik',
+      demo_category: null,
+      demo_category_label: 'Semua Kategori Demo (6 Jam)',
       customer_name: 'Existing Row',
       customer_email: 'exist@example.com',
       customer_whatsapp: '081200008888',
@@ -754,22 +748,16 @@ async function runTests() {
     const migVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
       method: 'POST',
       headers: originHeaders,
-      body: JSON.stringify({ email: 'admin@smarttech.id', pin: TEST_PIN }),
+      body: JSON.stringify({ email: 'admin@smarttech.id', password: TEST_ADMIN_PASSWORD }),
     });
-    const migCookie = extractCookieValue(getSetCookies(migVerify), 'st_demo_gen_session');
+    const migCookie = extractCookieValue(getSetCookies(migVerify), 'st_admin_session');
     const migGenRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
       method: 'POST',
       headers: {
         ...originHeaders,
-        Cookie: `st_demo_gen_session=${migCookie}`,
+        Cookie: `st_admin_session=${migCookie}`,
       },
-      body: JSON.stringify({
-        customerName: 'Siti Aminah',
-        customerEmail: 'siti@example.com',
-        customerWhatsapp: '081298765432',
-        customerBusiness: 'Klinik Sehat',
-        demoCategory: 'health-wellness',
-      }),
+      body: JSON.stringify({}),
     });
     assert.equal(migGenRes.status, 201, 'Self-healing 42703 retry must succeed on Generate');
     assert.ok(migSim.getAlterCount() > 0, 'Migration must run ALTER TABLE ADD COLUMN IF NOT EXISTS');
@@ -893,9 +881,9 @@ async function runTests() {
     }
     assert.ok(allLogsJoined.includes('OWNER_DEMO_CODE_GENERATE'));
     assert.ok(allLogsJoined.includes('OWNER_DEMO_CODE_REDEEM'));
-    assert.ok(!allLogsJoined.includes(TEST_PIN), 'Logs must NEVER expose DEMO_GENERATOR_PIN');
+    assert.ok(!allLogsJoined.includes(TEST_ADMIN_PASSWORD), 'Logs must NEVER expose Admin password');
     assert.ok(!allLogsJoined.includes(TEST_SESSION_SECRET), 'Logs must NEVER expose SESSION_SECRET');
-    assert.ok(!allLogsJoined.includes(genSessionCookie), 'Logs must NEVER expose generator session cookie');
+    assert.ok(!allLogsJoined.includes(adminSessionCookie), 'Logs must NEVER expose admin session cookie');
     assert.ok(!allLogsJoined.includes(demoAccessCookie), 'Logs must NEVER expose demo access cookie');
     console.log('  [PASS] 11. Structured diagnostic logs verified (all 13 required fields, zero secrets)');
   } finally {

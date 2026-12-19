@@ -36,6 +36,8 @@ interface DemoGrantMetadata {
   expiresAt?: string;
   remainingMs: number;
   accessStatus: DemoAccessStatus;
+  durationHours?: number;
+  allCategories?: boolean;
   totalAccessCount: number;
   lastAccessedAt?: string;
 }
@@ -65,6 +67,8 @@ interface ExpiredGrantInfo {
   demoSlug: string;
   grantedAt?: string;
   expiresAt?: string;
+  durationHours?: number;
+  allCategories?: boolean;
   fullName: string;
   businessName: string;
 }
@@ -635,8 +639,19 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         } else if (json.accessState === 'Expired') {
           setAccessMode(null);
           setGrantInfo(null);
-          setExpiredInfo(json.expiredInfo || null);
-          setStatus('expired');
+          setExpiredInfo(
+            json.expiredInfo || {
+              requestId: '',
+              demoName: resolved.name,
+              demoSlug: resolved.slug,
+              durationHours: 6,
+              allCategories: true,
+              fullName: '',
+              businessName: '',
+            }
+          );
+          setGateTab('register');
+          setStatus('gated');
         } else if (json.accessState === 'Revoked') {
           setAccessMode(null);
           setGrantInfo(null);
@@ -715,8 +730,21 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         );
         if (!res.ok && isJson && json) {
           clearAllCachedDemoGrants();
-          if (json.accessState === 'Expired') setStatus('expired');
-          else if (json.accessState === 'Revoked') setStatus('revoked');
+          if (json.accessState === 'Expired') {
+            setExpiredInfo({
+              requestId: grantInfo?.requestId || '',
+              demoName: demoInfo.name,
+              demoSlug: demoInfo.slug,
+              grantedAt: grantInfo?.grantedAt,
+              expiresAt: grantInfo?.expiresAt,
+              durationHours: grantInfo?.durationHours,
+              allCategories: grantInfo?.allCategories,
+              fullName: '',
+              businessName: '',
+            });
+            setGateTab('register');
+            setStatus('gated');
+          } else if (json.accessState === 'Revoked') setStatus('revoked');
           else if (json.accessState === 'Awaiting Redemption') setStatus('awaiting_redemption');
           else if (json.accessState === 'Rejected') setStatus('rejected');
           else if (json.accessState === 'Pending Approval') setStatus('pending_approval');
@@ -1113,7 +1141,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         setStatus('rejected');
       } else if (json.accessState === 'Expired') {
         setExpiredInfo(json.expiredInfo || null);
-        setStatus('expired');
+        setGateTab('register');
+        setStatus('gated');
       } else if (json.accessState === 'Revoked') {
         setExpiredInfo(json.expiredInfo || null);
         setStatus('revoked');
@@ -1299,8 +1328,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
               {bi(
-                'Contoh format: DEMOSDI482 (atau kode persetujuan ST-XXXX-XXXX-XXXX). Berlaku satu kali aktivasi untuk sesi privat 7 × 24 jam.',
-                'Example format: DEMOSDI482 (or approved ST-XXXX-XXXX-XXXX code). Valid for single activation with a 7 × 24-hour private session.'
+                'Kode cepat DEMOSDI### berlaku 1× aktivasi untuk seluruh kategori demo selama 6 jam. Kode persetujuan ST-XXXX-XXXX-XXXX berlaku 7 × 24 jam.',
+                'Quick code DEMOSDI### is valid for 1 activation across all demo categories for 6 hours. Approved ST-XXXX-XXXX-XXXX codes are valid for 7 × 24 hours.'
               )}
             </p>
           </div>
@@ -1452,7 +1481,9 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 }`}
               />
               <span className="font-bold text-white">
-                {bi('Private Demo Aktif', 'Private Demo Active')}
+                {grantInfo.allCategories || grantInfo.durationHours === 6
+                  ? bi('Private Demo Aktif · Semua Kategori', 'Private Demo Active · All Categories')
+                  : bi('Private Demo Aktif', 'Private Demo Active')}
               </span>
               <span className="font-semibold text-[#00D2D3]">
                 {formatRemainingTime(liveRemainingMs || grantInfo.remainingMs, lang)}
@@ -1849,10 +1880,13 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 pt-2">
                 <button
                   type="button"
-                  onClick={() => onNavigate('/konsultasi')}
+                  onClick={() => {
+                    setGateTab('register');
+                    setStatus('gated');
+                  }}
                   className="flex-1 min-h-[48px] inline-flex items-center justify-center gap-2 px-6 py-3.5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] text-white font-bold text-sm shadow-md shadow-[#2F70F2]/20 transition-colors cursor-pointer"
                 >
-                  <span>{bi('Konsultasi & Minta Penawaran', 'Consultation & Request Quote')}</span>
+                  <span>{bi('Ajukan Request Demo Baru', 'Submit Request Demo')}</span>
                   <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
                 </button>
                 <button
@@ -2128,6 +2162,42 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
 
           {/* Right Column: Segmented Mode Switcher (Register vs Redeem Access Code) */}
           <div className="lg:col-span-7 space-y-5">
+            {expiredInfo && (
+              <div
+                role="alert"
+                className="rounded-2xl bg-amber-50 border border-amber-200 p-4 sm:p-5 flex items-start gap-3 text-amber-950 shadow-xs"
+              >
+                <span className="material-symbols-outlined text-amber-600 text-2xl shrink-0 mt-0.5">
+                  schedule
+                </span>
+                <div className="min-w-0 space-y-1 text-xs sm:text-sm">
+                  <div className="font-extrabold text-amber-950">
+                    {expiredInfo.durationHours === 6 || expiredInfo.allCategories
+                      ? bi(
+                          'Sesi Demo 6 Jam Anda Telah Berakhir',
+                          'Your 6-Hour Demo Session Has Expired'
+                        )
+                      : bi(
+                          'Masa Akses Demo Anda Telah Berakhir',
+                          'Your Demo Access Session Has Expired'
+                        )}
+                  </div>
+                  <p className="text-amber-900 leading-relaxed">
+                    {bi(
+                      'Silakan lengkapi formulir Request Demo di bawah ini untuk mengajukan akses lanjutan kepada tim SmartTech Digital Indonesia, atau masukkan kode akses baru jika Anda sudah menerimanya.',
+                      'Please submit the Request Demo form below to request further access from SmartTech Digital Indonesia, or enter a new access code if you already received one.'
+                    )}
+                  </p>
+                  {expiredInfo.expiresAt && (
+                    <p className="text-[11px] font-mono text-amber-800">
+                      {bi('Berakhir pada:', 'Expired at:')}{' '}
+                      {formatJakartaTime(expiredInfo.expiresAt, lang)}
+                    </p>
+                  )}
+                </div>
+              </div>
+            )}
+
             {/* Mobile-Friendly Segmented Switcher */}
             <div
               role="tablist"

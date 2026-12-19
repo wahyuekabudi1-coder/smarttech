@@ -2,8 +2,9 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   AlertCircle,
   Ban,
-  Building2,
   Check,
+  ChevronDown,
+  ChevronUp,
   Clock,
   Copy,
   Eye,
@@ -14,7 +15,6 @@ import {
   Lock,
   LogOut,
   Mail,
-  Phone,
   RefreshCw,
   RotateCcw,
   ShieldCheck,
@@ -23,7 +23,6 @@ import {
   X,
 } from 'lucide-react';
 import type { OwnerDemoCodeRecord } from '../../types';
-import { DEMO_CATEGORY_OPTIONS } from '../../lib/demoCategoryMap';
 import { useLanguage } from '../../i18n';
 
 interface OwnerQuickDemoModalProps {
@@ -42,7 +41,6 @@ interface VerifiedSessionInfo {
 
 const REQUEST_TIMEOUT_MS = 12000;
 const LIST_TIMEOUT_MS = 10000;
-const RECOVERY_TIMEOUT_MS = 6000;
 
 let clientReqSeq = 0;
 
@@ -78,13 +76,6 @@ function formatWibDateTime(iso?: string, isId = true): string {
   }
 }
 
-function formatMmSs(totalSec: number): string {
-  const safe = Math.max(0, Math.floor(totalSec));
-  const mins = Math.floor(safe / 60);
-  const secs = safe % 60;
-  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 async function parseSafeJson(res: Response): Promise<any | null> {
   const contentType = res.headers.get('content-type') || '';
   if (!contentType.toLowerCase().includes('application/json')) {
@@ -98,11 +89,10 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
   const [step, setStep] = useState<ModalStep>('checking');
   const [adminEmail, setAdminEmail] = useState('');
-  const [secretPin, setSecretPin] = useState('');
-  const [showPin, setShowPin] = useState(false);
+  const [adminPassword, setAdminPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   const [verifiedSession, setVerifiedSession] = useState<VerifiedSessionInfo | null>(null);
-  const [sessionRemainingSec, setSessionRemainingSec] = useState(0);
 
   const [latestCode, setLatestCode] = useState<OwnerDemoCodeRecord | null>(null);
   const [recentCodes, setRecentCodes] = useState<OwnerDemoCodeRecord[]>([]);
@@ -113,13 +103,10 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   const [revokingCode, setRevokingCode] = useState<string | null>(null);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
-  // Path B: Sales customer identity + target demo category inputs
+  // Optional prospect note (never required for instant quick code generation)
+  const [showOptionalNote, setShowOptionalNote] = useState(false);
   const [customerName, setCustomerName] = useState('');
-  const [customerEmail, setCustomerEmail] = useState('');
-  const [customerWhatsapp, setCustomerWhatsapp] = useState('');
   const [customerBusiness, setCustomerBusiness] = useState('');
-  const [demoCategory, setDemoCategory] = useState<string>(DEMO_CATEGORY_OPTIONS[0].key);
-  const [expiresInDays, setExpiresInDays] = useState<number>(7);
 
   const [error, setError] = useState('');
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
@@ -138,44 +125,17 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     };
   }, []);
 
-  // Countdown timer for active 15-minute verified session
-  useEffect(() => {
-    if (!isOpen || step !== 'generator') return;
-    const interval = window.setInterval(() => {
-      setSessionRemainingSec((prev) => {
-        if (prev <= 0) return 0;
-        if (prev === 1) {
-          setVerifiedSession(null);
-          setSecretPin('');
-          setShowPin(false);
-          setStep('verify');
-          setError(
-            bi(
-              'Sesi verifikasi 15 menit telah berakhir. Silakan masukkan email Admin dan PIN kembali.',
-              'Your 15-minute verification session has expired. Please enter your Admin email and PIN again.'
-            )
-          );
-          setErrorRequestId(null);
-          setLastFailedAction(null);
-        }
-        return prev - 1;
-      });
-    }, 1000);
-    return () => window.clearInterval(interval);
-  }, [bi, isOpen, step]);
-
   const handleSessionExpired = useCallback(
     (msg?: string) => {
       setVerifiedSession(null);
-      setSessionRemainingSec(0);
-      setSecretPin('');
-      setShowPin(false);
+      setAdminPassword('');
+      setShowPassword(false);
       setStep('verify');
       setError(
         msg ||
           bi(
-            'Sesi verifikasi telah berakhir. Silakan masukkan email Admin dan PIN kembali.',
-            'Verification session has expired. Please enter your Admin email and PIN again.'
+            'Sesi Admin telah berakhir. Silakan verifikasi ulang dengan akun Admin terdaftar.',
+            'Your Admin session has expired. Please verify again with your registered Admin account.'
           )
       );
       setLastFailedAction(null);
@@ -204,7 +164,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       try {
         const res = await fetch('/api/owner-demo-codes', {
           method: 'GET',
-          credentials: 'same-origin',
+          credentials: 'include',
           cache: 'no-store',
           signal: controller.signal,
           headers: {
@@ -220,7 +180,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
           clientRequestId;
         if (!isMountedRef.current) return null;
 
-        if (res.status === 401) {
+        if (res.status === 401 || res.status === 403) {
           handleSessionExpired(json?.error);
           return null;
         }
@@ -237,10 +197,6 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
           return null;
         }
 
-        if (typeof json?.session?.remainingSec === 'number') {
-          setSessionRemainingSec(json.session.remainingSec);
-        }
-
         const list: OwnerDemoCodeRecord[] = Array.isArray(json.data?.codes) ? json.data.codes : [];
         setRecentCodes(list);
         setLatestCode((prev) => {
@@ -251,15 +207,16 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       } catch (err: any) {
         if (!isMountedRef.current) return null;
         if (!options?.silent) {
+          const isTimeout = err?.name === 'AbortError';
           setError(
-            err?.name === 'AbortError'
+            isTimeout
               ? bi(
-                  'Permintaan memuat daftar kode terlalu lama. Silakan coba lagi.',
+                  'Permintaan memuat daftar kode terlalu lama. Silakan klik Coba Lagi.',
                   'Loading demo codes timed out. Please try again.'
                 )
               : bi(
-                  'Koneksi ke server terputus. Periksa jaringan internet Anda lalu coba lagi.',
-                  'Unable to connect to the server. Please check your internet connection.'
+                  'Koneksi ke server terganggu saat memuat daftar kode.',
+                  'Connection error while loading demo codes.'
                 )
           );
           setErrorRequestId(clientRequestId);
@@ -277,106 +234,186 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     [bi, handleSessionExpired]
   );
 
-  // Always verify session status directly with backend on modal open (never trust client-side flags)
-  const checkExistingSession = useCallback(async () => {
+  const handleGenerateCode = useCallback(
+    async (opts?: { skipOptionalFields?: boolean }) => {
+      if (inFlightGenerateRef.current) return;
+      inFlightGenerateRef.current = true;
+      setGenerating(true);
+      setError('');
+      setErrorRequestId(null);
+      setLastFailedAction(null);
+
+      const clientRequestId = createClientRequestId('ODC-G');
+      const controller = new AbortController();
+      activeControllerRef.current = controller;
+      const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
+
+      try {
+        const bodyPayload: Record<string, any> = {};
+        if (!opts?.skipOptionalFields) {
+          if (customerName.trim()) bodyPayload.customerName = customerName.trim();
+          if (customerBusiness.trim()) bodyPayload.customerBusiness = customerBusiness.trim();
+        }
+
+        const res = await fetch('/api/owner-demo-codes/generate', {
+          method: 'POST',
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            'X-Requested-With': 'SmartTechDemoGenerator',
+            'X-Request-Id': clientRequestId,
+          },
+          body: JSON.stringify(bodyPayload),
+        });
+        const json = await parseSafeJson(res);
+        const respRequestId =
+          (typeof json?.requestId === 'string' && json.requestId) ||
+          res.headers.get('x-request-id') ||
+          clientRequestId;
+
+        if (!isMountedRef.current) return;
+
+        if (res.status === 401 || res.status === 403) {
+          handleSessionExpired(json?.error);
+          return;
+        }
+
+        if (!res.ok || !json?.success || !json?.data) {
+          setError(
+            json?.error ||
+              bi(
+                'Gagal menghasilkan kode demo baru. Silakan coba lagi.',
+                'Failed to generate a new demo code. Please try again.'
+              )
+          );
+          setErrorRequestId(respRequestId);
+          setLastFailedAction('generate');
+          return;
+        }
+
+        const created: OwnerDemoCodeRecord = json.data;
+        setLatestCode(created);
+        setRecentCodes((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
+        setCustomerName('');
+        setCustomerBusiness('');
+      } catch (err: any) {
+        if (!isMountedRef.current) return;
+        const isTimeout = err?.name === 'AbortError';
+        setError(
+          isTimeout
+            ? bi(
+                'Server membutuhkan waktu terlalu lama saat membuat kode. Silakan coba lagi.',
+                'Generating code timed out. Please try again.'
+              )
+            : bi(
+                'Gagal terhubung ke server saat menghasilkan kode demo.',
+                'Network error while generating demo code.'
+              )
+        );
+        setErrorRequestId(clientRequestId);
+        setLastFailedAction('generate');
+      } finally {
+        window.clearTimeout(timeoutId);
+        activeControllerRef.current = null;
+        inFlightGenerateRef.current = false;
+        if (isMountedRef.current) {
+          setGenerating(false);
+        }
+      }
+    },
+    [bi, customerBusiness, customerName, handleSessionExpired]
+  );
+
+  // Check existing Admin session when modal opens
+  useEffect(() => {
+    if (!isOpen) return;
+
+    let cancelled = false;
     setStep('checking');
     setError('');
     setErrorRequestId(null);
     setLastFailedAction(null);
-    const clientRequestId = createClientRequestId('ODC-S');
-    const controller = new AbortController();
-    activeControllerRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), LIST_TIMEOUT_MS);
+    setCopiedCode(null);
 
-    try {
-      const res = await fetch('/api/owner-demo-codes/session', {
-        method: 'GET',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
-        headers: {
-          Accept: 'application/json',
-          'X-Requested-With': 'SmartTechDemoGenerator',
-          'X-Request-Id': clientRequestId,
-        },
-      });
-      const json = await parseSafeJson(res);
-      if (!isMountedRef.current) return;
-
-      if (res.ok && json?.success && json?.verified && json?.session) {
-        setVerifiedSession({
-          email: json.session.email,
-          name: json.session.name,
-          role: json.session.role,
-          expiresAt: json.session.expiresAt,
+    const checkSession = async () => {
+      const clientRequestId = createClientRequestId('ODC-S');
+      const controller = new AbortController();
+      const timeoutId = window.setTimeout(() => controller.abort(), 8000);
+      try {
+        const res = await fetch('/api/owner-demo-codes/session', {
+          method: 'GET',
+          credentials: 'include',
+          cache: 'no-store',
+          signal: controller.signal,
+          headers: {
+            Accept: 'application/json',
+            'X-Requested-With': 'SmartTechDemoGenerator',
+            'X-Request-Id': clientRequestId,
+          },
         });
-        setAdminEmail(json.session.email || '');
-        setSessionRemainingSec(Number(json.session.remainingSec || 0));
-        setStep('generator');
-        loadCodes();
-        return;
-      }
+        const json = await parseSafeJson(res);
+        if (cancelled || !isMountedRef.current) return;
 
-      setVerifiedSession(null);
-      setSessionRemainingSec(0);
-      setStep('verify');
-    } catch {
-      if (!isMountedRef.current) return;
-      setStep('verify');
-    } finally {
-      window.clearTimeout(timeoutId);
-      if (activeControllerRef.current === controller) {
-        activeControllerRef.current = null;
-      }
-    }
-  }, [loadCodes]);
+        if (res.ok && json?.success && json?.verified && json?.session) {
+          setVerifiedSession({
+            email: json.session.email,
+            name: json.session.name,
+            role: json.session.role,
+            expiresAt: json.session.expiresAt,
+          });
+          setStep('generator');
+          void loadCodes();
+          return;
+        }
 
-  useEffect(() => {
-    if (isOpen) {
-      setCopiedCode(null);
-      setSecretPin('');
-      setShowPin(false);
-      checkExistingSession();
-    } else {
-      setSecretPin('');
-      setShowPin(false);
-      activeControllerRef.current?.abort();
-      activeControllerRef.current = null;
-    }
-  }, [isOpen, checkExistingSession]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !generating && !verifying && !loggingOut) {
-        onClose();
+        setVerifiedSession(null);
+        setStep('verify');
+      } catch {
+        if (cancelled || !isMountedRef.current) return;
+        setVerifiedSession(null);
+        setStep('verify');
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, generating, verifying, loggingOut, onClose]);
 
-  const handleVerifyAccess = async (e: React.FormEvent) => {
+    void checkSession();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, loadCodes]);
+
+  // Escape key closes modal
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose();
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isOpen, onClose]);
+
+  const handleVerifyAdmin = async (e: React.FormEvent) => {
     e.preventDefault();
     if (verifying) return;
 
     const cleanEmail = adminEmail.trim().toLowerCase();
-    const cleanPin = secretPin.trim();
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail) || !cleanPin) {
-      setError(
-        bi(
-          'Masukkan email Admin dan PIN rahasia generator terlebih dahulu.',
-          'Please enter both the Admin email and the secret generator PIN.'
-        )
-      );
-      setErrorRequestId(null);
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      setError(bi('Masukkan alamat email Admin terdaftar yang valid.', 'Please enter a valid registered Admin email.'));
+      return;
+    }
+    if (!adminPassword) {
+      setError(bi('Masukkan password akun Admin terdaftar.', 'Please enter your registered Admin password.'));
       return;
     }
 
     setVerifying(true);
     setError('');
     setErrorRequestId(null);
-    setLastFailedAction(null);
 
     const clientRequestId = createClientRequestId('ODC-V');
     const controller = new AbortController();
@@ -386,360 +423,161 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
     try {
       const res = await fetch('/api/owner-demo-codes/verify', {
         method: 'POST',
-        credentials: 'same-origin',
+        credentials: 'include',
         cache: 'no-store',
         signal: controller.signal,
         headers: {
-          Accept: 'application/json',
           'Content-Type': 'application/json',
+          Accept: 'application/json',
           'X-Requested-With': 'SmartTechDemoGenerator',
           'X-Request-Id': clientRequestId,
         },
-        body: JSON.stringify({ email: cleanEmail, pin: cleanPin }),
+        body: JSON.stringify({ email: cleanEmail, password: adminPassword }),
       });
       const json = await parseSafeJson(res);
       const respRequestId =
         (typeof json?.requestId === 'string' && json.requestId) ||
         res.headers.get('x-request-id') ||
         clientRequestId;
+
       if (!isMountedRef.current) return;
 
-      if (!res.ok || !json?.success || !json?.session) {
-        setSecretPin('');
-        setShowPin(false);
+      if (!res.ok || !json?.success || !json?.verified || !json?.session) {
         setError(
           json?.error ||
             bi(
-              'Verifikasi gagal. Periksa kembali data yang Anda masukkan.',
-              'Verification failed. Please check the details you entered.'
+              'Verifikasi gagal. Pastikan email dan password akun Admin terdaftar sudah benar.',
+              'Verification failed. Please check your registered Admin email and password.'
             )
         );
         setErrorRequestId(respRequestId);
         return;
       }
 
-      // Immediately purge PIN from React state after backend verification succeeds
-      setSecretPin('');
-      setShowPin(false);
       setVerifiedSession({
         email: json.session.email,
         name: json.session.name,
         role: json.session.role,
         expiresAt: json.session.expiresAt,
       });
-      setSessionRemainingSec(Number(json.session.expiresInSec || 900));
-      setError('');
-      setErrorRequestId(null);
+      setAdminPassword('');
+      setShowPassword(false);
       setStep('generator');
-      loadCodes();
+
+      // Immediately generate a quick code after successful Admin verification, then sync recent list
+      await handleGenerateCode({ skipOptionalFields: true });
+      void loadCodes({ silent: true });
     } catch (err: any) {
       if (!isMountedRef.current) return;
-      setSecretPin('');
-      setShowPin(false);
+      const isTimeout = err?.name === 'AbortError';
       setError(
-        err?.name === 'AbortError'
-          ? bi(
-              'Verifikasi memakan waktu terlalu lama. Silakan coba lagi.',
-              'Verification timed out. Please try again.'
-            )
-          : bi(
-              'Koneksi ke server terputus. Periksa jaringan internet Anda lalu coba lagi.',
-              'Unable to connect to the server. Please check your internet connection.'
-            )
+        isTimeout
+          ? bi('Verifikasi terlalu lama. Silakan coba kembali.', 'Verification timed out. Please try again.')
+          : bi('Gagal terhubung ke server verifikasi.', 'Unable to connect to verification server.')
       );
       setErrorRequestId(clientRequestId);
     } finally {
       window.clearTimeout(timeoutId);
-      if (activeControllerRef.current === controller) activeControllerRef.current = null;
-      if (isMountedRef.current) setVerifying(false);
+      activeControllerRef.current = null;
+      if (isMountedRef.current) {
+        setVerifying(false);
+      }
     }
   };
 
-  const handleGenerate = useCallback(async () => {
-    if (inFlightGenerateRef.current || generating) return;
-
-    const cleanName = customerName.trim();
-    const cleanEmail = customerEmail.trim().toLowerCase();
-    const cleanWa = customerWhatsapp.trim();
-    const cleanBusiness = customerBusiness.trim();
-    const waDigits = cleanWa.replace(/\D/g, '');
-
-    if (cleanName.length < 2) {
-      setError(bi('Nama calon pelanggan wajib diisi minimal 2 karakter.', 'Customer full name is required (min. 2 characters).'));
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-      return;
-    }
-    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
-      setError(bi('Email calon pelanggan wajib diisi dengan format yang valid.', 'A valid customer email address is required.'));
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-      return;
-    }
-    if (waDigits.length < 8 || waDigits.length > 16) {
-      setError(bi('Nomor WhatsApp calon pelanggan wajib diisi (8–16 digit).', 'A valid customer WhatsApp number is required (8–16 digits).'));
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-      return;
-    }
-    if (cleanBusiness.length < 2) {
-      setError(bi('Nama bisnis / perusahaan calon pelanggan wajib diisi.', 'Customer business / company name is required.'));
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-      return;
-    }
-    if (!demoCategory) {
-      setError(bi('Pilih kategori demo yang sesuai untuk pelanggan.', 'Please select a target demo category.'));
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-      return;
-    }
-
-    inFlightGenerateRef.current = true;
-    setGenerating(true);
+  const handleRevokeCode = async (code: string) => {
+    if (revokingCode) return;
+    setRevokingCode(code);
     setError('');
-    setErrorRequestId(null);
-    setLastFailedAction(null);
-
-    const requestStartedAt = Date.now();
-    const clientRequestId = createClientRequestId('ODC-G');
-    const controller = new AbortController();
-    activeControllerRef.current = controller;
-    const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
-
     try {
-      const res = await fetch('/api/owner-demo-codes/generate', {
+      const res = await fetch(`/api/owner-demo-codes/${encodeURIComponent(code)}/revoke`, {
         method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
-        signal: controller.signal,
+        credentials: 'include',
         headers: {
-          Accept: 'application/json',
           'Content-Type': 'application/json',
+          Accept: 'application/json',
           'X-Requested-With': 'SmartTechDemoGenerator',
-          'X-Request-Id': clientRequestId,
+          'X-Request-Id': createClientRequestId('ODC-X'),
         },
-        body: JSON.stringify({
-          customerName: cleanName,
-          customerEmail: cleanEmail,
-          customerWhatsapp: cleanWa,
-          customerBusiness: cleanBusiness,
-          demoCategory,
-          expiresInDays,
-        }),
+        body: JSON.stringify({ reason: 'Dicabut oleh Admin dari Quick Demo Generator' }),
       });
       const json = await parseSafeJson(res);
-      const respRequestId =
-        (typeof json?.requestId === 'string' && json.requestId) ||
-        res.headers.get('x-request-id') ||
-        clientRequestId;
       if (!isMountedRef.current) return;
-
-      if (res.status === 401) {
+      if (res.status === 401 || res.status === 403) {
         handleSessionExpired(json?.error);
         return;
       }
-
-      if (!res.ok || !json?.success || !json?.data?.code) {
-        if (res.status === 504) {
-          const verified = await loadCodes({ silent: true, timeoutMs: RECOVERY_TIMEOUT_MS });
-          const recovered = verified?.find(
-            (item) => Date.parse(item.createdAt || '') >= requestStartedAt - 2000
-          );
-          if (recovered && isMountedRef.current) {
-            setLatestCode(recovered);
-            setError('');
-            setErrorRequestId(null);
-            setLastFailedAction(null);
-            return;
-          }
-        }
-        setError(
-          json?.error ||
-            bi(
-              'Terjadi gangguan pada server saat menghasilkan kode demo. Silakan coba lagi.',
-              'A server error occurred while generating the demo code. Please try again.'
-            )
-        );
-        setErrorRequestId(respRequestId);
-        setLastFailedAction(res.status >= 500 ? 'generate' : null);
+      if (!res.ok || !json?.success) {
+        setError(json?.error || bi('Gagal mencabut kode demo.', 'Failed to revoke demo code.'));
         return;
       }
-
-      // STRICT RULE: Only show & record the generated code; NEVER open a demo or set customer access!
-      const created = json.data as OwnerDemoCodeRecord;
-      setLatestCode(created);
-      setRecentCodes((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
-      setCustomerName('');
-      setCustomerEmail('');
-      setCustomerWhatsapp('');
-      setCustomerBusiness('');
-      setError('');
-      setErrorRequestId(null);
-      setLastFailedAction(null);
-    } catch (err: any) {
-      if (!isMountedRef.current) return;
-      const isTimeout = err?.name === 'AbortError';
-      if (isTimeout) {
-        const verified = await loadCodes({ silent: true, timeoutMs: RECOVERY_TIMEOUT_MS });
-        const recovered = verified?.find(
-          (item) => Date.parse(item.createdAt || '') >= requestStartedAt - 2000
-        );
-        if (recovered && isMountedRef.current) {
-          setLatestCode(recovered);
-          setError('');
-          setErrorRequestId(null);
-          setLastFailedAction(null);
-          return;
-        }
-        setError(
-          bi(
-            'Permintaan memakan waktu terlalu lama. Silakan coba lagi.',
-            'The request took too long to complete. Please try again.'
-          )
-        );
-      } else {
-        setError(
-          bi(
-            'Koneksi ke server terputus. Periksa jaringan internet Anda lalu coba lagi.',
-            'Unable to connect to the server. Please check your internet connection.'
-          )
-        );
+      const updated: OwnerDemoCodeRecord = json.data;
+      setRecentCodes((prev) => prev.map((item) => (item.code === updated.code ? updated : item)));
+      setLatestCode((prev) => (prev && prev.code === updated.code ? updated : prev));
+    } catch {
+      if (isMountedRef.current) {
+        setError(bi('Gagal terhubung ke server saat mencabut kode.', 'Connection error while revoking code.'));
       }
-      setErrorRequestId(clientRequestId);
-      setLastFailedAction('generate');
     } finally {
-      window.clearTimeout(timeoutId);
-      if (activeControllerRef.current === controller) activeControllerRef.current = null;
-      inFlightGenerateRef.current = false;
-      if (isMountedRef.current) setGenerating(false);
-    }
-  }, [
-    bi,
-    customerBusiness,
-    customerEmail,
-    customerName,
-    customerWhatsapp,
-    demoCategory,
-    expiresInDays,
-    generating,
-    handleSessionExpired,
-    loadCodes,
-  ]);
-
-  const handleRevokeCode = useCallback(
-    async (codeValue: string) => {
-      if (revokingCode) return;
-      setRevokingCode(codeValue);
-      setError('');
-      setErrorRequestId(null);
-      const clientRequestId = createClientRequestId('ODC-X');
-      try {
-        const res = await fetch(`/api/owner-demo-codes/${encodeURIComponent(codeValue)}/revoke`, {
-          method: 'POST',
-          credentials: 'same-origin',
-          cache: 'no-store',
-          headers: {
-            Accept: 'application/json',
-            'Content-Type': 'application/json',
-            'X-Requested-With': 'SmartTechDemoGenerator',
-            'X-Request-Id': clientRequestId,
-          },
-          body: JSON.stringify({ reason: 'Dicabut dari panel Sales Generator' }),
-        });
-        const json = await parseSafeJson(res);
-        if (!isMountedRef.current) return;
-        if (res.status === 401) {
-          handleSessionExpired(json?.error);
-          return;
-        }
-        if (!res.ok || !json?.success || !json?.data) {
-          setError(json?.error || bi('Gagal mencabut kode demo.', 'Failed to revoke demo code.'));
-          return;
-        }
-        const updated = json.data as OwnerDemoCodeRecord;
-        setRecentCodes((prev) => prev.map((c) => (c.code === updated.code ? updated : c)));
-        setLatestCode((prev) => (prev && prev.code === updated.code ? updated : prev));
-      } catch {
-        if (isMountedRef.current) {
-          setError(bi('Gagal menghubungi server untuk mencabut kode.', 'Unable to reach server to revoke code.'));
-        }
-      } finally {
-        if (isMountedRef.current) setRevokingCode(null);
+      if (isMountedRef.current) {
+        setRevokingCode(null);
       }
-    },
-    [bi, handleSessionExpired, revokingCode]
-  );
+    }
+  };
 
-  const handleLogoutSession = async () => {
+  const handleLogout = async () => {
     if (loggingOut) return;
     setLoggingOut(true);
-    const clientRequestId = createClientRequestId('ODC-X');
     try {
       await fetch('/api/owner-demo-codes/logout', {
         method: 'POST',
-        credentials: 'same-origin',
-        cache: 'no-store',
+        credentials: 'include',
         headers: {
           'Content-Type': 'application/json',
           'X-Requested-With': 'SmartTechDemoGenerator',
-          'X-Request-Id': clientRequestId,
+          'X-Request-Id': createClientRequestId('ODC-X'),
         },
-        body: JSON.stringify({}),
       });
     } catch {
-      // Ignore network errors on logout and still clear UI session
+      // Ignore network errors on logout
     } finally {
       if (isMountedRef.current) {
         setLoggingOut(false);
         setVerifiedSession(null);
-        setSessionRemainingSec(0);
-        setRecentCodes([]);
         setLatestCode(null);
-        setSecretPin('');
-        setShowPin(false);
+        setRecentCodes([]);
+        setAdminPassword('');
+        setShowPassword(false);
         setError('');
-        setErrorRequestId(null);
         setStep('verify');
       }
     }
   };
 
-  const handleCopy = async (codeValue: string) => {
+  const handleCopyCode = async (code: string) => {
     try {
-      if (navigator.clipboard && window.isSecureContext) {
-        await navigator.clipboard.writeText(codeValue);
-      } else {
-        const textarea = document.createElement('textarea');
-        textarea.value = codeValue;
-        textarea.readOnly = true;
-        textarea.setAttribute('aria-hidden', 'true');
-        textarea.style.position = 'fixed';
-        textarea.style.top = '0';
-        textarea.style.left = '-9999px';
-        textarea.style.opacity = '0';
-        textarea.style.fontSize = '16px';
-        document.body.appendChild(textarea);
-        textarea.focus();
-        textarea.select();
-        textarea.setSelectionRange(0, 99999);
-        const copied = document.execCommand('copy');
-        document.body.removeChild(textarea);
-        if (!copied) throw new Error('Clipboard copy rejected');
-      }
-      setCopiedCode(codeValue);
+      await navigator.clipboard.writeText(code);
+      setCopiedCode(code);
       window.setTimeout(() => {
         if (isMountedRef.current) {
-          setCopiedCode((prev) => (prev === codeValue ? null : prev));
+          setCopiedCode((prev) => (prev === code ? null : prev));
         }
-      }, 2200);
+      }, 2500);
     } catch {
-      setError(
-        bi(
-          'Gagal menyalin otomatis. Tekan dan tahan kode untuk menyalin secara manual.',
-          'Unable to copy automatically. Tap and hold the code to copy it manually.'
-        )
-      );
+      const textarea = document.createElement('textarea');
+      textarea.value = code;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textarea);
+      setCopiedCode(code);
+      window.setTimeout(() => {
+        if (isMountedRef.current) {
+          setCopiedCode((prev) => (prev === code ? null : prev));
+        }
+      }, 2500);
     }
   };
 
@@ -747,577 +585,444 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-[#172554]/65 backdrop-blur-xs overflow-x-hidden"
+      className="fixed inset-0 z-[120] flex items-center justify-center p-3 sm:p-4 bg-[#171E24]/75 backdrop-blur-sm"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="owner-quick-demo-title"
+      aria-labelledby="admin-quick-demo-title"
       onClick={(e) => {
-        if (e.target === e.currentTarget && !generating && !verifying && !loggingOut) {
-          onClose();
-        }
+        if (e.target === e.currentTarget) onClose();
       }}
     >
-      <div className="w-full max-w-[440px] max-h-[90dvh] overflow-y-auto overflow-x-hidden rounded-2xl bg-white text-[#171E24] border border-slate-200 shadow-2xl">
+      <div className="bg-white rounded-3xl border border-slate-200 shadow-2xl w-full max-w-xl max-h-[92vh] flex flex-col overflow-hidden text-[#171E24]">
         {/* Header */}
-        <div className="flex items-center justify-between gap-3 px-4 py-3.5 bg-[#172554] text-white sticky top-0 z-10">
-          <div className="min-w-0 flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-lg bg-white/10 flex items-center justify-center shrink-0">
-              <KeyRound className="w-4 h-4 text-[#00D2D3]" aria-hidden="true" />
+        <div className="bg-[#171E24] text-white px-5 sm:px-6 py-4 sm:py-5 flex items-center justify-between gap-3 shrink-0">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-[#2F70F2]/20 border border-[#2F70F2]/40 text-[#93C5FD] flex items-center justify-center shrink-0">
+              <KeyRound className="w-5 h-5" />
             </div>
             <div className="min-w-0">
-              <h3
-                id="owner-quick-demo-title"
-                className="font-heading font-bold text-sm text-white leading-tight truncate"
+              <h2
+                id="admin-quick-demo-title"
+                className="text-base sm:text-lg font-extrabold tracking-tight truncate"
               >
-                Generate Demo Code
-              </h3>
-              <p className="text-[11px] text-blue-100/80 mt-0.5 truncate">
-                {step === 'generator'
-                  ? bi('Sesi Administrator Aktif', 'Active Administrator Session')
-                  : bi('PT. SmartTech Digital Indonesia', 'PT. SmartTech Digital Indonesia')}
+                {bi('Generate Kode Demo Cepat', 'Admin Quick Demo Code')}
+              </h2>
+              <p className="text-xs text-slate-300 truncate">
+                {bi(
+                  '1 kode · 1× aktivasi · akses semua kategori demo selama 6 jam',
+                  '1 code · single activation · all demo categories for 6 hours'
+                )}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label={bi('Tutup panel Generate Demo Code', 'Close Generate Demo Code panel')}
-            className="min-w-[44px] min-h-[44px] -mr-1.5 rounded-lg hover:bg-white/10 inline-flex items-center justify-center text-white/80 hover:text-white transition-colors shrink-0 cursor-pointer touch-manipulation"
+            aria-label={bi('Tutup modal', 'Close modal')}
+            className="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center transition-colors shrink-0 cursor-pointer"
           >
-            <X className="w-4 h-4" aria-hidden="true" />
+            <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Body */}
-        <div className="p-4 sm:p-5 space-y-4">
-          {error && (
-            <div
-              role="alert"
-              className="px-3.5 py-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs leading-relaxed space-y-2"
-            >
-              <div className="flex items-start gap-2">
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" aria-hidden="true" />
-                <div className="min-w-0 space-y-1">
-                  <span className="break-words block">{error}</span>
-                  {errorRequestId && (
-                    <span className="block font-mono text-[10px] text-rose-700/80 select-all">
-                      Ref: {errorRequestId}
-                    </span>
+        <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+          {step === 'checking' && (
+            <div className="py-12 flex flex-col items-center justify-center text-center gap-3">
+              <Loader2 className="w-8 h-8 text-[#2F70F2] animate-spin" />
+              <p className="text-sm font-medium text-slate-600">
+                {bi('Memeriksa sesi autentikasi Admin...', 'Checking Admin authentication session...')}
+              </p>
+            </div>
+          )}
+
+          {step === 'verify' && (
+            <form onSubmit={handleVerifyAdmin} className="space-y-4">
+              <div className="rounded-2xl bg-[#F0F7FF] border border-blue-100 p-4 flex items-start gap-3">
+                <ShieldCheck className="w-5 h-5 text-[#2F70F2] shrink-0 mt-0.5" />
+                <div className="text-xs sm:text-sm text-slate-700 leading-relaxed">
+                  <div className="font-bold text-[#171E24] mb-0.5">
+                    {bi('Verifikasi Akun Admin Terdaftar', 'Registered Admin Verification')}
+                  </div>
+                  {bi(
+                    'Masuk dengan email dan password Admin Dashboard perusahaan untuk langsung menghasilkan kode DEMOSDI### tanpa PIN tambahan.',
+                    'Sign in with your registered Admin Dashboard email and password to generate a DEMOSDI### code immediately without an extra PIN.'
                   )}
                 </div>
               </div>
-              {step === 'generator' && lastFailedAction && (
-                <div>
-                  <button
-                    type="button"
-                    id="btn-retry-owner-demo-code"
-                    onClick={() => (lastFailedAction === 'load' ? loadCodes() : handleGenerate())}
-                    disabled={generating || loadingList}
-                    className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer touch-manipulation"
-                  >
-                    <RotateCcw className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                    <span>{bi('Coba Lagi', 'Try Again')}</span>
-                  </button>
+
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm text-rose-800 flex items-start gap-2.5"
+                >
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                  <div className="min-w-0 space-y-0.5">
+                    <p className="font-semibold">{error}</p>
+                    {errorRequestId && (
+                      <p className="text-[11px] font-mono text-rose-600">Ref: {errorRequestId}</p>
+                    )}
+                  </div>
                 </div>
               )}
-            </div>
-          )}
 
-          {/* STEP 0: Checking existing 15-min backend session */}
-          {step === 'checking' && (
-            <div className="py-10 flex flex-col items-center justify-center gap-2.5 text-slate-500 text-xs">
-              <Loader2 className="w-6 h-6 text-[#2F70F2] animate-spin" aria-hidden="true" />
-              <span>{bi('Memeriksa sesi administrator...', 'Checking administrator session...')}</span>
-            </div>
-          )}
-
-          {/* STEP 1: Verify Admin Email + Secret Generator PIN */}
-          {step === 'verify' && (
-            <form onSubmit={handleVerifyAccess} className="space-y-4" autoComplete="off">
-              <div className="rounded-xl bg-[#F0F7FF] border border-blue-100 p-3.5 text-xs text-slate-700 leading-relaxed flex items-start gap-2.5">
-                <ShieldCheck className="w-4 h-4 text-[#2F70F2] shrink-0 mt-0.5" aria-hidden="true" />
-                <span>
-                  {bi(
-                    'Verifikasi akses administrator untuk membuat kode demo pelanggan.',
-                    'Verify administrator access to generate customer demo codes.'
-                  )}
-                </span>
-              </div>
-
-              <div className="space-y-1.5">
+              <div>
                 <label
-                  htmlFor="demo-gen-admin-email"
-                  className="block text-xs font-semibold text-[#172554]"
+                  htmlFor="quick-demo-admin-email"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                 >
-                  {bi('Email Admin', 'Admin Email')}
+                  {bi('Email Admin Terdaftar', 'Registered Admin Email')}
                 </label>
                 <div className="relative">
-                  <Mail
-                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="demo-gen-admin-email"
+                    id="quick-demo-admin-email"
                     type="email"
-                    inputMode="email"
                     autoComplete="username"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
                     required
                     value={adminEmail}
-                    onChange={(e) => setAdminEmail(e.target.value)}
-                    placeholder="admin@smarttech.id"
-                    disabled={verifying}
-                    className="w-full min-h-[48px] pl-10 pr-3.5 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none text-base text-[#171E24] placeholder:text-slate-400 bg-white transition-colors"
+                    onChange={(e) => {
+                      setAdminEmail(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder="admin@smarttechindo.com"
+                    className="w-full min-h-[46px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 text-sm text-[#171E24] outline-none transition"
                   />
                 </div>
               </div>
 
-              <div className="space-y-1.5">
+              <div>
                 <label
-                  htmlFor="demo-gen-secret-pin"
-                  className="block text-xs font-semibold text-[#172554]"
+                  htmlFor="quick-demo-admin-password"
+                  className="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5"
                 >
-                  {bi('PIN Rahasia Generator', 'Secret Generator PIN')}
+                  {bi('Password Admin', 'Admin Password')}
                 </label>
                 <div className="relative">
-                  <Lock
-                    className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-                    aria-hidden="true"
-                  />
+                  <Lock className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
-                    id="demo-gen-secret-pin"
-                    type={showPin ? 'text' : 'password'}
+                    id="quick-demo-admin-password"
+                    type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
-                    autoCapitalize="none"
-                    autoCorrect="off"
-                    spellCheck={false}
                     required
-                    value={secretPin}
-                    onChange={(e) => setSecretPin(e.target.value)}
-                    placeholder={bi('Masukkan PIN rahasia', 'Enter secret PIN')}
-                    disabled={verifying}
-                    className="w-full min-h-[48px] pl-10 pr-12 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none text-base text-[#171E24] placeholder:text-slate-400 bg-white transition-colors"
+                    value={adminPassword}
+                    onChange={(e) => {
+                      setAdminPassword(e.target.value);
+                      if (error) setError('');
+                    }}
+                    placeholder={bi('Masukkan password Admin', 'Enter Admin password')}
+                    className="w-full min-h-[46px] pl-10 pr-11 py-2.5 rounded-xl border border-slate-300 focus:border-[#2F70F2] focus:ring-4 focus:ring-[#2F70F2]/15 text-sm text-[#171E24] outline-none transition"
                   />
                   <button
                     type="button"
-                    id="btn-toggle-demo-gen-pin"
-                    onClick={() => setShowPin((prev) => !prev)}
-                    aria-label={
-                      showPin
-                        ? bi('Sembunyikan PIN', 'Hide PIN')
-                        : bi('Tampilkan PIN', 'Show PIN')
-                    }
-                    className="absolute right-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] rounded-lg text-slate-500 hover:text-[#172554] inline-flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? bi('Sembunyikan password', 'Hide password') : bi('Lihat password', 'Show password')}
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 p-1 cursor-pointer"
                   >
-                    {showPin ? (
-                      <EyeOff className="w-4 h-4" aria-hidden="true" />
-                    ) : (
-                      <Eye className="w-4 h-4" aria-hidden="true" />
-                    )}
+                    {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
               </div>
 
               <button
                 type="submit"
-                id="btn-verify-admin-pin"
                 disabled={verifying}
-                aria-busy={verifying}
-                className="w-full min-h-[50px] px-4 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-65 text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
+                className="w-full min-h-[48px] py-3 px-5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-60 text-white font-bold text-sm shadow-md shadow-[#2F70F2]/25 transition-colors flex items-center justify-center gap-2 cursor-pointer"
               >
                 {verifying ? (
                   <>
-                    <Loader2 className="w-4 h-4 animate-spin shrink-0" aria-hidden="true" />
-                    <span>{bi('Memverifikasi...', 'Verifying...')}</span>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{bi('Memverifikasi & Membuat Kode...', 'Verifying & Generating Code...')}</span>
                   </>
                 ) : (
                   <>
-                    <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
-                    <span>{bi('Verifikasi & Masuk', 'Verify & Enter')}</span>
+                    <Sparkles className="w-4 h-4" />
+                    <span>{bi('Verifikasi & Generate Kode Demo', 'Verify & Generate Demo Code')}</span>
                   </>
                 )}
               </button>
             </form>
           )}
 
-          {/* STEP 2: Mini Generator Dashboard (Active 15-Min Session) */}
           {step === 'generator' && (
-            <div className="space-y-4">
-              {/* Active Session Status & Remaining Time + Logout */}
-              <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-[11px]">
-                <div className="min-w-0 flex items-center gap-2 text-emerald-900">
-                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-700 shrink-0" aria-hidden="true" />
-                  <span className="font-mono font-semibold truncate max-w-[175px]">
-                    {verifiedSession?.email || adminEmail}
-                  </span>
-                </div>
-                <div className="flex items-center gap-2 shrink-0">
-                  <span
-                    aria-label={bi('Sisa waktu sesi', 'Session remaining time')}
-                    className="inline-flex items-center gap-1 font-mono font-bold text-emerald-800 bg-white/85 px-2 py-0.5 rounded-md border border-emerald-200"
-                  >
-                    <Clock className="w-3 h-3" aria-hidden="true" />
-                    {formatMmSs(sessionRemainingSec)}
-                  </span>
+            <div className="space-y-5">
+              {/* Verified Admin bar */}
+              {verifiedSession && (
+                <div className="rounded-2xl bg-slate-50 border border-slate-200 px-4 py-3 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center shrink-0">
+                      <ShieldCheck className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-bold text-[#171E24] truncate">
+                        {verifiedSession.name}
+                      </div>
+                      <div className="text-[11px] text-slate-500 truncate">
+                        {verifiedSession.email}
+                      </div>
+                    </div>
+                  </div>
                   <button
                     type="button"
-                    id="btn-logout-demo-generator"
-                    onClick={handleLogoutSession}
+                    onClick={handleLogout}
                     disabled={loggingOut}
-                    title={bi('Akhiri sesi generator', 'End generator session')}
-                    className="min-h-[32px] px-2.5 py-1 rounded-md text-slate-700 hover:text-rose-700 hover:bg-white transition-colors inline-flex items-center gap-1 font-semibold cursor-pointer touch-manipulation"
+                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 text-xs font-semibold text-slate-700 transition-colors shrink-0 cursor-pointer"
                   >
-                    <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
-                    <span>Logout</span>
+                    <LogOut className="w-3.5 h-3.5" />
+                    <span>{bi('Keluar', 'Sign Out')}</span>
                   </button>
                 </div>
-              </div>
+              )}
 
-              {/* Path B Sales Customer & Target Demo Category Form */}
-              <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5">
-                <div className="text-[11px] font-bold uppercase tracking-wider text-[#172554]">
-                  {bi('Data Calon Pelanggan & Kategori Demo', 'Customer Identity & Demo Category')}
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                  <div className="relative">
-                    <User
-                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="sales-demo-customer-name"
-                      type="text"
-                      value={customerName}
-                      onChange={(e) => setCustomerName(e.target.value)}
-                      placeholder={bi('Nama Pelanggan *', 'Customer Name *')}
-                      disabled={generating}
-                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Mail
-                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="sales-demo-customer-email"
-                      type="email"
-                      inputMode="email"
-                      value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
-                      placeholder={bi('Email Pelanggan *', 'Customer Email *')}
-                      disabled={generating}
-                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Phone
-                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="sales-demo-customer-whatsapp"
-                      type="tel"
-                      inputMode="tel"
-                      value={customerWhatsapp}
-                      onChange={(e) => setCustomerWhatsapp(e.target.value)}
-                      placeholder={bi('WhatsApp Pelanggan *', 'Customer WhatsApp *')}
-                      disabled={generating}
-                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
-                    />
-                  </div>
-                  <div className="relative">
-                    <Building2
-                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <input
-                      id="sales-demo-customer-business"
-                      type="text"
-                      value={customerBusiness}
-                      onChange={(e) => setCustomerBusiness(e.target.value)}
-                      placeholder={bi('Nama Bisnis / PT *', 'Business / Company *')}
-                      disabled={generating}
-                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] placeholder:text-slate-400 focus:border-[#2F70F2] outline-none"
-                    />
-                  </div>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-                  <div className="sm:col-span-2 relative">
-                    <Layers
-                      className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none"
-                      aria-hidden="true"
-                    />
-                    <select
-                      id="sales-demo-category"
-                      value={demoCategory}
-                      onChange={(e) => setDemoCategory(e.target.value)}
-                      disabled={generating}
-                      aria-label={bi('Kategori Demo', 'Demo Category')}
-                      className="w-full min-h-[44px] pl-8.5 pr-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] focus:border-[#2F70F2] outline-none"
-                    >
-                      {DEMO_CATEGORY_OPTIONS.map((opt) => (
-                        <option key={opt.key} value={opt.key}>
-                          {isId ? opt.labelId : opt.labelEn}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  <select
-                    id="sales-demo-expiry-days"
-                    value={expiresInDays}
-                    onChange={(e) => setExpiresInDays(Number(e.target.value) || 7)}
-                    disabled={generating}
-                    aria-label={bi('Masa Berlaku Kode', 'Code Expiry')}
-                    className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-slate-300 bg-white text-base sm:text-xs text-[#171E24] focus:border-[#2F70F2] outline-none"
-                  >
-                    <option value={1}>{bi('Berlaku 24 Jam', 'Valid 24 Hours')}</option>
-                    <option value={3}>{bi('Berlaku 3 Hari', 'Valid 3 Days')}</option>
-                    <option value={7}>{bi('Berlaku 7 Hari', 'Valid 7 Days')}</option>
-                    <option value={14}>{bi('Berlaku 14 Hari', 'Valid 14 Days')}</option>
-                  </select>
-                </div>
-              </div>
-
-              {/* Primary Generate Action */}
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  id="btn-generate-owner-demo-code"
-                  onClick={handleGenerate}
-                  disabled={generating}
-                  aria-busy={generating}
-                  className="flex-1 min-h-[50px] px-4 py-3 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-65 disabled:cursor-not-allowed text-white text-sm font-bold shadow-xs transition-colors inline-flex items-center justify-center gap-2 cursor-pointer touch-manipulation"
+              {/* Error banner */}
+              {error && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-3 text-xs sm:text-sm text-rose-800 flex items-start justify-between gap-3"
                 >
-                  {generating ? (
-                    <Loader2 className="w-4 h-4 shrink-0 animate-spin" aria-hidden="true" />
-                  ) : (
-                    <Sparkles className="w-4 h-4 shrink-0" aria-hidden="true" />
-                  )}
-                  <span className="truncate">
-                    {generating
-                      ? bi('Membuat kode baru...', 'Generating new code...')
-                      : 'Generate New Code'}
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => loadCodes()}
-                  disabled={loadingList || generating}
-                  aria-label={bi('Muat ulang riwayat kode', 'Refresh code history')}
-                  className="min-h-[50px] w-[50px] rounded-xl border border-slate-200 hover:bg-slate-50 disabled:opacity-50 text-slate-600 inline-flex items-center justify-center transition-colors shrink-0 cursor-pointer touch-manipulation"
-                >
-                  <RefreshCw
-                    className={`w-4 h-4 ${loadingList ? 'animate-spin' : ''}`}
-                    aria-hidden="true"
-                  />
-                </button>
-              </div>
-
-              {/* Highlighted Latest Generated Code */}
-              {latestCode ? (
-                <div className="rounded-2xl bg-[#F0F7FF] border border-blue-200 p-3.5 sm:p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                      {bi('Kode Demo Terbaru', 'Latest Demo Code')}
-                    </span>
-                    <span
-                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-md text-[11px] font-bold ${
-                        latestCode.status === 'REVOKED'
-                          ? 'bg-rose-100 text-rose-800'
-                          : latestCode.status === 'USED'
-                            ? 'bg-slate-200 text-slate-700'
-                            : 'bg-emerald-100 text-emerald-800'
-                      }`}
-                    >
-                      <span
-                        className={`w-1.5 h-1.5 rounded-full ${
-                          latestCode.status === 'REVOKED'
-                            ? 'bg-rose-600'
-                            : latestCode.status === 'USED'
-                              ? 'bg-slate-500'
-                              : 'bg-emerald-600'
-                        }`}
-                      />
-                      {latestCode.status === 'REVOKED'
-                        ? bi('REVOKED · Dicabut', 'REVOKED')
-                        : latestCode.status === 'USED'
-                          ? bi('USED · Sudah Digunakan', 'USED · Redeemed')
-                          : bi('ACTIVE · Siap Digunakan', 'ACTIVE · Ready')}
-                    </span>
+                  <div className="flex items-start gap-2.5 min-w-0">
+                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <div className="min-w-0 space-y-0.5">
+                      <p className="font-semibold">{error}</p>
+                      {errorRequestId && (
+                        <p className="text-[11px] font-mono text-rose-600">Ref: {errorRequestId}</p>
+                      )}
+                    </div>
                   </div>
-
-                  <div className="flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 rounded-xl bg-white border border-slate-200 px-3 py-2.5 sm:px-3.5 sm:py-3">
-                    <span
-                      id="owner-generated-demo-code"
-                      className="font-mono font-extrabold text-lg sm:text-2xl tracking-[0.08em] sm:tracking-[0.12em] text-[#172554] select-all break-all"
-                    >
-                      {latestCode.code}
-                    </span>
+                  {lastFailedAction && (
                     <button
                       type="button"
-                      onClick={() => handleCopy(latestCode.code)}
-                      className="min-h-[44px] px-4 py-2 rounded-lg bg-[#172554] hover:bg-[#2F70F2] text-white text-xs font-semibold inline-flex items-center gap-1.5 shrink-0 transition-colors cursor-pointer touch-manipulation"
+                      onClick={() => {
+                        if (lastFailedAction === 'generate') void handleGenerateCode();
+                        else void loadCodes();
+                      }}
+                      className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold shrink-0 cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      <span>{bi('Coba Lagi', 'Retry')}</span>
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {/* Latest generated code spotlight */}
+              {latestCode && latestCode.status === 'ACTIVE' && (
+                <div className="rounded-2xl bg-[#F0F7FF] border-2 border-[#2F70F2]/30 p-5 space-y-3">
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="inline-flex items-center gap-1.5 font-bold text-[#2F70F2]">
+                      <Layers className="w-3.5 h-3.5" />
+                      {bi('Kode Aktif — Semua Kategori Demo (6 Jam)', 'Active Code — All Demo Categories (6 Hours)')}
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      {bi('1× Aktivasi', 'Single Use')}
+                    </span>
+                  </div>
+
+                  <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+                    <div className="flex-1 bg-white border border-blue-200 rounded-xl px-4 py-3 text-center">
+                      <div className="text-2xl sm:text-3xl font-mono font-extrabold tracking-[0.16em] text-[#171E24] select-all">
+                        {latestCode.code}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => handleCopyCode(latestCode.code)}
+                      className={`min-h-[48px] px-5 py-3 rounded-xl font-bold text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer shrink-0 ${
+                        copiedCode === latestCode.code
+                          ? 'bg-emerald-600 text-white'
+                          : 'bg-[#171E24] hover:bg-slate-800 text-white'
+                      }`}
                     >
                       {copiedCode === latestCode.code ? (
                         <>
-                          <Check className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>{bi('Disalin', 'Copied')}</span>
+                          <Check className="w-4 h-4" />
+                          <span>{bi('Tersalin', 'Copied')}</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                          <span>{bi('Salin', 'Copy')}</span>
+                          <Copy className="w-4 h-4" />
+                          <span>{bi('Salin Kode', 'Copy Code')}</span>
                         </>
                       )}
                     </button>
                   </div>
 
-                  <div className="text-[11px] text-slate-600 space-y-1 leading-relaxed">
-                    {latestCode.demoCategoryLabel && (
-                      <div className="font-semibold text-[#172554]">
-                        {bi('Kategori Demo:', 'Demo Category:')} {latestCode.demoCategoryLabel}
-                      </div>
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    {bi(
+                      'Berikan kode ini ke prospek. Setelah prospek memasukkan kode secara manual di halaman demo mana pun, seluruh kategori demo otomatis aktif selama 6 jam.',
+                      'Share this code with your prospect. Once entered manually on any demo page, all demo categories stay unlocked for 6 hours.'
                     )}
-                    {latestCode.customerName && (
-                      <div>
-                        {bi('Calon Pelanggan:', 'Customer:')} {latestCode.customerName}
-                        {latestCode.customerBusiness ? ` (${latestCode.customerBusiness})` : ''}
-                      </div>
-                    )}
-                    <div>
-                      {bi('Waktu pembuatan:', 'Created:')}{' '}
-                      {formatWibDateTime(latestCode.createdAt, isId)}
-                      {latestCode.expiresAt
-                        ? ` · ${bi('Berlaku s/d', 'Expires')}: ${formatWibDateTime(latestCode.expiresAt, isId)}`
-                        : ''}
-                    </div>
-                    {latestCode.status === 'USED' ? (
-                      <div className="rounded-lg bg-white border border-slate-200 p-2.5 text-[11px] space-y-0.5 break-words">
-                        <div className="font-semibold text-[#171E24]">
-                          {bi('Digunakan oleh:', 'Used by:')} {latestCode.usedByName || '-'}
-                          {latestCode.usedByBusiness ? ` (${latestCode.usedByBusiness})` : ''}
-                        </div>
-                        <div className="text-slate-500">
-                          {latestCode.usedByEmail || '-'}
-                          {latestCode.usedDemoName ? ` · ${latestCode.usedDemoName}` : ''}
-                        </div>
-                        <div className="text-slate-500">
-                          {bi('Waktu pakai:', 'Used at:')}{' '}
-                          {formatWibDateTime(latestCode.usedAt, isId)}
-                        </div>
-                      </div>
-                    ) : latestCode.status === 'REVOKED' ? (
-                      <p className="text-rose-700 font-medium">
-                        {bi(
-                          'Kode ini telah dicabut dan tidak dapat digunakan untuk membuka demo.',
-                          'This code has been revoked and cannot be used to unlock a demo.'
-                        )}
-                      </p>
-                    ) : (
-                      <p className="text-slate-500">
-                        {bi(
-                          'Kode hanya diterbitkan untuk pelanggan (1× pakai). Pelanggan wajib memasukkan kode ini secara manual di halaman Private Demo Access.',
-                          'Single-use customer code only. The customer must manually enter this code on the Private Demo Access page.'
-                        )}
-                      </p>
-                    )}
-                  </div>
-                </div>
-              ) : (
-                <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-center text-xs text-slate-500 leading-relaxed">
-                  {loadingList
-                    ? bi('Memuat daftar kode...', 'Loading code list...')
-                    : bi(
-                        'Isi identitas calon pelanggan dan pilih kategori demo, lalu tekan Generate New Code (format: DEMOSDI482).',
-                        'Enter customer details and target demo category, then tap Generate New Code (format: DEMOSDI482).'
-                      )}
+                  </p>
                 </div>
               )}
 
-              {/* Code History & Customer Usage */}
-              {recentCodes.length > 0 && (
-                <div className="space-y-2">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                    <span>{bi('Riwayat Kode', 'Code History')}</span>
-                    <span>
-                      {recentCodes.filter((c) => c.status === 'ACTIVE').length}{' '}
-                      {bi('Aktif', 'Active')} ·{' '}
-                      {recentCodes.filter((c) => c.status === 'USED').length}{' '}
-                      {bi('Terpakai', 'Used')}
-                    </span>
+              {/* Optional lightweight prospect label */}
+              <div className="rounded-2xl border border-slate-200 overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setShowOptionalNote((prev) => !prev)}
+                  className="w-full px-4 py-3 bg-slate-50 hover:bg-slate-100/80 flex items-center justify-between text-xs font-semibold text-slate-700 transition-colors cursor-pointer"
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <User className="w-3.5 h-3.5 text-slate-500" />
+                    {bi('Catatan Prospek (Opsional — tidak wajib diisi)', 'Prospect Note (Optional)')}
+                  </span>
+                  {showOptionalNote ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400" />
+                  )}
+                </button>
+                {showOptionalNote && (
+                  <div className="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3 bg-white border-t border-slate-200">
+                    <input
+                      type="text"
+                      value={customerName}
+                      onChange={(e) => setCustomerName(e.target.value)}
+                      placeholder={bi('Nama prospek (opsional)', 'Prospect name (optional)')}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 focus:border-[#2F70F2] text-sm outline-none"
+                    />
+                    <input
+                      type="text"
+                      value={customerBusiness}
+                      onChange={(e) => setCustomerBusiness(e.target.value)}
+                      placeholder={bi('Nama perusahaan / meeting (opsional)', 'Company / meeting note (optional)')}
+                      className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-slate-300 focus:border-[#2F70F2] text-sm outline-none"
+                    />
                   </div>
-                  <div className="max-h-56 overflow-y-auto divide-y divide-slate-100 rounded-xl border border-slate-200 bg-white">
-                    {recentCodes.slice(0, 15).map((item) => (
-                      <div
-                        key={item.id}
-                        className="px-3 py-2.5 flex items-center justify-between gap-2 text-xs"
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex items-center gap-2 flex-wrap">
-                            <span className="font-mono font-bold text-[#172554]">{item.code}</span>
-                            <span
-                              className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                item.status === 'REVOKED'
-                                  ? 'bg-rose-50 text-rose-700'
-                                  : item.status === 'USED'
-                                    ? 'bg-slate-100 text-slate-600'
-                                    : 'bg-emerald-50 text-emerald-700'
-                              }`}
-                            >
-                              {item.status}
-                            </span>
-                          </div>
-                          <div className="text-[11px] text-slate-500 truncate mt-0.5">
-                            {item.status === 'USED'
-                              ? `${item.usedByName || '-'}${item.usedByBusiness ? ` (${item.usedByBusiness})` : ''} · ${item.usedDemoName || item.usedDemoSlug || '-'}`
-                              : `${item.customerName ? `${item.customerName} · ` : ''}${item.demoCategoryLabel || formatWibDateTime(item.createdAt, isId)}`}
-                          </div>
-                          {item.status === 'USED' && item.usedAt && (
-                            <div className="text-[10px] text-slate-400 truncate">
-                              {item.usedByEmail ? `${item.usedByEmail} · ` : ''}
-                              {formatWibDateTime(item.usedAt, isId)}
-                            </div>
-                          )}
-                        </div>
-                        {item.status === 'ACTIVE' && (
-                          <div className="flex items-center gap-1.5 shrink-0">
-                            <button
-                              type="button"
-                              onClick={() => handleCopy(item.code)}
-                              aria-label={`${bi('Salin', 'Copy')} ${item.code}`}
-                              className="min-w-[44px] min-h-[38px] px-2.5 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-50 text-[11px] font-semibold text-[#172554] inline-flex items-center justify-center gap-1 transition-colors cursor-pointer touch-manipulation"
-                            >
-                              {copiedCode === item.code ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" aria-hidden="true" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" aria-hidden="true" />
-                              )}
-                              <span>{copiedCode === item.code ? bi('OK', 'OK') : bi('Salin', 'Copy')}</span>
-                            </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRevokeCode(item.code)}
-                              disabled={revokingCode === item.code}
-                              aria-label={`${bi('Cabut', 'Revoke')} ${item.code}`}
-                              title={bi('Cabut kode ini', 'Revoke this code')}
-                              className="min-w-[38px] min-h-[38px] px-2 py-1.5 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-700 disabled:opacity-50 inline-flex items-center justify-center transition-colors cursor-pointer touch-manipulation"
-                            >
-                              {revokingCode === item.code ? (
-                                <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
-                              ) : (
-                                <Ban className="w-3.5 h-3.5" aria-hidden="true" />
-                              )}
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    ))}
+                )}
+              </div>
+
+              {/* Primary 1-click Generate Button */}
+              <button
+                type="button"
+                onClick={() => handleGenerateCode()}
+                disabled={generating}
+                className="w-full min-h-[50px] py-3.5 px-5 rounded-xl bg-[#2F70F2] hover:bg-[#1D55CC] disabled:opacity-60 text-white font-bold text-sm sm:text-base shadow-md shadow-[#2F70F2]/25 transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {generating ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>{bi('Menghasilkan Kode Demo Baru...', 'Generating New Demo Code...')}</span>
+                  </>
+                ) : (
+                  <>
+                    <Sparkles className="w-4 h-4" />
+                    <span>{bi('Generate Kode Demo Baru', 'Generate New Demo Code')}</span>
+                  </>
+                )}
+              </button>
+
+              {/* Recent codes history */}
+              <div className="space-y-2.5 pt-2 border-t border-slate-200">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold uppercase tracking-wider text-slate-500">
+                    {bi('Riwayat Kode Terbaru', 'Recent Generated Codes')} ({recentCodes.length})
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => loadCodes()}
+                    disabled={loadingList}
+                    className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#2F70F2] hover:text-[#1D55CC] disabled:opacity-50 cursor-pointer"
+                  >
+                    <RefreshCw className={`w-3.5 h-3.5 ${loadingList ? 'animate-spin' : ''}`} />
+                    <span>{bi('Muat Ulang', 'Refresh')}</span>
+                  </button>
                 </div>
-              )}
+
+                {loadingList && recentCodes.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+                    <Loader2 className="w-4 h-4 animate-spin text-[#2F70F2]" />
+                    <span>{bi('Memuat riwayat kode...', 'Loading code history...')}</span>
+                  </div>
+                ) : recentCodes.length === 0 ? (
+                  <div className="py-6 text-center text-xs text-slate-500 rounded-xl bg-slate-50 border border-slate-200">
+                    {bi(
+                      'Belum ada kode demo yang dibuat. Klik tombol di atas untuk membuat kode pertama.',
+                      'No demo codes generated yet. Click above to create your first code.'
+                    )}
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
+                    {recentCodes.slice(0, 12).map((item) => {
+                      const isActive = item.status === 'ACTIVE';
+                      const isUsed = item.status === 'USED';
+                      return (
+                        <div
+                          key={item.id || item.code}
+                          className="rounded-xl border border-slate-200 bg-white px-3.5 py-3 flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="font-mono font-bold text-sm text-[#171E24]">
+                                {item.code}
+                              </span>
+                              <span
+                                className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
+                                  isActive
+                                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                    : isUsed
+                                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                }`}
+                              >
+                                {isActive
+                                  ? bi('Aktif', 'Active')
+                                  : isUsed
+                                    ? bi('Terpakai', 'Used')
+                                    : bi('Dicabut', 'Revoked')}
+                              </span>
+                            </div>
+                            <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1">
+                                <Clock className="w-3 h-3" />
+                                {formatWibDateTime(item.createdAt, isId)}
+                              </span>
+                              {(item.customerName || item.customerBusiness) && (
+                                <span className="truncate">
+                                  · {[item.customerName, item.customerBusiness].filter(Boolean).join(' — ')}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {isActive && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopyCode(item.code)}
+                                title={bi('Salin kode', 'Copy code')}
+                                className="p-2 rounded-lg border border-slate-200 hover:bg-slate-50 text-slate-700 cursor-pointer"
+                              >
+                                {copiedCode === item.code ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                            {item.status !== 'REVOKED' && (
+                              <button
+                                type="button"
+                                onClick={() => handleRevokeCode(item.code)}
+                                disabled={revokingCode === item.code}
+                                title={bi('Cabut kode', 'Revoke code')}
+                                className="p-2 rounded-lg border border-rose-200 hover:bg-rose-50 text-rose-600 disabled:opacity-50 cursor-pointer"
+                              >
+                                {revokingCode === item.code ? (
+                                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                                ) : (
+                                  <Ban className="w-3.5 h-3.5" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
