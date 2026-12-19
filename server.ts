@@ -8,6 +8,11 @@ import { PaymentGateway } from './src/lib/paymentGateway.ts';
 import { ArtopayAdapter } from './src/server/artopayAdapter.ts';
 import { AdminStore, adminStore } from './src/server/adminStore.ts';
 import {
+  auditCrmLeads,
+  runLocalJsonLeadCleanup,
+  runPostgresLeadCleanup,
+} from './src/server/crmLeadCleanup.ts';
+import {
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
   getOwnerDemoDbHealthState,
@@ -5342,6 +5347,87 @@ app.get('/api/admin/leads/export', async (req: Request, res: Response) => {
   res.setHeader('Content-Disposition', `attachment; filename="smarttech-crm-leads-${todayStr}.csv"`);
   res.setHeader('Cache-Control', 'no-store');
   res.status(200).send(csvBody);
+});
+
+// Super Admin CRM Lead Cleanup Audit (Dry-Run) — MUST be before /api/admin/leads/:id
+app.get('/api/admin/leads/cleanup-audit', requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    const actor = ((req as any).adminUser?.email || 'SUPER_ADMIN') as string;
+    if (pool) {
+      const report = await runPostgresLeadCleanup(pool, { dryRun: true, actor });
+      return res.json({ success: true, data: report });
+    }
+    const storeFilePath = path.resolve(process.cwd(), 'data', 'admin_store.json');
+    const backupDirPath = path.resolve(process.cwd(), 'data', 'backups');
+    const report = runLocalJsonLeadCleanup({
+      storeFilePath,
+      backupDirPath,
+      dryRun: true,
+      actor,
+    });
+    return res.json({ success: true, data: report });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Gagal menjalankan audit pembersihan CRM Leads.',
+    });
+  }
+});
+
+// Super Admin CRM Lead Cleanup Execute (Transactional Backup + Exact Proven Dummy IDs Only)
+app.post('/api/admin/leads/cleanup-execute', requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    if (!verifyAdminCsrf(req)) {
+      return res.status(403).json({ success: false, error: 'CSRF validation failed.' });
+    }
+    if (req.body?.confirm !== true) {
+      return res.status(400).json({
+        success: false,
+        error: 'Konfirmasi eksplisit { "confirm": true } diperlukan untuk mengeksekusi pembersihan CRM Leads.',
+      });
+    }
+
+    const actor = ((req as any).adminUser?.email || 'SUPER_ADMIN') as string;
+    if (pool) {
+      const report = await runPostgresLeadCleanup(pool, { dryRun: false, actor });
+      if (report.deletedIds.length > 0) {
+        adminStore.purgeLeadsFromMemoryByIds(report.deletedIds);
+        await adminStore.syncFromPostgresIfStale(true);
+      }
+      adminStore.logActivity(
+        actor,
+        'Lead',
+        'Pembersihan Dummy/Test Leads',
+        `PostgreSQL cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} proven dummy/test leads dihapus, ${report.realCustomerKept} real customer leads & ${report.uncertainKept} uncertain leads dipertahankan.`
+      );
+      return res.json({ success: true, data: report });
+    }
+
+    const storeFilePath = path.resolve(process.cwd(), 'data', 'admin_store.json');
+    const backupDirPath = path.resolve(process.cwd(), 'data', 'backups');
+    const report = runLocalJsonLeadCleanup({
+      storeFilePath,
+      backupDirPath,
+      dryRun: false,
+      actor,
+    });
+    if (report.deletedIds.length > 0) {
+      adminStore.purgeLeadsFromMemoryByIds(report.deletedIds);
+    }
+    const postAudit = auditCrmLeads(adminStore.getAllLeads());
+    adminStore.logActivity(
+      actor,
+      'Lead',
+      'Pembersihan Dummy/Test Leads',
+      `Local store cleanup (${report.backupId || 'no-op'}): ${report.provenDummyDeleted} proven dummy/test leads dihapus, ${postAudit.realCustomerCount} real customer leads & ${postAudit.uncertainCount} uncertain leads dipertahankan.`
+    );
+    return res.json({ success: true, data: report });
+  } catch (err: any) {
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Gagal mengeksekusi pembersihan CRM Leads.',
+    });
+  }
 });
 
 app.get('/api/admin/leads/:id', async (req: Request, res: Response) => {

@@ -1329,6 +1329,23 @@ export class AdminStore {
     } catch (_) {}
   }
 
+  /**
+   * Removes exact lead IDs from in-memory CRM state after an authoritative cleanup
+   * (PostgreSQL or local JSON) so stale dummy leads never re-appear or get re-persisted.
+   */
+  public purgeLeadsFromMemoryByIds(ids: string[]): number {
+    if (!Array.isArray(ids) || ids.length === 0) return 0;
+    const idSet = new Set(ids.map((id) => String(id)));
+    const before = Array.isArray(this.data.leads) ? this.data.leads.length : 0;
+    this.data.leads = (this.data.leads || []).filter((l) => !idSet.has(String(l.id)));
+    if (Array.isArray(this.data.notifications)) {
+      this.data.notifications = this.data.notifications.map((n) =>
+        n && n.leadId && idSet.has(String(n.leadId)) ? { ...n, leadId: undefined } : n
+      );
+    }
+    return before - this.data.leads.length;
+  }
+
   public getAllLeads(query?: {
     status?: string;
     search?: string;
@@ -4326,77 +4343,8 @@ export class AdminStore {
   }
 
   private getSeedLeads(): Lead[] {
-    return [
-      {
-        id: 'LEAD-2026-001',
-        name: 'Ahmad Fauzi',
-        email: 'ahmad.fauzi@megasolusi.com',
-        whatsapp: '+6281234567890',
-        phone: '+62215556789',
-        address: 'Jl. Sudirman Kav. 45, Jakarta Pusat',
-        source: 'Website',
-        status: 'Belum Dihubungi',
-        assignedMarketing: 'Rian Pratama',
-        nextFollowUpDate: '2026-10-16',
-        notes: [
-          {
-            id: 'NOTE-001',
-            date: '2026-10-14T08:30:00.000Z',
-            author: 'Rian Pratama',
-            type: 'Catatan',
-            content: 'Lead masuk dari form website. Membutuhkan sistem inventory gudang multi-cabang.'
-          }
-        ],
-        activities: [
-          {
-            date: '2026-10-14T08:20:00.000Z',
-            user: 'Website',
-            action: 'Pendaftaran Lead',
-            note: 'Form publik website diisi calon pelanggan'
-          }
-        ],
-        consentGiven: true,
-        createdAt: new Date(Date.now() - 3600 * 1000 * 4).toISOString(),
-        updatedAt: new Date(Date.now() - 3600 * 1000 * 2).toISOString(),
-      },
-      {
-        id: 'LEAD-2026-002',
-        name: 'Dewi Lestari',
-        email: 'dewi@kreasiboutique.id',
-        whatsapp: '+6285712345678',
-        phone: '',
-        address: 'Bandung, Jawa Barat',
-        source: 'Website',
-        status: 'Sudah Dihubungi',
-        assignedMarketing: 'Sarah Wijaya',
-        nextFollowUpDate: '2026-10-18',
-        notes: [
-          {
-            id: 'NOTE-002',
-            date: '2026-10-14T09:15:00.000Z',
-            author: 'Sarah Wijaya',
-            type: 'WhatsApp',
-            content: 'Sudah dihubungi via WhatsApp. Tertarik pembuatan e-commerce fashion dengan gateway pembayaran ArtoPay.'
-          }
-        ],
-        activities: [
-          {
-            date: '2026-10-14T07:10:00.000Z',
-            user: 'Website',
-            action: 'Pendaftaran Lead'
-          },
-          {
-            date: '2026-10-14T09:15:00.000Z',
-            user: 'Sarah Wijaya',
-            action: 'Follow-up WhatsApp',
-            note: 'Kirim company profile dan jadwal follow-up'
-          }
-        ],
-        consentGiven: true,
-        createdAt: new Date(Date.now() - 3600 * 1000 * 20).toISOString(),
-        updatedAt: new Date(Date.now() - 3600 * 1000 * 18).toISOString(),
-      }
-    ];
+    // Never seed hardcoded dummy leads into CRM — only authentic customer leads may exist in CRM.
+    return [];
   }
 
   // ============================================================================
@@ -6522,9 +6470,10 @@ export class AdminStore {
       const digits = availableDigits.splice(pickIdx, 1)[0];
       const code = `DEMOSDI${digits}`;
 
-      // Optional CRM Lead creation/update ONLY if Admin entered prospect info (never required for instant meeting code)
+      // Only link to an ALREADY existing real CRM Lead if Admin provided matching contact info.
+      // NEVER auto-insert synthetic/placeholder leads (e.g. prospect-demosdi###@demo.smarttechindo.com) into CRM.
       let lead: Lead | undefined;
-      if (hasOptionalProspect) {
+      if (hasOptionalProspect && (cleanEmail || cleanWhatsapp)) {
         const canonicalWa = cleanWhatsapp ? this.normalizeWhatsAppCanonical(cleanWhatsapp) : '';
         lead = this.data.leads.find((l) => {
           const lEmail = (l.email || '').trim().toLowerCase();
@@ -6535,19 +6484,17 @@ export class AdminStore {
           );
         });
 
-        const leadActivity: LeadActivity = {
-          id: this.generateLeadActivityId(),
-          leadId: lead ? lead.id : '',
-          activityType: 'demo',
-          channel: 'Admin Quick Demo Code',
-          date: nowIso,
-          user: safeOwnerName,
-          action: `Kode Demo Cepat Diterbitkan (${code})`,
-          note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama 6 jam sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
-        };
-
         if (lead) {
-          leadActivity.leadId = lead.id;
+          const leadActivity: LeadActivity = {
+            id: this.generateLeadActivityId(),
+            leadId: lead.id,
+            activityType: 'demo',
+            channel: 'Admin Quick Demo Code',
+            date: nowIso,
+            user: safeOwnerName,
+            action: `Kode Demo Cepat Diterbitkan (${code})`,
+            note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama 6 jam sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
+          };
           if (cleanBusiness && !lead.company) lead.company = cleanBusiness;
           if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
             lead.assignedMarketing = safeOwnerName;
@@ -6566,41 +6513,6 @@ export class AdminStore {
           });
           if (!Array.isArray(lead.activities)) lead.activities = [];
           lead.activities.unshift(leadActivity);
-        } else {
-          const leadId = `LD-2026-${String(this.data.leads.length + 1).padStart(4, '0')}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
-          leadActivity.leadId = leadId;
-          lead = {
-            id: leadId,
-            name: cleanName || cleanBusiness || `Prospek ${code}`,
-            email: cleanEmail || `prospect-${code.toLowerCase()}@demo.smarttechindo.com`,
-            phone: cleanWhatsapp || '-',
-            whatsapp: cleanWhatsapp || '-',
-            company: cleanBusiness || cleanName || `Prospek Meeting (${code})`,
-            industry: multiCategoryLabel,
-            serviceInterest: multiCategoryLabel,
-            source: 'Sales Direct Demo',
-            interestSource: 'Admin Quick Demo Code',
-            formType: 'demo_request',
-            status: 'New Demo Request',
-            assignedMarketing: safeOwnerName,
-            accessStatus: 'Not Granted',
-            consentGiven: true,
-            registrationDate: nowIso.slice(0, 10),
-            registrationTime: nowIso.slice(11, 19),
-            notes: [
-              {
-                id: `NT-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
-                date: nowIso,
-                author: safeOwnerName,
-                type: 'Catatan',
-                content: `Kode demo cepat ${code} (${multiCategoryLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
-              },
-            ],
-            activities: [leadActivity],
-            createdAt: nowIso,
-            updatedAt: nowIso,
-          };
-          this.data.leads.unshift(lead);
         }
       }
 
@@ -7254,28 +7166,61 @@ export class AdminStore {
                 businessName: existingRecord.customerBusiness?.trim() || `Prospek Sales Meeting (${canonicalCode})`,
               };
 
-        const created = this.registerDemoAccess({
+        // Create a dedicated per-category DemoRegistrationRecord WITHOUT inserting a synthetic guest lead into CRM Leads.
+        // Only link to a real existing CRM Lead if one already exists (via preferredLeadId / existingRecord.leadId / email match).
+        const matchedRealLead =
+          (params.preferredLeadId ? this.getLeadById(params.preferredLeadId) : undefined) ||
+          (existingRecord.usedLeadId ? this.getLeadById(existingRecord.usedLeadId) : undefined) ||
+          (existingRecord.leadId ? this.getLeadById(existingRecord.leadId) : undefined) ||
+          (hasEmbeddedCustomer || hasInlineIdentity
+            ? this.data.leads.find(
+                (l) => (l.email || '').trim().toLowerCase() === sourceIdentity.email.toLowerCase()
+              )
+            : undefined);
+
+        const consistentLeadId =
+          matchedRealLead?.id ||
+          params.preferredLeadId ||
+          existingRecord.usedLeadId ||
+          existingRecord.leadId ||
+          `QDEMO-${canonicalCode}`;
+
+        const uniqueRegId = `DREQ-Q-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        const quickReg: DemoRegistrationRecord = {
+          id: uniqueRegId,
+          leadId: consistentLeadId,
+          demoId: targetDemo.id,
+          demoSlug: targetDemo.slug,
+          demoName: targetDemo.name,
           fullName: sourceIdentity.fullName,
           email: sourceIdentity.email,
           whatsapp: sourceIdentity.whatsapp,
           businessName: sourceIdentity.businessName,
           businessCategory: targetDemo.category || targetDemo.name,
           selectedService: targetDemo.name,
-          demo: targetDemo,
           demoUrl: targetDemo.targetRoute || `/demo/${targetDemo.slug}`,
-          visitorKey: `odc-${nowMs.toString(36)}`,
-          submittedAtMs: nowMs,
-        });
-        reg = created.registration;
-        // Ensure collision-free registrationId across serverless cold starts when redeeming multiple categories
-        const uniqueRegId = `DREQ-Q-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
-        reg.id = uniqueRegId;
-        // Keep consistent leadId across separate category redemptions & serverless cold starts
-        const consistentLeadId =
-          params.preferredLeadId || existingRecord.usedLeadId || existingRecord.leadId;
-        if (consistentLeadId) {
-          reg.leadId = consistentLeadId;
+          registrationDate: nowIso.slice(0, 10),
+          registrationTime: nowIso.slice(11, 19),
+          registeredAt: nowIso,
+          approvalStatus: 'Approved',
+          approvedAt: nowIso,
+          approvedBy: `Admin Quick Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`,
+          demoDurationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
+          codeStatus: 'Redeemed',
+          accessStatus: 'Active',
+          pipelineStatus: 'Demo Viewed',
+          approvalHistory: [],
+          extensions: [],
+          leadSource: 'Website Demo Registration',
+          consentStatus: 'Consented',
+          isRepeatContact: false,
+          totalAccessCount: 0,
+        };
+        if (!Array.isArray(this.data.demoRegistrations)) {
+          this.data.demoRegistrations = [];
         }
+        this.data.demoRegistrations.unshift(quickReg);
+        reg = quickReg;
       }
 
       const freshReg = this.getDemoRegistrationById(reg!.id) || reg!;
@@ -7455,7 +7400,7 @@ export class AdminStore {
           type: 'demo_accessed',
           title: `Demo Sales Diaktifkan (${canonicalCode}): ${freshReg.fullName}`,
           message: `${freshReg.fullName} (${freshReg.businessName}) mengaktifkan demo "${freshReg.demoName}" dengan kode sales ${canonicalCode} dari ${existingRecord.createdByName}. Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
-          leadId: freshReg.leadId,
+          leadId: lead?.id,
           leadName: freshReg.fullName,
           requestId: freshReg.id,
           demoId: freshReg.demoId,
