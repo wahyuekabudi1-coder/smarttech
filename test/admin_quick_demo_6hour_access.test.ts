@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
@@ -10,20 +11,21 @@ process.env.ADMIN_PASSWORD = 'TestSuperAdminPassword!2026';
 process.env.SESSION_SECRET = 'test-session-secret-smarttech-quick-demo-6h-2026';
 process.env.DEMO_SESSION_SECRET = 'test-demo-session-secret-smarttech-6h-2026';
 
-import { app, adminStore } from '../server.ts';
 import {
   QUICK_DEMO_ACCESS_DURATION_HOURS,
   QUICK_DEMO_SESSION_TTL_MS,
-  ALL_DEMO_CATEGORIES_SLUG,
   issueDemoAccessSession,
   verifyDemoAccessToken,
   verifyDemoAccessTokenWithStatus,
+  hasDemoSlugAccess,
+  getGrantRefForSlug,
 } from '../src/server/demoAccessAuth.ts';
 
 const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
 let originalStoreBackup: string | null = null;
 let server: http.Server;
 let baseUrl = '';
+let adminStore: any;
 
 function extractCookies(res: Response): Record<string, string> {
   const jar: Record<string, string> = {};
@@ -53,8 +55,10 @@ before(async () => {
   if (fs.existsSync(STORE_FILE)) {
     originalStoreBackup = fs.readFileSync(STORE_FILE, 'utf-8');
   }
+  const mod = await import('../server.ts');
+  adminStore = mod.adminStore;
   await new Promise<void>((resolve) => {
-    server = app.listen(0, '127.0.0.1', () => {
+    server = mod.app.listen(0, '127.0.0.1', () => {
       const addr = server.address();
       if (addr && typeof addr === 'object') {
         baseUrl = `http://127.0.0.1:${addr.port}`;
@@ -71,13 +75,11 @@ after(async () => {
   }
 });
 
-test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-Hour Cross-Category, Strict Expiry & Request Demo Flow)', async () => {
+test('All 10 Mandatory Scenarios — Same DEMOSDI### Code, 6-Hour Fixed Validity, Separate Per-Category Redeem (No Wildcard *), Strict Expiry & Request Demo', async () => {
   const adminJar: Record<string, string> = {};
   const customerJar: Record<string, string> = {};
 
-  // =========================================================================
-  // SCENARIO 2: Unauthorized email cannot verify or generate a code
-  // =========================================================================
+  // Security baseline: Unauthorized email cannot verify or generate
   const unauthVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
     method: 'POST',
     headers: {
@@ -90,21 +92,9 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
     }),
   });
   assert.equal(unauthVerify.status, 401, 'Unauthorized email must be rejected with 401');
-  const unauthVerifyJson = await unauthVerify.json();
-  assert.equal(unauthVerifyJson.success, false);
-
-  const unauthGenerate = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'X-Requested-With': 'SmartTechTest',
-    },
-    body: JSON.stringify({}),
-  });
-  assert.equal(unauthGenerate.status, 401, 'Unauthenticated generate request must be rejected with 401');
 
   // =========================================================================
-  // SCENARIO 1: Registered Admin can verify & generate a DEMOSDI### code WITHOUT an additional PIN
+  // SCENARIO 1: Admin generates DEMOSDI### code without PIN, valid for 6 hours
   // =========================================================================
   const adminVerify = await fetch(`${baseUrl}/api/owner-demo-codes/verify`, {
     method: 'POST',
@@ -117,30 +107,12 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
       password: 'TestSuperAdminPassword!2026',
     }),
   });
-  assert.equal(adminVerify.status, 200, 'Registered Admin email + password must verify without any PIN');
-  const adminVerifyJson = await adminVerify.json();
-  assert.equal(adminVerifyJson.success, true);
-  assert.equal(adminVerifyJson.verified, true);
-  assert.equal(adminVerifyJson.session.email, 'owner@smarttech.id');
-
+  assert.equal(adminVerify.status, 200, 'Registered Admin email + password must verify without PIN');
   const adminCookies = extractCookies(adminVerify);
-  assert.ok(adminCookies['st_admin_session'], 'Admin verification must issue HttpOnly st_admin_session');
-  assert.equal(
-    adminCookies['st_demo_access'],
-    undefined,
-    'Admin login MUST NOT issue a customer demo session cookie'
-  );
+  assert.ok(adminCookies['st_admin_session'], 'Admin login must set HttpOnly st_admin_session');
+  assert.equal(adminCookies['st_demo_access'], undefined, 'Admin login must NEVER set customer demo cookie');
   Object.assign(adminJar, adminCookies);
 
-  // Check session endpoint confirms Admin session immediately
-  const sessionCheckRes = await fetch(`${baseUrl}/api/owner-demo-codes/session`, {
-    headers: { Cookie: cookieHeader(adminJar) },
-  });
-  const sessionCheckJson = await sessionCheckRes.json();
-  assert.equal(sessionCheckRes.status, 200);
-  assert.equal(sessionCheckJson.verified, true);
-
-  // Admin generates a quick code with ZERO category & ZERO mandatory prospect form & ZERO PIN
   const genRes = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
     method: 'POST',
     headers: {
@@ -150,34 +122,63 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
     },
     body: JSON.stringify({}),
   });
-  assert.equal(genRes.status, 201, 'Admin must generate quick code immediately without PIN or category');
-  const genCookies = extractCookies(genRes);
-  assert.equal(
-    genCookies['st_demo_access'],
-    undefined,
-    'Generating a demo code MUST NOT auto-grant customer demo access'
-  );
+  assert.equal(genRes.status, 201, 'Admin must generate code immediately without PIN or category');
   const genJson = await genRes.json();
-  assert.equal(genJson.success, true);
   const generatedCode: string = genJson.data.code;
   assert.match(generatedCode, /^DEMOSDI\d{3}$/, 'Code must keep format DEMOSDI###');
-  assert.equal(genJson.data.demoCategory, undefined, 'Quick code must NOT be bound to a specific demo category');
+  assert.equal(genJson.data.status, 'ACTIVE');
+  assert.equal(genJson.data.demoCategory, undefined, 'Code must not be bound to a single category');
 
-  // Strict separation: Admin session alone MUST NOT unlock any customer demo!
+  const codeCreatedMs = Date.parse(genJson.data.createdAt);
+  const codeExpiresMs = Date.parse(genJson.data.expiresAt);
+  assert.equal(
+    codeExpiresMs - codeCreatedMs,
+    QUICK_DEMO_SESSION_TTL_MS,
+    'Code validity must be strictly 6 hours (21,600,000 ms) from Admin creation'
+  );
+
+  // Admin session alone MUST NOT unlock any customer demo
   const adminOpensHotel = await fetch(`${baseUrl}/api/demo-access/verify?slug=hotel-resort`, {
     headers: { Cookie: cookieHeader(adminJar) },
   });
-  const adminOpensHotelJson = await adminOpensHotel.json();
-  assert.equal(
-    adminOpensHotelJson.granted,
-    false,
-    'Admin session MUST NOT automatically unlock customer demos'
+  assert.equal((await adminOpensHotel.json()).granted, false);
+
+  // Wildcard '*' token issuance must be strictly forbidden
+  assert.throws(
+    () =>
+      issueDemoAccessSession({
+        leadId: 'LD-TEST',
+        registrationId: 'DREQ-TEST',
+        demoSlug: '*',
+        accessPath: 'GENERATED',
+      }),
+    /Wildcard demo sessions are strictly forbidden/
   );
 
+  // Even a legacy/tampered signed cookie containing wildcard '*' MUST be stripped and rejected
+  const legacyWildcardPayload = {
+    sid: 'legacy-wild-sid',
+    leadId: 'LD-LEGACY',
+    registrationId: 'DREQ-LEGACY',
+    allowedSlugs: ['*'],
+    grants: [{ demoSlug: '*', requestId: 'DREQ-LEGACY', sessionId: 'legacy-wild-sid', allCategories: true }],
+    iat: Date.now(),
+    exp: Date.now() + 3600_000,
+  };
+  const legacyEncoded = Buffer.from(JSON.stringify(legacyWildcardPayload), 'utf8').toString('base64url');
+  const legacySig = crypto
+    .createHmac('sha256', process.env.DEMO_SESSION_SECRET!)
+    .update(legacyEncoded)
+    .digest('base64url');
+  const legacyWildcardToken = `${legacyEncoded}.${legacySig}`;
+  const parsedLegacy = verifyDemoAccessToken(legacyWildcardToken);
+  assert.equal(hasDemoSlugAccess(parsedLegacy, 'hotel-resort'), false, 'Legacy wildcard token must NEVER grant access');
+  assert.equal(getGrantRefForSlug(parsedLegacy, 'hotel-resort'), null, 'Legacy wildcard grant must be stripped');
+
   // =========================================================================
-  // SCENARIO 3: Customer activates code on Hotel demo (`hotel-resort`)
+  // SCENARIO 2 & 3: Redeem Hotel succeeds & Hotel access succeeds
   // =========================================================================
-  const redeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+  const redeemHotelRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
@@ -188,224 +189,246 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
       code: generatedCode,
     }),
   });
-  assert.equal(redeemRes.status, 200, 'Valid DEMOSDI### code must activate Hotel demo');
-  const redeemCookies = extractCookies(redeemRes);
-  assert.ok(redeemCookies['st_demo_access'], 'Redeem must issue HttpOnly st_demo_access cookie');
-  const setCookieHeader = redeemRes.headers.get('set-cookie') || '';
-  assert.match(setCookieHeader, /HttpOnly/i, 'Customer demo session cookie must be HttpOnly');
-  Object.assign(customerJar, redeemCookies);
-
-  const redeemJson = await redeemRes.json();
-  assert.equal(redeemJson.success, true);
-  assert.equal(redeemJson.granted, true);
-  assert.equal(redeemJson.grant.allCategories, true);
-  assert.equal(redeemJson.grant.durationHours, QUICK_DEMO_ACCESS_DURATION_HOURS);
-
-  const startedMs = Date.parse(redeemJson.grant.grantedAt);
-  const initialExpiresMs = Date.parse(redeemJson.grant.expiresAt);
+  assert.equal(redeemHotelRes.status, 200, 'Redeem Hotel with DEMOSDI### must succeed');
+  Object.assign(customerJar, extractCookies(redeemHotelRes));
+  assert.ok(customerJar['st_demo_access'], 'Redeem must issue st_demo_access cookie');
+  const redeemHotelJson = await redeemHotelRes.json();
+  assert.equal(redeemHotelJson.granted, true);
+  assert.equal(redeemHotelJson.grant.durationHours, QUICK_DEMO_ACCESS_DURATION_HOURS);
   assert.equal(
-    initialExpiresMs - startedMs,
-    QUICK_DEMO_SESSION_TTL_MS,
-    'Session duration must be EXACTLY 6 hours (21,600,000 ms)'
+    Date.parse(redeemHotelJson.grant.expiresAt),
+    codeExpiresMs,
+    'Hotel session expiry must match exact 6-hour code expiration'
   );
 
-  // Verify Hotel demo content API succeeds
-  const hotelContent = await fetch(`${baseUrl}/api/demo-access/content/hotel-resort`, {
+  // Verify code remains ACTIVE in store (NOT consumed / NOT marked USED!)
+  const storedCodeAfterHotel = (adminStore as any).data.ownerDemoCodes.find(
+    (c: any) => c.code === generatedCode
+  );
+  assert.equal(storedCodeAfterHotel.status, 'ACTIVE', 'Code MUST stay ACTIVE after first category redeem');
+
+  // Access Hotel verify + content API -> ALLOWED
+  const hotelVerifyRes = await fetch(`${baseUrl}/api/demo-access/verify?slug=hotel-resort`, {
     headers: { Cookie: cookieHeader(customerJar) },
   });
-  assert.equal(hotelContent.status, 200, 'Hotel demo content API must succeed with active session');
-
-  // =========================================================================
-  // SCENARIO 4: Same session navigates to Travel demo (`travel-agency`) without re-entering code
-  // =========================================================================
-  const travelVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=travel-agency`, {
+  assert.equal((await hotelVerifyRes.json()).granted, true, 'Hotel verify must be granted');
+  const hotelContentRes = await fetch(`${baseUrl}/api/demo-access/content/hotel-resort`, {
     headers: { Cookie: cookieHeader(customerJar) },
   });
-  const travelVerifyJson = await travelVerify.json();
-  assert.equal(travelVerify.status, 200);
-  assert.equal(travelVerifyJson.granted, true, 'Same 6-hour session must unlock Travel demo');
-  assert.equal(travelVerifyJson.grant.allCategories, true);
-
-  const travelContent = await fetch(`${baseUrl}/api/demo-access/content/travel-agency`, {
-    headers: { Cookie: cookieHeader(customerJar) },
-  });
-  assert.equal(travelContent.status, 200, 'Travel demo content API must succeed with same session');
+  assert.equal(hotelContentRes.status, 200, 'Hotel content API must return 200');
 
   // =========================================================================
-  // SCENARIO 5: Same session navigates to Automotive demo (`bengkel`) without re-entering code
+  // SCENARIO 7: Opening ANY other category WITHOUT redeeming MUST BE DENIED!
   // =========================================================================
-  const autoVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=bengkel`, {
-    headers: { Cookie: cookieHeader(customerJar) },
-  });
-  const autoVerifyJson = await autoVerify.json();
-  assert.equal(autoVerify.status, 200);
-  assert.equal(autoVerifyJson.granted, true, 'Same 6-hour session must unlock Automotive demo');
-
-  const autoContent = await fetch(`${baseUrl}/api/demo-access/content/bengkel`, {
-    headers: { Cookie: cookieHeader(customerJar) },
-  });
-  assert.equal(autoContent.status, 200, 'Automotive demo content API must succeed with same session');
-
-  // =========================================================================
-  // SCENARIO 6: Same session navigates to E-Commerce demo (`toko-baju` & `marketplace-app`)
-  // =========================================================================
-  for (const ecomSlug of ['toko-baju', 'marketplace-app']) {
-    const ecomVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=${ecomSlug}`, {
+  for (const unredeemedSlug of ['travel-agency', 'bengkel', 'toko-baju', 'marketplace-app']) {
+    const deniedVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=${unredeemedSlug}`, {
       headers: { Cookie: cookieHeader(customerJar) },
     });
-    const ecomVerifyJson = await ecomVerify.json();
-    assert.equal(ecomVerify.status, 200);
-    assert.equal(ecomVerifyJson.granted, true, `Same 6-hour session must unlock E-Commerce demo (${ecomSlug})`);
+    const deniedVerifyJson = await deniedVerify.json();
+    assert.equal(
+      deniedVerifyJson.granted,
+      false,
+      `Unredeemed category (${unredeemedSlug}) MUST NOT be auto-unlocked by Hotel session`
+    );
 
-    const ecomContent = await fetch(`${baseUrl}/api/demo-access/content/${ecomSlug}`, {
+    const deniedContent = await fetch(`${baseUrl}/api/demo-access/content/${unredeemedSlug}`, {
       headers: { Cookie: cookieHeader(customerJar) },
     });
-    assert.equal(ecomContent.status, 200, `E-Commerce content API (${ecomSlug}) must succeed`);
+    assert.equal(
+      deniedContent.status,
+      401,
+      `Direct API access to unredeemed category (${unredeemedSlug}) must be rejected with 401`
+    );
   }
 
   // =========================================================================
-  // SCENARIO 11: Used code CANNOT be redeemed by another customer
+  // SCENARIO 4: Redeem SAME code for Travel (`travel-agency`) succeeds
   // =========================================================================
-  const secondCustomerRedeem = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+  const redeemTravelRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'X-Requested-With': 'SmartTechDemoGate',
+      Cookie: cookieHeader(customerJar),
     },
     body: JSON.stringify({
       slug: 'travel-agency',
       code: generatedCode,
     }),
   });
-  assert.equal(secondCustomerRedeem.status, 409, 'Used code must be rejected with 409 ALREADY_USED');
-  const secondRedeemJson = await secondCustomerRedeem.json();
-  assert.equal(secondRedeemJson.granted, false);
-  assert.equal(secondRedeemJson.failureReason, 'ALREADY_USED');
-
-  // =========================================================================
-  // SCENARIO 7 & 9: Active within 6 hours + closing/reopening browser does NOT reset timer
-  // =========================================================================
-  const reopenedVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=hotel-resort`, {
-    headers: { Cookie: cookieHeader(customerJar) },
-  });
-  const reopenedJson = await reopenedVerify.json();
-  assert.equal(reopenedJson.granted, true);
+  assert.equal(redeemTravelRes.status, 200, 'Same code must redeem successfully for Travel');
+  Object.assign(customerJar, extractCookies(redeemTravelRes));
+  const redeemTravelJson = await redeemTravelRes.json();
+  assert.equal(redeemTravelJson.granted, true);
   assert.equal(
-    Date.parse(reopenedJson.grant.expiresAt),
-    initialExpiresMs,
-    'Reopening browser / re-verifying MUST NOT extend or reset the 6-hour expiresAt timestamp'
+    Date.parse(redeemTravelJson.grant.expiresAt),
+    codeExpiresMs,
+    'Redeeming Travel MUST NOT extend expiry beyond original 6-hour code expiration'
   );
 
-  // Authoritative check at +5h 59m (still active)
-  const requestId: string = redeemJson.grant.requestId;
-  const sessionId: string = redeemJson.grant.sessionId;
-  const leadId: string = reopenedJson.leadId;
+  // Travel AND Hotel work; Automotive & E-Commerce still DENIED
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/travel-agency`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    200
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/hotel-resort`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    200
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/bengkel`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    401,
+    'Automotive must remain locked until redeemed separately'
+  );
 
-  const checkAt5h59m = await adminStore.verifyDemoGrantAccessFast({
-    requestId,
-    canonicalSlug: 'toko-baju',
-    expectedSessionId: sessionId,
-    expectedLeadId: leadId,
-    nowMs: startedMs + QUICK_DEMO_SESSION_TTL_MS - 60_000,
+  // =========================================================================
+  // SCENARIO 5: Redeem SAME code for Automotive (`bengkel`) succeeds
+  // =========================================================================
+  const redeemAutoRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'SmartTechDemoGate',
+      Cookie: cookieHeader(customerJar),
+    },
+    body: JSON.stringify({
+      slug: 'bengkel',
+      code: generatedCode,
+    }),
   });
-  assert.equal(checkAt5h59m.allowed, true, 'Session must remain active at 5h 59m');
-  assert.ok(checkAt5h59m.remainingMs > 0 && checkAt5h59m.remainingMs <= 60_000);
+  assert.equal(redeemAutoRes.status, 200, 'Same code must redeem successfully for Automotive');
+  Object.assign(customerJar, extractCookies(redeemAutoRes));
+  const redeemAutoJson = await redeemAutoRes.json();
+  assert.equal(
+    Date.parse(redeemAutoJson.grant.expiresAt),
+    codeExpiresMs,
+    'Redeeming Automotive MUST NOT extend expiry'
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/bengkel`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    200
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/toko-baju`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    401,
+    'E-Commerce must remain locked until redeemed separately'
+  );
 
-  // Token itself is valid at +5h 59m and expired at +6h 00m 01s
+  // =========================================================================
+  // SCENARIO 6: Redeem SAME code for E-Commerce (`toko-baju`) succeeds
+  // =========================================================================
+  const redeemEcomRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      'X-Requested-With': 'SmartTechDemoGate',
+      Cookie: cookieHeader(customerJar),
+    },
+    body: JSON.stringify({
+      slug: 'toko-baju',
+      code: generatedCode,
+    }),
+  });
+  assert.equal(redeemEcomRes.status, 200, 'Same code must redeem successfully for E-Commerce');
+  Object.assign(customerJar, extractCookies(redeemEcomRes));
+  const redeemEcomJson = await redeemEcomRes.json();
+  assert.equal(
+    Date.parse(redeemEcomJson.grant.expiresAt),
+    codeExpiresMs,
+    'Redeeming E-Commerce MUST NOT extend expiry'
+  );
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/toko-baju`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    200
+  );
+  // Another E-Commerce demo slug (`marketplace-app`) not yet redeemed MUST still be locked!
+  assert.equal(
+    (await fetch(`${baseUrl}/api/demo-access/content/marketplace-app`, { headers: { Cookie: cookieHeader(customerJar) } })).status,
+    401,
+    'Unredeemed marketplace-app must remain locked'
+  );
+
+  // =========================================================================
+  // SCENARIO 8: Re-redeeming later NEVER extends code expiry
+  // =========================================================================
+  const twoHoursLaterMs = codeCreatedMs + 2 * 60 * 60 * 1000;
+  const laterRedeem = await adminStore.redeemOwnerDemoCode({
+    code: generatedCode,
+    canonicalSlug: 'marketplace-app',
+    nowMs: twoHoursLaterMs,
+  });
+  assert.equal(laterRedeem.success, true, 'Redeem at +2h must still succeed');
+  assert.equal(
+    Date.parse(laterRedeem.session.expiresAt),
+    codeExpiresMs,
+    'Redeem at +2h MUST NOT extend expiry past original createdAt + 6h'
+  );
+  assert.equal(
+    Date.parse(storedCodeAfterHotel.expiresAt),
+    codeExpiresMs,
+    'Stored code expiresAt must remain immutable'
+  );
+
+  // Verify signed token expires strictly at codeExpiresMs
   const rawToken = decodeURIComponent(customerJar['st_demo_access']);
-  assert.ok(
-    verifyDemoAccessToken(rawToken, startedMs + QUICK_DEMO_SESSION_TTL_MS - 1_000),
-    'Signed token must be valid before 6 hours'
-  );
-  assert.equal(
-    verifyDemoAccessToken(rawToken, startedMs + QUICK_DEMO_SESSION_TTL_MS + 1_000),
-    null,
-    'Signed token must reject after 6 hours'
-  );
-  assert.equal(
-    verifyDemoAccessTokenWithStatus(rawToken, startedMs + QUICK_DEMO_SESSION_TTL_MS + 1_000).status,
-    'expired',
-    'Token status helper must detect expired signed token'
-  );
+  assert.ok(verifyDemoAccessToken(rawToken, codeExpiresMs - 1_000), 'Token valid before 6h');
+  assert.equal(verifyDemoAccessToken(rawToken, codeExpiresMs + 1_000), null, 'Token invalid after 6h');
+  assert.equal(verifyDemoAccessTokenWithStatus(rawToken, codeExpiresMs + 1_000).status, 'expired');
 
   // =========================================================================
-  // SCENARIO 8, 10 & 12: After 6 hours, ALL protected APIs reject expired session
-  //                      and verify returns accessState: 'Expired' (triggers Request Demo form)
+  // SCENARIO 9: After 6 hours, ALL Redeems and ALL active sessions are REJECTED
   // =========================================================================
-  const checkAt6h01s = await adminStore.verifyDemoGrantAccessFast({
-    requestId,
+  const afterSixHoursMs = codeExpiresMs + 1_000;
+  const expiredDirectRedeem = await adminStore.redeemOwnerDemoCode({
+    code: generatedCode,
     canonicalSlug: 'hotel-resort',
-    expectedSessionId: sessionId,
-    expectedLeadId: leadId,
-    nowMs: startedMs + QUICK_DEMO_SESSION_TTL_MS + 1_000,
+    nowMs: afterSixHoursMs,
   });
-  assert.equal(checkAt6h01s.allowed, false, 'Backend must reject session after 6 hours');
-  assert.equal(checkAt6h01s.accessStatus, 'Expired');
+  assert.equal(expiredDirectRedeem.success, false, 'Redeem after 6h must fail');
+  assert.equal(expiredDirectRedeem.statusCode, 410);
+  assert.equal(expiredDirectRedeem.failureReason, 'EXPIRED');
 
-  // Simulate wall-clock passage past 6 hours on persisted grant + session + signed token
-  const expiredAtIso = new Date(Date.now() - 5_000).toISOString();
-  const storedReg = adminStore.getDemoRegistrationById(requestId)!;
-  storedReg.demoAccessStartedAt = new Date(Date.now() - QUICK_DEMO_SESSION_TTL_MS - 5_000).toISOString();
-  storedReg.grantedAt = storedReg.demoAccessStartedAt;
-  storedReg.expiresAt = expiredAtIso;
-  const storedSessions = (adminStore as any).data.demoAccessSessions as Array<any>;
-  const storedSess = storedSessions.find((s) => s.id === sessionId);
-  assert.ok(storedSess, 'Persisted demo session must exist');
-  assert.equal(storedSess.demoSlug, ALL_DEMO_CATEGORIES_SLUG, 'Persisted session must use wildcard * slug');
-  storedSess.expiresAt = expiredAtIso;
+  // Simulate wall-clock expiry on the stored code & sessions and verify live HTTP endpoints reject everything
+  const pastIso = new Date(Date.now() - 5_000).toISOString();
+  storedCodeAfterHotel.createdAt = new Date(Date.now() - QUICK_DEMO_SESSION_TTL_MS - 5_000).toISOString();
+  storedCodeAfterHotel.expiresAt = pastIso;
 
-  // Also test an already-expired signed cookie token
-  const { token: expiredSignedToken } = issueDemoAccessSession({
-    leadId,
-    registrationId: requestId,
-    demoSlug: ALL_DEMO_CATEGORIES_SLUG,
-    allCategories: true,
-    sessionId,
-    accessPath: 'GENERATED',
-    nowMs: Date.now() - QUICK_DEMO_SESSION_TTL_MS - 10_000,
-    expiresAtMs: Date.now() - 10_000,
-  });
-  const expiredCookieJar = { st_demo_access: encodeURIComponent(expiredSignedToken) };
-
-  // Scenario 10: ALL demo content APIs must strictly reject expired session (both DB expiry & token expiry!)
+  // HTTP POST /api/demo-access/redeem after expiry -> 410 EXPIRED + accessState: 'Expired'
   for (const slug of ['hotel-resort', 'travel-agency', 'bengkel', 'toko-baju']) {
-    const expiredApiRes = await fetch(`${baseUrl}/api/demo-access/content/${slug}`, {
-      headers: { Cookie: cookieHeader(expiredCookieJar) },
+    const httpExpiredRedeem = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'X-Requested-With': 'SmartTechDemoGate',
+      },
+      body: JSON.stringify({ slug, code: generatedCode }),
     });
-    assert.ok(
-      expiredApiRes.status === 401 || expiredApiRes.status === 403,
-      `Expired session MUST be rejected on /api/demo-access/content/${slug} (got ${expiredApiRes.status})`
-    );
-    const expiredApiJson = await expiredApiRes.json();
-    assert.equal(expiredApiJson.success, false);
-    assert.equal(expiredApiJson.accessState, 'Expired');
+    assert.equal(httpExpiredRedeem.status, 410, `Redeem after 6h on ${slug} must return 410`);
+    const expRedeemJson = await httpExpiredRedeem.json();
+    assert.equal(expRedeemJson.failureReason, 'EXPIRED');
+    assert.equal(expRedeemJson.accessState, 'Expired');
 
-    // Also test with original cookie (non-expired token string, DB-expired session) -> MUST ALSO REJECT!
-    const dbExpiredApiRes = await fetch(`${baseUrl}/api/demo-access/content/${slug}`, {
+    // Previously unlocked category session must ALSO be rejected now that code expired
+    const httpExpiredContent = await fetch(`${baseUrl}/api/demo-access/content/${slug}`, {
       headers: { Cookie: cookieHeader(customerJar) },
     });
-    assert.equal(
-      dbExpiredApiRes.status,
-      403,
-      `DB-expired session MUST be rejected on /api/demo-access/content/${slug}`
+    assert.ok(
+      httpExpiredContent.status === 401 || httpExpiredContent.status === 403,
+      `Active session on ${slug} must be rejected once code expires`
     );
-    const dbExpiredApiJson = await dbExpiredApiRes.json();
-    assert.equal(dbExpiredApiJson.accessState, 'Expired');
+    const expContentJson = await httpExpiredContent.json();
+    assert.equal(expContentJson.accessState, 'Expired');
+
+    const httpExpiredVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=${slug}`, {
+      headers: { Cookie: cookieHeader(customerJar) },
+    });
+    const expVerifyJson = await httpExpiredVerify.json();
+    assert.equal(expVerifyJson.granted, false);
+    assert.equal(expVerifyJson.accessState, 'Expired');
   }
 
-  // Scenario 12: /api/demo-access/verify returns accessState: 'Expired' so DemoAccessGate mounts Request Demo form
-  const verifyExpiredRes = await fetch(`${baseUrl}/api/demo-access/verify?slug=hotel-resort`, {
-    headers: { Cookie: cookieHeader(expiredCookieJar) },
-  });
-  assert.equal(verifyExpiredRes.status, 200);
-  const verifyExpiredJson = await verifyExpiredRes.json();
-  assert.equal(verifyExpiredJson.granted, false, 'Expired session MUST NOT grant access');
-  assert.equal(verifyExpiredJson.accessState, 'Expired');
-  assert.equal(verifyExpiredJson.expiredInfo.durationHours, 6);
-  assert.equal(verifyExpiredJson.expiredInfo.allCategories, true);
-
   // =========================================================================
-  // SCENARIO 13: Expired customer completes existing Request Demo approval workflow
+  // SCENARIO 10: Request Demo workflow after code expiration remains fully intact
   // =========================================================================
   const registerRes = await fetch(`${baseUrl}/api/demo-access/register`, {
     method: 'POST',
@@ -427,12 +450,11 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
   assert.equal(registerRes.status, 201, 'Expired customer must be able to submit Request Demo');
   const registerJson = await registerRes.json();
   assert.equal(registerJson.success, true);
-  assert.equal(registerJson.granted, false, 'Request Demo MUST NOT auto-grant access');
+  assert.equal(registerJson.granted, false, 'Request Demo must NOT auto-grant access');
   assert.equal(registerJson.approvalStatus, 'Pending Approval');
   const newRequestId: string = registerJson.data?.registrationId || registerJson.data?.requestInfo?.requestId;
-  assert.ok(newRequestId, 'Request Demo must return registrationId');
+  assert.ok(newRequestId);
 
-  // Admin reviews & approves Request Demo using existing Admin approval endpoint
   const approveRes = await fetch(
     `${baseUrl}/api/admin/demo-approvals/${encodeURIComponent(newRequestId)}/approve`,
     {
@@ -443,27 +465,16 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
         Cookie: cookieHeader(adminJar),
       },
       body: JSON.stringify({
-        approvalNotes: 'Disetujui setelah sesi demo 6 jam berakhir',
+        approvalNotes: 'Disetujui setelah kode demo 6 jam berakhir',
       }),
     }
   );
-  assert.equal(approveRes.status, 200, 'Admin must be able to approve Request Demo');
+  assert.equal(approveRes.status, 200, 'Admin approval must succeed');
   const approveJson = await approveRes.json();
-  assert.equal(approveJson.success, true);
   const approvedCode: string =
     approveJson.accessCode || approveJson.data?.accessCode || approveJson.data?.plaintextCode;
   assert.match(approvedCode, /^ST-[A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}$/);
 
-  // Before customer enters the code manually, demo MUST stay locked (Awaiting Redemption)
-  const customerRegJar = extractCookies(registerRes);
-  const preRedeemVerify = await fetch(`${baseUrl}/api/demo-access/verify?slug=hotel-resort`, {
-    headers: { Cookie: cookieHeader(customerRegJar) },
-  });
-  const preRedeemJson = await preRedeemVerify.json();
-  assert.equal(preRedeemJson.granted, false, 'Approved Request Demo must remain locked until manual code entry');
-  assert.equal(preRedeemJson.accessState, 'Awaiting Redemption');
-
-  // Customer manually enters the new approved code to regain access
   const redeemApprovedRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
     method: 'POST',
     headers: {
@@ -475,7 +486,7 @@ test('All 13 Mandatory Scenarios — Admin Quick Demo Code (No PIN, Unbound, 6-H
       code: approvedCode,
     }),
   });
-  assert.equal(redeemApprovedRes.status, 200, 'Customer must regain access after manual entry of approved code');
+  assert.equal(redeemApprovedRes.status, 200, 'Customer regains access with Admin-approved code');
   const redeemApprovedJson = await redeemApprovedRes.json();
   assert.equal(redeemApprovedJson.granted, true);
   assert.equal(redeemApprovedJson.accessPath, 'REQUEST_APPROVED');

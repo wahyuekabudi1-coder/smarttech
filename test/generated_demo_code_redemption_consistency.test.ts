@@ -336,8 +336,8 @@ function createSimulatedPostgresPool(options?: {
       return { rowCount: 0, rows: [] };
     }
 
-    // 12. Atomic UPDATE owner_demo_codes SET status = 'USED' WHERE status = 'ACTIVE' ...
-    if (normalizedSql.startsWith("UPDATE owner_demo_codes SET status = 'USED'")) {
+    // 12. Authoritative UPDATE owner_demo_codes SET used_at = COALESCE(used_at, $2) WHERE status = 'ACTIVE' ...
+    if (normalizedSql.startsWith('UPDATE owner_demo_codes SET used_at = COALESCE(used_at, $2)')) {
       const target = String(params[0] || '').trim().toUpperCase();
       const usedAt = String(params[1] || '');
       const row = Array.from(ownerDemoCodes.values()).find(
@@ -348,8 +348,8 @@ function createSimulatedPostgresPool(options?: {
         row.status === 'ACTIVE' &&
         (!row.expires_at || Date.parse(row.expires_at) > Date.parse(usedAt))
       ) {
-        row.status = 'USED';
-        row.used_at = usedAt;
+        // Code MUST stay ACTIVE and expires_at MUST NEVER be extended
+        row.used_at = row.used_at || usedAt;
         row.used_by_name = params[2];
         row.used_by_email = params[3];
         row.used_by_whatsapp = params[4];
@@ -565,31 +565,55 @@ async function runTests() {
     assert.equal(redeemJson.success, true);
     assert.equal(redeemJson.granted, true);
     assert.equal(redeemJson.ownerCode, generatedCode);
-    assert.equal(redeemJson.grant?.allCategories, true);
     assert.equal(redeemJson.grant?.durationHours, 6);
-    assert.equal(pgSim.ownerDemoCodes.get(generatedCode)?.status, 'USED');
+    assert.equal(
+      pgSim.ownerDemoCodes.get(generatedCode)?.status,
+      'ACTIVE',
+      'Code MUST remain ACTIVE in PostgreSQL after first category redeem'
+    );
     const demoAccessCookie = extractCookieValue(getSetCookies(redeemRes), 'st_demo_access');
     assert.ok(demoAccessCookie);
+    const originalCodeExpMs = Date.parse(pgSim.ownerDemoCodes.get(generatedCode)!.expires_at);
+    assert.equal(
+      Date.parse(redeemJson.grant.expiresAt),
+      originalCodeExpMs,
+      'Hotel session expiry must equal exact 6-hour code expiration'
+    );
 
-    // Same 6-hour session unlocks another category (`toko-baju`) without re-entering code
-    const crossCatRes = await fetch(`${baseUrl}/api/demo-access/verify?slug=toko-baju`, {
+    // Another category (`toko-baju`) MUST remain locked until redeemed separately (NO wildcard '*'!)
+    const unredeemedCatRes = await fetch(`${baseUrl}/api/demo-access/verify?slug=toko-baju`, {
       headers: { ...originHeaders, Cookie: `st_demo_access=${demoAccessCookie}` },
     });
-    const crossCatJson: any = await crossCatRes.json();
-    assert.equal(crossCatRes.status, 200);
-    assert.equal(crossCatJson.granted, true);
+    const unredeemedCatJson: any = await unredeemedCatRes.json();
+    assert.equal(unredeemedCatRes.status, 200);
+    assert.equal(
+      unredeemedCatJson.granted,
+      false,
+      'Unredeemed category toko-baju MUST NOT be unlocked by hotel-resort session'
+    );
 
-    // Instance C (wiped RAM) tries to reuse the same code -> 409 ALREADY_USED
+    // Instance C (wiped RAM) redeems SAME code separately for `toko-baju` -> 200 OK with same fixed expiry
     (adminStore as any).data.ownerDemoCodes = [];
-    const reuseRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
+    const secondCatRedeemRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
-      headers: originHeaders,
-      body: JSON.stringify({ slug: 'hotel-resort', code: generatedCode }),
+      headers: { ...originHeaders, Cookie: `st_demo_access=${demoAccessCookie}` },
+      body: JSON.stringify({ slug: 'toko-baju', code: generatedCode }),
     });
-    assert.equal(reuseRes.status, 409);
-    const reuseJson: any = await reuseRes.json();
-    assert.equal(reuseJson.failureReason, 'ALREADY_USED');
-    console.log('  [PASS] 3b-3d. Cross-instance lookup, 6-hour cross-category access & ALREADY_USED verified');
+    assert.equal(secondCatRedeemRes.status, 200, 'Instance C must allow separate category redeem with same active code');
+    const secondCatRedeemJson: any = await secondCatRedeemRes.json();
+    assert.equal(secondCatRedeemJson.granted, true);
+    assert.equal(
+      Date.parse(secondCatRedeemJson.grant.expiresAt),
+      originalCodeExpMs,
+      'Second category redeem MUST NOT extend expiry beyond original 6-hour code expiration'
+    );
+    const updatedCookie = extractCookieValue(getSetCookies(secondCatRedeemRes), 'st_demo_access');
+    assert.ok(updatedCookie);
+    const verifyTokoBaju = await fetch(`${baseUrl}/api/demo-access/verify?slug=toko-baju`, {
+      headers: { ...originHeaders, Cookie: `st_demo_access=${updatedCookie}` },
+    });
+    assert.equal(((await verifyTokoBaju.json()) as any).granted, true);
+    console.log('  [PASS] 3b-3d. Cross-instance lookup, strict per-category isolation & separate-redeem fixed 6h expiry verified');
 
     // ------------------------------------------------------------------------
     // 4. Expired Code -> 410 EXPIRED & Revoked Code -> 403 REVOKED
@@ -655,26 +679,28 @@ async function runTests() {
     console.log('  [PASS] 4. Expired (410 EXPIRED) & Revoked (403 REVOKED) rejections verified');
 
     // ------------------------------------------------------------------------
-    // 5. Two Concurrent Redeem Requests (Promise.all) -> Exactly 1 Succeeds, 1 Rejected
+    // 5. Concurrent Separate-Category Redeems (Promise.all) -> Both Succeed with Fixed 6h Expiry
     // ------------------------------------------------------------------------
+    const concurrentCreatedAt = new Date().toISOString();
+    const concurrentExpiresAt = new Date(Date.now() + 6 * 60 * 60 * 1000).toISOString();
     pgSim.ownerDemoCodes.set('DEMOSDI903', {
-      id: 'ODC-RACE-903',
+      id: 'ODC-MULTI-903',
       code: 'DEMOSDI903',
       status: 'ACTIVE',
       created_by_email: 'admin@smarttech.id',
       created_by_name: 'Admin Smart Tech',
-      created_at: new Date().toISOString(),
-      expires_at: new Date(Date.now() + 86400000).toISOString(),
-      demo_category: 'hotel-hospitality',
-      demo_category_label: 'Hotel & Hospitality',
-      customer_name: 'Race Guest',
-      customer_email: 'race@example.com',
+      created_at: concurrentCreatedAt,
+      expires_at: concurrentExpiresAt,
+      demo_category: null,
+      demo_category_label: 'Multi-Kategori (6 Jam · Redeem per Kategori)',
+      customer_name: 'Multi Cat Guest',
+      customer_email: 'multi@example.com',
       customer_whatsapp: '081234500903',
-      customer_business: 'Concurrent Resort',
-      lead_id: 'LD-RACE-1',
+      customer_business: 'Multi Category Corp',
+      lead_id: 'LD-MULTI-1',
     });
     (adminStore as any).data.ownerDemoCodes = [];
-    const [raceA, raceB] = await Promise.all([
+    const [multiHotel, multiTravel] = await Promise.all([
       fetch(`${baseUrl}/api/demo-access/redeem`, {
         method: 'POST',
         headers: originHeaders,
@@ -683,18 +709,17 @@ async function runTests() {
       fetch(`${baseUrl}/api/demo-access/redeem`, {
         method: 'POST',
         headers: originHeaders,
-        body: JSON.stringify({ slug: 'hotel-resort', code: 'DEMOSDI903' }),
+        body: JSON.stringify({ slug: 'travel-agency', code: 'DEMOSDI903' }),
       }),
     ]);
-    const raceStatuses = [raceA.status, raceB.status].sort((a, b) => a - b);
-    assert.deepEqual(
-      raceStatuses,
-      [200, 409],
-      `Concurrent redeem must yield exactly [200, 409], got ${JSON.stringify(raceStatuses)}`
-    );
-    const losingRace = raceA.status === 409 ? await raceA.json() : await raceB.json();
-    assert.equal((losingRace as any).failureReason, 'ALREADY_USED');
-    console.log('  [PASS] 5. Concurrent Redeem race condition: exactly 1 succeeded (200), 1 rejected (409 ALREADY_USED)');
+    assert.equal(multiHotel.status, 200, 'Concurrent Hotel redeem must succeed');
+    assert.equal(multiTravel.status, 200, 'Concurrent Travel redeem must succeed');
+    const multiHotelJson: any = await multiHotel.json();
+    const multiTravelJson: any = await multiTravel.json();
+    assert.equal(multiHotelJson.grant.expiresAt, concurrentExpiresAt);
+    assert.equal(multiTravelJson.grant.expiresAt, concurrentExpiresAt);
+    assert.equal(pgSim.ownerDemoCodes.get('DEMOSDI903')?.status, 'ACTIVE');
+    console.log('  [PASS] 5. Concurrent multi-category redeems both succeeded (200) with identical fixed 6h expiry & ACTIVE code');
 
     // ------------------------------------------------------------------------
     // 6. Read-Back Verification Failure MUST Reject with 503 INSERT_FAILED (NEVER 201)

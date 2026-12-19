@@ -609,8 +609,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               </h2>
               <p className="text-xs text-slate-300 truncate">
                 {bi(
-                  '1 kode · 1× aktivasi · akses semua kategori demo selama 6 jam',
-                  '1 code · single activation · all demo categories for 6 hours'
+                  'Berlaku 6 jam sejak dibuat · redeem terpisah per kategori demo',
+                  'Valid 6 hours from creation · separate redeem per demo category'
                 )}
               </p>
             </div>
@@ -811,10 +811,10 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                   <div className="flex items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold text-[#2F70F2]">
                       <Layers className="w-3.5 h-3.5" />
-                      {bi('Kode Aktif — Semua Kategori Demo (6 Jam)', 'Active Code — All Demo Categories (6 Hours)')}
+                      {bi('Kode Aktif — Berlaku 6 Jam (Multi-Kategori)', 'Active Code — Valid 6 Hours (Multi-Category)')}
                     </span>
                     <span className="text-[11px] text-slate-500">
-                      {bi('1× Aktivasi', 'Single Use')}
+                      {bi('Redeem per Kategori', 'Redeem per Category')}
                     </span>
                   </div>
 
@@ -849,8 +849,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
                   <p className="text-xs text-slate-600 leading-relaxed">
                     {bi(
-                      'Berikan kode ini ke prospek. Setelah prospek memasukkan kode secara manual di halaman demo mana pun, seluruh kategori demo otomatis aktif selama 6 jam.',
-                      'Share this code with your prospect. Once entered manually on any demo page, all demo categories stay unlocked for 6 hours.'
+                      `Berikan kode ini ke prospek. Berlaku 6 jam sejak dibuat${latestCode.expiresAt ? ` (hingga ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. Prospek dapat memakai kode yang sama untuk membuka beberapa kategori demo dengan melakukan Redeem terpisah pada tiap kategori.`,
+                      `Share this code with your prospect. Valid for 6 hours from creation${latestCode.expiresAt ? ` (until ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. The prospect can use the same code across multiple demo categories by redeeming separately on each category.`
                     )}
                   </p>
                 </div>

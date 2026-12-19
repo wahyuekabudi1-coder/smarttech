@@ -645,7 +645,6 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               demoName: resolved.name,
               demoSlug: resolved.slug,
               durationHours: 6,
-              allCategories: true,
               fullName: '',
               businessName: '',
             }
@@ -738,7 +737,6 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               grantedAt: grantInfo?.grantedAt,
               expiresAt: grantInfo?.expiresAt,
               durationHours: grantInfo?.durationHours,
-              allCategories: grantInfo?.allCategories,
               fullName: '',
               businessName: '',
             });
@@ -1031,6 +1029,19 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         const errReason = typeof json.reason === 'string' ? json.reason : undefined;
         if (errCode === 'request_demo_required') {
           setShowInlineIdentity(true);
+        }
+        if (res.status === 410 || errCode === 'expired' || errReason === 'expired' || json.accessState === 'Expired') {
+          setExpiredInfo({
+            requestId: '',
+            demoName: demoInfo.name,
+            demoSlug: demoInfo.slug,
+            durationHours: 6,
+            fullName: '',
+            businessName: '',
+          });
+          setGateTab('register');
+          setRedeemError(null);
+          return;
         }
         const presentation = getRedeemErrorPresentation(
           errCode,
@@ -1328,8 +1339,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
               {bi(
-                'Kode cepat DEMOSDI### berlaku 1× aktivasi untuk seluruh kategori demo selama 6 jam. Kode persetujuan ST-XXXX-XXXX-XXXX berlaku 7 × 24 jam.',
-                'Quick code DEMOSDI### is valid for 1 activation across all demo categories for 6 hours. Approved ST-XXXX-XXXX-XXXX codes are valid for 7 × 24 hours.'
+                'Kode cepat DEMOSDI### berlaku 6 jam sejak dibuat dan dapat digunakan ulang untuk membuka kategori demo lain melalui Redeem terpisah pada tiap kategori. Kode persetujuan ST-XXXX-XXXX-XXXX berlaku 7 × 24 jam.',
+                'Quick code DEMOSDI### is valid for 6 hours from creation and can be reused to unlock other demo categories via separate redemption on each category. Approved ST-XXXX-XXXX-XXXX codes are valid for 7 × 24 hours.'
               )}
             </p>
           </div>
@@ -1481,8 +1492,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 }`}
               />
               <span className="font-bold text-white">
-                {grantInfo.allCategories || grantInfo.durationHours === 6
-                  ? bi('Private Demo Aktif · Semua Kategori', 'Private Demo Active · All Categories')
+                {grantInfo.durationHours === 6
+                  ? bi(`Private Demo Aktif · ${demoInfo.name}`, `Private Demo Active · ${demoInfo.name}`)
                   : bi('Private Demo Aktif', 'Private Demo Active')}
               </span>
               <span className="font-semibold text-[#00D2D3]">

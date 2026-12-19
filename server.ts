@@ -68,7 +68,6 @@ import {
   DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
   DEMO_ACCESS_DURATION_HOURS,
   QUICK_DEMO_ACCESS_DURATION_HOURS,
-  ALL_DEMO_CATEGORIES_SLUG,
 } from './src/server/demoAccessAuth.ts';
 import {
   buildCustomerConfirmationEmail,
@@ -3183,9 +3182,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
           .catch(() => null);
         const reg = dbCheck?.registration;
         const isQuickDemo = Boolean(
-          expiredGrantRef.allCategories ||
-            expiredGrantRef.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
-            expiredGrantRef.accessPath === 'GENERATED' ||
+          expiredGrantRef.accessPath === 'GENERATED' ||
             reg?.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
         );
         return res.json({
@@ -3203,11 +3200,14 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
               reg?.demoAccessStartedAt ||
               reg?.grantedAt ||
               new Date(tokenStatus.payload.iat).toISOString(),
-            expiresAt: reg?.expiresAt || new Date(tokenStatus.payload.exp).toISOString(),
+            expiresAt:
+              reg?.expiresAt ||
+              (typeof expiredGrantRef.expiresAtMs === 'number'
+                ? new Date(expiredGrantRef.expiresAtMs).toISOString()
+                : new Date(tokenStatus.payload.exp).toISOString()),
             durationHours: isQuickDemo
               ? QUICK_DEMO_ACCESS_DURATION_HOURS
               : reg?.demoDurationHours || DEMO_ACCESS_DURATION_HOURS,
-            allCategories: isQuickDemo,
             fullName: reg?.fullName,
             businessName: reg?.businessName,
           },
@@ -3220,6 +3220,45 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
     const grantRef = getGrantRefForSlug(demoSession, demo.slug);
 
     if (demoSession && grantRef) {
+      // Strict per-grant expiration check (handles mixed sessions where one category grant expired earlier than token exp)
+      if (
+        grantRef.accessPath === 'GENERATED' &&
+        typeof grantRef.expiresAtMs === 'number' &&
+        Date.now() >= grantRef.expiresAtMs
+      ) {
+        const dbCheck = await adminStore
+          .verifyDemoGrantAccessFast({
+            requestId: grantRef.requestId,
+            canonicalSlug: demo.slug,
+            expectedSessionId: grantRef.sessionId || demoSession.sid,
+            expectedLeadId: demoSession.leadId,
+          })
+          .catch(() => null);
+        const reg = dbCheck?.registration;
+        return res.json({
+          success: true,
+          granted: false,
+          accessState: 'Expired',
+          approvalStatus: 'Approved',
+          accessStatus: 'Expired',
+          codeStatus: dbCheck?.codeStatus || 'Redeemed',
+          expiredInfo: {
+            requestId: reg?.id || grantRef.requestId,
+            demoName: demo.name,
+            demoSlug: demo.slug,
+            grantedAt:
+              reg?.demoAccessStartedAt ||
+              reg?.grantedAt ||
+              new Date(demoSession.iat).toISOString(),
+            expiresAt: reg?.expiresAt || new Date(grantRef.expiresAtMs).toISOString(),
+            durationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
+            fullName: reg?.fullName,
+            businessName: reg?.businessName,
+          },
+          demo: serializePublicDemoPreview(demo),
+        });
+      }
+
       const check = await adminStore.verifyDemoGrantAccessFast({
         requestId: grantRef.requestId,
         canonicalSlug: demo.slug,
@@ -3253,14 +3292,13 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
             grantRef.sessionId || demoSession.sid
           ) || check.registration;
         const liveEval = adminStore.evaluateDemoGrantStatus(updatedGrant);
-        const isAllCategories = Boolean(
-          grantRef.allCategories ||
-            grantRef.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
-            check.session?.demoSlug === ALL_DEMO_CATEGORIES_SLUG
+        const isQuickDemo = Boolean(
+          grantRef.accessPath === 'GENERATED' ||
+            updatedGrant.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
         );
         const durationHours =
           updatedGrant.demoDurationHours ||
-          (isAllCategories ? QUICK_DEMO_ACCESS_DURATION_HOURS : DEMO_ACCESS_DURATION_HOURS);
+          (isQuickDemo ? QUICK_DEMO_ACCESS_DURATION_HOURS : DEMO_ACCESS_DURATION_HOURS);
         const authoritativeExpiresAt = check.session?.expiresAt || liveEval.expiresAt;
         const authoritativeRemainingMs = Math.min(
           liveEval.remainingMs,
@@ -3277,8 +3315,8 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
           leadId: updatedGrant.leadId,
           registrationId: updatedGrant.id,
           expiresAt: authoritativeExpiresAt ? Date.parse(authoritativeExpiresAt) : undefined,
-          approvedMessage: isAllCategories
-            ? 'Akses demo aktif untuk seluruh kategori demo selama 6 jam sejak kode diaktifkan.'
+          approvedMessage: isQuickDemo
+            ? `Akses demo kategori ${demo.name} aktif hingga batas masa berlaku kode 6 jam.`
             : 'Akses demo aktif. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak kode akses diaktifkan.',
           grant: {
             requestId: updatedGrant.id,
@@ -3293,7 +3331,6 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
             remainingMs: authoritativeRemainingMs,
             accessStatus: liveEval.accessStatus,
             durationHours,
-            allCategories: isAllCategories,
             totalAccessCount: updatedGrant.totalAccessCount,
             lastAccessedAt: updatedGrant.lastAccessedAt,
           },
@@ -3389,9 +3426,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
 
       if (check.accessStatus === 'Expired' && check.registration) {
         const isQuickDemo = Boolean(
-          grantRef.allCategories ||
-            grantRef.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
-            check.session?.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
+          grantRef.accessPath === 'GENERATED' ||
             check.registration.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
         );
         return res.json({
@@ -3410,7 +3445,6 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
             durationHours: isQuickDemo
               ? QUICK_DEMO_ACCESS_DURATION_HOURS
               : check.registration.demoDurationHours || DEMO_ACCESS_DURATION_HOURS,
-            allCategories: isQuickDemo,
             fullName: check.registration.fullName,
             businessName: check.registration.businessName,
           },
@@ -3516,7 +3550,29 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
       return res.status(401).json({
         success: false,
         accessState: 'Unregistered',
-        error: 'Demo ini bersifat privat. Silakan masukkan kode akses demo yang sah dari SmartTech Digital Indonesia.',
+        error: 'Demo ini bersifat privat. Silakan masukkan kode akses demo yang sah untuk kategori ini.',
+      });
+    }
+
+    if (
+      grantRef.accessPath === 'GENERATED' &&
+      typeof grantRef.expiresAtMs === 'number' &&
+      Date.now() >= grantRef.expiresAtMs
+    ) {
+      adminStore.recordDemoAccessAuditLog({
+        accessPath: 'SESSION',
+        leadId: demoSession.leadId,
+        requestId: grantRef.requestId,
+        demoId: demo.id,
+        demoSlug: demo.slug,
+        verificationStatus: 'EXPIRED',
+        reason: 'grant_expired',
+        sessionId: grantRef.sessionId || demoSession.sid,
+      });
+      return res.status(401).json({
+        success: false,
+        accessState: 'Expired',
+        error: 'Masa akses demo 6 jam Anda telah berakhir. Silakan ajukan Request Demo untuk melanjutkan.',
       });
     }
 
@@ -3558,8 +3614,7 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
       const isAwaiting = check.accessStatus === 'Awaiting Redemption';
       const isQuickDemoExpired =
         check.accessStatus === 'Expired' &&
-        (grantRef.allCategories ||
-          grantRef.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
+        (grantRef.accessPath === 'GENERATED' ||
           check.registration?.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS);
       adminStore.recordDemoAccessAuditLog({
         accessPath: 'SESSION',
@@ -3623,11 +3678,6 @@ app.get('/api/demo-access/content/:slug', requireDemoAccessSession, async (req: 
   const ctx = (req as any).demoAuthContext;
 
   const evalRes = adminStore.evaluateDemoGrantStatus(ctx.registration);
-  const isAllCategories = Boolean(
-    ctx.grantRef?.allCategories ||
-      ctx.grantRef?.demoSlug === ALL_DEMO_CATEGORIES_SLUG ||
-      ctx.session?.demoSlug === ALL_DEMO_CATEGORIES_SLUG
-  );
   return res.json({
     success: true,
     mode: 'registered',
@@ -3646,7 +3696,6 @@ app.get('/api/demo-access/content/:slug', requireDemoAccessSession, async (req: 
       remainingMs: evalRes.remainingMs,
       accessStatus: evalRes.accessStatus,
       durationHours: ctx.registration.demoDurationHours || DEMO_ACCESS_DURATION_HOURS,
-      allCategories: isAllCategories,
       totalAccessCount: ctx.registration.totalAccessCount,
       lastAccessedAt: ctx.registration.lastAccessedAt,
     },
@@ -3670,12 +3719,7 @@ app.post('/api/demo-access/logout', async (req: Request, res: Response) => {
 
     if (demoSession) {
       const targetGrants = slugRaw
-        ? demoSession.grants.filter(
-            (g) =>
-              g.demoSlug === slugRaw ||
-              g.allCategories ||
-              g.demoSlug === ALL_DEMO_CATEGORIES_SLUG
-          )
+        ? demoSession.grants.filter((g) => g.demoSlug === slugRaw)
         : demoSession.grants;
 
       if (targetGrants.length > 0) {
@@ -4113,6 +4157,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       canonicalSlug: demo.slug,
       demoId: demo.id,
       registrationId: resolvedRegistrationId,
+      preferredLeadId: existingSession?.leadId,
       customerInfo,
     });
 
@@ -4176,6 +4221,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         success: false,
         granted: false,
         requestId: redeemRequestId,
+        ...(reason === 'expired' ? { accessState: 'Expired' } : {}),
         errorCode: ownerRedemption.errorCode || 'invalid',
         reason,
         failureReason: standardizedFailureReason,
@@ -4189,8 +4235,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     const { token } = issueDemoAccessSession({
       leadId: reg.leadId,
       registrationId: reg.id,
-      demoSlug: ALL_DEMO_CATEGORIES_SLUG,
-      allCategories: true,
+      demoSlug: demo.slug,
       existingToken,
       expiresAtMs: Date.parse(session.expiresAt),
       sessionId: session.id,
@@ -4216,8 +4261,8 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       httpStatus: 200,
       failureReason: null,
       durationMs: Date.now() - startedAt,
-      codeStatus: ownerRedemption.ownerCode?.status || 'USED',
-      demoCategory: ALL_DEMO_CATEGORIES_SLUG,
+      codeStatus: ownerRedemption.ownerCode?.status || 'ACTIVE',
+      demoCategory: demo.slug,
       storage: dbIdentity,
     });
 
@@ -4228,8 +4273,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       accessPath: 'GENERATED',
       ownerQuickDemo: true,
       ownerCode: ownerRedemption.ownerCode?.code,
-      message:
-        'Kode berhasil diverifikasi. Akses seluruh kategori demo aktif selama 6 jam sejak sekarang.',
+      message: `Kode berhasil diverifikasi untuk ${demo.name}. Akses kategori ini aktif hingga batas masa berlaku kode 6 jam.`,
       token,
       demo: serializePublicDemoPreview(demo),
       serverTimeUtc: new Date().toISOString(),
@@ -4246,7 +4290,6 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         remainingMs: liveEval.remainingMs,
         accessStatus: liveEval.accessStatus,
         durationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
-        allCategories: true,
         totalAccessCount: reg.totalAccessCount,
         lastAccessedAt: reg.lastAccessedAt,
       },
@@ -4737,7 +4780,7 @@ app.post(
             : undefined;
 
       // STRICT RULE: Generating an Admin quick demo code NEVER opens a demo, NEVER sets st_demo_access,
-      // and NEVER issues a customer demo session. It ONLY persists an unbound DEMOSDI### code (6h all categories).
+      // and NEVER issues a customer demo session. It ONLY persists an unbound DEMOSDI### code (valid 6h, separate redeem per category).
       const result = await adminStore.generateOwnerDemoCode({
         ownerEmail: verifiedAdmin.email,
         ownerName: verifiedAdmin.name,
@@ -4763,7 +4806,7 @@ app.post(
           dbLookupFound: false,
           storageMode: dbIdentity.storageMode,
           environment: dbIdentity.environment,
-          targetDemoSlug: ALL_DEMO_CATEGORIES_SLUG,
+          targetDemoSlug: null,
           httpStatus: result.statusCode || 409,
           failureReason,
           durationMs: Date.now() - startedAt,
@@ -4794,7 +4837,7 @@ app.post(
         dbLookupFound: true,
         storageMode: dbIdentity.storageMode,
         environment: dbIdentity.environment,
-        targetDemoSlug: ALL_DEMO_CATEGORIES_SLUG,
+        targetDemoSlug: null,
         httpStatus: 201,
         failureReason: null,
         durationMs,
@@ -4830,7 +4873,7 @@ app.post(
         dbLookupFound: false,
         storageMode: dbIdentity.storageMode,
         environment: dbIdentity.environment,
-        targetDemoSlug: ALL_DEMO_CATEGORIES_SLUG,
+        targetDemoSlug: null,
         httpStatus: classified.httpStatus,
         failureReason: classified.failureReason,
         durationMs: Date.now() - startedAt,

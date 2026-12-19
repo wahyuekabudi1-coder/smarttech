@@ -111,7 +111,6 @@ import {
   DEMO_ACCESS_DURATION_HOURS,
   DEMO_SESSION_TTL_MS,
   QUICK_DEMO_ACCESS_DURATION_HOURS,
-  ALL_DEMO_CATEGORIES_SLUG,
   DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
   DEMO_EXPIRING_SOON_WINDOW_MS,
   formatJakartaDateTime,
@@ -5271,19 +5270,11 @@ export class AdminStore {
       ? (this.data.demoAccessSessions || []).find((s) => s.id === activeSid)
       : undefined;
 
-    // Authoritative cross-category check: ONLY honored when backed by a persisted wildcard DB session
-    // (demoSlug === '*') that matches reg.activeSessionId (never trusted from client input).
-    const isAllCategorySession = Boolean(
-      sess &&
-        sess.demoSlug === ALL_DEMO_CATEGORIES_SLUG &&
-        reg.activeSessionId &&
-        sess.id === reg.activeSessionId
-    );
-
-    // Strict tenant & demo slug isolation
+    // Strict tenant & exact demo category/slug isolation (NO wildcard '*' access allowed)
     if (
       (expectedLeadId && reg.leadId !== expectedLeadId) ||
-      (!isAllCategorySession && reg.demoSlug !== canonicalSlug)
+      reg.demoSlug !== canonicalSlug ||
+      canonicalSlug === '*'
     ) {
       return {
         allowed: false,
@@ -5328,20 +5319,31 @@ export class AdminStore {
         } else if (
           sess.status !== 'Active' ||
           Boolean(sess.revokedAt) ||
-          (sess.demoSlug !== ALL_DEMO_CATEGORIES_SLUG && sess.demoSlug !== canonicalSlug) ||
+          sess.demoSlug === '*' ||
+          sess.demoSlug !== canonicalSlug ||
           (expectedLeadId && sess.leadId !== expectedLeadId)
         ) {
           sessionValid = false;
         }
       }
-      // Defense-in-depth: if linked to an Admin-generated DEMOSDI### code that was revoked, deny immediately
+      // Defense-in-depth: if linked to an Admin-generated DEMOSDI### code that was revoked or expired, deny immediately
+      const linkedCodeId = sess?.codeId || reg.activeCodeId;
       const linkedOwnerCode = (this.data.ownerDemoCodes || []).find(
         (c) =>
+          (linkedCodeId && c.id === linkedCodeId) ||
           (c.usedRequestId && c.usedRequestId === reg.id) ||
           (reg.activeSessionId && c.usedSessionId === reg.activeSessionId)
       );
-      if (linkedOwnerCode && linkedOwnerCode.status === 'REVOKED') {
-        sessionValid = false;
+      if (linkedOwnerCode) {
+        if (linkedOwnerCode.status === 'REVOKED') {
+          sessionValid = false;
+        } else if (linkedOwnerCode.expiresAt) {
+          const codeExpMs = Date.parse(linkedOwnerCode.expiresAt);
+          if (Number.isFinite(codeExpMs) && nowMs >= codeExpMs) {
+            sessionExpired = true;
+            sessionValid = false;
+          }
+        }
       }
     } else if (sess && (sess.status !== 'Active' || Boolean(sess.revokedAt))) {
       sessionValid = false;
@@ -6436,15 +6438,12 @@ export class AdminStore {
       };
     }
 
-    // Quick access codes are NEVER bound to a single demo category — one valid code unlocks ALL demo categories for 6 hours.
-    const allCategoriesLabel = 'Semua Kategori Demo (6 Jam)';
-
-    const rawDays =
-      typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays)
-        ? Math.round(params.expiresInDays)
-        : 7;
-    const expiresInDays = Math.min(30, Math.max(1, rawDays));
-    const expiresAtIso = new Date(nowMs + expiresInDays * 24 * 60 * 60 * 1000).toISOString();
+    // Quick access codes are NOT bound to a single demo category, are valid for strictly 6 hours from Admin creation,
+    // and require a separate per-category redemption for each demo category the prospect opens.
+    const multiCategoryLabel = 'Multi-Kategori (6 Jam · Redeem per Kategori)';
+    const expiresAtIso = new Date(
+      nowMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000
+    ).toISOString();
 
     // CRITICAL SERVERLESS GUARD: Never issue ephemeral RAM-only codes in serverless runtimes
     // (e.g. Vercel) when PostgreSQL is unavailable — otherwise Instance A returns 201 while
@@ -6462,7 +6461,7 @@ export class AdminStore {
         dbLookupFound: false,
         storageMode: dbIdentity.storageMode,
         environment: dbIdentity.environment,
-        targetDemoSlug: ALL_DEMO_CATEGORIES_SLUG,
+        targetDemoSlug: null,
         httpStatus: 503,
         failureReason: 'DB_NOT_CONFIGURED',
         storage: dbIdentity,
@@ -6544,7 +6543,7 @@ export class AdminStore {
           date: nowIso,
           user: safeOwnerName,
           action: `Kode Demo Cepat Diterbitkan (${code})`,
-          note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${allCategoriesLabel}). Berlaku untuk 1× aktivasi hingga ${formatJakartaDateTime(expiresAtIso)}. Setelah diaktifkan, akses semua kategori demo berlaku 6 jam.`,
+          note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama 6 jam sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
         };
 
         if (lead) {
@@ -6563,7 +6562,7 @@ export class AdminStore {
             date: nowIso,
             author: safeOwnerName,
             type: 'Catatan',
-            content: `Kode demo cepat ${code} (${allCategoriesLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
+            content: `Kode demo cepat ${code} (${multiCategoryLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
           });
           if (!Array.isArray(lead.activities)) lead.activities = [];
           lead.activities.unshift(leadActivity);
@@ -6577,8 +6576,8 @@ export class AdminStore {
             phone: cleanWhatsapp || '-',
             whatsapp: cleanWhatsapp || '-',
             company: cleanBusiness || cleanName || `Prospek Meeting (${code})`,
-            industry: allCategoriesLabel,
-            serviceInterest: allCategoriesLabel,
+            industry: multiCategoryLabel,
+            serviceInterest: multiCategoryLabel,
             source: 'Sales Direct Demo',
             interestSource: 'Admin Quick Demo Code',
             formType: 'demo_request',
@@ -6594,7 +6593,7 @@ export class AdminStore {
                 date: nowIso,
                 author: safeOwnerName,
                 type: 'Catatan',
-                content: `Kode demo cepat ${code} (${allCategoriesLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
+                content: `Kode demo cepat ${code} (${multiCategoryLabel}) diterbitkan oleh Admin ${safeOwnerName} (${safeOwnerEmail}).`,
               },
             ],
             activities: [leadActivity],
@@ -6614,7 +6613,7 @@ export class AdminStore {
         createdAt: nowIso,
         expiresAt: expiresAtIso,
         demoCategory: undefined,
-        demoCategoryLabel: allCategoriesLabel,
+        demoCategoryLabel: multiCategoryLabel,
         customerName: cleanName || undefined,
         customerEmail: cleanEmail || undefined,
         customerWhatsapp: cleanWhatsapp || undefined,
@@ -6650,7 +6649,7 @@ export class AdminStore {
           ...record,
           ...pgRes.record,
           demoCategory: undefined,
-          demoCategoryLabel: pgRes.record.demoCategoryLabel || allCategoriesLabel,
+          demoCategoryLabel: pgRes.record.demoCategoryLabel || multiCategoryLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
         };
         this.data.ownerDemoCodes = [
@@ -6666,7 +6665,7 @@ export class AdminStore {
           user: safeOwnerName,
           module: 'Demo',
           action: 'Generate Kode Demo Cepat',
-          details: `Admin ${safeOwnerName} menerbitkan kode ${code} (${allCategoriesLabel})${prospectSummary}.`,
+          details: `Admin ${safeOwnerName} menerbitkan kode ${code} (${multiCategoryLabel})${prospectSummary}.`,
         };
         this.data.activityLogs.unshift(logEntry);
         if (this.data.activityLogs.length > 200) {
@@ -6681,7 +6680,7 @@ export class AdminStore {
             customerName: cleanName || undefined,
             customerEmail: cleanEmail || undefined,
             leadId: lead?.id,
-            demoSlug: ALL_DEMO_CATEGORIES_SLUG,
+            demoSlug: 'multi-category',
             verificationStatus: 'ISSUED',
             reason: 'admin_quick_code_generated',
             accessedAt: nowIso,
@@ -6724,7 +6723,7 @@ export class AdminStore {
           safeOwnerName,
           'Demo',
           'Generate Kode Demo Cepat',
-          `Admin ${safeOwnerName} menerbitkan kode ${code} (${allCategoriesLabel})${prospectSummary}.`,
+          `Admin ${safeOwnerName} menerbitkan kode ${code} (${multiCategoryLabel})${prospectSummary}.`,
           { skipNormalizedSync: true }
         );
         this.recordDemoAccessAuditLog({
@@ -6733,7 +6732,7 @@ export class AdminStore {
           customerName: cleanName || undefined,
           customerEmail: cleanEmail || undefined,
           leadId: lead?.id,
-          demoSlug: ALL_DEMO_CATEGORIES_SLUG,
+          demoSlug: 'multi-category',
           verificationStatus: 'ISSUED',
           reason: 'admin_quick_code_generated',
           accessedAt: nowIso,
@@ -6812,32 +6811,36 @@ export class AdminStore {
       });
     }
 
-    // If the code was already redeemed, immediately revoke its active session & registration
-    if (rec.usedSessionId) {
-      revokeDemoSession(rec.usedSessionId);
-      const sess = (this.data.demoAccessSessions || []).find((s) => s.id === rec!.usedSessionId);
-      if (sess) {
+    // Immediately revoke ALL active demo sessions & registrations created from this code across all categories
+    const revokedSessionIds = new Set<string>();
+    if (rec.usedSessionId) revokedSessionIds.add(rec.usedSessionId);
+    for (const sess of this.data.demoAccessSessions || []) {
+      if (sess.codeId === rec.id || (rec.usedSessionId && sess.id === rec.usedSessionId)) {
+        revokedSessionIds.add(sess.id);
         sess.status = 'Revoked';
         sess.revokedAt = nowIso;
       }
+    }
+    for (const sid of revokedSessionIds) {
+      revokeDemoSession(sid);
       if (pool) {
-        await revokeDemoSessionInPostgres(rec.usedSessionId, nowIso).catch(() => undefined);
+        await revokeDemoSessionInPostgres(sid, nowIso).catch(() => undefined);
       }
     }
-    if (rec.usedRequestId) {
-      const linkedReg = this.getDemoRegistrationById(rec.usedRequestId);
-      if (linkedReg) {
-        linkedReg.revokedAt = nowIso;
-        linkedReg.revokedBy = actorLabel;
-        linkedReg.accessStatus = 'Revoked';
-        linkedReg.codeStatus = 'Revoked';
-        if (linkedReg.activeSessionId) {
-          revokeDemoSession(linkedReg.activeSessionId);
-          linkedReg.activeSessionId = undefined;
-        }
-        if (pool) {
-          await upsertDemoRequestInPostgres(linkedReg).catch(() => undefined);
-        }
+    const linkedRegistrations = (this.data.demoRegistrations || []).filter(
+      (r) => r.activeCodeId === rec!.id || (rec!.usedRequestId && r.id === rec!.usedRequestId)
+    );
+    for (const linkedReg of linkedRegistrations) {
+      linkedReg.revokedAt = nowIso;
+      linkedReg.revokedBy = actorLabel;
+      linkedReg.accessStatus = 'Revoked';
+      linkedReg.codeStatus = 'Revoked';
+      if (linkedReg.activeSessionId) {
+        revokeDemoSession(linkedReg.activeSessionId);
+        linkedReg.activeSessionId = undefined;
+      }
+      if (pool) {
+        await upsertDemoRequestInPostgres(linkedReg).catch(() => undefined);
       }
     }
 
@@ -6932,6 +6935,7 @@ export class AdminStore {
     canonicalSlug: string;
     demoId?: string;
     registrationId?: string;
+    preferredLeadId?: string;
     customerInfo?: {
       fullName: string;
       email: string;
@@ -7034,20 +7038,6 @@ export class AdminStore {
       (params.demoId
         ? (this.data.demoRegistry || []).find((d) => d.id.toUpperCase() === params.demoId!.toUpperCase())
         : undefined);
-
-    // 1. Synchronous in-memory mutex prevents concurrent same-instance double redemption
-    if (this.inFlightOwnerCodeRedemptions.has(canonicalCode)) {
-      return {
-        success: false,
-        errorCode: 'already_used',
-        reason: 'already_used',
-        failureReason: 'ALREADY_USED',
-        dbLookupFound: true,
-        statusCode: 409,
-        error: 'Kode sudah digunakan. Setiap kode hanya dapat digunakan satu kali.',
-      };
-    }
-    this.inFlightOwnerCodeRedemptions.add(canonicalCode);
 
     try {
       let existingRecord: OwnerDemoCodeRecord | undefined;
@@ -7152,9 +7142,17 @@ export class AdminStore {
         };
       }
 
-      // Check expiration BEFORE consuming the code
-      const codeExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : NaN;
-      if (Number.isFinite(codeExpiresMs) && nowMs >= codeExpiresMs) {
+      // Strict fixed 6-hour expiration from Admin code creation — NEVER extended on reuse
+      const createdMs = existingRecord.createdAt ? Date.parse(existingRecord.createdAt) : nowMs;
+      const hardMaxExpiresMs = Number.isFinite(createdMs)
+        ? createdMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000
+        : nowMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+      const storedExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : hardMaxExpiresMs;
+      const codeExpiresMs = Number.isFinite(storedExpiresMs)
+        ? Math.min(storedExpiresMs, hardMaxExpiresMs)
+        : hardMaxExpiresMs;
+
+      if (nowMs >= codeExpiresMs) {
         await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
@@ -7174,14 +7172,14 @@ export class AdminStore {
           failureReason: 'EXPIRED',
           dbLookupFound: true,
           statusCode: 410,
-          error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk mendapatkan kode baru.',
+          error: 'Kode demo telah kedaluwarsa (melewati batas waktu 6 jam). Silakan ajukan Request Demo melalui formulir yang tersedia.',
         };
       }
 
-      // Quick access codes (DEMOSDI###) are NOT bound to a specific demo category.
-      // Any valid ACTIVE quick code can be redeemed on any active demo and grants 6-hour access to ALL demo categories.
+      // Quick access codes (DEMOSDI###) are valid for 6 hours across multiple categories,
+      // but each category requires its own separate redemption and receives a slug-bound session ONLY for targetDemo.
 
-      // 2. Resolve customer identity: existing Request Demo -> embedded customer -> inline customerInfo -> clean quick meeting guest
+      // 2. Resolve per-category registration for targetDemo ONLY (never reuse another category's registration)
       let reg = params.registrationId
         ? this.getDemoRegistrationById(params.registrationId)
         : undefined;
@@ -7192,6 +7190,10 @@ export class AdminStore {
           this.data.demoRegistrations!.unshift(pgReg);
           reg = pgReg;
         }
+      }
+
+      if (reg && reg.demoSlug !== params.canonicalSlug) {
+        reg = undefined;
       }
 
       if (reg && reg.revokedAt) {
@@ -7257,24 +7259,33 @@ export class AdminStore {
           email: sourceIdentity.email,
           whatsapp: sourceIdentity.whatsapp,
           businessName: sourceIdentity.businessName,
-          businessCategory: 'Semua Kategori Demo (6 Jam)',
-          selectedService: 'Semua Kategori Demo (6 Jam)',
+          businessCategory: targetDemo.category || targetDemo.name,
+          selectedService: targetDemo.name,
           demo: targetDemo,
           demoUrl: targetDemo.targetRoute || `/demo/${targetDemo.slug}`,
           visitorKey: `odc-${nowMs.toString(36)}`,
           submittedAtMs: nowMs,
         });
         reg = created.registration;
+        // Ensure collision-free registrationId across serverless cold starts when redeeming multiple categories
+        const uniqueRegId = `DREQ-Q-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+        reg.id = uniqueRegId;
+        // Keep consistent leadId across separate category redemptions & serverless cold starts
+        const consistentLeadId =
+          params.preferredLeadId || existingRecord.usedLeadId || existingRecord.leadId;
+        if (consistentLeadId) {
+          reg.leadId = consistentLeadId;
+        }
       }
 
       const freshReg = this.getDemoRegistrationById(reg!.id) || reg!;
-      // STRICT BUSINESS RULE: Quick demo codes grant exactly 6 hours (360 minutes) of cross-category access from activation.
+      // STRICT BUSINESS RULE: Session expiry MUST NOT exceed the code's original 6-hour expiration from Admin creation.
       const durationHours = QUICK_DEMO_ACCESS_DURATION_HOURS;
       freshReg.demoDurationHours = durationHours;
-      const demoExpiresAtIso = new Date(nowMs + durationHours * 60 * 60 * 1000).toISOString();
+      const demoExpiresAtIso = new Date(codeExpiresMs).toISOString();
       const sessionId = `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
-      // 3. Atomic PostgreSQL row-level conditional claim (WHERE code = $1 AND status = 'ACTIVE' AND not expired)
+      // 3. Authoritative PostgreSQL check & usage audit update (keeps status = 'ACTIVE' and NEVER extends expires_at)
       if (pool) {
         const pgClaim = await claimOwnerDemoCodeInPostgres({
           code: canonicalCode,
@@ -7323,7 +7334,7 @@ export class AdminStore {
             failureReason: 'EXPIRED',
             dbLookupFound: true,
             statusCode: 410,
-            error: 'Kode kedaluwarsa. Silakan hubungi tim SmartTech untuk kode baru.',
+            error: 'Kode demo telah kedaluwarsa (melewati batas waktu 6 jam). Silakan ajukan Request Demo melalui formulir yang tersedia.',
           };
         }
         if (pgClaim.outcome === 'already_used') {
@@ -7335,14 +7346,14 @@ export class AdminStore {
             failureReason: 'ALREADY_USED',
             dbLookupFound: true,
             statusCode: 409,
-            error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
+            error: 'Kode sudah digunakan.',
           };
         }
       }
 
-      // 4. Mark code USED immediately in store with complete audit metadata
-      existingRecord.status = 'USED';
-      existingRecord.usedAt = nowIso;
+      // 4. Keep code ACTIVE (NEVER mark USED on first category redeem, NEVER extend expiresAt)
+      existingRecord.status = 'ACTIVE';
+      existingRecord.usedAt = existingRecord.usedAt || nowIso;
       existingRecord.usedByName = freshReg.fullName;
       existingRecord.usedByEmail = freshReg.email;
       existingRecord.usedByWhatsapp = freshReg.whatsapp;
@@ -7355,14 +7366,14 @@ export class AdminStore {
       existingRecord.usedSessionId = sessionId;
       existingRecord.demoAccessStatus = 'Active';
 
-      // 5. Create active cross-category ('*') 6-hour demo session persisted in PostgreSQL & memory
+      // 5. Create active category-specific demo session (NEVER wildcard '*') capped strictly at codeExpiresMs
       const sessionRecord: DemoAccessSessionRecord = {
         id: sessionId,
         requestId: freshReg.id,
         leadId: freshReg.leadId,
         codeId: existingRecord.id,
         demoId: freshReg.demoId,
-        demoSlug: ALL_DEMO_CATEGORIES_SLUG,
+        demoSlug: freshReg.demoSlug,
         status: 'Active',
         startedAt: nowIso,
         expiresAt: demoExpiresAtIso,
@@ -7523,7 +7534,7 @@ export class AdminStore {
         session: sessionRecord,
       };
     } finally {
-      this.inFlightOwnerCodeRedemptions.delete(canonicalCode);
+      // No single-use lock needed: same DEMOSDI### code may be redeemed separately per category within 6 hours
     }
   }
 

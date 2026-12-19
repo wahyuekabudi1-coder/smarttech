@@ -2897,9 +2897,10 @@ export async function revokeOwnerDemoCodeInPostgres(params: {
 }
 
 /**
- * Atomically transitions an owner/sales quick demo code from ACTIVE -> USED in PostgreSQL.
- * Guarantees that even concurrent requests across multiple server instances can NEVER
- * consume the same code twice and rejects expired or revoked codes atomically.
+ * Validates and records a category redemption for an ACTIVE, unexpired quick demo code in PostgreSQL.
+ * Keeps `status = 'ACTIVE'` and NEVER modifies/extends `expires_at` so the same code can be redeemed
+ * separately for different demo categories during its 6-hour validity window, while rejecting
+ * expired, revoked, or legacy-used codes authoritatively in PostgreSQL.
  */
 export async function claimOwnerDemoCodeInPostgres(params: {
   code: string;
@@ -2925,8 +2926,7 @@ export async function claimOwnerDemoCodeInPostgres(params: {
   const runClaim = async () => {
     const updateRes = await queryWithTransientRetry(
       `UPDATE owner_demo_codes
-       SET status = 'USED',
-           used_at = $2,
+       SET used_at = COALESCE(used_at, $2),
            used_by_name = $3,
            used_by_email = $4,
            used_by_whatsapp = $5,
