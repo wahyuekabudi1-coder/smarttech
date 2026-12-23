@@ -2,12 +2,12 @@ import fs from 'fs';
 import path from 'path';
 import crypto from 'crypto';
 import type { Pool, PoolClient } from 'pg';
-import type { Lead } from '../types.js';
+import type { Lead } from '../types.ts';
 import {
   createCanonicalContohLead,
   isSampleContohLead,
   SAMPLE_CONTOH_LEAD_ID,
-} from '../lib/crmSampleLead.js';
+} from '../lib/crmSampleLead.ts';
 
 export type LeadCleanupClassification =
   | 'REAL_CUSTOMER'
