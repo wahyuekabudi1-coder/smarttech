@@ -3960,9 +3960,13 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
 
   if (pool) {
     await Promise.all([
-      upsertDemoRequestInPostgres(registration),
-      upsertLeadAndActivitiesInPostgres(lead),
-    ]).catch(() => undefined);
+      upsertDemoRequestInPostgres(registration).catch((err) => {
+        console.error('[demo-access/register] Failed to upsert demo request to PostgreSQL:', registration.id, err);
+      }),
+      upsertLeadAndActivitiesInPostgres(lead).catch((err) => {
+        console.error('[demo-access/register] Failed to upsert lead to PostgreSQL:', lead.id, err);
+      }),
+    ]);
   }
 
   // Issue a non-privileged request-tracking cookie bound ONLY to registration.id.
@@ -5581,7 +5585,9 @@ app.post('/api/admin/leads/:id/activities', async (req: Request, res: Response) 
 // ============================================================================
 // 7.6 ADMIN DEMO APPROVAL REQUESTS, DEMO LEADS & DEMO MANAGEMENT (Protected)
 // ============================================================================
-app.get('/api/admin/demo-approvals', (req: Request, res: Response) => {
+app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileLeadsFromPostgres();
   const {
     approvalStatus,
     accessStatus,
@@ -5611,7 +5617,9 @@ app.get('/api/admin/demo-approvals', (req: Request, res: Response) => {
   });
 });
 
-app.get('/api/admin/demo-approvals/:requestId', (req: Request, res: Response) => {
+app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  await adminStore.reconcileLeadsFromPostgres();
   const requestId = String(req.params.requestId || '');
   const reg = adminStore.getDemoRegistrationById(requestId);
   if (!reg) {
@@ -5641,7 +5649,8 @@ app.get('/api/admin/demo-approvals/:requestId', (req: Request, res: Response) =>
   });
 });
 
-app.get('/api/admin/demo-approvals/:requestId/history', (req: Request, res: Response) => {
+app.get('/api/admin/demo-approvals/:requestId/history', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const requestId = String(req.params.requestId || '');
   const reg = adminStore.getDemoRegistrationById(requestId);
   if (!reg) {
@@ -5848,7 +5857,8 @@ app.post('/api/admin/demo-approvals/:requestId/notes', (req: Request, res: Respo
   });
 });
 
-app.get('/api/admin/demo-leads', (req: Request, res: Response) => {
+app.get('/api/admin/demo-leads', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const {
     demoId,
     dateFrom,
@@ -5876,7 +5886,8 @@ app.get('/api/admin/demo-leads', (req: Request, res: Response) => {
   return res.json({ success: true, data: result });
 });
 
-app.get('/api/admin/demo-leads/export', (req: Request, res: Response) => {
+app.get('/api/admin/demo-leads/export', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const {
     demoId,
     dateFrom,
