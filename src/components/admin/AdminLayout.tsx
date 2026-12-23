@@ -105,27 +105,37 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const normalizedRole = normalizeAdminRole(adminUser?.role);
   const superAdmin = isSuperAdminUser(adminUser);
 
+  // Streamlined 8-item navigation: "Satu pekerjaan, satu tempat, satu sumber data."
   const navLabelMapId: Record<AdminPrimarySection, string> = {
-    overview: 'Ringkasan',
-    'crm-leads': 'CRM & Prospek',
-    'leads-sales': 'Prospek & Penjualan',
-    projects: 'Proyek',
+    overview: 'Beranda',
+    'crm-leads': 'Pelanggan',
+    'leads-sales': 'Pelanggan',
+    projects: 'Pekerjaan',
     finance: 'Keuangan',
-    'website-demo': 'Website & Demo',
-    marketing: 'Pemasaran & Referral',
+    'website-demo': 'Demo Produk',
+    marketing: 'Promosi',
     settings: 'Pengaturan',
-    'clients-command': 'Manajemen Klien',
-    'project-monitor': 'Pemantauan Proyek',
-    'support-center': 'Layanan Bantuan',
-    'team-management': 'Manajemen Tim',
-    'activity-monitor': 'Pemantauan Aktivitas',
-    'notification-center': 'Notifikasi & Peringatan',
-    'system-health': 'Kesehatan Sistem',
-    'users-roles': 'Pengguna & Hak Akses',
-    'audit-logs': 'Log Audit',
+    'clients-command': 'Pelanggan',
+    'project-monitor': 'Pekerjaan',
+    'support-center': 'Sistem',
+    'team-management': 'Pengaturan',
+    'activity-monitor': 'Sistem',
+    'notification-center': 'Sistem',
+    'system-health': 'Sistem',
+    'users-roles': 'Pengaturan',
+    'audit-logs': 'Sistem',
   };
 
   const navLabelMapEn: Partial<Record<AdminPrimarySection, string>> = {
+    overview: 'Home',
+    'crm-leads': 'Customers',
+    'leads-sales': 'Customers',
+    projects: 'Work',
+    finance: 'Finance',
+    'website-demo': 'Product Demos',
+    marketing: 'Promotions',
+    settings: 'Settings',
+    'system-health': 'System',
     'notification-center': 'Alerts & Notifications',
   };
 
@@ -160,34 +170,26 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     }
   };
 
-  // Primary 8 business-oriented admin menus
+  // Primary 7 operational menus for Admin + 1 technical menu (Sistem) exclusively for Super Admin
   const navItems: SidebarNavItem[] = [
     {
       id: 'overview',
-      label: 'Overview',
+      label: 'Home',
       icon: 'space_dashboard',
       path: '/admin/dashboard',
       permission: 'command.overview',
     },
     {
-      id: 'crm-leads',
-      label: 'CRM & Leads',
-      icon: 'contact_phone',
-      path: '/admin/crm-leads',
+      id: 'leads-sales',
+      label: 'Customers',
+      icon: 'groups',
+      path: '/admin/leads',
       counter: unreadCount > 0 ? unreadCount : undefined,
       permission: 'crm.view',
     },
     {
-      id: 'leads-sales',
-      label: 'Leads & Sales',
-      icon: 'groups',
-      path: '/admin/leads',
-      counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : unreadCount,
-      permission: 'crm.view',
-    },
-    {
       id: 'projects',
-      label: 'Projects',
+      label: 'Work',
       icon: 'rocket_launch',
       path: '/admin/projects',
       permission: 'projects.view',
@@ -201,14 +203,15 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
     {
       id: 'website-demo',
-      label: 'Website & Demo',
+      label: 'Product Demos',
       icon: 'web',
       path: '/admin/website-demo',
+      counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : undefined,
       permission: 'demo.view',
     },
     {
       id: 'marketing',
-      label: 'Marketing & Referral',
+      label: 'Promotions',
       icon: 'campaign',
       path: '/admin/marketing',
       permission: 'crm.view',
@@ -222,72 +225,18 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
   ];
 
-  // Central Command monitoring & governance modules
-  const commandItems: CommandNavItem[] = [
-    {
-      id: 'clients-command',
-      icon: 'business_center',
-      path: '/admin/clients',
-      label: 'Client Management',
-      permission: 'clients.view',
-    },
-    {
-      id: 'project-monitor',
-      icon: 'monitoring',
-      path: '/admin/projects/monitor',
-      label: 'Project Monitor',
-      permission: 'projects.view',
-    },
-    {
-      id: 'support-center',
-      icon: 'support_agent',
-      path: '/admin/support',
-      label: 'Support Center',
-      permission: 'support.view',
-    },
-    {
-      id: 'team-management',
-      icon: 'badge',
-      path: '/admin/team',
-      label: 'Team Management',
-      permission: 'team.view',
-    },
-    {
-      id: 'activity-monitor',
-      icon: 'history',
-      path: '/admin/activity',
-      label: 'Activity Monitor',
-      permission: 'activity.view',
-    },
-    {
-      id: 'notification-center',
-      icon: 'notifications_active',
-      path: '/admin/notifications',
-      label: 'Alerts & Notifikasi',
-      permission: 'notifications.view',
-    },
-    {
-      id: 'system-health',
-      icon: 'health_and_safety',
-      path: '/admin/system-health',
-      label: 'System Health',
-      permission: 'system_health.view',
-    },
-    {
-      id: 'users-roles',
-      icon: 'admin_panel_settings',
-      path: '/admin/users-roles',
-      label: 'User & Role Access',
-      permission: 'users_roles.manage',
-    },
-    {
-      id: 'audit-logs',
-      icon: 'fact_check',
-      path: '/admin/audit-logs',
-      label: 'Audit Logs',
-      permission: 'audit_logs.view',
-    },
-  ];
+  // Technical & monitoring tools isolated exclusively for Super Admin
+  const commandItems: CommandNavItem[] = superAdmin
+    ? [
+        {
+          id: 'system-health',
+          icon: 'admin_panel_settings',
+          path: '/admin/system-health',
+          label: 'System',
+          permission: 'system_health.view',
+        },
+      ]
+    : [];
 
   const visiblePrimaryItems = navItems.filter(
     (item) => !item.permission || hasAdminPermission(adminUser, item.permission)

@@ -900,16 +900,36 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-col gap-3">
         {sectionMode === 'settings' && (
-          <div>
-            <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-              {bi('Pengaturan', 'Settings')}
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-              {bi(
-                'Kelola profil perusahaan, akun admin & hak akses, Portal Klien, keamanan sistem, integrasi, dan log audit.',
-                'Manage company profile, admin accounts & permissions, Client Portal, system security, integrations, and audit logs.'
-              )}
-            </p>
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div>
+              <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+                {bi('Pengaturan', 'Settings')}
+              </h1>
+              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                {bi(
+                  'Kelola profil perusahaan, akun admin & hak akses, tim internal, integrasi, dan konfigurasi website.',
+                  'Manage company profile, admin accounts & permissions, internal team, integrations, and website config.'
+                )}
+              </p>
+            </div>
+            {onNavigate && (
+              <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin/team')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Tim Internal', 'Internal Team')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin/settings?mode=public-content')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Harga & Konten Website', 'Pricing & Web Content')}
+                </button>
+              </div>
+            )}
           </div>
         )}
 

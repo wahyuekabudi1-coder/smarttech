@@ -10,6 +10,7 @@ import {
   clearAdminSession,
   getAdminUser,
   hasAdminPermission,
+  isSuperAdminUser,
   lockoutAdminSession,
   onAdminUnauthorized,
   type AdminUserInfo,
@@ -145,31 +146,14 @@ const SettingsView = React.lazy(() =>
 const MarketingHubView = React.lazy(() =>
   import('./components/admin/MarketingHubView').then((m) => ({ default: m.MarketingHubView }))
 );
-const ProjectMonitorView = React.lazy(() =>
-  import('./components/admin/ProjectMonitorView').then((m) => ({ default: m.ProjectMonitorView }))
-);
-const SupportCenterView = React.lazy(() =>
-  import('./components/admin/SupportCenterView').then((m) => ({ default: m.SupportCenterView }))
-);
 const TeamManagementView = React.lazy(() =>
   import('./components/admin/TeamManagementView').then((m) => ({ default: m.TeamManagementView }))
-);
-const ActivityMonitorView = React.lazy(() =>
-  import('./components/admin/ActivityMonitorView').then((m) => ({ default: m.ActivityMonitorView }))
-);
-const NotificationCenterView = React.lazy(() =>
-  import('./components/admin/NotificationCenterView').then((m) => ({
-    default: m.NotificationCenterView,
-  }))
-);
-const SystemHealthView = React.lazy(() =>
-  import('./components/admin/SystemHealthView').then((m) => ({ default: m.SystemHealthView }))
 );
 const UsersRolesView = React.lazy(() =>
   import('./components/admin/UsersRolesView').then((m) => ({ default: m.UsersRolesView }))
 );
-const AuditLogsView = React.lazy(() =>
-  import('./components/admin/AuditLogsView').then((m) => ({ default: m.AuditLogsView }))
+const SystemHubView = React.lazy(() =>
+  import('./components/admin/SystemHubView').then((m) => ({ default: m.SystemHubView }))
 );
 
 // Lazy-loaded Client Portal & Marketing Portal
@@ -1364,16 +1348,17 @@ const AppContent: React.FC = () => {
     }
 
     let adminView: AdminPrimarySection = 'overview';
-    let breadcrumbs = [{ label: bi('Pusat Kendali', 'Control Center'), path: '/admin/dashboard' }];
+    let breadcrumbs = [{ label: bi('Beranda', 'Home'), path: '/admin/dashboard' }];
     let subContent: React.ReactNode = null;
     let requiredPerm: PermissionKey | null = null;
     const queryParams = new URLSearchParams(currentPath.includes('?') ? currentPath.split('?')[1] : '');
     const leadFilterParam = queryParams.get('filter');
+    const settingsModeParam = queryParams.get('mode');
 
     if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
       adminView = 'overview';
       requiredPerm = 'command.overview';
-      breadcrumbs.push({ label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' });
+      breadcrumbs = [{ label: bi('Beranda', 'Home'), path: '/admin/dashboard' }];
       subContent = (
         <DashboardView
           initialTab="summary"
@@ -1384,10 +1369,7 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/calendar') {
       adminView = 'overview';
       requiredPerm = 'command.overview';
-      breadcrumbs.push(
-        { label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' },
-        { label: bi('Jadwal Penting', 'Important Schedule'), path: '/admin/calendar' }
-      );
+      breadcrumbs.push({ label: bi('Jadwal', 'Schedule'), path: '/admin/calendar' });
       subContent = (
         <DashboardView
           initialTab="schedule"
@@ -1398,10 +1380,7 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/reports') {
       adminView = 'overview';
       requiredPerm = 'command.overview';
-      breadcrumbs.push(
-        { label: bi('Ringkasan', 'Overview'), path: '/admin/dashboard' },
-        { label: bi('Laporan Bisnis', 'Business Reports'), path: '/admin/reports' }
-      );
+      breadcrumbs.push({ label: bi('Laporan', 'Reports'), path: '/admin/reports' });
       subContent = (
         <DashboardView
           initialTab="reports"
@@ -1410,63 +1389,65 @@ const AppContent: React.FC = () => {
         />
       );
     } else if (cleanPath === '/admin/crm-leads') {
-      adminView = 'crm-leads';
+      // Unified alias -> Pelanggan (single place for CRM & Leads)
+      adminView = 'leads-sales';
       requiredPerm = 'crm.view';
-      breadcrumbs.push({ label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' });
+      breadcrumbs.push({ label: bi('Pelanggan', 'Customers'), path: '/admin/leads' });
       subContent = (
-        <LeadsView
-          mode="list"
-          basePath="/admin/crm-leads"
+        <LeadsSalesHubView
+          activeTab="all-leads"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
           onNavigate={navigate}
           onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
         />
       );
     } else if (cleanPath === '/admin/crm-leads/new') {
-      adminView = 'crm-leads';
+      adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
-        { label: bi('Tambah Prospek', 'Add Lead'), path: cleanPath }
+        { label: bi('Pelanggan', 'Customers'), path: '/admin/leads' },
+        { label: bi('Tambah Pelanggan', 'Add Customer'), path: cleanPath }
       );
       subContent = (
         <LeadsView
           mode="new"
-          basePath="/admin/crm-leads"
+          basePath="/admin/leads"
           onNavigate={navigate}
           onToast={addToast}
         />
       );
     } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)) {
       const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)\/edit$/)!;
-      adminView = 'crm-leads';
+      adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
-        { label: match[1], path: `/admin/crm-leads/${match[1]}` },
-        { label: bi('Ubah Prospek', 'Edit Lead'), path: cleanPath }
+        { label: bi('Pelanggan', 'Customers'), path: '/admin/leads' },
+        { label: match[1], path: `/admin/leads/${match[1]}` },
+        { label: bi('Ubah Data', 'Edit'), path: cleanPath }
       );
       subContent = (
         <LeadsView
           mode="edit"
           id={match[1]}
-          basePath="/admin/crm-leads"
+          basePath="/admin/leads"
           onNavigate={navigate}
           onToast={addToast}
         />
       );
     } else if (cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)) {
       const match = cleanPath.match(/^\/admin\/crm-leads\/([^/]+)$/)!;
-      adminView = 'crm-leads';
+      adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: bi('CRM & Prospek', 'CRM & Leads'), path: '/admin/crm-leads' },
+        { label: bi('Pelanggan', 'Customers'), path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = (
         <LeadsView
           mode="detail"
           id={match[1]}
-          basePath="/admin/crm-leads"
+          basePath="/admin/leads"
           onNavigate={navigate}
           onToast={addToast}
         />
@@ -1523,33 +1504,35 @@ const AppContent: React.FC = () => {
       );
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/demo-approvals') {
-      adminView = 'leads-sales';
+      // Consolidated inside Demo Produk hub
+      adminView = 'website-demo';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
-        { label: bi('Permintaan Demo', 'Demo Requests'), path: '/admin/demo-approvals' }
+        { label: bi('Demo Produk', 'Product Demos'), path: '/admin/website-demo' },
+        { label: bi('Permintaan & Kode Akses', 'Requests & Access Codes'), path: '/admin/demo-approvals' }
       );
       subContent = (
-        <LeadsSalesHubView
-          activeTab="demo-requests"
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+        <WebsiteDemoHubView
+          initialTab="approvals"
           onNavigate={navigate}
+          onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
         />
       );
     } else if (cleanPath === '/admin/demo-leads') {
-      adminView = 'leads-sales';
+      // Consolidated inside Demo Produk hub
+      adminView = 'website-demo';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
-        { label: bi('Pipeline Penjualan', 'Sales Pipeline'), path: '/admin/demo-leads' }
+        { label: bi('Demo Produk', 'Product Demos'), path: '/admin/website-demo' },
+        { label: bi('Masa Berlaku & Riwayat', 'Access Window & History'), path: '/admin/demo-leads' }
       );
       subContent = (
-        <LeadsSalesHubView
-          activeTab="pipeline"
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+        <WebsiteDemoHubView
+          initialTab="access-168h"
           onNavigate={navigate}
+          onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
         />
@@ -1597,9 +1580,12 @@ const AppContent: React.FC = () => {
       );
       subContent = <ConsultationsView mode="detail" id={match[1]} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/clients') {
-      adminView = 'clients-command';
+      adminView = 'leads-sales';
       requiredPerm = 'clients.view';
-      breadcrumbs.push({ label: bi('Manajemen Klien', 'Client Management'), path: '/admin/clients' });
+      breadcrumbs.push(
+        { label: bi('Pelanggan', 'Customers'), path: '/admin/leads' },
+        { label: bi('Klien Aktif', 'Active Customers'), path: '/admin/clients' }
+      );
       subContent = (
         <ClientsView
           mode="list"
@@ -1702,17 +1688,17 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/projects') {
       adminView = 'projects';
       requiredPerm = 'projects.view';
-      breadcrumbs.push({ label: bi('Proyek', 'Projects'), path: '/admin/projects' });
-      subContent = <ProjectsHubView activeTab="projects" onNavigate={navigate} onToast={addToast} />;
+      breadcrumbs.push({ label: bi('Pekerjaan', 'Work'), path: '/admin/projects' });
+      subContent = <ProjectsHubView activeTab="projects" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/monitor') {
-      adminView = 'project-monitor';
+      adminView = 'projects';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
-        { label: bi('Pemantauan Proyek', 'Project Monitor'), path: '/admin/projects/monitor' }
+        { label: bi('Pekerjaan', 'Work'), path: '/admin/projects' },
+        { label: bi('Pantau Progres', 'Progress Monitor'), path: '/admin/projects/monitor' }
       );
       subContent = (
-        <ProjectMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+        <ProjectsHubView activeTab="monitor" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/projects/clients') {
       adminView = 'projects';
@@ -1790,46 +1776,60 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/website-demo' || cleanPath === '/admin/demos') {
       adminView = 'website-demo';
       requiredPerm = 'demo.view';
-      breadcrumbs.push({ label: bi('Website & Demo', 'Website & Demo'), path: '/admin/website-demo' });
+      breadcrumbs.push({ label: bi('Demo Produk', 'Product Demos'), path: '/admin/website-demo' });
       subContent = (
         <WebsiteDemoHubView
           onNavigate={navigate}
           onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
           onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
         />
       );
     } else if (cleanPath === '/admin/marketing') {
       adminView = 'marketing';
       requiredPerm = 'crm.view';
-      breadcrumbs.push({ label: bi('Pemasaran & Referral', 'Marketing & Referral'), path: '/admin/marketing' });
+      breadcrumbs.push({ label: bi('Promosi', 'Promotions'), path: '/admin/marketing' });
       subContent = <MarketingHubView onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/support') {
-      adminView = 'support-center';
+      adminView = 'system-health';
       requiredPerm = 'support.view';
-      breadcrumbs.push({ label: bi('Layanan Bantuan', 'Support Center'), path: '/admin/support' });
+      breadcrumbs.push(
+        { label: bi('Sistem', 'System'), path: '/admin/system-health' },
+        { label: bi('Bantuan', 'Support'), path: '/admin/support' }
+      );
       subContent = (
-        <SupportCenterView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+        <SystemHubView activeTab="support" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/team') {
-      adminView = 'team-management';
+      adminView = 'settings';
       requiredPerm = 'team.view';
-      breadcrumbs.push({ label: bi('Performa Tim', 'Team Performance'), path: '/admin/team' });
+      breadcrumbs.push(
+        { label: bi('Pengaturan', 'Settings'), path: '/admin/settings' },
+        { label: bi('Tim Internal', 'Internal Team'), path: '/admin/team' }
+      );
       subContent = (
         <TeamManagementView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/activity') {
-      adminView = 'activity-monitor';
+      adminView = 'system-health';
       requiredPerm = 'activity.view';
-      breadcrumbs.push({ label: bi('Pemantauan Aktivitas', 'Activity Monitor'), path: '/admin/activity' });
+      breadcrumbs.push(
+        { label: bi('Sistem', 'System'), path: '/admin/system-health' },
+        { label: bi('Aktivitas', 'Activity Log'), path: '/admin/activity' }
+      );
       subContent = (
-        <ActivityMonitorView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+        <SystemHubView activeTab="activity" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/notifications') {
-      adminView = 'notification-center';
+      adminView = 'system-health';
       requiredPerm = 'notifications.view';
-      breadcrumbs.push({ label: bi('Pusat Notifikasi', 'Notification Center'), path: '/admin/notifications' });
+      breadcrumbs.push(
+        { label: bi('Sistem', 'System'), path: '/admin/system-health' },
+        { label: bi('Notifikasi', 'Notifications'), path: '/admin/notifications' }
+      );
       subContent = (
-        <NotificationCenterView
+        <SystemHubView
+          activeTab="notifications"
           adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
@@ -1839,31 +1839,43 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/system-health') {
       adminView = 'system-health';
       requiredPerm = 'system_health.view';
-      breadcrumbs.push({ label: bi('Kesehatan Sistem', 'System Health'), path: '/admin/system-health' });
+      breadcrumbs.push({ label: bi('Sistem', 'System'), path: '/admin/system-health' });
       subContent = (
-        <SystemHealthView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+        <SystemHubView activeTab="health" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/users-roles') {
-      adminView = 'users-roles';
+      adminView = 'settings';
       requiredPerm = 'users_roles.manage';
-      breadcrumbs.push({ label: bi('Pengguna & Peran', 'Users & Roles'), path: '/admin/users-roles' });
+      breadcrumbs.push(
+        { label: bi('Pengaturan', 'Settings'), path: '/admin/settings' },
+        { label: bi('Pengguna & Role', 'Users & Roles'), path: '/admin/users-roles' }
+      );
       subContent = (
         <UsersRolesView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/audit-logs') {
-      adminView = 'audit-logs';
+      adminView = 'system-health';
       requiredPerm = 'audit_logs.view';
-      breadcrumbs.push({ label: bi('Log Audit', 'Audit Logs'), path: '/admin/audit-logs' });
+      breadcrumbs.push(
+        { label: bi('Sistem', 'System'), path: '/admin/system-health' },
+        { label: bi('Audit Log', 'Audit Log'), path: '/admin/audit-logs' }
+      );
       subContent = (
-        <AuditLogsView adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
+        <SystemHubView activeTab="audit" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />
       );
     } else if (cleanPath === '/admin/settings') {
       adminView = 'settings';
       requiredPerm = 'settings.manage';
-      breadcrumbs.push({ label: bi('Pengaturan', 'Settings'), path: '/admin/settings' });
+      const isPublicContentMode = settingsModeParam === 'public-content';
+      breadcrumbs.push(
+        { label: bi('Pengaturan', 'Settings'), path: '/admin/settings' },
+        ...(isPublicContentMode
+          ? [{ label: bi('Harga & Konten Website', 'Pricing & Web Content'), path: '/admin/settings?mode=public-content' }]
+          : [])
+      );
       subContent = (
         <SettingsView
-          sectionMode="settings"
+          sectionMode={isPublicContentMode ? 'public-content' : 'settings'}
           adminUser={adminUser}
           logoVersion={logoVersion}
           onLogoUpdated={(v, nextUrl) => {
@@ -1899,7 +1911,14 @@ const AppContent: React.FC = () => {
       );
     }
 
-    if (requiredPerm && !hasAdminPermission(adminUser, requiredPerm)) {
+    const superAdminOnlyRoute =
+      adminView === 'system-health' &&
+      (cleanPath === '/admin/system-health' ||
+        cleanPath === '/admin/activity' ||
+        cleanPath === '/admin/audit-logs');
+    const isSuperAdminAccount = isSuperAdminUser(adminUser);
+
+    if ((superAdminOnlyRoute && !isSuperAdminAccount) || (requiredPerm && !hasAdminPermission(adminUser, requiredPerm))) {
       subContent = (
         <div className="max-w-xl mx-auto my-12 bg-white rounded-2xl border border-rose-200 p-8 text-center space-y-4">
           <div className="w-12 h-12 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
