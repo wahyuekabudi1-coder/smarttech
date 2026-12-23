@@ -65,6 +65,118 @@ export const CRM_LEAD_STATUSES: LeadStatus[] = [
   ...EXTENDED_CRM_STATUSES,
 ];
 
+interface SimpleLeadStatusOption {
+  key: 'baru' | 'dihubungi' | 'negosiasi' | 'pelanggan' | 'tidak-lanjut';
+  labelId: string;
+  labelEn: string;
+  saveValue: LeadStatus;
+  rawStatuses: string[];
+  badgeClass: string;
+}
+
+const SIMPLE_LEAD_STATUSES: SimpleLeadStatusOption[] = [
+  {
+    key: 'baru',
+    labelId: 'Baru Masuk',
+    labelEn: 'New',
+    saveValue: 'New Lead',
+    rawStatuses: ['New Lead', 'New Demo Request', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi'],
+    badgeClass: 'bg-blue-50 text-blue-800 border-blue-200',
+  },
+  {
+    key: 'dihubungi',
+    labelId: 'Sudah Dihubungi',
+    labelEn: 'Contacted',
+    saveValue: 'Contacted',
+    rawStatuses: [
+      'Contacted',
+      'Sudah Dihubungi',
+      'Follow-up',
+      'Follow-up Required',
+      'Waiting for Response',
+      'Follow-up Lagi',
+      'Demo Access Granted',
+      'Demo Viewed',
+      'Consultation Scheduled',
+      'Consultation Completed',
+      'Tertarik',
+    ],
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+  },
+  {
+    key: 'negosiasi',
+    labelId: 'Negosiasi',
+    labelEn: 'Negotiation',
+    saveValue: 'Negotiation',
+    rawStatuses: ['Negotiation', 'Proposal Sent'],
+    badgeClass: 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  },
+  {
+    key: 'pelanggan',
+    labelId: 'Menjadi Pelanggan',
+    labelEn: 'Customer',
+    saveValue: 'Won',
+    rawStatuses: ['Won', 'Converted / Won', 'Converted', 'Menjadi Klien'],
+    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  },
+  {
+    key: 'tidak-lanjut',
+    labelId: 'Tidak Lanjut',
+    labelEn: 'Closed',
+    saveValue: 'Lost',
+    rawStatuses: ['Lost', 'Lost / Not Interested', 'Not Qualified', 'Not Interested', 'Tidak Tertarik'],
+    badgeClass: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+];
+
+function getSimpleStatusOption(rawStatus: string): SimpleLeadStatusOption {
+  const found = SIMPLE_LEAD_STATUSES.find((opt) => opt.rawStatuses.includes(rawStatus));
+  return found || SIMPLE_LEAD_STATUSES[0];
+}
+
+function getLeadServiceDisplay(lead: Lead, lang: Language): string {
+  const resolved = resolveLeadDemoCategory(lead);
+  if (resolved.valid && resolved.categoryLabel) {
+    return resolved.isDemoRequest
+      ? resolved.categoryLabel
+      : translateLeadOption(resolved.categoryLabel, lang);
+  }
+  if (lead.demoName) return lead.demoName;
+  if (lead.serviceInterest) return translateLeadOption(lead.serviceInterest, lang);
+  if (lead.requestType) return translateLeadOption(lead.requestType, lang);
+  return '-';
+}
+
+function buildSafeLeadWhatsAppAction(lead: Lead, lang: Language): {
+  valid: boolean;
+  waUrl: string;
+  message: string;
+} {
+  if (isSampleContohLead(lead) || !lead.whatsapp || !isValidWhatsAppPhone(lead.whatsapp)) {
+    return { valid: false, waUrl: '', message: '' };
+  }
+  const resolved = resolveLeadDemoCategory(lead);
+  if (!resolved.valid) {
+    return { valid: false, waUrl: '', message: '' };
+  }
+  const message = buildDefaultWhatsAppTemplate(lead, lang);
+  if (!message) {
+    return { valid: false, waUrl: '', message: '' };
+  }
+  const checked = buildValidatedWhatsAppUrl({
+    whatsapp: lead.whatsapp,
+    fullName: lead.name,
+    demoCategoryLabel: resolved.categoryLabel,
+    message,
+    requireCategory: resolved.isDemoRequest,
+  });
+  return {
+    valid: checked.valid,
+    waUrl: checked.valid ? checked.waUrl : '',
+    message,
+  };
+}
+
 const LEAD_SOURCE_OPTIONS: LeadSourceCategory[] = [
   'Website Demo Request',
   'Website Demo Registration',
@@ -291,6 +403,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // Filters & Search
   const [searchQuery, setSearchQuery] = useState('');
   const [statusFilter, setStatusFilter] = useState('Semua');
+  const [simpleStatusFilter, setSimpleStatusFilter] = useState<'all' | SimpleLeadStatusOption['key']>(() =>
+    preset === 'new' ? 'baru' : preset === 'followup' ? 'dihubungi' : 'all'
+  );
+  const [showMoreFilters, setShowMoreFilters] = useState(false);
+  const [updatingStatusId, setUpdatingStatusId] = useState<string | null>(null);
   const [marketingFilter, setMarketingFilter] = useState('Semua');
   const [sourceFilter, setSourceFilter] = useState('Semua');
   const [serviceFilter, setServiceFilter] = useState('Semua');
@@ -488,6 +605,10 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     }
   }, [mode, id, statusFilter, marketingFilter, sourceFilter, serviceFilter, dateFrom, dateTo]);
 
+  useEffect(() => {
+    setSimpleStatusFilter(preset === 'new' ? 'baru' : preset === 'followup' ? 'dihubungi' : 'all');
+  }, [preset]);
+
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     fetchLeads();
@@ -496,11 +617,53 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const handleResetFilters = () => {
     setSearchQuery('');
     setStatusFilter('Semua');
+    setSimpleStatusFilter('all');
     setMarketingFilter('Semua');
     setSourceFilter('Semua');
     setServiceFilter('Semua');
     setDateFrom('');
     setDateTo('');
+  };
+
+  const handleQuickStatusChange = async (lead: Lead, nextStatus: LeadStatus) => {
+    if (!lead?.id || lead.status === nextStatus || isSampleContohLead(lead)) return;
+    setUpdatingStatusId(lead.id);
+    try {
+      const res = await adminFetch(`/api/admin/leads/${lead.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: nextStatus }),
+      });
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success) {
+        setLeads((prev) =>
+          prev.map((item) => (item.id === lead.id ? { ...item, status: nextStatus } : item))
+        );
+        const simple = getSimpleStatusOption(nextStatus);
+        onToast(
+          bi('Status Diperbarui', 'Status Updated'),
+          bi(
+            `${lead.name}: ${simple.labelId}`,
+            `${lead.name}: ${simple.labelEn}`
+          ),
+          'success'
+        );
+      } else {
+        onToast(
+          bi('Gagal Memperbarui Status', 'Status Update Failed'),
+          json?.error || bi('Tidak dapat menyimpan perubahan status.', 'Unable to save status change.'),
+          'error'
+        );
+      }
+    } catch {
+      onToast(
+        bi('Kesalahan', 'Error'),
+        bi('Koneksi terputus saat memperbarui status.', 'Connection lost while updating status.'),
+        'error'
+      );
+    } finally {
+      setUpdatingStatusId(null);
+    }
   };
 
   const handleExportCsv = async () => {
@@ -1972,75 +2135,80 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 </div>
               )}
 
-              {/* Consent & Attribution Metadata */}
-              <div className="pt-3 border-t border-neutral-border space-y-2 text-[11px]">
-                <div className="flex items-center justify-between">
-                  <span className="text-neutral-muted">{bi('Persetujuan Komunikasi', 'Communication Consent')}</span>
-                  <span className={selectedLead.communicationConsent !== false ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}>
-                    {selectedLead.communicationConsent !== false
-                      ? bi('Disetujui ✓', 'Approved ✓')
-                      : bi('Tidak Disetujui', 'Not Approved')}
-                    {selectedLead.communicationConsentAt && (
-                      <span className="font-mono font-normal text-slate-400 ml-1">
-                        ({new Date(selectedLead.communicationConsentAt).toLocaleDateString(locale)})
-                      </span>
-                    )}
-                  </span>
-                </div>
-                <div className="flex items-center justify-between">
-                  <span className="text-neutral-muted">{bi('Persetujuan Pemasaran', 'Marketing Consent')}</span>
-                  <span className={selectedLead.marketingConsent ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
-                    {selectedLead.marketingConsent
-                      ? bi('Disetujui ✓', 'Approved ✓')
-                      : bi('Tidak Dicentang', 'Not Checked')}
-                  </span>
-                </div>
-                {selectedLead.utm && Object.values(selectedLead.utm).some(Boolean) && (
-                  <div className="pt-2 border-t border-slate-100">
-                    <span className="text-neutral-muted block mb-1 font-mono uppercase text-[10px]">
-                      {bi('Pelacakan UTM:', 'UTM Tracking:')}
-                    </span>
-                    <div className="flex flex-wrap gap-1">
-                      {Object.entries(selectedLead.utm).map(([k, v]) =>
-                        v ? (
-                          <span key={k} className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">
-                            {k}: {v}
-                          </span>
-                        ) : null
+              {/* Consent & Attribution Metadata (collapsed for simplicity) */}
+              <details className="pt-3 border-t border-neutral-border text-[11px]">
+                <summary className="cursor-pointer font-semibold text-slate-500 hover:text-navy select-none">
+                  {bi('Informasi Teknis & Persetujuan', 'Technical Info & Consent')}
+                </summary>
+                <div className="pt-2.5 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-muted">{bi('Persetujuan Komunikasi', 'Communication Consent')}</span>
+                    <span className={selectedLead.communicationConsent !== false ? 'text-emerald-700 font-semibold' : 'text-red-600 font-semibold'}>
+                      {selectedLead.communicationConsent !== false
+                        ? bi('Disetujui ✓', 'Approved ✓')
+                        : bi('Tidak Disetujui', 'Not Approved')}
+                      {selectedLead.communicationConsentAt && (
+                        <span className="font-mono font-normal text-slate-400 ml-1">
+                          ({new Date(selectedLead.communicationConsentAt).toLocaleDateString(locale)})
+                        </span>
                       )}
-                    </div>
+                    </span>
                   </div>
-                )}
-              </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-neutral-muted">{bi('Persetujuan Pemasaran', 'Marketing Consent')}</span>
+                    <span className={selectedLead.marketingConsent ? 'text-emerald-700 font-semibold' : 'text-slate-500'}>
+                      {selectedLead.marketingConsent
+                        ? bi('Disetujui ✓', 'Approved ✓')
+                        : bi('Tidak Dicentang', 'Not Checked')}
+                    </span>
+                  </div>
+                  {selectedLead.utm && Object.values(selectedLead.utm).some(Boolean) && (
+                    <div className="pt-2 border-t border-slate-100">
+                      <span className="text-neutral-muted block mb-1 font-mono uppercase text-[10px]">
+                        {bi('Pelacakan UTM:', 'UTM Tracking:')}
+                      </span>
+                      <div className="flex flex-wrap gap-1">
+                        {Object.entries(selectedLead.utm).map(([k, v]) =>
+                          v ? (
+                            <span key={k} className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-mono text-[10px]">
+                              {k}: {v}
+                            </span>
+                          ) : null
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </details>
             </div>
 
             {/* Management & Status Update Form */}
             <form onSubmit={handleSaveDetailUpdates} className="bg-white rounded-xl border border-neutral-border p-5 shadow-xs space-y-4">
               <h3 className="font-heading font-bold text-sm text-navy flex items-center gap-2">
                 <span className="material-symbols-outlined text-blue text-base">manage_accounts</span>
-                <span>{bi('Ubah Status & Penugasan PIC', 'Update Status & PIC Assignment')}</span>
+                <span>{bi('Ubah Status Tindak Lanjut', 'Update Follow-Up Status')}</span>
               </h3>
 
               <div className="space-y-3 text-xs">
                 <div>
                   <label className="block font-semibold text-navy mb-1">
-                    {bi('Status Pipeline CRM', 'CRM Pipeline Status')}
+                    {bi('Status Tindak Lanjut', 'Follow-Up Status')}
                   </label>
                   <select
                     value={detailStatus}
                     onChange={(e) => setDetailStatus(e.target.value as LeadStatus)}
-                    className="w-full px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy focus:outline-none focus:border-blue text-xs"
+                    className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-neutral-border bg-white text-navy focus:outline-none focus:border-blue text-xs font-medium"
                   >
-                    <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
-                      {PRIMARY_CRM_STATUSES.map((s) => (
-                        <option key={s} value={s}>{translateStatus(s)}</option>
-                      ))}
-                    </optgroup>
-                    <optgroup label={bi('Status Lanjutan / Demo', 'Extended / Demo Statuses')}>
-                      {EXTENDED_CRM_STATUSES.map((s) => (
-                        <option key={s} value={s}>{translateStatus(s)}</option>
-                      ))}
-                    </optgroup>
+                    {SIMPLE_LEAD_STATUSES.map((opt) => (
+                      <option key={opt.key} value={opt.saveValue}>
+                        {bi(opt.labelId, opt.labelEn)}
+                      </option>
+                    ))}
+                    {!SIMPLE_LEAD_STATUSES.some((opt) => opt.saveValue === detailStatus) && (
+                      <option value={detailStatus}>
+                        {bi(getSimpleStatusOption(detailStatus).labelId, getSimpleStatusOption(detailStatus).labelEn)} ({translateStatus(detailStatus)})
+                      </option>
+                    )}
                   </select>
                 </div>
 
@@ -2764,6 +2932,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   );
   const hasActiveFilters =
     Boolean(searchQuery.trim()) ||
+    simpleStatusFilter !== 'all' ||
     statusFilter !== 'Semua' ||
     marketingFilter !== 'Semua' ||
     sourceFilter !== 'Semua' ||
@@ -2771,38 +2940,37 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     Boolean(dateFrom) ||
     Boolean(dateTo);
 
+  const visibleLeads = leads.filter((lead) => {
+    if (simpleStatusFilter === 'all') return true;
+    if (isSampleContohLead(lead)) return false;
+    const option = SIMPLE_LEAD_STATUSES.find((opt) => opt.key === simpleStatusFilter);
+    if (!option) return true;
+    if (simpleStatusFilter === 'dihubungi' && preset === 'followup') {
+      return (
+        option.rawStatuses.includes(lead.status) ||
+        SIMPLE_LEAD_STATUSES[0].rawStatuses.includes(lead.status)
+      );
+    }
+    return option.rawStatuses.includes(lead.status);
+  });
+
   return (
-    <div className="space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-neutral-border">
-        <div>
-          <h2 className="font-heading font-bold text-2xl text-navy">
-            {basePath === '/admin/crm-leads'
-              ? bi('CRM & Leads', 'CRM & Leads')
-              : bi('CRM Leads & Follow-up Digital', 'CRM Leads & Digital Follow-up')}
-          </h2>
-          <p className="text-neutral-muted text-xs">
-            {bi(
-              'Kelola seluruh calon pelanggan dari demo, konsultasi, penawaran harga, kontak, hingga layanan digital marketing secara terpusat',
-              'Manage all prospects from demos, consultations, quotation requests, contact inquiries, and digital marketing in one place'
-            )}
-          </p>
-        </div>
+    <div className="space-y-4">
+      {/* Compact Actions Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <p className="text-xs font-medium text-slate-600 tabular-nums">
+          {bi(
+            `Menampilkan ${visibleLeads.length} lead`,
+            `Showing ${visibleLeads.length} leads`
+          )}
+        </p>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
-            onClick={openCleanupAuditModal}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs font-semibold shadow-xs transition-colors cursor-pointer"
-          >
-            <span className="material-symbols-outlined text-sm">cleaning_services</span>
-            <span>{bi('Audit & Bersihkan Dummy', 'Audit & Clean Dummy Data')}</span>
-          </button>
-          <button
-            type="button"
             onClick={handleExportCsv}
             disabled={exportingCsv}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#171E24] text-xs font-semibold transition-colors cursor-pointer disabled:opacity-60"
           >
             <span className="material-symbols-outlined text-sm">download</span>
             <span>
@@ -2814,48 +2982,20 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           <button
             type="button"
             onClick={() => onNavigate(`${basePath}/new`)}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer"
+            className="min-h-[42px] inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
           >
             <span className="material-symbols-outlined text-sm">person_add</span>
-            <span>{bi('Tambah Lead Manual', 'Add Manual Lead')}</span>
+            <span>{bi('Tambah Lead', 'Add Lead')}</span>
           </button>
         </div>
       </div>
 
-      {/* KPI Metric Cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-        <div className="bg-white p-4 rounded-xl border border-neutral-border shadow-xs">
-          <span className="text-neutral-muted text-[11px] font-mono block mb-1">
-            {bi('TOTAL LEADS', 'TOTAL LEADS')}
-          </span>
-          <span className="font-heading font-bold text-2xl text-navy">{totalLeads}</span>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-amber-200/80 bg-amber-50/20 shadow-xs">
-          <span className="text-amber-800 text-[11px] font-mono block mb-1">
-            {bi('BARU / BELUM DI-FOLLOW-UP', 'NEW / UNCONTACTED')}
-          </span>
-          <span className="font-heading font-bold text-2xl text-amber-600">{uncontactedLeads}</span>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-blue-border/80 bg-blue-soft/30 shadow-xs">
-          <span className="text-blue text-[11px] font-mono block mb-1">
-            {bi('FOLLOW-UP & NEGOSIASI', 'FOLLOW-UP & NEGOTIATION')}
-          </span>
-          <span className="font-heading font-bold text-2xl text-blue">{inProgressLeads}</span>
-        </div>
-        <div className="bg-white p-4 rounded-xl border border-emerald-200/80 bg-emerald-50/20 shadow-xs">
-          <span className="text-emerald-800 text-[11px] font-mono block mb-1">
-            {bi('WON / KLIEN', 'WON / CLIENTS')}
-          </span>
-          <span className="font-heading font-bold text-2xl text-emerald-600">{wonLeads}</span>
-        </div>
-      </div>
-
-      {/* Filter and Search Bar */}
-      <div className="bg-white p-4 rounded-xl border border-neutral-border shadow-xs space-y-3">
+      {/* Simple Search & 5-Status Filter Bar */}
+      <div className="bg-white p-3.5 sm:p-4 rounded-xl border border-slate-200 space-y-3">
         <form onSubmit={handleSearchSubmit} className="space-y-3">
-          <div className="flex flex-col sm:flex-row gap-3">
+          <div className="flex flex-col sm:flex-row gap-2.5">
             <div className="flex-1 relative">
-              <span className="material-symbols-outlined absolute left-3 top-2.5 text-slate-400 text-lg">
+              <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-lg">
                 search
               </span>
               <input
@@ -2863,24 +3003,49 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={bi(
-                  'Cari nama, email, nomor WhatsApp, perusahaan, layanan, atau halaman asal...',
-                  'Search by name, email, WhatsApp number, company, service, or source page...'
+                  'Cari nama, WhatsApp, email, atau layanan...',
+                  'Search name, WhatsApp, email, or service...'
                 )}
-                className="w-full pl-9 pr-3 py-2 rounded-lg border border-neutral-border text-xs text-navy focus:outline-none focus:border-blue"
+                className="w-full min-h-[42px] pl-9 pr-3 py-2 rounded-lg border border-slate-200 text-xs text-[#171E24] focus:outline-none focus:border-[#2F70F2]"
               />
             </div>
+
+            <select
+              aria-label={bi('Filter Status Tindak Lanjut', 'Filter Follow-Up Status')}
+              value={simpleStatusFilter}
+              onChange={(e) => {
+                setSimpleStatusFilter(e.target.value as 'all' | SimpleLeadStatusOption['key']);
+                setStatusFilter('Semua');
+              }}
+              className="min-h-[42px] px-3 py-2 rounded-lg border border-slate-200 text-xs font-medium text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+            >
+              <option value="all">{bi('Semua Status', 'All Statuses')}</option>
+              {SIMPLE_LEAD_STATUSES.map((opt) => (
+                <option key={opt.key} value={opt.key}>
+                  {bi(opt.labelId, opt.labelEn)}
+                </option>
+              ))}
+            </select>
+
             <div className="flex items-center gap-2">
               <button
                 type="submit"
-                className="px-5 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
+                className="min-h-[42px] px-4 py-2 rounded-lg bg-[#171E24] hover:bg-slate-800 text-white text-xs font-semibold transition-colors cursor-pointer"
               >
-                {bi('Cari Leads', 'Search Leads')}
+                {bi('Cari', 'Search')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setShowMoreFilters((prev) => !prev)}
+                className="min-h-[42px] px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap"
+              >
+                {showMoreFilters ? bi('Tutup Filter', 'Hide Filters') : bi('Filter Lain', 'More Filters')}
               </button>
               {hasActiveFilters && (
                 <button
                   type="button"
                   onClick={handleResetFilters}
-                  className="px-3.5 py-2 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
+                  className="min-h-[42px] px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-600 text-xs font-semibold transition-colors cursor-pointer"
                 >
                   {bi('Reset', 'Reset')}
                 </button>
@@ -2888,367 +3053,310 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
-            <select
-              aria-label={bi('Filter Status CRM', 'Filter CRM Status')}
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
-            >
-              <option value="Semua">{bi('Semua Status', 'All Statuses')}</option>
-              <optgroup label={bi('Status Utama CRM', 'Primary CRM Statuses')}>
-                {PRIMARY_CRM_STATUSES.map((s) => (
-                  <option key={s} value={s}>{translateStatus(s)}</option>
-                ))}
-              </optgroup>
-              <optgroup label={bi('Status Lanjutan / Demo', 'Extended / Demo Statuses')}>
-                {EXTENDED_CRM_STATUSES.map((s) => (
-                  <option key={s} value={s}>{translateStatus(s)}</option>
-                ))}
-              </optgroup>
-            </select>
+          {showMoreFilters && (
+            <div className="pt-3 border-t border-slate-100 space-y-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2.5">
+                <select
+                  aria-label={bi('Filter Sumber Lead', 'Filter Lead Source')}
+                  value={sourceFilter}
+                  onChange={(e) => setSourceFilter(e.target.value)}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+                >
+                  <option value="Semua">{bi('Semua Sumber', 'All Sources')}</option>
+                  {mergedSourceOptions.map((src) => (
+                    <option key={src} value={src}>{translateLeadOption(src, lang)}</option>
+                  ))}
+                </select>
 
-            <select
-              aria-label={bi('Filter Sumber Lead', 'Filter Lead Source')}
-              value={sourceFilter}
-              onChange={(e) => setSourceFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
-            >
-              <option value="Semua">{bi('Semua Sumber', 'All Sources')}</option>
-              {mergedSourceOptions.map((src) => (
-                <option key={src} value={src}>{translateLeadOption(src, lang)}</option>
-              ))}
-            </select>
+                <select
+                  aria-label={bi('Filter Layanan', 'Filter Service')}
+                  value={serviceFilter}
+                  onChange={(e) => setServiceFilter(e.target.value)}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+                >
+                  <option value="Semua">{bi('Semua Layanan', 'All Services')}</option>
+                  {mergedServiceOptions.map((srv) => (
+                    <option key={srv} value={srv}>{translateLeadOption(srv, lang)}</option>
+                  ))}
+                </select>
 
-            <select
-              aria-label={bi('Filter Layanan', 'Filter Service')}
-              value={serviceFilter}
-              onChange={(e) => setServiceFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
-            >
-              <option value="Semua">{bi('Semua Layanan', 'All Services')}</option>
-              {mergedServiceOptions.map((srv) => (
-                <option key={srv} value={srv}>{translateLeadOption(srv, lang)}</option>
-              ))}
-            </select>
+                <select
+                  aria-label={bi('Filter PIC Marketing', 'Filter Marketing PIC')}
+                  value={marketingFilter}
+                  onChange={(e) => setMarketingFilter(e.target.value)}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+                >
+                  <option value="Semua">{bi('Semua PIC', 'All PICs')}</option>
+                  {MARKETING_TEAM.map((m) => (
+                    <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
+                  ))}
+                </select>
 
-            <select
-              aria-label={bi('Filter PIC Marketing', 'Filter Marketing PIC')}
-              value={marketingFilter}
-              onChange={(e) => setMarketingFilter(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
-            >
-              <option value="Semua">{bi('Semua PIC', 'All PICs')}</option>
-              {MARKETING_TEAM.map((m) => (
-                <option key={m} value={m}>{translateLeadOption(m, lang)}</option>
-              ))}
-            </select>
+                <input
+                  type="date"
+                  aria-label={bi('Filter Dari Tanggal', 'Filter From Date')}
+                  title={bi('Dari tanggal', 'From date')}
+                  value={dateFrom}
+                  onChange={(e) => setDateFrom(e.target.value)}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+                />
 
-            <input
-              type="date"
-              aria-label={bi('Filter Dari Tanggal', 'Filter From Date')}
-              title={bi('Dari tanggal', 'From date')}
-              value={dateFrom}
-              onChange={(e) => setDateFrom(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
-            />
+                <input
+                  type="date"
+                  aria-label={bi('Filter Sampai Tanggal', 'Filter To Date')}
+                  title={bi('Sampai tanggal', 'To date')}
+                  value={dateTo}
+                  onChange={(e) => setDateTo(e.target.value)}
+                  className="min-h-[40px] px-3 py-2 rounded-lg border border-slate-200 text-xs font-mono text-[#171E24] bg-white focus:outline-none focus:border-[#2F70F2]"
+                />
+              </div>
 
-            <input
-              type="date"
-              aria-label={bi('Filter Sampai Tanggal', 'Filter To Date')}
-              title={bi('Sampai tanggal', 'To date')}
-              value={dateTo}
-              onChange={(e) => setDateTo(e.target.value)}
-              className="px-3 py-2 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
-            />
-          </div>
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={openCleanupAuditModal}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-slate-100 text-slate-600 text-[11px] font-semibold transition-colors cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-sm">cleaning_services</span>
+                  <span>{bi('Audit & Bersihkan Dummy', 'Audit & Clean Dummy Data')}</span>
+                </button>
+              </div>
+            </div>
+          )}
         </form>
       </div>
 
-      {/* Table / Mobile Card List View */}
-      {(() => {
-        const newStatuses = new Set(['New Lead', 'New Demo Request', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi']);
-        const followUpStatuses = new Set([
-          'New Lead',
-          'New Demo Request',
-          'New',
-          'Uncontacted',
-          'Baru',
-          'Belum Dihubungi',
-          'Follow-up',
-          'Follow-up Required',
-          'Waiting for Response',
-          'Follow-up Lagi',
-        ]);
-        const visibleLeads =
-          preset === 'new'
-            ? leads.filter((l) => newStatuses.has(l.status))
-            : preset === 'followup'
-            ? leads.filter((l) => followUpStatuses.has(l.status))
-            : leads;
+      {/* Table / Mobile Card List View — ONLY the 6 Required Columns + Actions */}
+      <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+        {loading ? (
+          <div className="p-8 text-center text-xs text-slate-500 flex items-center justify-center gap-2">
+            <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
+            <span>{bi('Memuat data leads...', 'Loading leads...')}</span>
+          </div>
+        ) : visibleLeads.length === 0 ? (
+          <div className="p-10 text-center space-y-2">
+            <h4 className="font-semibold text-[#171E24] text-sm">
+              {bi('Belum Ada Data Lead', 'No Leads Found')}
+            </h4>
+            <p className="text-slate-500 text-xs max-w-sm mx-auto">
+              {hasActiveFilters
+                ? bi(
+                    'Tidak ada data lead yang cocok dengan pencarian Anda.',
+                    'No leads match your current filter.'
+                  )
+                : bi(
+                    'Permintaan baru dari formulir website akan masuk ke sini secara otomatis.',
+                    'New inquiries from website forms will appear here automatically.'
+                  )}
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Card List (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {visibleLeads.map((lead) => {
+                const isSample = isSampleContohLead(lead);
+                const simpleStatus = getSimpleStatusOption(lead.status);
+                const serviceLabel = getLeadServiceDisplay(lead, lang);
+                const waAction = buildSafeLeadWhatsAppAction(lead, lang);
+                const enteredDate = new Date(lead.createdAt).toLocaleDateString(locale, {
+                  day: 'numeric',
+                  month: 'short',
+                  year: 'numeric',
+                });
 
-        return (
-          <div className="bg-white rounded-xl border border-neutral-border shadow-xs overflow-hidden">
-            {loading ? (
-              <div className="p-8 text-center text-xs text-neutral-muted flex items-center justify-center gap-2">
-                <span className="material-symbols-outlined animate-spin text-base">progress_activity</span>
-                <span>{bi('Memuat data leads CRM...', 'Loading CRM leads...')}</span>
-              </div>
-            ) : visibleLeads.length === 0 ? (
-              <div className="p-12 text-center space-y-3">
-                <div className="w-12 h-12 rounded-full bg-slate-100 flex items-center justify-center mx-auto text-slate-400">
-                  <span className="material-symbols-outlined text-2xl">person_search</span>
-                </div>
-                <h4 className="font-semibold text-navy text-sm">
-                  {bi('Belum Ada Data Lead', 'No Lead Data Available')}
-                </h4>
-                <p className="text-neutral-muted text-xs max-w-sm mx-auto">
-                  {preset === 'new'
-                    ? bi(
-                        'Tidak ada lead baru yang belum dihubungi saat ini.',
-                        'There are currently no uncontacted new leads.'
-                      )
-                    : preset === 'followup'
-                    ? bi(
-                        'Tidak ada lead yang menunggu follow-up saat ini.',
-                        'There are currently no leads awaiting follow-up.'
-                      )
-                    : hasActiveFilters
-                    ? bi(
-                        'Tidak ada data lead yang cocok dengan filter pencarian Anda.',
-                        'No leads match your current search filters.'
-                      )
-                    : bi(
-                        'Belum ada prospek lead yang terdaftar. Permintaan dari seluruh formulir website akan masuk ke sini secara otomatis.',
-                        'No prospect leads registered yet. Inquiries from all website forms will appear here automatically.'
+                return (
+                  <div key={lead.id} className={`p-4 space-y-3 ${isSample ? 'bg-slate-50/90' : ''}`}>
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="font-bold text-sm text-[#171E24] truncate">
+                          {lead.name}
+                          {isSample && (
+                            <span className="ml-2 text-[10px] font-mono font-semibold text-slate-500">
+                              · {SAMPLE_CONTOH_LABEL}
+                            </span>
+                          )}
+                        </p>
+                        {!isSample && lead.company && (
+                          <p className="text-xs text-slate-500 truncate">{lead.company}</p>
+                        )}
+                      </div>
+                      <span className="font-mono text-[11px] text-slate-400 shrink-0">{enteredDate}</span>
+                    </div>
+
+                    <div className="grid grid-cols-1 gap-1 text-xs text-slate-600">
+                      <p className="truncate">
+                        <span className="text-slate-400">{bi('WhatsApp:', 'WhatsApp:')}</span>{' '}
+                        <span className="font-mono font-medium text-[#171E24]">{lead.whatsapp || '-'}</span>
+                      </p>
+                      <p className="truncate">
+                        <span className="text-slate-400">{bi('Email:', 'Email:')}</span>{' '}
+                        <span className="text-[#171E24]">{lead.email || '-'}</span>
+                      </p>
+                      <p className="truncate">
+                        <span className="text-slate-400">{bi('Layanan:', 'Service:')}</span>{' '}
+                        <span className="font-semibold text-[#171E24]">{serviceLabel}</span>
+                      </p>
+                    </div>
+
+                    <div className="space-y-2">
+                      {isSample ? (
+                        <span className="inline-block px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-slate-100 text-slate-600 border-slate-300 border-dashed">
+                          Contoh
+                        </span>
+                      ) : (
+                        <select
+                          aria-label={bi(`Status untuk ${lead.name}`, `Status for ${lead.name}`)}
+                          value={simpleStatus.saveValue}
+                          disabled={updatingStatusId === lead.id}
+                          onChange={(e) => handleQuickStatusChange(lead, e.target.value as LeadStatus)}
+                          className={`w-full min-h-[44px] px-3 py-2 rounded-lg border text-xs font-semibold cursor-pointer ${simpleStatus.badgeClass} disabled:opacity-60`}
+                        >
+                          {SIMPLE_LEAD_STATUSES.map((opt) => (
+                            <option key={opt.key} value={opt.saveValue}>
+                              {bi(opt.labelId, opt.labelEn)}
+                            </option>
+                          ))}
+                        </select>
                       )}
-                </p>
-              </div>
-            ) : (
-              <>
-                {/* Mobile Card List (< md) */}
-                <div className="md:hidden divide-y divide-slate-100">
+
+                      <div className="flex items-center gap-2">
+                        {waAction.valid && (
+                          <a
+                            href={waAction.waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+                          >
+                            {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`${basePath}/${lead.id}`)}
+                          className={`${waAction.valid ? '' : 'flex-1'} min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#171E24] text-xs font-semibold cursor-pointer`}
+                        >
+                          {bi('Detail', 'Details')}
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Desktop Data Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-50 border-b border-slate-200 text-slate-500 font-semibold">
+                  <tr>
+                    <th className="px-4 py-3">{bi('Nama Pelanggan', 'Customer Name')}</th>
+                    <th className="px-4 py-3">{bi('No. WhatsApp', 'WhatsApp Number')}</th>
+                    <th className="px-4 py-3">Email</th>
+                    <th className="px-4 py-3">{bi('Layanan Diminati', 'Service of Interest')}</th>
+                    <th className="px-4 py-3">{bi('Tanggal Masuk', 'Date Received')}</th>
+                    <th className="px-4 py-3">{bi('Status', 'Status')}</th>
+                    <th className="px-4 py-3 text-right">{bi('Aksi', 'Actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
                   {visibleLeads.map((lead) => {
                     const isSample = isSampleContohLead(lead);
-                    const waDigits = isSample
-                      ? ''
-                      : (lead.whatsapp || '').replace(/\D/g, '').replace(/^0/, '62');
+                    const simpleStatus = getSimpleStatusOption(lead.status);
+                    const serviceLabel = getLeadServiceDisplay(lead, lang);
+                    const waAction = buildSafeLeadWhatsAppAction(lead, lang);
+                    const enteredDate = new Date(lead.createdAt).toLocaleDateString(locale, {
+                      day: 'numeric',
+                      month: 'short',
+                      year: 'numeric',
+                    });
+
                     return (
-                      <div key={lead.id} className={`p-4 space-y-2.5 ${isSample ? 'bg-slate-50/90' : ''}`}>
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
-                            <p className="font-semibold text-sm text-[#171E24] truncate">
-                              {lead.name}
-                              {isSample && (
-                                <span className="ml-2 text-[10px] font-mono font-semibold text-slate-500">
-                                  · {SAMPLE_CONTOH_LABEL}
-                                </span>
-                              )}
-                            </p>
-                            <p className="text-xs text-slate-500 truncate">
-                              {isSample
-                                ? SAMPLE_CONTOH_DESCRIPTION
-                                : `${lead.company || bi('Personal', 'Individual')} · ${translateLeadOption(lead.source, lang)}`}
-                            </p>
+                      <tr
+                        key={lead.id}
+                        className={`transition-colors ${
+                          isSample ? 'bg-slate-50/90' : 'hover:bg-[#F0F7FF]/50'
+                        }`}
+                      >
+                        <td className="px-4 py-3.5">
+                          <div className="font-semibold text-[#171E24] text-sm">
+                            {lead.name}
+                            {isSample && (
+                              <span className="ml-2 text-[10px] font-mono font-semibold text-slate-500">
+                                · {SAMPLE_CONTOH_LABEL}
+                              </span>
+                            )}
                           </div>
-                          <span className={`px-2 py-0.5 rounded-md text-[11px] font-semibold border shrink-0 ${getStatusBadgeClass(lead.status)}`}>
-                            {isSample ? 'Contoh' : translateStatus(lead.status)}
-                          </span>
-                        </div>
-
-                        <div className="text-xs text-slate-600 space-y-0.5">
-                          <p className="font-medium text-[#171E24] truncate">
-                            {lead.serviceInterest
-                              ? translateLeadOption(lead.serviceInterest, lang)
-                              : lead.interestSource || bi('Konsultasi Digital', 'Digital Consultation')}
-                          </p>
-                          <p className="text-slate-500">
-                            PIC: {translateLeadOption(lead.assignedMarketing || 'Belum Ditugaskan', lang)}
-                            {lead.referralCode ? ` · Ref: ${lead.referralCode}` : ''}
-                            {lead.nextFollowUpDate ? ` · Follow-up: ${lead.nextFollowUpDate}` : ''}
-                          </p>
-                        </div>
-
-                        <div className="flex items-center gap-2 pt-1">
-                          {waDigits && (
-                            <a
-                              href={`https://wa.me/${waDigits}?text=${encodeURIComponent(buildDefaultWhatsAppTemplate(lead, lang))}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="min-h-[42px] inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold"
-                            >
-                              <span>WhatsApp</span>
-                            </a>
+                          {!isSample && lead.company && (
+                            <div className="text-[11px] text-slate-500 truncate max-w-[180px]">
+                              {lead.company}
+                            </div>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
-                            className="min-h-[42px] inline-flex items-center justify-center px-3 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold cursor-pointer"
-                          >
-                            {bi('Edit', 'Edit')}
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate(`${basePath}/${lead.id}`)}
-                            className="flex-1 min-h-[42px] inline-flex items-center justify-center gap-1 px-3 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
-                          >
-                            <span>{bi('Detail', 'Details')}</span>
-                          </button>
-                        </div>
-                      </div>
+                        </td>
+                        <td className="px-4 py-3.5 font-mono text-[#171E24] whitespace-nowrap">
+                          {lead.whatsapp || '-'}
+                        </td>
+                        <td className="px-4 py-3.5 text-slate-600 max-w-[190px] truncate">
+                          {lead.email || '-'}
+                        </td>
+                        <td className="px-4 py-3.5 font-medium text-[#171E24] max-w-[190px] truncate">
+                          {serviceLabel}
+                        </td>
+                        <td className="px-4 py-3.5 font-mono tabular-nums text-slate-500 whitespace-nowrap">
+                          {enteredDate}
+                        </td>
+                        <td className="px-4 py-3.5 whitespace-nowrap">
+                          {isSample ? (
+                            <span className="inline-block px-2.5 py-1 rounded-md text-[11px] font-semibold border bg-slate-100 text-slate-600 border-slate-300 border-dashed">
+                              Contoh
+                            </span>
+                          ) : (
+                            <select
+                              aria-label={bi(`Status untuk ${lead.name}`, `Status for ${lead.name}`)}
+                              value={simpleStatus.saveValue}
+                              disabled={updatingStatusId === lead.id}
+                              onChange={(e) => handleQuickStatusChange(lead, e.target.value as LeadStatus)}
+                              className={`min-h-[36px] px-2.5 py-1 rounded-lg border text-xs font-semibold cursor-pointer ${simpleStatus.badgeClass} disabled:opacity-60`}
+                            >
+                              {SIMPLE_LEAD_STATUSES.map((opt) => (
+                                <option key={opt.key} value={opt.saveValue}>
+                                  {bi(opt.labelId, opt.labelEn)}
+                                </option>
+                              ))}
+                            </select>
+                          )}
+                        </td>
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1.5">
+                            {waAction.valid && (
+                              <a
+                                href={waAction.waUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap"
+                              >
+                                {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
+                              </a>
+                            )}
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(`${basePath}/${lead.id}`)}
+                              className="min-h-[36px] inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] text-xs font-semibold transition-colors cursor-pointer"
+                            >
+                              <span>{bi('Detail', 'Details')}</span>
+                              <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
                     );
                   })}
-                </div>
-
-                {/* Desktop Data Table (md+) */}
-                <div className="hidden md:block overflow-x-auto">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-slate-50 border-b border-neutral-border text-neutral-muted font-mono uppercase text-[11px]">
-                      <tr>
-                        <th className="px-4 py-3">{bi('Calon Pelanggan & Bisnis', 'Prospect & Business')}</th>
-                        <th className="px-4 py-3">{bi('Layanan & Kualifikasi', 'Service & Qualification')}</th>
-                        <th className="px-4 py-3">{bi('Kontak Privat', 'Private Contact')}</th>
-                        <th className="px-4 py-3">{bi('Sumber & Tanggal', 'Source & Date')}</th>
-                        <th className="px-4 py-3">{bi('Status CRM', 'CRM Status')}</th>
-                        <th className="px-4 py-3">{bi('PIC & Jadwal', 'PIC & Schedule')}</th>
-                        <th className="px-4 py-3 text-right">{bi('Aksi', 'Actions')}</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-neutral-border">
-                      {visibleLeads.map((lead) => {
-                        const isSample = isSampleContohLead(lead);
-                        return (
-                        <tr key={lead.id} className={`transition-colors ${isSample ? 'bg-slate-50/90 hover:bg-slate-100/70' : 'hover:bg-slate-50/70'}`}>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-navy text-sm flex items-center gap-2">
-                              <span>{lead.name}</span>
-                              {isSample && (
-                                <span className="text-[10px] font-mono font-semibold text-slate-500">
-                                  · {SAMPLE_CONTOH_LABEL}
-                                </span>
-                              )}
-                            </div>
-                            {isSample ? (
-                              <div className="text-[11px] text-slate-500 max-w-[230px]">
-                                {lead.description || SAMPLE_CONTOH_DESCRIPTION}
-                              </div>
-                            ) : (
-                              lead.company && (
-                                <div className="text-[11px] font-medium text-slate-600 truncate max-w-[200px]">
-                                  {lead.company}
-                                  {lead.industry ? ` · ${translateLeadOption(lead.industry, lang)}` : ''}
-                                </div>
-                              )
-                            )}
-                            <span className="text-[10px] text-slate-400 font-mono">
-                              {lead.id}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-navy truncate max-w-[200px]">
-                              {lead.serviceInterest
-                                ? translateLeadOption(lead.serviceInterest, lang)
-                                : lead.interestSource || '-'}
-                            </div>
-                            <div className="text-[11px] text-slate-500">
-                              {lead.requestType
-                                ? translateLeadOption(lead.requestType, lang)
-                                : bi('Konsultasi', 'Consultation')}
-                              {lead.budget ? ` · ${translateLeadOption(lead.budget, lang)}` : ''}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3">
-                            {lead.whatsapp && (
-                              <div className="font-mono text-emerald-700 font-medium">
-                                {lead.whatsapp}
-                              </div>
-                            )}
-                            {lead.email && (
-                              <div className="text-[11px] text-slate-500 truncate max-w-[170px]">
-                                {lead.email}
-                              </div>
-                            )}
-                            {lead.followUpPreference && (
-                              <span className="inline-block mt-0.5 text-slate-500 text-[10px]">
-                                {bi('Pref:', 'Pref:')}{' '}
-                                {lead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi'
-                                  ? bi('Info Saja', 'Info Only')
-                                  : translateLeadOption(lead.followUpPreference, lang)}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="font-semibold text-navy text-[11px]">
-                              {translateLeadOption(lead.source, lang)}
-                            </div>
-                            {(lead.sourcePage || lead.interestSource) && (
-                              <div
-                                className="text-[10px] text-blue truncate max-w-[160px] font-mono"
-                                title={lead.sourcePage || lead.interestSource}
-                              >
-                                {lead.sourcePage || lead.interestSource}
-                              </div>
-                            )}
-                            <div className="font-mono tabular-nums text-[10px] text-slate-400 mt-0.5">
-                              {new Date(lead.createdAt).toLocaleDateString(locale, {
-                                day: 'numeric',
-                                month: 'short',
-                                year: 'numeric',
-                              })}
-                            </div>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <span className={`px-2.5 py-1 rounded-md text-[11px] font-semibold border ${getStatusBadgeClass(lead.status)}`}>
-                              {translateStatus(lead.status)}
-                            </span>
-                          </td>
-                          <td className="px-4 py-3 whitespace-nowrap">
-                            <div className="font-medium text-slate-700 text-[11px]">
-                              {translateLeadOption(lead.assignedMarketing || 'Belum Ditugaskan', lang)}
-                            </div>
-                            {lead.referralCode && (
-                              <span className="inline-block mt-0.5 px-1.5 py-0.5 rounded bg-indigo-50 border border-indigo-200 text-indigo-700 text-[10px] font-mono font-bold">
-                                Ref: {lead.referralCode}
-                              </span>
-                            )}
-                            {lead.nextFollowUpDate && (
-                              <span className="block mt-0.5 text-sky-700 text-[10px] font-mono tabular-nums">
-                                {lead.nextFollowUpDate}
-                              </span>
-                            )}
-                          </td>
-                          <td className="px-4 py-3 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <button
-                                type="button"
-                                onClick={() => onNavigate(`${basePath}/${lead.id}/edit`)}
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-neutral-border bg-white hover:bg-slate-50 text-navy text-xs font-semibold transition-colors cursor-pointer"
-                                title={bi('Edit Informasi Lead', 'Edit Lead Information')}
-                              >
-                                <span className="material-symbols-outlined text-sm">edit</span>
-                                <span>{bi('Edit', 'Edit')}</span>
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => onNavigate(`${basePath}/${lead.id}`)}
-                                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold transition-colors cursor-pointer"
-                              >
-                                <span>{bi('Detail', 'Details')}</span>
-                                <ChevronRight className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
-          </div>
-        );
-      })()}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
 
       {/* Super Admin CRM & Demo Data Cleanup Audit Modal */}
       {cleanupModalOpen && (

@@ -45,17 +45,13 @@ const TABS: Array<{
   labelId: string;
   path: string;
 }> = [
-  { id: 'all-leads', label: 'All', labelId: 'Semua', path: '/admin/leads' },
-  { id: 'new-leads', label: 'New', labelId: 'Baru Masuk', path: '/admin/leads?filter=new' },
-  { id: 'followup', label: 'Follow-Up', labelId: 'Perlu Dihubungi', path: '/admin/leads?filter=followup' },
-  { id: 'consultations', label: 'Consultations', labelId: 'Konsultasi', path: '/admin/consultations' },
-  { id: 'proposals', label: 'Proposals', labelId: 'Penawaran', path: '/admin/proposals' },
-  { id: 'clients', label: 'Active Customers', labelId: 'Klien Aktif', path: '/admin/clients' },
+  { id: 'all-leads', label: 'Leads', labelId: 'Leads', path: '/admin/leads' },
+  { id: 'clients', label: 'Customers', labelId: 'Pelanggan', path: '/admin/clients' },
 ];
 
 const TabFallback = () => (
   <div className="bg-white rounded-xl border border-slate-200 p-8 text-center text-xs text-slate-500 animate-pulse">
-    Memuat data pelanggan...
+    Memuat data...
   </div>
 );
 
@@ -67,55 +63,62 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
   onStatusChanged,
 }) => {
   const { bi } = useLanguage();
+  const isLeadsTab =
+    activeTab === 'all-leads' || activeTab === 'new-leads' || activeTab === 'followup';
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            {bi('Pelanggan', 'Customers')}
+            {bi('Leads & Pelanggan', 'Leads & Customers')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             {bi(
-              'Satu tempat untuk mengelola prospek, konsultasi, penawaran, dan klien aktif.',
-              'One place to manage prospects, consultations, proposals, and active customers.'
+              'Kelola calon pelanggan dan pelanggan aktif dalam satu halaman.',
+              'Manage prospects and active customers in one place.'
             )}
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => onNavigate('/admin/demo-approvals')}
-          className="self-start sm:self-auto min-h-[38px] px-3.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
-        >
-          {bi('Permintaan Demo', 'Demo Requests')}
-          {pendingDemoApprovalsCount > 0 ? ` (${pendingDemoApprovalsCount})` : ''} &rarr;
-        </button>
-      </div>
 
-      <div
-        role="tablist"
-        aria-label={bi('Submenu Pelanggan', 'Customers Submenu')}
-        className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl overflow-x-auto max-w-full no-scrollbar"
-      >
-        {TABS.map((tab) => {
-          const isActive = activeTab === tab.id;
-          return (
+        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+          <div
+            role="tablist"
+            aria-label={bi('Pilihan Leads & Pelanggan', 'Leads & Customers View')}
+            className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl"
+          >
+            {TABS.map((tab) => {
+              const isActive =
+                tab.id === 'all-leads' ? isLeadsTab : activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={isActive}
+                  onClick={() => onNavigate(tab.path)}
+                  className={`min-h-[42px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                    isActive
+                      ? 'bg-[#2F70F2] text-white'
+                      : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
+                  }`}
+                >
+                  {bi(tab.labelId, tab.label)}
+                </button>
+              );
+            })}
+          </div>
+
+          {pendingDemoApprovalsCount > 0 && (
             <button
-              key={tab.id}
               type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onNavigate(tab.path)}
-              className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
-                isActive
-                  ? 'bg-[#2F70F2] text-white'
-                  : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
-              }`}
+              onClick={() => onNavigate('/admin/demo-approvals')}
+              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-blue-200 bg-[#F0F7FF] hover:bg-blue-100 text-xs font-semibold text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
             >
-              {bi(tab.labelId, tab.label)}
+              {bi('Permintaan Demo', 'Demo Requests')} ({pendingDemoApprovalsCount})
             </button>
-          );
-        })}
+          )}
+        </div>
       </div>
 
       <Suspense fallback={<TabFallback />}>

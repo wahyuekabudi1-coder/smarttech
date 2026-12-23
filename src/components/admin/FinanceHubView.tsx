@@ -127,12 +127,12 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            {bi('Keuangan & Tagihan', 'Finance')}
+            {bi('Keuangan', 'Finance')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             {bi(
-              'Pemantauan Keuangan Global: pantau tagihan jatuh tempo, verifikasi pembayaran termin, dan transaksi ArtoPay.',
-              'Global Finance Monitor: track overdue invoices, verify milestone payments, and monitor ArtoPay transactions.'
+              'Pantau tagihan, verifikasi pembayaran, dan riwayat transaksi.',
+              'Track invoices, verify payments, and view transaction history.'
             )}
           </p>
         </div>
@@ -244,10 +244,10 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
       >
         {(
           [
-            ['outstanding', bi(`Menunggu Pembayaran (${outstandingList.length})`, `Outstanding Payments (${outstandingList.length})`)],
+            ['outstanding', bi(`Belum Lunas (${outstandingList.length})`, `Unpaid (${outstandingList.length})`)],
             ['all', bi(`Semua Tagihan (${invoices.length})`, `All Invoices (${invoices.length})`)],
-            ['payments', bi(`Pembayaran & Riwayat (${paidList.length})`, `Payments & History (${paidList.length})`)],
-            ['orders', `ArtoPay Gateway (${orders.length})`],
+            ['payments', bi(`Sudah Lunas (${paidList.length})`, `Paid (${paidList.length})`)],
+            ['orders', bi(`Pembayaran Online (${orders.length})`, `Online Payments (${orders.length})`)],
           ] as Array<[FinanceTab, string]>
         ).map(([key, label]) => (
           <button

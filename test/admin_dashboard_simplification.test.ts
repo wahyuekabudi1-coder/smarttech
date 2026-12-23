@@ -5,107 +5,132 @@ import { adminStore } from '../src/server/adminStore';
 
 const read = (rel: string) => fs.readFileSync(path.resolve(rel), 'utf8');
 
-console.log('Running Admin Dashboard Simplification & Restructuring verification...');
+console.log('Running Admin Dashboard Simplification (5-menu) verification...');
 
-// 1. Sidebar primary business-oriented menus (including dedicated CRM & Leads)
+// 1. Sidebar strictly has 5 primary menus: Beranda, Leads & Pelanggan, Proyek, Keuangan, Pengaturan
 const layoutSrc = read('src/components/admin/AdminLayout.tsx');
-const expectedNavLabels = [
-  "label: 'Overview'",
-  "label: 'CRM & Leads'",
-  "label: 'Leads & Sales'",
-  "label: 'Marketing & Referral'",
-  "label: 'Projects'",
-  "label: 'Finance'",
-  "label: 'Website & Demo'",
-  "label: 'Settings'",
+const expectedNavItems = [
+  { label: "label: 'Home'", path: "path: '/admin/dashboard'", idLabel: "overview: 'Beranda'" },
+  { label: "label: 'Leads & Customers'", path: "path: '/admin/leads'", idLabel: "'leads-sales': 'Leads & Pelanggan'" },
+  { label: "label: 'Projects'", path: "path: '/admin/projects'", idLabel: "projects: 'Proyek'" },
+  { label: "label: 'Finance'", path: "path: '/admin/finance'", idLabel: "finance: 'Keuangan'" },
+  { label: "label: 'Settings'", path: "path: '/admin/settings'", idLabel: "settings: 'Pengaturan'" },
 ];
-for (const token of expectedNavLabels) {
-  assert.ok(layoutSrc.includes(token), `AdminLayout must include sidebar item ${token}`);
+for (const item of expectedNavItems) {
+  assert.ok(layoutSrc.includes(item.label), `AdminLayout must include sidebar item ${item.label}`);
+  assert.ok(layoutSrc.includes(item.path), `AdminLayout must route sidebar item to ${item.path}`);
+  assert.ok(layoutSrc.includes(item.idLabel), `AdminLayout must define Indonesian label ${item.idLabel}`);
 }
+
 const navMatches = layoutSrc.match(/label:\s*'[^']+',\s*\n\s*icon:/g) || [];
 assert.equal(
   navMatches.length,
-  8,
-  `AdminLayout must have 8 primary sidebar items including Marketing & Referral, found ${navMatches.length}`
+  5,
+  `AdminLayout must have strictly 5 primary sidebar items, found ${navMatches.length}`
 );
+
+// Ensure legacy sidebar menus are gone
+for (const legacy of [
+  "label: 'CRM & Leads'",
+  "label: 'Leads & Sales'",
+  "label: 'Marketing & Referral'",
+  "label: 'Website & Demo'",
+  "label: 'Product Demos'",
+  "label: 'Promotions'",
+  "label: 'System'",
+]) {
+  assert.ok(!layoutSrc.includes(legacy), `AdminLayout must NOT contain legacy sidebar item ${legacy}`);
+}
+
 assert.ok(layoutSrc.includes('Notification Center'), 'Notifications must live in Notification Center, not sidebar');
 assert.ok(layoutSrc.includes('safe-top'), 'Mobile admin header must respect safe-top');
 assert.ok(layoutSrc.includes('min-w-[44px] min-h-[44px]'), 'Mobile admin buttons must satisfy >=44px touch target');
 assert.ok(layoutSrc.includes('w-[min(22rem,calc(100vw-2rem))]'), 'Notification dropdown must stay within mobile viewport');
 
-// 2. Overview Control Center priority order & decision-first metrics
+// 2. Beranda (DashboardView) simplified operational focus
 const dashSrc = read('src/components/admin/DashboardView.tsx');
 for (const required of [
-  'Total Leads',
+  'Beranda',
   'Leads Baru',
-  'Follow-up Pending',
-  'Demo Menunggu Persetujuan',
-  'Proposal Terkirim',
-  'Proyek Aktif',
-  'Invoice Belum Dibayar',
-  'Pendapatan',
-  'Pengajuan Demo Menunggu Persetujuan',
-  'Leads yang Perlu Di-follow-up',
-  'Proposal Menunggu Respons',
-  'Proyek Sedang Berjalan',
-  'Invoice Belum Dibayar',
-  'Aktivitas Terbaru',
-  'Jadwal Penting',
-  'Review Demo Request',
-  'Contact Lead',
-  'View Proposal',
-  'View Project',
-  'View Invoice',
+  'Perlu Dihubungi',
+  'Proyek Berjalan',
+  'Tagihan Belum Lunas',
+  'Leads Perlu Dihubungi',
+  'Hubungi via WhatsApp',
+  'buildDemoConfirmationWhatsAppMessage',
+  'buildValidatedWhatsAppUrl',
+  'resolveLeadDemoCategory',
   'CalendarView',
   'ReportsView',
-  'type-h1',
-  'type-metric-sm',
 ]) {
-  assert.ok(dashSrc.includes(required), `DashboardView Overview must include "${required}"`);
+  assert.ok(dashSrc.includes(required), `DashboardView Beranda must include "${required}"`);
 }
 assert.ok(
   !dashSrc.includes('/api/upload-logo'),
-  'Logo upload widget must be moved out of Overview into Settings'
+  'Logo upload widget must remain moved out of Beranda into Settings'
 );
 
-// 3. Leads & Sales consolidated hub tabs
+// 3. Leads & Pelanggan unified hub + 5 simple statuses + 6 core fields + WhatsApp safety
 const leadsHubSrc = read('src/components/admin/LeadsSalesHubView.tsx');
-for (const tab of [
-  'All Leads',
-  'New Leads',
-  'Follow-up',
-  'Demo Requests',
-  'Proposals',
-  'Sales Pipeline',
-  'Consultations',
-  'Clients',
-]) {
-  assert.ok(leadsHubSrc.includes(tab), `LeadsSalesHubView must integrate "${tab}"`);
+for (const required of ['Leads & Pelanggan', 'Leads', 'Pelanggan', 'LeadsView', 'ClientsView']) {
+  assert.ok(leadsHubSrc.includes(required), `LeadsSalesHubView must include "${required}"`);
 }
 
-// 4. Projects consolidated hub + mobile cards + status filters
+const leadsViewSrc = read('src/components/admin/LeadsView.tsx');
+for (const statusLabel of ['Baru Masuk', 'Sudah Dihubungi', 'Negosiasi', 'Menjadi Pelanggan', 'Tidak Lanjut']) {
+  assert.ok(leadsViewSrc.includes(statusLabel), `LeadsView must include simple status "${statusLabel}"`);
+}
+for (const fieldHeader of ['Nama Pelanggan', 'No. WhatsApp', 'Email', 'Layanan Diminati', 'Tanggal Masuk', 'Status']) {
+  assert.ok(leadsViewSrc.includes(fieldHeader), `LeadsView must display required column "${fieldHeader}"`);
+}
+for (const waToken of [
+  'Hubungi via WhatsApp',
+  'buildDefaultWhatsAppTemplate',
+  'buildDemoConfirmationWhatsAppMessage',
+  'buildValidatedWhatsAppUrl',
+  'resolveLeadDemoCategory',
+  'md:hidden',
+]) {
+  assert.ok(leadsViewSrc.includes(waToken), `LeadsView must preserve "${waToken}"`);
+}
+
+// 4. Proyek hub + mobile cards + status filters
 const projectsHubSrc = read('src/components/admin/ProjectsHubView.tsx');
-assert.ok(projectsHubSrc.includes('ProjectsView') && projectsHubSrc.includes('DocumentsView'), 'ProjectsHubView must integrate Projects & Documents');
+assert.ok(
+  projectsHubSrc.includes("bi('Proyek', 'Projects')") &&
+    projectsHubSrc.includes('ProjectsView') &&
+    projectsHubSrc.includes('DocumentsView'),
+  'ProjectsHubView must be titled Proyek and integrate Projects & Documents'
+);
 const projectsViewSrc = read('src/components/admin/ProjectsView.tsx');
 for (const st of ['Planning', 'In Progress', 'Review', 'Completed', 'On Hold', 'md:hidden']) {
   assert.ok(projectsViewSrc.includes(st), `ProjectsView must include "${st}"`);
 }
 
-// 5. Finance consolidated hub + mobile cards
+// 5. Keuangan hub + mobile cards + simplified labels
 const financeSrc = read('src/components/admin/FinanceHubView.tsx');
-for (const tok of ['Outstanding Payments', 'All Invoices', 'Payments & Riwayat', 'Revenue Diterima', 'Tandai Lunas', 'md:hidden']) {
+for (const tok of ['Keuangan', 'Belum Lunas', 'Semua Tagihan', 'Sudah Lunas', 'Pembayaran Online', 'Tandai Lunas', 'md:hidden']) {
   assert.ok(financeSrc.includes(tok), `FinanceHubView must include "${tok}"`);
 }
 
-// 6. Website & Demo consolidated hub
-const webDemoSrc = read('src/components/admin/WebsiteDemoHubView.tsx');
-for (const tok of ['DemoManagementView', 'DemoLeadsView', 'SettingsView', 'Demo Access & 168 Jam', 'Layanan, Harga & Konten Publik']) {
-  assert.ok(webDemoSrc.includes(tok), `WebsiteDemoHubView must include "${tok}"`);
-}
+// 6. ClientsView mobile cards preserved
+const clientsSrc = read('src/components/admin/ClientsView.tsx');
+assert.ok(clientsSrc.includes('md:hidden'), 'ClientsView must provide mobile card layout');
 
-// 7. Settings consolidated hub (Company Profile + Logo Upload, Users & Roles, Client Portal & Security, Integrations, Audit Logs)
+// 7. Pengaturan hub retains company profile, security, logs, upload & links to secondary tools
 const settingsSrc = read('src/components/admin/SettingsView.tsx');
-for (const tok of ['Company Profile', 'Users & Roles', 'Client Portal & Security', 'Integrations & System', 'Audit Logs', '/api/upload-logo']) {
+for (const tok of [
+  'Company Profile',
+  'Users & Roles',
+  'Client Portal & Security',
+  'Integrations & System',
+  'Audit Logs',
+  '/api/upload-logo',
+  '/admin/website-demo',
+  '/admin/marketing',
+  '/admin/team',
+  '/admin/system-health',
+]) {
   assert.ok(settingsSrc.includes(tok), `SettingsView must include "${tok}"`);
 }
 
@@ -114,6 +139,7 @@ const appSrc = read('src/App.tsx');
 for (const route of [
   "'/admin/dashboard'",
   "'/admin/leads'",
+  "'/admin/crm-leads'",
   "'/admin/demo-approvals'",
   "'/admin/demo-leads'",
   "'/admin/proposals'",
@@ -125,14 +151,17 @@ for (const route of [
   "'/admin/invoices'",
   "'/admin/website-demo'",
   "'/admin/demos'",
+  "'/admin/marketing'",
   "'/admin/calendar'",
   "'/admin/reports'",
   "'/admin/settings'",
+  "'/admin/system-health'",
+  "'/admin/audit-logs'",
 ]) {
   assert.ok(appSrc.includes(route), `App.tsx must preserve admin route ${route}`);
 }
 
-// 9. Backend getDashboardSummary returns enriched operational datasets
+// 9. Backend getDashboardSummary returns enriched operational datasets (read-only)
 const summary = adminStore.getDashboardSummary();
 assert.ok(typeof summary.kpi.totalLeads === 'number', 'kpi.totalLeads must be numeric');
 assert.ok(typeof summary.kpi.followUpPending === 'number', 'kpi.followUpPending must be numeric');
@@ -144,4 +173,5 @@ assert.ok(Array.isArray(summary.unpaidInvoicesList), 'unpaidInvoicesList must be
 assert.ok(Array.isArray(summary.upcomingEvents), 'upcomingEvents must be an array');
 assert.ok(Array.isArray(summary.recentActivity), 'recentActivity must be an array');
 
-console.log('✅ All Admin Dashboard Simplification & Restructuring assertions passed!');
+console.log('✅ All Admin Dashboard Simplification (5-menu) assertions passed!');
+

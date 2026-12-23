@@ -1461,11 +1461,11 @@ const AppContent: React.FC = () => {
           : leadFilterParam === 'followup'
           ? 'followup'
           : 'all-leads';
-      breadcrumbs.push({ label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' });
+      breadcrumbs.push({ label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' });
       if (activeSalesTab === 'new-leads') {
-        breadcrumbs.push({ label: bi('Prospek Baru', 'New Leads'), path: '/admin/leads?filter=new' });
+        breadcrumbs.push({ label: bi('Baru Masuk', 'New Leads'), path: '/admin/leads?filter=new' });
       } else if (activeSalesTab === 'followup') {
-        breadcrumbs.push({ label: bi('Tindak Lanjut', 'Follow-up'), path: '/admin/leads?filter=followup' });
+        breadcrumbs.push({ label: bi('Perlu Dihubungi', 'Follow-up'), path: '/admin/leads?filter=followup' });
       }
       subContent = (
         <LeadsSalesHubView
@@ -1480,8 +1480,8 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
-        { label: bi('Prospek Baru', 'New Lead'), path: cleanPath }
+        { label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' },
+        { label: bi('Tambah Lead', 'New Lead'), path: cleanPath }
       );
       subContent = <LeadsView mode="new" basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)\/edit$/)) {
@@ -1489,9 +1489,9 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.manage';
       breadcrumbs.push(
-        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' },
         { label: match[1], path: `/admin/leads/${match[1]}` },
-        { label: bi('Ubah Prospek', 'Edit Lead'), path: cleanPath }
+        { label: bi('Ubah Lead', 'Edit Lead'), path: cleanPath }
       );
       subContent = <LeadsView mode="edit" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath.match(/^\/admin\/leads\/([^/]+)$/)) {
@@ -1499,7 +1499,7 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'crm.view';
       breadcrumbs.push(
-        { label: bi('Prospek & Penjualan', 'Leads & Sales'), path: '/admin/leads' },
+        { label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' },
         { label: match[1], path: cleanPath }
       );
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
@@ -1583,8 +1583,8 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'clients.view';
       breadcrumbs.push(
-        { label: bi('Pelanggan', 'Customers'), path: '/admin/leads' },
-        { label: bi('Klien Aktif', 'Active Customers'), path: '/admin/clients' }
+        { label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' },
+        { label: bi('Pelanggan', 'Customers'), path: '/admin/clients' }
       );
       subContent = (
         <ClientsView
@@ -1688,13 +1688,13 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/projects') {
       adminView = 'projects';
       requiredPerm = 'projects.view';
-      breadcrumbs.push({ label: bi('Pekerjaan', 'Work'), path: '/admin/projects' });
+      breadcrumbs.push({ label: bi('Proyek', 'Projects'), path: '/admin/projects' });
       subContent = <ProjectsHubView activeTab="projects" adminUser={adminUser} onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/projects/monitor') {
       adminView = 'projects';
       requiredPerm = 'projects.view';
       breadcrumbs.push(
-        { label: bi('Pekerjaan', 'Work'), path: '/admin/projects' },
+        { label: bi('Proyek', 'Projects'), path: '/admin/projects' },
         { label: bi('Pantau Progres', 'Progress Monitor'), path: '/admin/projects/monitor' }
       );
       subContent = (

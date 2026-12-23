@@ -1063,92 +1063,145 @@ export const ClientsView: React.FC<ClientsViewProps> = ({
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
-                  <th className="py-3 px-4 font-semibold">{bi('Klien & Perusahaan', 'Client & Company')}</th>
-                  <th className="py-3 px-4 font-semibold">Status</th>
-                  <th className="py-3 px-4 font-semibold tabular-nums">{bi('Proyek (Aktif/Total)', 'Projects (Active/Total)')}</th>
-                  <th className="py-3 px-4 font-semibold">{bi('Pembayaran', 'Payments')}</th>
-                  <th className="py-3 px-4 font-semibold">{bi('Aktivitas Terakhir', 'Last Activity')}</th>
-                  <th className="py-3 px-4 font-semibold text-right">{bi('Aksi', 'Actions')}</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {filteredList.map((c) => (
-                  <tr key={c.id} className="hover:bg-slate-50/70">
-                    <td className="py-3 px-4">
-                      <p className="font-bold text-sm text-[#171E24]">{c.company}</p>
-                      <p className="text-slate-500">{c.name} · {c.email}</p>
-                      <p className="font-mono text-[10px] text-slate-400">
-                        {c.id} · Portal: {c.portalAccessCode} · Reg: {formatDate(c.createdAt)}
-                      </p>
-                    </td>
-                    <td className="py-3 px-4">
-                      <span
-                        className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                          c.type === 'Klien Aktif'
-                            ? 'bg-emerald-100 text-emerald-800'
-                            : 'bg-blue-50 text-[#2F70F2]'
-                        }`}
+          <>
+            {/* Mobile Client Cards (< md) */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredList.map((c) => (
+                <div key={c.id} className="p-4 space-y-2.5">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <p className="font-bold text-sm text-[#171E24] truncate">{c.company || c.name}</p>
+                      <p className="text-xs text-slate-500 truncate">{c.name}</p>
+                    </div>
+                    <span
+                      className={`px-2 py-0.5 rounded-full text-[11px] font-semibold shrink-0 ${
+                        c.type === 'Klien Aktif'
+                          ? 'bg-emerald-100 text-emerald-800'
+                          : 'bg-blue-50 text-[#2F70F2]'
+                      }`}
+                    >
+                      {translateStatus(c.type)}
+                    </span>
+                  </div>
+                  <div className="text-xs text-slate-600 space-y-0.5">
+                    <p className="truncate font-mono">{c.phone || '-'}</p>
+                    <p className="truncate">{c.email || '-'}</p>
+                    <p className="text-slate-500">
+                      {bi('Proyek:', 'Projects:')} <strong className="text-[#171E24]">{c.activeProjectsCount ?? 0}</strong> / {c.totalProjectsCount ?? c.projectsCount ?? 0}
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2 pt-1">
+                    {isSuperAdmin && (
+                      <button
+                        type="button"
+                        disabled={impersonatingId === c.id}
+                        onClick={() => handleViewAsClient(c.id, c.company || c.name)}
+                        className="min-h-[42px] px-3 py-2 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-xs inline-flex items-center justify-center gap-1 cursor-pointer disabled:opacity-60"
                       >
-                        {translateStatus(c.type)}
-                      </span>
-                    </td>
-                    <td className="py-3 px-4 tabular-nums">
-                      <span className="font-bold text-[#171E24]">{c.activeProjectsCount ?? 0}</span>
-                      <span className="text-slate-400"> / {c.totalProjectsCount ?? c.projectsCount ?? 0}</span>
-                      {(c.openTicketsCount || 0) > 0 && (
-                        <span className="block text-[10px] text-amber-700 font-semibold">
-                          {c.openTicketsCount} {bi('tiket terbuka', 'open tickets')}
+                        <Eye className="w-3.5 h-3.5" />
+                        <span>{bi('Lihat Portal', 'View Portal')}</span>
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => onNavigate(`/admin/clients/${c.id}`)}
+                      className="flex-1 min-h-[42px] px-3 py-2 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-[#171E24] font-semibold text-xs cursor-pointer"
+                    >
+                      {bi('Detail Pelanggan', 'Customer Details')}
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop Client Table (md+) */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b border-slate-200 bg-[#F0F7FF]/60 text-[11px] text-slate-600">
+                    <th className="py-3 px-4 font-semibold">{bi('Klien & Perusahaan', 'Client & Company')}</th>
+                    <th className="py-3 px-4 font-semibold">Status</th>
+                    <th className="py-3 px-4 font-semibold tabular-nums">{bi('Proyek (Aktif/Total)', 'Projects (Active/Total)')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Pembayaran', 'Payments')}</th>
+                    <th className="py-3 px-4 font-semibold">{bi('Aktivitas Terakhir', 'Last Activity')}</th>
+                    <th className="py-3 px-4 font-semibold text-right">{bi('Aksi', 'Actions')}</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredList.map((c) => (
+                    <tr key={c.id} className="hover:bg-slate-50/70">
+                      <td className="py-3 px-4">
+                        <p className="font-bold text-sm text-[#171E24]">{c.company}</p>
+                        <p className="text-slate-500">{c.name} · {c.email}</p>
+                        <p className="font-mono text-[10px] text-slate-400">
+                          {c.id} · Portal: {c.portalAccessCode} · Reg: {formatDate(c.createdAt)}
+                        </p>
+                      </td>
+                      <td className="py-3 px-4">
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[11px] font-semibold ${
+                            c.type === 'Klien Aktif'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : 'bg-blue-50 text-[#2F70F2]'
+                          }`}
+                        >
+                          {translateStatus(c.type)}
                         </span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 tabular-nums">
-                      <span className="font-mono font-bold text-emerald-700 block">
-                        Rp {(c.totalPaid || 0).toLocaleString('id-ID')}
-                      </span>
-                      {(c.overdueInvoicesCount || 0) > 0 ? (
-                        <span className="text-[10px] font-semibold text-red-600">
-                          {c.overdueInvoicesCount} {bi('jatuh tempo', 'overdue')}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums">
+                        <span className="font-bold text-[#171E24]">{c.activeProjectsCount ?? 0}</span>
+                        <span className="text-slate-400"> / {c.totalProjectsCount ?? c.projectsCount ?? 0}</span>
+                        {(c.openTicketsCount || 0) > 0 && (
+                          <span className="block text-[10px] text-amber-700 font-semibold">
+                            {c.openTicketsCount} {bi('tiket terbuka', 'open tickets')}
+                          </span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 tabular-nums">
+                        <span className="font-mono font-bold text-emerald-700 block">
+                          Rp {(c.totalPaid || 0).toLocaleString('id-ID')}
                         </span>
-                      ) : (
-                        <span className="text-[10px] text-slate-400">{bi('Lancar', 'Current')}</span>
-                      )}
-                    </td>
-                    <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
-                      {c.lastPortalAccessAt
-                        ? `Portal: ${formatDate(c.lastPortalAccessAt)}`
-                        : `${bi('Diperbarui', 'Updated')}: ${formatDate(c.updatedAt || c.createdAt)}`}
-                    </td>
-                    <td className="py-3 px-4 text-right">
-                      <div className="inline-flex items-center justify-end gap-1.5">
-                        {isSuperAdmin && (
+                        {(c.overdueInvoicesCount || 0) > 0 ? (
+                          <span className="text-[10px] font-semibold text-red-600">
+                            {c.overdueInvoicesCount} {bi('jatuh tempo', 'overdue')}
+                          </span>
+                        ) : (
+                          <span className="text-[10px] text-slate-400">{bi('Lancar', 'Current')}</span>
+                        )}
+                      </td>
+                      <td className="py-3 px-4 text-slate-500 font-mono text-[11px]">
+                        {c.lastPortalAccessAt
+                          ? `Portal: ${formatDate(c.lastPortalAccessAt)}`
+                          : `${bi('Diperbarui', 'Updated')}: ${formatDate(c.updatedAt || c.createdAt)}`}
+                      </td>
+                      <td className="py-3 px-4 text-right">
+                        <div className="inline-flex items-center justify-end gap-1.5">
+                          {isSuperAdmin && (
+                            <button
+                              type="button"
+                              disabled={impersonatingId === c.id}
+                              onClick={() => handleViewAsClient(c.id, c.company || c.name)}
+                              className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            >
+                              <Eye className="w-3.5 h-3.5" />
+                              <span>{bi('Lihat sbg Klien', 'View as Client')}</span>
+                            </button>
+                          )}
                           <button
                             type="button"
-                            disabled={impersonatingId === c.id}
-                            onClick={() => handleViewAsClient(c.id, c.company || c.name)}
-                            className="min-h-[34px] px-2.5 py-1 rounded-lg bg-amber-500 hover:bg-amber-600 text-[#0B1433] font-bold text-[11px] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                            onClick={() => onNavigate(`/admin/clients/${c.id}`)}
+                            className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] font-semibold text-[11px] cursor-pointer"
                           >
-                            <Eye className="w-3.5 h-3.5" />
-                            <span>{bi('Lihat sbg Klien', 'View as Client')}</span>
+                            {bi('Profil Lengkap', 'Dossier')}
                           </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onNavigate(`/admin/clients/${c.id}`)}
-                          className="min-h-[34px] px-2.5 py-1 rounded-lg border border-slate-200 hover:border-[#2F70F2] text-[#171E24] hover:text-[#2F70F2] font-semibold text-[11px] cursor-pointer"
-                        >
-                          {bi('Profil Lengkap', 'Dossier')}
-                        </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
         )}
       </div>
     </div>

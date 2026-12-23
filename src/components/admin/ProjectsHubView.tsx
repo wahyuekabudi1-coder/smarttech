@@ -49,12 +49,12 @@ export const ProjectsHubView: React.FC<ProjectsHubViewProps> = ({
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            {bi('Pekerjaan', 'Work')}
+            {bi('Proyek', 'Projects')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             {bi(
-              'Kelola daftar proyek, progres pengerjaan, penanggung jawab, tenggat waktu, dan dokumen.',
-              'Manage projects, delivery progress, assignees, deadlines, and documents.'
+              'Pantau daftar proyek, progres pengerjaan, tenggat waktu, dan dokumen.',
+              'Track projects, progress, deadlines, and documents.'
             )}
           </p>
         </div>

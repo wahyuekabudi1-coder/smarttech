@@ -9,7 +9,7 @@ import type {
 } from '../../data/pricingPackages';
 import { formatPackagePrice } from '../../data/pricingPackages';
 import type { ServiceCatalogItem, ServiceLineCategory } from '../../data/servicesCatalog';
-import { adminFetch } from '../../lib/adminAuthClient';
+import { adminFetch, isSuperAdminUser } from '../../lib/adminAuthClient';
 import type { AdminUserInfo } from '../../lib/adminAuthClient';
 import { useLanguage } from '../../i18n';
 import { applyBrandLogoFallback, getBrandLogoSrc } from '../../lib/imageOptimization';
@@ -47,6 +47,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
   onToast,
 }) => {
   const { lang, bi, translateRole } = useLanguage();
+  const isSuperAdmin = isSuperAdminUser(adminUser);
   const [activeTab, setActiveTab] = useState<SettingsTab>(
     sectionMode === 'public-content' ? 'pricing' : 'company'
   );
@@ -916,6 +917,20 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
               <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
                 <button
                   type="button"
+                  onClick={() => onNavigate('/admin/website-demo')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Demo Produk', 'Product Demos')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin/marketing')}
+                  className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Promosi', 'Promotions')}
+                </button>
+                <button
+                  type="button"
                   onClick={() => onNavigate('/admin/team')}
                   className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
                 >
@@ -928,6 +943,15 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 >
                   {bi('Harga & Konten Website', 'Pricing & Web Content')}
                 </button>
+                {isSuperAdmin && (
+                  <button
+                    type="button"
+                    onClick={() => onNavigate('/admin/system-health')}
+                    className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:border-[#2F70F2] text-xs font-semibold text-[#171E24] hover:text-[#2F70F2] cursor-pointer whitespace-nowrap"
+                  >
+                    {bi('Sistem & Log', 'System & Logs')}
+                  </button>
+                )}
               </div>
             )}
           </div>

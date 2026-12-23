@@ -1,9 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ChevronRight, Eye, Menu, Shield, X } from 'lucide-react';
+import { ChevronRight, Eye, Menu, X } from 'lucide-react';
 import type { AdminNotification, PermissionKey } from '../../types';
 import {
   hasAdminPermission,
-  isSuperAdminUser,
   normalizeAdminRole,
   type AdminUserInfo,
 } from '../../lib/adminAuthClient';
@@ -71,14 +70,6 @@ interface SidebarNavItem {
   permission?: PermissionKey;
 }
 
-interface CommandNavItem {
-  id: AdminPrimarySection;
-  icon: string;
-  path: string;
-  label: string;
-  permission: PermissionKey;
-}
-
 export const AdminLayout: React.FC<AdminLayoutProps> = ({
   currentView,
   breadcrumbs,
@@ -103,40 +94,41 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
   const [lockoutSubmitting, setLockoutSubmitting] = useState(false);
 
   const normalizedRole = normalizeAdminRole(adminUser?.role);
-  const superAdmin = isSuperAdminUser(adminUser);
 
-  // Streamlined 8-item navigation: "Satu pekerjaan, satu tempat, satu sumber data."
+  // Simplified 5-item main navigation: Beranda, Leads & Pelanggan, Proyek, Keuangan, Pengaturan
   const navLabelMapId: Record<AdminPrimarySection, string> = {
     overview: 'Beranda',
-    'crm-leads': 'Pelanggan',
-    'leads-sales': 'Pelanggan',
-    projects: 'Pekerjaan',
+    'crm-leads': 'Leads & Pelanggan',
+    'leads-sales': 'Leads & Pelanggan',
+    projects: 'Proyek',
     finance: 'Keuangan',
-    'website-demo': 'Demo Produk',
-    marketing: 'Promosi',
+    'website-demo': 'Pengaturan',
+    marketing: 'Pengaturan',
     settings: 'Pengaturan',
-    'clients-command': 'Pelanggan',
-    'project-monitor': 'Pekerjaan',
-    'support-center': 'Sistem',
+    'clients-command': 'Leads & Pelanggan',
+    'project-monitor': 'Proyek',
+    'support-center': 'Pengaturan',
     'team-management': 'Pengaturan',
-    'activity-monitor': 'Sistem',
-    'notification-center': 'Sistem',
-    'system-health': 'Sistem',
+    'activity-monitor': 'Pengaturan',
+    'notification-center': 'Pengaturan',
+    'system-health': 'Pengaturan',
     'users-roles': 'Pengaturan',
-    'audit-logs': 'Sistem',
+    'audit-logs': 'Pengaturan',
   };
 
   const navLabelMapEn: Partial<Record<AdminPrimarySection, string>> = {
     overview: 'Home',
-    'crm-leads': 'Customers',
-    'leads-sales': 'Customers',
-    projects: 'Work',
+    'crm-leads': 'Leads & Customers',
+    'leads-sales': 'Leads & Customers',
+    projects: 'Projects',
     finance: 'Finance',
-    'website-demo': 'Product Demos',
-    marketing: 'Promotions',
+    'website-demo': 'Settings',
+    marketing: 'Settings',
     settings: 'Settings',
-    'system-health': 'System',
-    'notification-center': 'Alerts & Notifications',
+    'clients-command': 'Leads & Customers',
+    'project-monitor': 'Projects',
+    'system-health': 'Settings',
+    'notification-center': 'Notifications',
   };
 
   const getLocalizedNavLabel = (id: AdminPrimarySection, fallbackEn: string) =>
@@ -170,7 +162,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     }
   };
 
-  // Primary 7 operational menus for Admin + 1 technical menu (Sistem) exclusively for Super Admin
+  // Exactly 5 primary menus for all staff roles (secondary tools remain accessible via Pengaturan & preserved URLs)
   const navItems: SidebarNavItem[] = [
     {
       id: 'overview',
@@ -181,7 +173,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
     {
       id: 'leads-sales',
-      label: 'Customers',
+      label: 'Leads & Customers',
       icon: 'groups',
       path: '/admin/leads',
       counter: unreadCount > 0 ? unreadCount : undefined,
@@ -189,7 +181,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
     {
       id: 'projects',
-      label: 'Work',
+      label: 'Projects',
       icon: 'rocket_launch',
       path: '/admin/projects',
       permission: 'projects.view',
@@ -202,47 +194,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       permission: 'finance.view',
     },
     {
-      id: 'website-demo',
-      label: 'Product Demos',
-      icon: 'web',
-      path: '/admin/website-demo',
-      counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : undefined,
-      permission: 'demo.view',
-    },
-    {
-      id: 'marketing',
-      label: 'Promotions',
-      icon: 'campaign',
-      path: '/admin/marketing',
-      permission: 'crm.view',
-    },
-    {
       id: 'settings',
       label: 'Settings',
       icon: 'settings',
       path: '/admin/settings',
+      counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : undefined,
       permission: 'settings.manage',
     },
   ];
 
-  // Technical & monitoring tools isolated exclusively for Super Admin
-  const commandItems: CommandNavItem[] = superAdmin
-    ? [
-        {
-          id: 'system-health',
-          icon: 'admin_panel_settings',
-          path: '/admin/system-health',
-          label: 'System',
-          permission: 'system_health.view',
-        },
-      ]
-    : [];
-
   const visiblePrimaryItems = navItems.filter(
     (item) => !item.permission || hasAdminPermission(adminUser, item.permission)
-  );
-  const visibleCommandItems = commandItems.filter((item) =>
-    hasAdminPermission(adminUser, item.permission)
   );
 
   const initials = (adminUser?.name || 'ST')
@@ -280,9 +242,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
               Smart Tech
             </span>
             <span className="text-[11px] text-[#93C5FD] font-semibold block truncate">
-              {superAdmin
-                ? bi('Pusat Komando', 'Central Command')
-                : bi('Pusat Kendali', 'Control Center')}
+              {bi('Panel Admin', 'Admin Dashboard')}
             </span>
           </div>
         </button>
@@ -300,13 +260,17 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       </div>
 
       {/* Scrollable Navigation */}
-      <nav aria-label={bi('Menu Utama Admin', 'Admin Main Menu')} className="flex-1 px-3 py-3 space-y-4 overflow-y-auto">
+      <nav aria-label={bi('Menu Utama Admin', 'Admin Main Menu')} className="flex-1 px-3 py-4 space-y-1 overflow-y-auto">
         <div className="space-y-1">
-          <div className="px-3 pb-1 text-[10px] font-mono uppercase tracking-wider text-slate-400">
-            {bi('Ruang Kerja Utama', 'Main Workspace')}
-          </div>
           {visiblePrimaryItems.map((item) => {
-            const isActive = currentView === item.id;
+            const isActive =
+              currentView === item.id ||
+              (item.id === 'leads-sales' && (currentView === 'crm-leads' || currentView === 'clients-command')) ||
+              (item.id === 'projects' && currentView === 'project-monitor') ||
+              (item.id === 'settings' &&
+                ['website-demo', 'marketing', 'team-management', 'users-roles', 'system-health', 'audit-logs', 'activity-monitor', 'notification-center', 'support-center'].includes(
+                  String(currentView)
+                ));
             return (
               <button
                 key={item.id}
@@ -348,65 +312,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
             );
           })}
         </div>
-
-        {visibleCommandItems.length > 0 && (
-          <div className="space-y-1 pt-2 border-t border-white/10">
-            <div className="px-3 pb-1 flex items-center gap-1.5 text-[10px] font-mono uppercase tracking-wider text-[#93C5FD]">
-              <Shield className="w-3 h-3 shrink-0" />
-              <span>{bi('Pusat Komando', 'Central Command')}</span>
-            </div>
-            {visibleCommandItems.map((item) => {
-              const isActive = currentView === item.id;
-              return (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => {
-                    setSidebarOpen(false);
-                    onNavigate(item.path);
-                  }}
-                  aria-current={isActive ? 'page' : undefined}
-                  className={`w-full min-h-[40px] flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg text-xs transition-colors text-left cursor-pointer ${
-                    isActive
-                      ? 'bg-[#2F70F2] text-white font-semibold'
-                      : 'text-slate-300 hover:text-white hover:bg-white/8 font-medium'
-                  }`}
-                >
-                  <span className="flex items-center gap-2.5 min-w-0">
-                    <span
-                      className={`material-symbols-outlined text-[18px] shrink-0 ${
-                        isActive ? 'text-white' : 'text-slate-400'
-                      }`}
-                      aria-hidden="true"
-                    >
-                      {item.icon}
-                    </span>
-                    <span className="truncate whitespace-nowrap">
-                      {getLocalizedNavLabel(item.id, item.label)}
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        )}
       </nav>
 
       {/* Compact Sidebar Footer */}
       <div className="p-3 border-t border-white/10 space-y-1.5 bg-[#11171C]">
-        <button
-          type="button"
-          onClick={() => {
-            setSidebarOpen(false);
-            onNavigate('/portal');
-          }}
-          className="w-full min-h-[38px] flex items-center gap-2.5 px-3 py-1.5 rounded-lg text-xs font-medium text-slate-300 hover:text-white hover:bg-white/8 transition-colors text-left cursor-pointer"
-        >
-          <span className="material-symbols-outlined text-base text-slate-400" aria-hidden="true">
-            lock_open
-          </span>
-          <span className="truncate">{bi('Portal Klien', 'Client Portal')}</span>
-        </button>
         <button
           type="button"
           onClick={() => {
@@ -807,7 +716,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                 <span className="material-symbols-outlined text-base" aria-hidden="true">
                   person_add
                 </span>
-                <span className="hidden sm:inline">{bi('Prospek Baru', 'New Lead')}</span>
+                <span className="hidden sm:inline">{bi('Tambah Lead', 'New Lead')}</span>
               </button>
             )}
           </div>

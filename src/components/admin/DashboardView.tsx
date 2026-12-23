@@ -1,8 +1,13 @@
 import React, { Suspense, useEffect, useState } from 'react';
-import { ArrowRight, RefreshCw } from 'lucide-react';
-import type { DashboardSummary } from '../../types';
+import { RefreshCw } from 'lucide-react';
+import type { DashboardSummary, Lead } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
-import { useLanguage } from '../../i18n';
+import {
+  buildDemoConfirmationWhatsAppMessage,
+  buildValidatedWhatsAppUrl,
+  resolveLeadDemoCategory,
+} from '../../lib/demoRequestWhatsApp';
+import { useLanguage, type Language } from '../../i18n';
 
 export type OverviewSubTab = 'summary' | 'schedule' | 'reports';
 
@@ -14,7 +19,7 @@ interface DashboardViewProps {
   logoVersion?: number;
 }
 
-// Lazy-load secondary tabs so Beranda initial load only fetches its lightweight summary
+// Lazy-load secondary views so direct routes (/admin/calendar, /admin/reports) keep working
 const CalendarView = React.lazy(() =>
   import('./CalendarView').then((m) => ({ default: m.CalendarView }))
 );
@@ -26,12 +31,90 @@ function formatRupiah(amount: number): string {
   return `Rp ${Number(amount || 0).toLocaleString('id-ID')}`;
 }
 
+function getSimpleLeadStatusLabel(status: string, lang: Language): string {
+  const s = (status || '').trim();
+  if (['New Lead', 'New Demo Request', 'New', 'Uncontacted', 'Baru', 'Belum Dihubungi'].includes(s)) {
+    return lang === 'en' ? 'New' : 'Baru Masuk';
+  }
+  if (
+    [
+      'Contacted',
+      'Sudah Dihubungi',
+      'Follow-up',
+      'Follow-up Required',
+      'Waiting for Response',
+      'Follow-up Lagi',
+      'Demo Access Granted',
+      'Demo Viewed',
+      'Consultation Scheduled',
+      'Consultation Completed',
+      'Tertarik',
+    ].includes(s)
+  ) {
+    return lang === 'en' ? 'Contacted' : 'Sudah Dihubungi';
+  }
+  if (['Negotiation', 'Proposal Sent'].includes(s)) {
+    return lang === 'en' ? 'Negotiation' : 'Negosiasi';
+  }
+  if (['Won', 'Converted / Won', 'Converted', 'Menjadi Klien'].includes(s)) {
+    return lang === 'en' ? 'Customer' : 'Menjadi Pelanggan';
+  }
+  if (['Lost', 'Lost / Not Interested', 'Not Qualified', 'Not Interested', 'Tidak Tertarik'].includes(s)) {
+    return lang === 'en' ? 'Closed' : 'Tidak Lanjut';
+  }
+  return s || '-';
+}
+
+function buildQuickLeadWaUrl(lead: Lead, lang: Language): string {
+  const resolved = resolveLeadDemoCategory(lead);
+  if (!resolved.valid || !lead.whatsapp) return '';
+  let message = '';
+  if (resolved.isDemoRequest) {
+    const additionalCategories = resolved.allRequestedDemos
+      .map((d) => d.demoName)
+      .filter((name) => name.toLowerCase() !== resolved.categoryLabel.toLowerCase());
+    try {
+      message = buildDemoConfirmationWhatsAppMessage({
+        fullName: lead.name,
+        demoCategoryLabel: resolved.categoryLabel,
+        lang,
+        additionalCategories,
+        requestId: lead.demoRequestId,
+      });
+    } catch {
+      return '';
+    }
+  } else if (lang === 'en') {
+    message =
+      `Hello ${lead.name}, thank you for contacting Smart Tech Digital Indonesia.\n\n` +
+      `We have received your inquiry regarding *${resolved.categoryLabel}*.\n\n` +
+      `Our team is ready to walk you through our solution or schedule a tailored session for your business needs.\n\n` +
+      `Would now be a convenient time for a brief discussion?\n\n` +
+      `Best regards,\n*Smart Tech Digital Indonesia*`;
+  } else {
+    message =
+      `Halo ${lead.name}, terima kasih telah menghubungi Smart Tech Digital Indonesia.\n\n` +
+      `Kami telah menerima permintaan Anda terkait *${resolved.categoryLabel}*.\n\n` +
+      `Tim Smart Tech siap membantu menjelaskan solusi sesuai kebutuhan bisnis Anda.\n\n` +
+      `Apakah waktu ini nyaman untuk kami diskusikan lebih lanjut?\n\n` +
+      `Salam,\n*Smart Tech Digital Indonesia*`;
+  }
+  const checked = buildValidatedWhatsAppUrl({
+    whatsapp: lead.whatsapp,
+    fullName: lead.name,
+    demoCategoryLabel: resolved.categoryLabel,
+    message,
+    requireCategory: resolved.isDemoRequest,
+  });
+  return checked.valid ? checked.waUrl : '';
+}
+
 export const DashboardView: React.FC<DashboardViewProps> = ({
   initialTab = 'summary',
   onNavigate,
   onToast,
 }) => {
-  const { bi, formatDate, translateStatus } = useLanguage();
+  const { bi, lang } = useLanguage();
   const [activeTab, setActiveTab] = useState<OverviewSubTab>(initialTab);
   const [data, setData] = useState<DashboardSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -41,7 +124,6 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  // Single lightweight API call for Beranda — no redundant /api/command/overview fetch
   const loadDashboard = React.useCallback(async () => {
     setLoading(true);
     setFetchError('');
@@ -98,42 +180,31 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   const followUpLeads = (data?.followUpLeads || []).slice(0, 5);
   const activeProjects = (data?.activeProjects || []).slice(0, 5);
   const unpaidInvoices = (data?.unpaidInvoicesList || []).slice(0, 5);
-  const recentActivity = (data?.recentActivity || []).slice(0, 6);
-
-  const handleTabSwitch = (tab: OverviewSubTab) => {
-    setActiveTab(tab);
-    if (tab === 'summary') onNavigate('/admin/dashboard');
-    if (tab === 'schedule') onNavigate('/admin/calendar');
-    if (tab === 'reports') onNavigate('/admin/reports');
-  };
 
   const summaryStats = [
     {
-      label: bi('Permintaan Baru', 'New Requests'),
+      label: bi('Leads Baru', 'New Leads'),
       value: String((kpi.newLeads ?? 0) + (kpi.pendingDemoApprovals ?? 0)),
-      hint: bi(
-        `${kpi.pendingDemoApprovals ?? 0} demo · ${kpi.newLeads ?? 0} pelanggan`,
-        `${kpi.pendingDemoApprovals ?? 0} demo · ${kpi.newLeads ?? 0} leads`
-      ),
-      path: (kpi.pendingDemoApprovals ?? 0) > 0 ? '/admin/demo-approvals' : '/admin/leads?filter=new',
+      hint: bi('Menunggu direspons', 'Waiting for reply'),
+      path: '/admin/leads?filter=new',
       accent: 'text-[#2F70F2]',
     },
     {
       label: bi('Perlu Dihubungi', 'Need Follow-Up'),
       value: String(kpi.followUpPending ?? kpi.unfollowedLeads ?? 0),
-      hint: bi('Menunggu tindak lanjut', 'Awaiting follow-up'),
+      hint: bi('Tindak lanjut pelanggan', 'Customer follow-up'),
       path: '/admin/leads?filter=followup',
       accent: (kpi.followUpPending ?? 0) > 0 ? 'text-amber-700' : 'text-[#171E24]',
     },
     {
       label: bi('Proyek Berjalan', 'Active Projects'),
       value: String(kpi.activeProjects ?? 0),
-      hint: bi('Sedang dikerjakan', 'Currently in progress'),
+      hint: bi('Sedang dikerjakan', 'In progress'),
       path: '/admin/projects',
       accent: 'text-[#171E24]',
     },
     {
-      label: bi('Tagihan Belum Dibayar', 'Unpaid Invoices'),
+      label: bi('Tagihan Belum Lunas', 'Unpaid Invoices'),
       value: String(kpi.unpaidInvoices ?? 0),
       hint: formatRupiah(kpi.pendingInvoicesAmount ?? 0),
       path: '/admin/finance',
@@ -141,333 +212,295 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     },
   ];
 
+  // Preserved direct routes for /admin/calendar and /admin/reports
+  if (activeTab === 'schedule') {
+    return (
+      <div className="max-w-6xl mx-auto space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+            {bi('Jadwal', 'Schedule')}
+          </h1>
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin/dashboard')}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#171E24] cursor-pointer"
+          >
+            &larr; {bi('Kembali ke Beranda', 'Back to Home')}
+          </button>
+        </div>
+        <Suspense fallback={<div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />}>
+          <CalendarView onToast={(title, msg) => onToast?.(title, msg, 'success')} />
+        </Suspense>
+      </div>
+    );
+  }
+
+  if (activeTab === 'reports') {
+    return (
+      <div className="max-w-6xl mx-auto space-y-5">
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+            {bi('Laporan', 'Reports')}
+          </h1>
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin/dashboard')}
+            className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white text-xs font-semibold text-[#171E24] cursor-pointer"
+          >
+            &larr; {bi('Kembali ke Beranda', 'Back to Home')}
+          </button>
+        </div>
+        <Suspense fallback={<div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />}>
+          <ReportsView />
+        </Suspense>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-6xl mx-auto space-y-6">
+    <div className="max-w-6xl mx-auto space-y-5">
       {/* Clean Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <div className="flex items-center justify-between gap-3">
         <div className="min-w-0">
-          <h1 className="type-h1 text-[#171E24] font-heading">{bi('Beranda', 'Home')}</h1>
-          <p className="text-sm text-slate-600 mt-0.5">
+          <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
+            {bi('Beranda', 'Home')}
+          </h1>
+          <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             {bi(
-              'Ringkasan pekerjaan penting hari ini dari data asli sistem.',
-              'Summary of today’s key operational tasks from live data.'
+              'Ringkasan leads, proyek, dan tagihan yang perlu ditangani hari ini.',
+              'Summary of leads, projects, and invoices needing attention today.'
             )}
           </p>
         </div>
 
-        <div className="flex items-center gap-2 self-start sm:self-auto">
-          <div
-            role="tablist"
-            aria-label={bi('Bagian Beranda', 'Home Sections')}
-            className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-lg"
+        <button
+          type="button"
+          onClick={loadDashboard}
+          disabled={loading}
+          aria-label={bi('Muat ulang', 'Refresh')}
+          title={bi('Muat ulang', 'Refresh')}
+          className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-[#F0F7FF] text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer disabled:opacity-50 shrink-0"
+        >
+          <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
+        </button>
+      </div>
+
+      {loading && !data ? (
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 h-28 animate-pulse" />
+          ))}
+        </div>
+      ) : fetchError && !data ? (
+        <div className="bg-white rounded-xl border border-amber-200 p-6 text-center space-y-3">
+          <p className="text-sm text-slate-700">{fetchError}</p>
+          <button
+            type="button"
+            onClick={loadDashboard}
+            className="min-h-[44px] px-4 py-2 rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
           >
-            {(
-              [
-                ['summary', bi('Ringkasan', 'Summary')],
-                ['schedule', bi('Jadwal', 'Schedule')],
-                ['reports', bi('Laporan', 'Reports')],
-              ] as Array<[OverviewSubTab, string]>
-            ).map(([tabKey, label]) => (
+            {bi('Coba Lagi', 'Try Again')}
+          </button>
+        </div>
+      ) : (
+        <div className="space-y-5">
+          {/* 4 Essential Summary Numbers */}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+            {summaryStats.map((card) => (
               <button
-                key={tabKey}
+                key={card.label}
                 type="button"
-                role="tab"
-                aria-selected={activeTab === tabKey}
-                onClick={() => handleTabSwitch(tabKey)}
-                className={`min-h-[36px] px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-                  activeTab === tabKey
-                    ? 'bg-[#2F70F2] text-white'
-                    : 'text-slate-600 hover:text-[#171E24]'
-                }`}
+                onClick={() => onNavigate(card.path)}
+                className="bg-white rounded-xl border border-slate-200 hover:border-[#2F70F2]/50 p-4 sm:p-5 text-left transition-colors cursor-pointer min-h-[104px]"
               >
-                {label}
+                <span className="text-xs font-medium text-slate-500 block">{card.label}</span>
+                <span className={`font-heading font-extrabold text-2xl sm:text-3xl tabular-nums mt-1 block ${card.accent}`}>
+                  {card.value}
+                </span>
+                <span className="text-[11px] text-slate-500 mt-1 block truncate">{card.hint}</span>
               </button>
             ))}
           </div>
 
-          {activeTab === 'summary' && (
-            <button
-              type="button"
-              onClick={loadDashboard}
-              disabled={loading}
-              aria-label={bi('Muat ulang', 'Refresh')}
-              title={bi('Muat ulang', 'Refresh')}
-              className="min-h-[44px] min-w-[44px] inline-flex items-center justify-center rounded-lg border border-slate-200 bg-white hover:bg-[#F0F7FF] text-slate-600 hover:text-[#171E24] transition-colors cursor-pointer disabled:opacity-50"
-            >
-              <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} aria-hidden="true" />
-            </button>
-          )}
-        </div>
-      </div>
-
-      {/* Secondary lazy-loaded tabs */}
-      {activeTab === 'schedule' && (
-        <Suspense fallback={<div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />}>
-          <CalendarView onToast={(title, msg) => onToast?.(title, msg, 'success')} />
-        </Suspense>
-      )}
-      {activeTab === 'reports' && (
-        <Suspense fallback={<div className="h-40 rounded-xl bg-white border border-slate-200 animate-pulse" />}>
-          <ReportsView />
-        </Suspense>
-      )}
-
-      {/* Main Beranda Summary */}
-      {activeTab === 'summary' && (
-        <>
-          {loading && !data ? (
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-              {Array.from({ length: 4 }).map((_, i) => (
-                <div key={i} className="bg-white rounded-xl border border-slate-200 p-5 h-28 animate-pulse" />
-              ))}
-            </div>
-          ) : fetchError && !data ? (
-            <div className="bg-white rounded-xl border border-amber-200 p-6 text-center space-y-3">
-              <p className="text-sm text-slate-700">{fetchError}</p>
-              <button
-                type="button"
-                onClick={loadDashboard}
-                className="min-h-[40px] px-4 py-2 rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
-              >
-                {bi('Coba Lagi', 'Try Again')}
-              </button>
-            </div>
-          ) : (
-            <div className="space-y-6">
-              {/* 4 Key Numbers Only */}
-              <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-                {summaryStats.map((card) => (
-                  <button
-                    key={card.label}
-                    type="button"
-                    onClick={() => onNavigate(card.path)}
-                    className="bg-white rounded-xl border border-slate-200 hover:border-[#2F70F2]/50 p-4 sm:p-5 text-left transition-colors cursor-pointer"
-                  >
-                    <span className="text-xs font-medium text-slate-500 block">{card.label}</span>
-                    <span className={`font-heading font-extrabold text-2xl sm:text-3xl tabular-nums mt-1 block ${card.accent}`}>
-                      {card.value}
-                    </span>
-                    <span className="text-[11px] text-slate-500 mt-1 block truncate">{card.hint}</span>
-                  </button>
-                ))}
-              </div>
-
-              {/* Verified Payment Strip */}
-              <div className="bg-white rounded-xl border border-slate-200 px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div>
-                  <span className="text-xs text-slate-500 block">
-                    {bi('Pembayaran Diterima (Terverifikasi)', 'Verified Payments Received')}
-                  </span>
-                  <span className="font-heading font-extrabold text-xl text-emerald-700 tabular-nums">
-                    {formatRupiah(kpi.collectedRevenue ?? kpi.totalRevenue ?? 0)}
-                  </span>
-                </div>
+          {/* Pending Demo Requests (only visible when there is something waiting) */}
+          {pendingDemos.length > 0 && (
+            <section className="bg-white rounded-xl border border-blue-200 overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-blue-100 bg-[#F0F7FF] flex items-center justify-between gap-2">
+                <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                  {bi('Permintaan Demo Baru', 'New Demo Requests')} ({pendingDemos.length})
+                </h2>
                 <button
                   type="button"
-                  onClick={() => onNavigate('/admin/finance')}
-                  className="inline-flex items-center gap-1 text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer self-start sm:self-auto"
+                  onClick={() => onNavigate('/admin/demo-approvals')}
+                  className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
                 >
-                  <span>{bi('Buka Keuangan', 'Open Finance')}</span>
-                  <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
+                  {bi('Tinjau Semua', 'Review All')}
                 </button>
               </div>
-
-              {/* Two-column operational focus */}
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-                {/* 1. Permintaan Customer Baru */}
-                <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                    <h2 className="font-heading font-bold text-sm text-[#171E24]">
-                      {bi('Permintaan Demo Menunggu', 'Pending Demo Requests')}
-                    </h2>
+              <div className="divide-y divide-slate-100">
+                {pendingDemos.map((req) => (
+                  <div key={req.id} className="px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-[#171E24] truncate">{req.fullName}</p>
+                      <p className="text-xs text-slate-500 truncate">
+                        {req.demoName} · {req.businessName || req.whatsapp}
+                      </p>
+                    </div>
                     <button
                       type="button"
                       onClick={() => onNavigate('/admin/demo-approvals')}
-                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+                      className="shrink-0 min-h-[40px] px-3.5 py-2 rounded-lg bg-[#2F70F2] hover:bg-[#255ED4] text-white text-xs font-semibold cursor-pointer"
                     >
-                      {bi('Lihat Semua', 'View All')}
+                      {bi('Tinjau', 'Review')}
                     </button>
                   </div>
-                  <div className="divide-y divide-slate-100">
-                    {pendingDemos.length === 0 ? (
-                      <p className="px-5 py-6 text-xs text-slate-500">
-                        {bi('Tidak ada permintaan demo yang menunggu persetujuan.', 'No pending demo requests.')}
-                      </p>
-                    ) : (
-                      pendingDemos.map((req) => (
-                        <div key={req.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#171E24] truncate">{req.fullName}</p>
-                            <p className="text-xs text-slate-500 truncate">
-                              {req.demoName} · {req.businessName || req.whatsapp}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate('/admin/demo-approvals')}
-                            className="shrink-0 px-3 py-1.5 rounded-lg bg-[#F0F7FF] text-[#2F70F2] text-xs font-semibold cursor-pointer hover:bg-blue-100"
-                          >
-                            {bi('Tinjau', 'Review')}
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </section>
-
-                {/* 2. Customer Perlu Ditindaklanjuti */}
-                <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                    <h2 className="font-heading font-bold text-sm text-[#171E24]">
-                      {bi('Perlu Dihubungi', 'Follow-Up Needed')}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('/admin/leads')}
-                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
-                    >
-                      {bi('Buka Pelanggan', 'Open Customers')}
-                    </button>
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {followUpLeads.length === 0 ? (
-                      <p className="px-5 py-6 text-xs text-slate-500">
-                        {bi('Semua pelanggan sudah ditindaklanjuti.', 'All customers have been followed up.')}
-                      </p>
-                    ) : (
-                      followUpLeads.map((lead) => (
-                        <div key={lead.id} className="px-5 py-3 flex items-center justify-between gap-3">
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#171E24] truncate">{lead.name}</p>
-                            <p className="text-xs text-slate-500 truncate">
-                              {lead.demoName || lead.serviceInterest || lead.source} · {translateStatus(lead.status)}
-                            </p>
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
-                            className="shrink-0 px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-[#171E24] text-xs font-semibold cursor-pointer"
-                          >
-                            {bi('Buka', 'Open')}
-                          </button>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </section>
-
-                {/* 3. Proyek Sedang Berjalan */}
-                <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                    <h2 className="font-heading font-bold text-sm text-[#171E24]">
-                      {bi('Proyek Berjalan', 'Active Projects')}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('/admin/projects')}
-                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
-                    >
-                      {bi('Lihat Semua', 'View All')}
-                    </button>
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {activeProjects.length === 0 ? (
-                      <p className="px-5 py-6 text-xs text-slate-500">
-                        {bi('Belum ada proyek yang sedang berjalan.', 'No active projects right now.')}
-                      </p>
-                    ) : (
-                      activeProjects.map((project) => (
-                        <button
-                          key={project.id}
-                          type="button"
-                          onClick={() => onNavigate(`/admin/projects/${project.id}`)}
-                          className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#171E24] truncate">{project.name}</p>
-                            <p className="text-xs text-slate-500 truncate">{project.clientName}</p>
-                          </div>
-                          <span className="shrink-0 font-mono text-xs font-bold text-[#2F70F2] tabular-nums">
-                            {project.progressPercentage ?? 0}%
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </section>
-
-                {/* 4. Tagihan Belum Dibayar */}
-                <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                  <div className="px-5 py-3.5 border-b border-slate-100 flex items-center justify-between">
-                    <h2 className="font-heading font-bold text-sm text-[#171E24]">
-                      {bi('Tagihan Belum Dibayar', 'Unpaid Invoices')}
-                    </h2>
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('/admin/finance')}
-                      className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer"
-                    >
-                      {bi('Lihat Semua', 'View All')}
-                    </button>
-                  </div>
-                  <div className="divide-y divide-slate-100">
-                    {unpaidInvoices.length === 0 ? (
-                      <p className="px-5 py-6 text-xs text-slate-500">
-                        {bi('Tidak ada tagihan yang tertunggak.', 'No unpaid invoices.')}
-                      </p>
-                    ) : (
-                      unpaidInvoices.map((inv) => (
-                        <button
-                          key={inv.id}
-                          type="button"
-                          onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
-                          className="w-full px-5 py-3 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
-                        >
-                          <div className="min-w-0">
-                            <p className="text-sm font-semibold text-[#171E24] truncate">{inv.clientName}</p>
-                            <p className="text-xs text-slate-500 truncate">{inv.invoiceNumber || inv.id}</p>
-                          </div>
-                          <span className="shrink-0 font-mono text-xs font-bold text-red-600 tabular-nums">
-                            {formatRupiah(inv.amount)}
-                          </span>
-                        </button>
-                      ))
-                    )}
-                  </div>
-                </section>
+                ))}
               </div>
-
-              {/* Aktivitas Penting Terbaru */}
-              <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-                <div className="px-5 py-3.5 border-b border-slate-100">
-                  <h2 className="font-heading font-bold text-sm text-[#171E24]">
-                    {bi('Aktivitas Terbaru', 'Recent Activity')}
-                  </h2>
-                </div>
-                <div className="divide-y divide-slate-100">
-                  {recentActivity.length === 0 ? (
-                    <p className="px-5 py-6 text-xs text-slate-500">
-                      {bi('Belum ada aktivitas tercatat.', 'No recent activity recorded.')}
-                    </p>
-                  ) : (
-                    recentActivity.map((act) => (
-                      <div key={act.id} className="px-5 py-3 flex items-start justify-between gap-4">
-                        <div className="min-w-0">
-                          <p className="text-xs font-semibold text-[#171E24]">{act.action}</p>
-                          <p className="text-xs text-slate-500 mt-0.5 line-clamp-1">{act.details}</p>
-                        </div>
-                        <span className="shrink-0 text-[11px] font-mono text-slate-400">
-                          {formatDate(act.timestamp)}
-                        </span>
-                      </div>
-                    ))
-                  )}
-                </div>
-              </section>
-            </div>
+            </section>
           )}
-        </>
+
+          {/* Primary Worklist: Leads Needing Follow-Up */}
+          <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+            <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+              <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                {bi('Leads Perlu Dihubungi', 'Leads Needing Follow-Up')}
+              </h2>
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/leads')}
+                className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+              >
+                {bi('Lihat Semua', 'View All')}
+              </button>
+            </div>
+            <div className="divide-y divide-slate-100">
+              {followUpLeads.length === 0 ? (
+                <p className="px-5 py-6 text-xs text-slate-500">
+                  {bi('Semua leads sudah ditindaklanjuti.', 'All leads have been followed up.')}
+                </p>
+              ) : (
+                followUpLeads.map((lead) => {
+                  const waUrl = buildQuickLeadWaUrl(lead, lang);
+                  return (
+                    <div
+                      key={lead.id}
+                      className="px-4 sm:px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#171E24] truncate">{lead.name}</p>
+                        <p className="text-xs text-slate-500 truncate">
+                          {lead.demoName || lead.serviceInterest || '-'} · {getSimpleLeadStatusLabel(lead.status, lang)}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-2 shrink-0">
+                        {waUrl && (
+                          <a
+                            href={waUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap"
+                          >
+                            {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
+                          </a>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => onNavigate(`/admin/leads/${lead.id}`)}
+                          className="min-h-[40px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#171E24] text-xs font-semibold cursor-pointer"
+                        >
+                          {bi('Buka', 'Open')}
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
+          </section>
+
+          {/* Compact Proyek & Keuangan Snapshot */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+            <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                  {bi('Proyek Berjalan', 'Active Projects')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin/projects')}
+                  className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Lihat Semua', 'View All')}
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {activeProjects.length === 0 ? (
+                  <p className="px-5 py-6 text-xs text-slate-500">
+                    {bi('Belum ada proyek yang sedang berjalan.', 'No active projects right now.')}
+                  </p>
+                ) : (
+                  activeProjects.map((project) => (
+                    <button
+                      key={project.id}
+                      type="button"
+                      onClick={() => onNavigate(`/admin/projects/${project.id}`)}
+                      className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#171E24] truncate">{project.name}</p>
+                        <p className="text-xs text-slate-500 truncate">{project.clientName}</p>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-bold text-[#2F70F2] tabular-nums">
+                        {project.progressPercentage ?? 0}%
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </section>
+
+            <section className="bg-white rounded-xl border border-slate-200 overflow-hidden">
+              <div className="px-4 sm:px-5 py-3.5 border-b border-slate-100 flex items-center justify-between gap-2">
+                <h2 className="font-heading font-bold text-sm text-[#171E24]">
+                  {bi('Tagihan Belum Lunas', 'Unpaid Invoices')}
+                </h2>
+                <button
+                  type="button"
+                  onClick={() => onNavigate('/admin/finance')}
+                  className="text-xs font-semibold text-[#2F70F2] hover:underline cursor-pointer whitespace-nowrap"
+                >
+                  {bi('Lihat Semua', 'View All')}
+                </button>
+              </div>
+              <div className="divide-y divide-slate-100">
+                {unpaidInvoices.length === 0 ? (
+                  <p className="px-5 py-6 text-xs text-slate-500">
+                    {bi('Tidak ada tagihan yang belum lunas.', 'No unpaid invoices.')}
+                  </p>
+                ) : (
+                  unpaidInvoices.map((inv) => (
+                    <button
+                      key={inv.id}
+                      type="button"
+                      onClick={() => onNavigate(`/admin/invoices/${inv.id}`)}
+                      className="w-full px-4 sm:px-5 py-3.5 flex items-center justify-between gap-3 text-left hover:bg-slate-50 cursor-pointer"
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-semibold text-[#171E24] truncate">{inv.clientName}</p>
+                        <p className="text-xs text-slate-500 truncate">{inv.invoiceNumber || inv.id}</p>
+                      </div>
+                      <span className="shrink-0 font-mono text-xs font-bold text-red-600 tabular-nums">
+                        {formatRupiah(inv.amount)}
+                      </span>
+                    </button>
+                  ))
+                )}
+              </div>
+            </section>
+          </div>
+        </div>
       )}
     </div>
   );
 };
+

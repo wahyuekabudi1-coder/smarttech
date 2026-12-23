@@ -53,27 +53,34 @@ async function runCrmLeadsTests() {
   }
 
   // --------------------------------------------------------------------------
-  // 2. Admin Dashboard UI Menu CRM & Leads + Required Features
+  // 2. Admin Dashboard UI Menu Leads & Pelanggan (simplified 5-menu nav) + Required Features
   // --------------------------------------------------------------------------
   try {
     const layoutSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/admin/AdminLayout.tsx'), 'utf8');
     const appSrc = fs.readFileSync(path.resolve(__dirname, '../src/App.tsx'), 'utf8');
     const leadsViewSrc = fs.readFileSync(path.resolve(__dirname, '../src/components/admin/LeadsView.tsx'), 'utf8');
 
-    assert(layoutSrc.includes("label: 'CRM & Leads'"), 'AdminLayout must have CRM & Leads menu');
-    assert(layoutSrc.includes("path: '/admin/crm-leads'"), 'AdminLayout must route to /admin/crm-leads');
-    assert(appSrc.includes("'/admin/crm-leads'"), 'App.tsx must handle /admin/crm-leads');
-    assert(appSrc.includes('/admin/crm-leads/new'), 'App.tsx must handle /admin/crm-leads/new');
-    assert(appSrc.includes('crm-leads\\/([^/]+)\\/edit'), 'App.tsx must handle /admin/crm-leads/:id/edit');
+    assert(layoutSrc.includes("label: 'Leads & Customers'"), 'AdminLayout must have Leads & Customers (Leads & Pelanggan) menu');
+    assert(layoutSrc.includes("'leads-sales': 'Leads & Pelanggan'"), 'AdminLayout must map leads-sales to Leads & Pelanggan');
+    assert(layoutSrc.includes("path: '/admin/leads'"), 'AdminLayout must route Leads & Pelanggan to /admin/leads');
+    assert(!layoutSrc.includes("label: 'CRM & Leads'"), 'AdminLayout must not keep legacy CRM & Leads sidebar item');
+    assert(appSrc.includes("'/admin/leads'"), 'App.tsx must handle /admin/leads');
+    assert(appSrc.includes("'/admin/crm-leads'"), 'App.tsx must preserve legacy /admin/crm-leads route');
+    assert(appSrc.includes('/admin/crm-leads/new'), 'App.tsx must preserve legacy /admin/crm-leads/new route');
+    assert(appSrc.includes('crm-leads\\/([^/]+)\\/edit'), 'App.tsx must preserve legacy /admin/crm-leads/:id/edit route');
     for (const status of ['New Lead', 'Contacted', 'Follow-up', 'Negotiation', 'Won', 'Lost']) {
-      assert(leadsViewSrc.includes(`'${status}'`), `LeadsView must include primary CRM status "${status}"`);
+      assert(leadsViewSrc.includes(`'${status}'`), `LeadsView must keep backend CRM status "${status}"`);
     }
+    for (const simpleStatus of ['Baru Masuk', 'Sudah Dihubungi', 'Negosiasi', 'Menjadi Pelanggan', 'Tidak Lanjut']) {
+      assert(leadsViewSrc.includes(simpleStatus), `LeadsView must include simple status "${simpleStatus}"`);
+    }
+    assert(leadsViewSrc.includes('Hubungi via WhatsApp'), 'LeadsView must provide Hubungi via WhatsApp button');
     assert(leadsViewSrc.includes('Ekspor CSV'), 'LeadsView must provide Ekspor CSV button');
     assert(leadsViewSrc.includes('/api/admin/leads/export'), 'LeadsView must call /api/admin/leads/export');
     assert(leadsViewSrc.includes("if (mode === 'edit')"), 'LeadsView must implement full edit mode');
     assert(leadsViewSrc.includes('Filter Dari Tanggal'), 'LeadsView must include date range filter');
     assert(!leadsViewSrc.includes('localStorage.setItem'), 'CRM leads must not use localStorage as primary storage');
-    pass('2. Menu Admin Dashboard "CRM & Leads", 6 status utama, filter tanggal, edit lead, & ekspor CSV');
+    pass('2. Menu Admin Dashboard "Leads & Pelanggan" (navigasi 5 menu), 5 status sederhana, tombol WhatsApp, filter tanggal, edit lead, & ekspor CSV');
   } catch (err) {
     fail('2. Admin Dashboard UI check', err);
   }
