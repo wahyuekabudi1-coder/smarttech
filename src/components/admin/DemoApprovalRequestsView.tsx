@@ -1,7 +1,10 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLanguage, type Language } from '../../i18n';
 import { adminFetch } from '../../lib/adminAuthClient';
-import { buildValidatedWhatsAppUrl } from '../../lib/demoRequestWhatsApp';
+import {
+  buildDemoCodeWhatsAppMessage,
+  buildValidatedWhatsAppUrl,
+} from '../../lib/demoRequestWhatsApp';
 import type {
   DemoAccessCodeRecord,
   DemoAccessCodeStatus,
@@ -15,6 +18,7 @@ import type {
   LeadActivity,
   LeadNote,
   LeadStatus,
+  QuickDemoCodeDisplayStatus,
 } from '../../types';
 
 interface DemoApprovalRequestsViewProps {
@@ -31,6 +35,11 @@ type EnrichedApprovalRequest = DemoRegistrationRecord & {
   totalDemosAccessed: number;
   leadNotes: LeadNote[];
   leadActivities: LeadActivity[];
+  activeQuickCode?: string;
+  activeQuickCodeId?: string;
+  activeQuickCodeCreatedAt?: string;
+  activeQuickCodeExpiresAt?: string;
+  activeQuickCodeStatus?: QuickDemoCodeDisplayStatus;
 };
 
 interface ApprovalListPayload {
@@ -213,17 +222,134 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const { lang, bi, translateStatus } = useLanguage();
   const [data, setData] = useState<ApprovalListPayload | null>(null);
   const [loading, setLoading] = useState(true);
-  const [activeTab, setActiveTab] = useState<FilterTabId>('Pending Approval');
+  const [activeTab, setActiveTab] = useState<FilterTabId>('all');
   const [search, setSearch] = useState('');
+  const [justGeneratedCodeReqId, setJustGeneratedCodeReqId] = useState<string | null>(null);
+  const [copiedQuickCode, setCopiedQuickCode] = useState(false);
+
+  const isQuickCodeExpired = (item: EnrichedApprovalRequest): boolean => {
+    if (!item.activeQuickCode) return false;
+    if (item.activeQuickCodeStatus === 'EXPIRED' || item.activeQuickCodeStatus === 'REVOKED') {
+      return true;
+    }
+    if (item.activeQuickCodeExpiresAt) {
+      const expMs = Date.parse(item.activeQuickCodeExpiresAt);
+      if (Number.isFinite(expMs) && Date.now() > expMs) return true;
+    }
+    return false;
+  };
+
+  const hasActiveQuickCode = (item: EnrichedApprovalRequest): boolean => {
+    if (!item.activeQuickCode) return false;
+    return !isQuickCodeExpired(item) && item.activeQuickCodeStatus !== 'REVOKED';
+  };
+
+  const getUnifiedStatusBadge = (
+    item: EnrichedApprovalRequest
+  ): { label: string; className: string } => {
+    if (item.approvalStatus === 'Rejected') {
+      return {
+        label: bi('Ditolak', 'Rejected'),
+        className: 'bg-rose-50 text-rose-700 border-rose-200',
+      };
+    }
+    if (item.activeQuickCode) {
+      if (item.activeQuickCodeStatus === 'REVOKED') {
+        return {
+          label: bi('Kode Dicabut', 'Code Revoked'),
+          className: 'bg-slate-200 text-slate-700 border-slate-300',
+        };
+      }
+      if (isQuickCodeExpired(item)) {
+        return {
+          label: bi('Kode Kedaluwarsa', 'Code Expired'),
+          className: 'bg-red-50 text-red-700 border-red-200',
+        };
+      }
+      return {
+        label: bi('Kode Demo Diterbitkan', 'Demo Code Issued'),
+        className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+      };
+    }
+    if (item.accessStatus === 'Expired' || item.codeStatus === 'Expired') {
+      return {
+        label: bi('Kode Kedaluwarsa', 'Code Expired'),
+        className: 'bg-red-50 text-red-700 border-red-200',
+      };
+    }
+    if (item.approvalStatus === 'Approved') {
+      return {
+        label: bi('Sudah Dikonfirmasi', 'Confirmed'),
+        className: 'bg-blue-50 text-[#2F70F2] border-blue-200',
+      };
+    }
+    return {
+      label: bi('Menunggu Konfirmasi', 'Awaiting Confirmation'),
+      className: 'bg-amber-50 text-amber-800 border-amber-300',
+    };
+  };
+
+  const buildQuickCodeWhatsAppInfo = (
+    item: EnrichedApprovalRequest
+  ): { message: string; waUrl: string; error?: string; blocked: boolean } => {
+    if (!item.activeQuickCode) {
+      return {
+        message: '',
+        waUrl: '',
+        error: bi('Kode demo belum diterbitkan.', 'Demo code has not been issued yet.'),
+        blocked: true,
+      };
+    }
+    if (isQuickCodeExpired(item)) {
+      return {
+        message: '',
+        waUrl: '',
+        error: bi(
+          'Kode demo sudah kedaluwarsa atau dicabut. Terbitkan kode baru sebelum mengirim melalui WhatsApp.',
+          'Demo code is expired or revoked. Generate a new code before sending via WhatsApp.'
+        ),
+        blocked: true,
+      };
+    }
+    try {
+      const message = buildDemoCodeWhatsAppMessage({
+        fullName: item.fullName,
+        demoCategoryLabel: item.demoName,
+        accessCode: item.activeQuickCode,
+        demoUrl: item.demoUrl,
+        lang,
+      });
+      const waRes = buildValidatedWhatsAppUrl({
+        whatsapp: item.whatsapp,
+        fullName: item.fullName,
+        demoCategoryLabel: item.demoName,
+        message,
+        requireCategory: true,
+      });
+      if (!waRes.valid) {
+        return { message, waUrl: '', error: waRes.error, blocked: true };
+      }
+      return { message, waUrl: waRes.waUrl, blocked: false };
+    } catch (err: any) {
+      return {
+        message: '',
+        waUrl: '',
+        error:
+          err?.message ||
+          bi('Gagal membangun pesan WhatsApp kode demo.', 'Failed to build WhatsApp message.'),
+        blocked: true,
+      };
+    }
+  };
 
   const getApprovalLabel = (status: DemoApprovalStatus) => {
     switch (status) {
       case 'Pending Approval':
-        return bi('Menunggu Persetujuan', 'Pending Approval');
+        return bi('Menunggu Konfirmasi', 'Awaiting Confirmation');
       case 'Under Review':
         return bi('Sedang Ditinjau', 'Under Review');
       case 'Approved':
-        return bi('Disetujui', 'Approved');
+        return bi('Sudah Dikonfirmasi', 'Confirmed');
       case 'Rejected':
         return bi('Ditolak', 'Rejected');
       default:
@@ -325,12 +451,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       const json = await res.json();
       if (res.ok && json.success && json.data) {
         setData(json.data);
-        if (selectedRequest) {
+        setSelectedRequest((prev) => {
+          if (!prev) return prev;
           const updatedSel = (json.data.registrations || []).find(
-            (r: EnrichedApprovalRequest) => r.id === selectedRequest.id
+            (r: EnrichedApprovalRequest) => r.id === prev.id
           );
-          if (updatedSel) setSelectedRequest(updatedSel);
-        }
+          return updatedSel || prev;
+        });
       } else {
         showToast(
           json.error ||
@@ -410,6 +537,71 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       }
     } catch {
       showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleConfirmAndGenerateCode = async (reqItem: EnrichedApprovalRequest) => {
+    if (actionBusy) return;
+    setActionBusy(true);
+    try {
+      const res = await adminFetch(
+        `/api/admin/demo-approvals/${encodeURIComponent(reqItem.id)}/confirm-and-generate`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+        }
+      );
+      const json = await res.json();
+      if (res.ok && json.success && json.code) {
+        const updatedRecord: EnrichedApprovalRequest = {
+          ...reqItem,
+          ...(json.data || {}),
+          activeQuickCode: json.code,
+          activeQuickCodeId: json.codeId,
+          activeQuickCodeCreatedAt: json.createdAt,
+          activeQuickCodeExpiresAt: json.expiresAt,
+          activeQuickCodeStatus: json.codeStatus || 'ACTIVE',
+        };
+        setSelectedRequest(updatedRecord);
+        setJustGeneratedCodeReqId(json.alreadyActive ? null : reqItem.id);
+        setCopiedQuickCode(false);
+        setShowExtendBox(false);
+        setShowRevokeBox(false);
+        showToast(
+          json.alreadyActive
+            ? bi(
+                `Kode demo aktif ${json.code} masih berlaku dan ditampilkan kembali (tanpa duplikat).`,
+                `Active demo code ${json.code} is still valid and shown again (no duplicate created).`
+              )
+            : bi(
+                `Kode Demo Berhasil Dibuat: ${json.code} (berlaku 6 jam).`,
+                `Demo Code Successfully Created: ${json.code} (valid 6 hours).`
+              ),
+          'success'
+        );
+        if (onStatusChanged) onStatusChanged();
+        await fetchApprovals();
+        await fetchAccessHistory(reqItem.id);
+      } else {
+        showToast(
+          json.error ||
+            bi(
+              'Gagal membuat kode demo. Status permintaan tidak diubah.',
+              'Failed to generate demo code. Request status was not changed.'
+            ),
+          'error'
+        );
+      }
+    } catch {
+      showToast(
+        bi(
+          'Gagal terhubung ke server saat membuat kode demo. Status permintaan tidak diubah.',
+          'Failed to connect to the server while generating the demo code.'
+        ),
+        'error'
+      );
     } finally {
       setActionBusy(false);
     }
@@ -810,26 +1002,21 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const awaitingCount = rows.filter((r) => r.accessStatus === 'Awaiting Redemption').length;
 
   const filterTabs: Array<{ id: FilterTabId; label: string; count?: number }> = [
+    { id: 'all', label: bi('Semua Permintaan', 'All Requests'), count: analytics?.totalDemoRequests },
     {
       id: 'Pending Approval',
-      label: bi('Menunggu Persetujuan', 'Pending Approval'),
+      label: bi('Menunggu Konfirmasi', 'Awaiting Confirmation'),
       count: analytics?.pendingApprovalCount,
     },
+    { id: 'Approved', label: bi('Sudah Dikonfirmasi', 'Confirmed'), count: analytics?.approvedRequestsCount },
     {
       id: 'Awaiting Redemption',
-      label: bi('Menunggu Aktivasi', 'Awaiting Code'),
+      label: bi('Kode Diterbitkan', 'Code Issued'),
       count: activeTab === 'Awaiting Redemption' ? awaitingCount : undefined,
     },
-    { id: 'Active', label: bi('Aktif (168 Jam)', 'Active (168h)'), count: analytics?.activeDemoAccess },
-    {
-      id: 'Expiring Soon',
-      label: bi('Berakhir ≤24 Jam', 'Expiring ≤24h'),
-      count: analytics?.expiringWithin24Hours,
-    },
-    { id: 'Expired', label: bi('Kedaluwarsa', 'Expired'), count: analytics?.expiredDemoAccess },
-    { id: 'Approved', label: bi('Disetujui', 'Approved'), count: analytics?.approvedRequestsCount },
+    { id: 'Active', label: bi('Aktif', 'Active'), count: analytics?.activeDemoAccess },
+    { id: 'Expired', label: bi('Kode Kedaluwarsa', 'Expired'), count: analytics?.expiredDemoAccess },
     { id: 'Rejected', label: bi('Ditolak', 'Rejected'), count: analytics?.rejectedRequestsCount },
-    { id: 'all', label: bi('Semua', 'All'), count: analytics?.totalDemoRequests },
   ];
 
   const activeTabLabel = filterTabs.find((t) => t.id === activeTab)?.label || activeTab;
@@ -854,15 +1041,15 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <span className="font-mono text-[11px] uppercase tracking-wider font-semibold text-blue">
-            {bi('Tata Kelola Akses Demo Privat', 'Private Demo Access Governance')}
+            {bi('Manajemen Permintaan Demo Customer', 'Customer Demo Request Management')}
           </span>
           <h1 className="type-h2 font-extrabold text-navy mt-0.5">
-            {bi('Permintaan Demo & Kode Akses', 'Demo Requests & Access Codes')}
+            {bi('Permintaan Demo', 'Demo Requests')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
-              'Setujui pengajuan untuk menerbitkan kode akses unik (disimpan sebagai hash). Durasi 7 × 24 jam (168 jam) dimulai saat calon klien mengaktifkan kode.',
-              'Approve requests to issue unique access codes (stored as hashes). The 7 × 24-hour (168-hour) window starts once the prospect redeems the code.'
+              'Hanya menampilkan permintaan demo dari customer (terpisah dari lead konsultasi/kontak). Konfirmasi permintaan untuk menerbitkan kode DEMOSDI### (berlaku 6 jam) yang tersimpan dan siap dikirim via WhatsApp.',
+              'Displays customer demo requests only (separate from consultation/contact leads). Confirm a request to issue a persistent DEMOSDI### code (valid 6 hours) ready for WhatsApp delivery.'
             )}
           </p>
         </div>
@@ -1035,16 +1222,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         ) : (
           <div className="divide-y divide-slate-100">
             {rows.map((item) => {
-              const approvalBadge =
-                APPROVAL_BADGE_MAP[item.approvalStatus] ||
-                'bg-slate-100 text-slate-700 border-slate-200';
+              const unifiedBadge = getUnifiedStatusBadge(item);
+              const quickActive = hasActiveQuickCode(item);
+              const quickExpired = isQuickCodeExpired(item);
               const accessBadge =
                 ACCESS_BADGE_MAP[item.accessStatus] ||
                 'bg-slate-100 text-slate-700 border-slate-200';
               const codeStatus: DemoAccessCodeStatus = item.codeStatus || 'Not Issued';
-              const codeBadge =
-                CODE_STATUS_BADGE_MAP[codeStatus] ||
-                'bg-slate-100 text-slate-700 border-slate-200';
               const isActionable =
                 item.approvalStatus === 'Pending Approval' ||
                 item.approvalStatus === 'Under Review';
@@ -1061,15 +1245,22 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     <div className="flex flex-wrap items-center gap-1.5">
                       <span className="font-mono text-xs font-bold text-[#2F70F2]">{item.id}</span>
                       <span
-                        className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${approvalBadge}`}
+                        className={`px-2 py-0.5 rounded-md border text-[11px] font-bold ${unifiedBadge.className}`}
                       >
-                        {getApprovalLabel(item.approvalStatus)}
+                        {unifiedBadge.label}
                       </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${codeBadge}`}
-                      >
-                        {bi('Kode', 'Code')}: {getCodeStatusLabel(codeStatus)}
-                      </span>
+                      {item.activeQuickCode && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md border font-mono text-[11px] font-bold ${
+                            quickActive
+                              ? 'bg-emerald-50 text-emerald-800 border-emerald-300'
+                              : 'bg-red-50 text-red-700 border-red-200 line-through'
+                          }`}
+                        >
+                          {item.activeQuickCode}
+                          {quickExpired ? ` (${bi('Kedaluwarsa', 'Expired')})` : ''}
+                        </span>
+                      )}
                       <span
                         className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${accessBadge}`}
                       >
@@ -1148,35 +1339,37 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
                   {/* Quick Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {isActionable && (
-                      <>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setConfirmApproveTarget(item);
-                            setApproveNote('');
-                            setApproveCodeExpHours(0);
-                          }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-base">vpn_key</span>
-                          <span>{bi('Setujui & Terbitkan Kode', 'Approve & Issue Code')}</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setRejectTarget(item);
-                            setRejectReason('');
-                          }}
-                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                        >
-                          <span className="material-symbols-outlined text-base">cancel</span>
-                          <span>{bi('Tolak', 'Reject')}</span>
-                        </button>
-                      </>
+                    {item.approvalStatus !== 'Rejected' && !quickActive && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => handleConfirmAndGenerateCode(item)}
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-base">vpn_key</span>
+                        <span>
+                          {actionBusy
+                            ? bi('Membuat Kode...', 'Generating...')
+                            : bi('KONFIRMASI & BUAT KODE DEMO', 'CONFIRM & GENERATE DEMO CODE')}
+                        </span>
+                      </button>
                     )}
 
-                    {canRegenerateCode(item) && (
+                    {isActionable && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setRejectTarget(item);
+                          setRejectReason('');
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-base">cancel</span>
+                        <span>{bi('Tolak', 'Reject')}</span>
+                      </button>
+                    )}
+
+                    {canRegenerateCode(item) && !item.activeQuickCode && (
                       <button
                         type="button"
                         onClick={() => {
@@ -1187,7 +1380,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         className="min-h-[44px] px-3.5 py-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-[#2F70F2] border border-blue-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <span className="material-symbols-outlined text-base">autorenew</span>
-                        <span>{bi('Terbitkan Kode Baru', 'Generate New Code')}</span>
+                        <span>{bi('Kode Hash Legacy', 'Legacy Hash Code')}</span>
                       </button>
                     )}
 
@@ -1757,23 +1950,197 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               </button>
             </div>
 
+            {/* PERSISTENT DEMOSDI### CODE PANEL (Survives Page Refresh & Re-fetch) */}
+            {selectedRequest.activeQuickCode && (() => {
+              const expired = isQuickCodeExpired(selectedRequest);
+              const revoked = selectedRequest.activeQuickCodeStatus === 'REVOKED';
+              const isFresh = justGeneratedCodeReqId === selectedRequest.id && !expired && !revoked;
+              const waInfo = buildQuickCodeWhatsAppInfo(selectedRequest);
+
+              return (
+                <div
+                  className={`rounded-2xl border-2 p-4 sm:p-5 space-y-4 ${
+                    expired || revoked
+                      ? 'bg-red-50/70 border-red-200'
+                      : 'bg-emerald-50/70 border-emerald-300'
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-2">
+                      <span
+                        className={`material-symbols-outlined text-xl ${
+                          expired || revoked ? 'text-red-600' : 'text-emerald-700'
+                        }`}
+                      >
+                        {expired || revoked ? 'timer_off' : 'verified'}
+                      </span>
+                      <h3 className="font-heading font-extrabold text-sm sm:text-base text-navy">
+                        {revoked
+                          ? bi('Kode Demo Dicabut', 'Demo Code Revoked')
+                          : expired
+                          ? bi('Kode Demo Kedaluwarsa', 'Demo Code Expired')
+                          : isFresh
+                          ? bi('Kode Demo Berhasil Dibuat', 'Demo Code Successfully Created')
+                          : bi('Kode Demo Aktif', 'Active Demo Code')}
+                      </h3>
+                    </div>
+                    <span
+                      className={`px-2.5 py-0.5 rounded-full text-[11px] font-bold border ${
+                        expired || revoked
+                          ? 'bg-red-100 text-red-700 border-red-300'
+                          : 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                      }`}
+                    >
+                      {revoked
+                        ? bi('Dicabut', 'Revoked')
+                        : expired
+                        ? bi('Kedaluwarsa', 'Expired')
+                        : bi('Aktif (6 Jam)', 'Active (6 Hours)')}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+                    <div className="space-y-1">
+                      <div>
+                        <span className="text-slate-500">{bi('Nama customer:', 'Customer name:')}</span>{' '}
+                        <strong className="text-navy">{selectedRequest.fullName}</strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{bi('Produk demo:', 'Demo product:')}</span>{' '}
+                        <strong className="text-navy">{selectedRequest.demoName}</strong>{' '}
+                        <span className="font-mono text-[10px] text-slate-500">
+                          ({selectedRequest.demoSlug})
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{bi('Status kode:', 'Code status:')}</span>{' '}
+                        <strong className={expired || revoked ? 'text-red-700' : 'text-emerald-700'}>
+                          {revoked
+                            ? bi('Dicabut', 'Revoked')
+                            : expired
+                            ? bi('Kode Kedaluwarsa', 'Expired')
+                            : bi('Aktif & Siap Dikirim', 'Active & Ready')}
+                        </strong>
+                      </div>
+                    </div>
+                    <div className="space-y-1">
+                      <div>
+                        <span className="text-slate-500">{bi('Waktu pembuatan:', 'Created at:')}</span>{' '}
+                        <strong className="text-navy">
+                          {formatWib(selectedRequest.activeQuickCodeCreatedAt, lang)}
+                        </strong>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{bi('Waktu kedaluwarsa:', 'Expires at:')}</span>{' '}
+                        <strong className={expired ? 'text-red-700' : 'text-navy'}>
+                          {formatWib(selectedRequest.activeQuickCodeExpiresAt, lang)}
+                        </strong>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="rounded-xl bg-white border border-slate-200 p-4 text-center space-y-3">
+                    <div className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                      {bi('Kode Akses Demo', 'Demo Access Code')}
+                    </div>
+                    <div
+                      className={`font-mono text-2xl sm:text-3xl font-extrabold tracking-[0.14em] select-all break-all ${
+                        expired || revoked ? 'text-red-700 line-through' : 'text-[#171E24]'
+                      }`}
+                    >
+                      {selectedRequest.activeQuickCode}
+                    </div>
+                    <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          if (!selectedRequest.activeQuickCode) return;
+                          const ok = await copyTextToClipboard(selectedRequest.activeQuickCode);
+                          if (ok) {
+                            setCopiedQuickCode(true);
+                            showToast(
+                              bi('Kode demo berhasil disalin!', 'Demo code copied!'),
+                              'success'
+                            );
+                            window.setTimeout(() => setCopiedQuickCode(false), 3000);
+                          }
+                        }}
+                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold inline-flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-base">
+                          {copiedQuickCode ? 'check' : 'content_copy'}
+                        </span>
+                        <span>
+                          {copiedQuickCode
+                            ? bi('Kode Tersalin', 'Code Copied')
+                            : bi('Salin Kode', 'Copy Code')}
+                        </span>
+                      </button>
+
+                      {waInfo.blocked ? (
+                        <button
+                          type="button"
+                          disabled
+                          title={waInfo.error}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-not-allowed"
+                        >
+                          <span className="material-symbols-outlined text-base">chat_error</span>
+                          <span>{bi('KIRIM KODE MELALUI WHATSAPP', 'SEND CODE VIA WHATSAPP')}</span>
+                        </button>
+                      ) : (
+                        <a
+                          href={waInfo.waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
+                        >
+                          <span className="material-symbols-outlined text-base">chat</span>
+                          <span>{bi('KIRIM KODE MELALUI WHATSAPP', 'SEND CODE VIA WHATSAPP')}</span>
+                        </a>
+                      )}
+                    </div>
+                  </div>
+
+                  {waInfo.error ? (
+                    <p className="text-[11px] font-medium text-red-700">{waInfo.error}</p>
+                  ) : (
+                    <div className="space-y-2">
+                      <pre className="whitespace-pre-wrap font-sans text-[11px] text-slate-700 bg-white border border-slate-200 rounded-xl p-3 max-h-40 overflow-y-auto leading-relaxed">
+                        {waInfo.message}
+                      </pre>
+                      <p className="text-[11px] text-slate-600">
+                        {bi(
+                          'Catatan jujur: Membuka WhatsApp tidak berarti pesan sudah terkirim otomatis. Admin wajib menekan tombol Kirim di aplikasi WhatsApp.',
+                          'Notice: Opening WhatsApp does not automatically send the message. Admin must click Send in WhatsApp.'
+                        )}
+                      </p>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
+
             {/* Primary Governance Actions */}
             <div className="flex flex-wrap items-center gap-2">
+              {selectedRequest.approvalStatus !== 'Rejected' && !hasActiveQuickCode(selectedRequest) && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => handleConfirmAndGenerateCode(selectedRequest)}
+                  className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:opacity-60 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base">vpn_key</span>
+                  <span>
+                    {actionBusy
+                      ? bi('Membuat Kode Demo...', 'Generating Demo Code...')
+                      : bi('KONFIRMASI & BUAT KODE DEMO', 'CONFIRM & GENERATE DEMO CODE')}
+                  </span>
+                </button>
+              )}
+
               {(selectedRequest.approvalStatus === 'Pending Approval' ||
                 selectedRequest.approvalStatus === 'Under Review') && (
                 <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setConfirmApproveTarget(selectedRequest);
-                      setApproveNote('');
-                      setApproveCodeExpHours(0);
-                    }}
-                    className="min-h-[44px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                  >
-                    <span className="material-symbols-outlined text-base">vpn_key</span>
-                    <span>{bi('Setujui Pengajuan', 'Approve Request')}</span>
-                  </button>
                   <button
                     type="button"
                     onClick={() => {
@@ -2151,13 +2518,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     {bi('Keamanan Kode Akses', 'Access Code Security')}
                   </span>
                   <span className="font-mono text-[10px] px-2 py-0.5 rounded bg-white border border-slate-200 text-slate-700">
-                    {bi('Penyimpanan Hash', 'Hash-Only Storage')}
+                    {bi('Tersimpan per ID Permintaan', 'Linked by Request ID')}
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   {bi(
-                    'Kode akses plaintext tidak pernah disimpan di database. Jika calon klien kehilangan kode sebelum diaktifkan, gunakan tombol Terbitkan Kode Baru.',
-                    'Plaintext access codes are never stored in the database. If a prospect loses their code before redemption, use the Generate New Code button.'
+                    'Kode DEMOSDI### (berlaku 6 jam) terhubung langsung ke ID permintaan dan ID lead ini sehingga tetap terlihat setelah refresh halaman. Kode tidak pernah digandakan otomatis saat masih aktif dan tidak dapat dipakai lintas customer.',
+                    'DEMOSDI### codes (valid 6 hours) are strictly linked to this request ID and lead ID so they persist after page refresh. Active codes are reused without duplication and never cross between customers.'
                   )}
                 </p>
               </div>

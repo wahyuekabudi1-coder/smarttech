@@ -408,3 +408,74 @@ export function buildValidatedWhatsAppUrl(params: {
     normalizedPhone,
   };
 }
+
+/**
+ * Builds the official Demo Code WhatsApp message using ONLY backend-stored customer & request data.
+ * Throws if customer name, demo product name, or access code is missing/placeholder.
+ */
+export function buildDemoCodeWhatsAppMessage(params: {
+  fullName?: string | null;
+  demoCategoryLabel?: string | null;
+  accessCode?: string | null;
+  demoUrl?: string | null;
+  lang?: SupportedWhatsAppLang;
+}): string {
+  const fullName = String(params.fullName || '').trim();
+  const productLabel = String(params.demoCategoryLabel || '').trim();
+  const code = String(params.accessCode || '').trim().toUpperCase();
+
+  if (!fullName) {
+    throw new Error('Nama customer wajib tersedia untuk membuat pesan kode demo WhatsApp.');
+  }
+  if (!isMeaningfulLabel(productLabel)) {
+    throw new Error('Kategori produk demo tidak valid. Pesan WhatsApp diblokir.');
+  }
+  if (!code || !/^DEMOSDI\d{3}$/.test(code)) {
+    throw new Error('Kode demo DEMOSDI### tidak valid atau belum diterbitkan oleh backend.');
+  }
+
+  if (params.lang === 'en') {
+    return [
+      `Hello ${fullName},`,
+      '',
+      `Thank you for requesting the *${productLabel}* demo from SmartTech Digital Indonesia.`,
+      '',
+      'Your demo request has been confirmed.',
+      '',
+      'Here is your demo access code:',
+      '',
+      `*Demo Code: ${code}*`,
+      '',
+      'Validity: 6 hours from the time the code was issued.',
+      params.demoUrl ? `Demo link: ${params.demoUrl.trim()}` : '',
+      '',
+      'Please enter this code on the corresponding product demo page.',
+      '',
+      'Thank you for trusting SmartTech Digital Indonesia.',
+    ]
+      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+      .join('\n');
+  }
+
+  return [
+    `Halo ${fullName},`,
+    '',
+    `Terima kasih telah mengajukan demo *${productLabel}* dari SmartTech Digital Indonesia.`,
+    '',
+    'Permintaan demo Anda telah kami konfirmasi.',
+    '',
+    'Berikut kode akses demo Anda:',
+    '',
+    `*Kode Demo: ${code}*`,
+    '',
+    'Masa berlaku: 6 jam sejak kode diterbitkan.',
+    params.demoUrl ? `Halaman demo: ${params.demoUrl.trim()}` : '',
+    '',
+    'Silakan gunakan kode tersebut pada halaman demo produk yang sesuai.',
+    '',
+    'Terima kasih telah mempercayai SmartTech Digital Indonesia.',
+  ]
+    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
+    .join('\n');
+}
+

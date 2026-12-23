@@ -60,6 +60,7 @@ import type {
   DemoAccessCodeRecord,
   DemoAccessSessionRecord,
   OwnerDemoCodeRecord,
+  QuickDemoCodeDisplayStatus,
   DemoAccessPath,
   DemoAccessAuditLogRecord,
   DemoSalesPipelineStatus,
@@ -6439,6 +6440,8 @@ export class AdminStore {
     demoCategory?: string;
     expiresInDays?: number;
     nowMs?: number;
+    leadId?: string;
+    demoRequestId?: string;
   }): Promise<{
     success: boolean;
     statusCode?: number;
@@ -6566,7 +6569,10 @@ export class AdminStore {
       // Only link to an ALREADY existing real CRM Lead if Admin provided matching contact info.
       // NEVER auto-insert synthetic/placeholder leads (e.g. prospect-demosdi###@demo.smarttechindo.com) into CRM.
       let lead: Lead | undefined;
-      if (hasOptionalProspect && (cleanEmail || cleanWhatsapp)) {
+      if (params.leadId) {
+        lead = this.data.leads.find((l) => l.id === params.leadId);
+      }
+      if (!lead && !params.demoRequestId && hasOptionalProspect && (cleanEmail || cleanWhatsapp)) {
         const canonicalWa = cleanWhatsapp ? this.normalizeWhatsAppCanonical(cleanWhatsapp) : '';
         lead = this.data.leads.find((l) => {
           const lEmail = (l.email || '').trim().toLowerCase();
@@ -6623,7 +6629,8 @@ export class AdminStore {
         customerEmail: cleanEmail || undefined,
         customerWhatsapp: cleanWhatsapp || undefined,
         customerBusiness: cleanBusiness || undefined,
-        leadId: lead?.id,
+        leadId: params.leadId || lead?.id,
+        demoRequestId: params.demoRequestId || undefined,
         demoAccessStatus: 'Not Granted',
       };
 
@@ -6755,8 +6762,235 @@ export class AdminStore {
     return {
       success: false,
       statusCode: 409,
-      errorCode: 'CODE_COLLISION_RETRY',
-      error: 'Gagal menghasilkan kode unik karena bentrok bersamaan. Silakan coba lagi.',
+      errorCode: 'COLLISION_EXHAUSTED',
+      error: 'Gagal menghasilkan kode DEMOSDI unik setelah beberapa percobaan.',
+    };
+  }
+
+  /**
+   * Resolves the live DEMOSDI### quick code linked strictly by unique ID (activeQuickCodeId / activeQuickCode / demoRequestId)
+   * to a specific DemoRegistrationRecord. NEVER matches by customer name or phone number.
+   */
+  public getDemoRequestQuickCodeStatus(
+    reg: DemoRegistrationRecord,
+    nowMs = Date.now()
+  ): {
+    code?: string;
+    codeId?: string;
+    status?: QuickDemoCodeDisplayStatus;
+    createdAt?: string;
+    expiresAt?: string;
+    isActive: boolean;
+    isExpired: boolean;
+  } {
+    this.ensureDemoCollections();
+    const list = this.data.ownerDemoCodes || [];
+
+    const matched =
+      (reg.activeQuickCodeId
+        ? list.find((c) => c.id === reg.activeQuickCodeId)
+        : undefined) ||
+      (reg.activeQuickCode
+        ? list.find(
+            (c) =>
+              String(c.code || '').trim().toUpperCase() ===
+              String(reg.activeQuickCode || '').trim().toUpperCase()
+          )
+        : undefined) ||
+      list.find((c) => c.demoRequestId === reg.id);
+
+    const code = matched?.code || reg.activeQuickCode;
+    const codeId = matched?.id || reg.activeQuickCodeId;
+    const createdAt = matched?.createdAt || reg.activeQuickCodeCreatedAt;
+    const expiresAt = matched?.expiresAt || reg.activeQuickCodeExpiresAt;
+
+    if (!code) {
+      return { isActive: false, isExpired: false };
+    }
+
+    const expMs = expiresAt ? Date.parse(expiresAt) : NaN;
+    const isExpiredByTime = Number.isFinite(expMs) && nowMs > expMs;
+    const rawStatus: QuickDemoCodeDisplayStatus =
+      matched?.status || reg.activeQuickCodeStatus || 'ACTIVE';
+
+    let effectiveStatus: QuickDemoCodeDisplayStatus = rawStatus;
+    if (rawStatus === 'ACTIVE' && isExpiredByTime) {
+      effectiveStatus = 'EXPIRED';
+    }
+
+    const isActive = effectiveStatus === 'ACTIVE' && !isExpiredByTime;
+    const isExpired = effectiveStatus === 'EXPIRED' || isExpiredByTime;
+
+    return {
+      code,
+      codeId,
+      status: effectiveStatus,
+      createdAt,
+      expiresAt,
+      isActive,
+      isExpired,
+    };
+  }
+
+  /**
+   * Idempotent single-button workflow:
+   * Customer Request Demo -> Validate -> Check Existing Active DEMOSDI### -> Generate (6h) if none -> Link & Persist -> Update Status.
+   * NEVER creates dummy leads, NEVER returns success when generator fails, NEVER rotates an active code automatically.
+   */
+  public async confirmDemoRequestAndGenerateCode(
+    requestId: string,
+    actor: { email: string; name: string },
+    options?: { note?: string; nowMs?: number }
+  ): Promise<{
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    alreadyActive?: boolean;
+    registration?: DemoRegistrationRecord;
+    code?: string;
+    codeId?: string;
+    codeStatus?: QuickDemoCodeDisplayStatus;
+    createdAt?: string;
+    expiresAt?: string;
+  }> {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) {
+      return {
+        success: false,
+        statusCode: 404,
+        error: 'Permintaan demo tidak ditemukan.',
+      };
+    }
+
+    const demoName = String(reg.demoName || '').trim();
+    const demoSlug = String(reg.demoSlug || '').trim();
+    if (!demoName || demoName === '-' || !demoSlug) {
+      return {
+        success: false,
+        statusCode: 400,
+        error:
+          'Kategori produk demo pada permintaan customer ini belum lengkap atau tidak valid. Mohon periksa data permintaan terlebih dahulu.',
+      };
+    }
+
+    const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
+    const nowIso = new Date(nowMs).toISOString();
+
+    // Reuse existing ACTIVE code instead of generating duplicates on double-click or repeat confirmation
+    const existing = this.getDemoRequestQuickCodeStatus(reg, nowMs);
+    if (existing.isActive && existing.code) {
+      reg.activeQuickCode = existing.code;
+      reg.activeQuickCodeId = existing.codeId;
+      reg.activeQuickCodeCreatedAt = existing.createdAt;
+      reg.activeQuickCodeExpiresAt = existing.expiresAt;
+      reg.activeQuickCodeStatus = 'ACTIVE';
+      return {
+        success: true,
+        statusCode: 200,
+        alreadyActive: true,
+        registration: reg,
+        code: existing.code,
+        codeId: existing.codeId,
+        codeStatus: 'ACTIVE',
+        createdAt: existing.createdAt,
+        expiresAt: existing.expiresAt,
+      };
+    }
+
+    // Generate strictly using existing DEMOSDI### 6-hour generator (unbound per-category redeem, zero wildcard access)
+    const genResult = await this.generateOwnerDemoCode({
+      ownerEmail: actor.email,
+      ownerName: actor.name,
+      customerName: reg.fullName,
+      customerEmail: reg.email,
+      customerWhatsapp: reg.whatsapp,
+      customerBusiness: reg.businessName,
+      leadId: reg.leadId,
+      demoRequestId: reg.id,
+      nowMs,
+    });
+
+    if (!genResult.success || !genResult.record) {
+      // Do NOT alter request status on generator failure!
+      return {
+        success: false,
+        statusCode: genResult.statusCode || 500,
+        error:
+          genResult.error ||
+          'Gagal membuat kode demo DEMOSDI###. Status permintaan tidak diubah.',
+      };
+    }
+
+    const issued = genResult.record;
+
+    reg.approvalStatus = 'Approved';
+    reg.approvedAt = reg.approvedAt || nowIso;
+    reg.approvedBy = actor.name || actor.email || 'Admin';
+    reg.accessStatus = 'Awaiting Redemption';
+    reg.codeStatus = 'Active';
+    reg.codeIssuedAt = issued.createdAt;
+    reg.codeIssuedBy = actor.name || actor.email || 'Admin';
+    reg.codeExpiresAt = issued.expiresAt;
+    reg.activeQuickCode = issued.code;
+    reg.activeQuickCodeId = issued.id;
+    reg.activeQuickCodeCreatedAt = issued.createdAt;
+    reg.activeQuickCodeExpiresAt = issued.expiresAt;
+    reg.activeQuickCodeStatus = 'ACTIVE';
+    reg.rejectedAt = undefined;
+    reg.rejectedBy = undefined;
+    reg.rejectionReason = undefined;
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    const noteText = (options?.note || '').trim();
+    reg.approvalHistory.unshift({
+      id: `AUD-${nowMs.toString(36).toUpperCase()}-QD`,
+      timestamp: nowIso,
+      actor: actor.name || actor.email || 'Admin',
+      action: 'Code Generated',
+      note: `Permintaan dikonfirmasi & kode demo ${issued.code} (berlaku 6 jam hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}) diterbitkan untuk produk "${demoName}".${noteText ? ` Catatan: ${noteText}` : ''}`,
+    });
+
+    if (reg.pipelineStatus === 'New Demo Request') {
+      reg.pipelineStatus = 'Demo Access Granted';
+    }
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Awaiting Redemption';
+      if (
+        lead.status === 'New Demo Request' ||
+        lead.status === 'New' ||
+        lead.status === 'New Lead'
+      ) {
+        lead.status = 'Demo Access Granted';
+      }
+      lead.updatedAt = nowIso;
+      if (!Array.isArray(lead.activities)) lead.activities = [];
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'demo',
+        channel: 'Admin Permintaan Demo',
+        date: nowIso,
+        user: actor.name || actor.email || 'Admin',
+        action: `Permintaan Demo Dikonfirmasi (${issued.code})`,
+        note: `Request ${reg.id} produk "${demoName}" dikonfirmasi. Kode ${issued.code} berlaku 6 jam hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}.`,
+      });
+    }
+
+    this.saveData();
+
+    return {
+      success: true,
+      statusCode: 200,
+      alreadyActive: false,
+      registration: reg,
+      code: issued.code,
+      codeId: issued.id,
+      codeStatus: 'ACTIVE',
+      createdAt: issued.createdAt,
+      expiresAt: issued.expiresAt,
     };
   }
 
@@ -8468,7 +8702,7 @@ export class AdminStore {
     accessStatus?: string;
     status?: string;
     search?: string;
-  }): {
+  }, nowMsOverride?: number): {
     registrations: Array<
       DemoRegistrationRecord & {
         remainingMs: number;
@@ -8487,7 +8721,7 @@ export class AdminStore {
       salesPics: string[];
     };
   } {
-    const nowMs = Date.now();
+    const nowMs = typeof nowMsOverride === 'number' ? nowMsOverride : Date.now();
     this.syncDemoExpirationNotifications(nowMs);
     const allRegs = this.data.demoRegistrations!;
     const allEvents = this.data.demoAnalyticsEvents!;
@@ -8505,6 +8739,7 @@ export class AdminStore {
         (evalRes.approvalStatus === 'Approved'
           ? this.normalizePipelineStatus(lead?.status)
           : 'New Demo Request');
+      const quick = this.getDemoRequestQuickCodeStatus(reg, nowMs);
       return {
         ...reg,
         approvalStatus: evalRes.approvalStatus,
@@ -8515,6 +8750,11 @@ export class AdminStore {
         expiresAt: evalRes.expiresAt,
         accessStatus: evalRes.accessStatus,
         remainingMs: evalRes.remainingMs,
+        activeQuickCode: quick.code,
+        activeQuickCodeId: quick.codeId,
+        activeQuickCodeCreatedAt: quick.createdAt,
+        activeQuickCodeExpiresAt: quick.expiresAt,
+        activeQuickCodeStatus: quick.status,
         salesPic: reg.salesPic || lead?.assignedMarketing || 'Tim Sales Smart Tech',
         pipelineStatus,
         leadStatus: (lead?.status || pipelineStatus) as LeadStatus,

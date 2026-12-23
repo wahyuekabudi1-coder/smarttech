@@ -14,6 +14,8 @@ import {
 } from './src/server/crmLeadCleanup.ts';
 import { isSampleContohLead } from './src/lib/crmSampleLead.ts';
 import {
+  buildDemoCodeWhatsAppMessage,
+  buildValidatedWhatsAppUrl,
   isValidWhatsAppPhone,
   resolveLeadDemoCategory,
 } from './src/lib/demoRequestWhatsApp.ts';
@@ -5651,6 +5653,7 @@ app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Respon
     return res.status(404).json({ success: false, error: 'Pengajuan akses demo tidak ditemukan.' });
   }
   const evalRes = adminStore.evaluateDemoGrantStatus(reg);
+  const quick = adminStore.getDemoRequestQuickCodeStatus(reg);
   const lead = adminStore.getLeadById(reg.leadId);
   const demo = adminStore.resolveDemoBySlug(reg.demoSlug);
   const accessHistory = adminStore.getDemoAccessHistoryForRequest(requestId);
@@ -5666,6 +5669,11 @@ app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Respon
         expiresAt: evalRes.expiresAt,
         remainingMs: evalRes.remainingMs,
         codeRemainingMs: evalRes.codeRemainingMs,
+        activeQuickCode: quick.code,
+        activeQuickCodeId: quick.codeId,
+        activeQuickCodeCreatedAt: quick.createdAt,
+        activeQuickCodeExpiresAt: quick.expiresAt,
+        activeQuickCodeStatus: quick.status,
       },
       lead,
       demo: serializePublicDemoPreview(demo),
@@ -5778,6 +5786,100 @@ app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, re
     manualWhatsAppNotice:
       'Kode akses hanya ditampilkan satu kali demi keamanan. Salin kode atau klik Open WhatsApp untuk mengirimkannya langsung kepada calon klien.',
     data: adminStore.getDemoRegistrationById(reg.id) || reg,
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
+  const requestId = String(req.params.requestId || '').trim();
+  if (!requestId) {
+    return res.status(400).json({ success: false, error: 'ID permintaan demo tidak valid.' });
+  }
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined;
+  const adminUser = (req as any).adminUser as { email?: string; name?: string } | undefined;
+  const actor = {
+    email: String(adminUser?.email || 'admin@smarttechindo.com').trim(),
+    name: String(adminUser?.name || adminUser?.email || 'Admin').trim(),
+  };
+
+  const result = await adminStore.confirmDemoRequestAndGenerateCode(requestId, actor, { note });
+  if (!result.success || !result.registration || !result.code) {
+    return res.status(result.statusCode || 400).json({
+      success: false,
+      error: result.error || 'Gagal mengonfirmasi permintaan dan membuat kode demo.',
+    });
+  }
+
+  await adminStore.flushToStorage();
+
+  const reg = result.registration;
+  let whatsappMessage = '';
+  let whatsappUrl = '';
+  let whatsappError: string | undefined;
+
+  try {
+    whatsappMessage = buildDemoCodeWhatsAppMessage({
+      fullName: reg.fullName,
+      demoCategoryLabel: reg.demoName,
+      accessCode: result.code,
+      demoUrl: reg.demoUrl,
+      lang: 'id',
+    });
+    const waRes = buildValidatedWhatsAppUrl({
+      whatsapp: reg.whatsapp,
+      fullName: reg.fullName,
+      demoCategoryLabel: reg.demoName,
+      message: whatsappMessage,
+      requireCategory: true,
+    });
+    if (waRes.valid) {
+      whatsappUrl = waRes.waUrl;
+    } else {
+      whatsappError = waRes.error;
+    }
+  } catch (err: any) {
+    whatsappError = err?.message || 'Gagal menyiapkan pesan WhatsApp untuk kode demo ini.';
+  }
+
+  const latestReg = adminStore.getDemoRegistrationById(reg.id) || reg;
+  const quick = adminStore.getDemoRequestQuickCodeStatus(latestReg);
+  const evalRes = adminStore.evaluateDemoGrantStatus(latestReg);
+
+  return res.status(result.alreadyActive ? 200 : 201).json({
+    success: true,
+    alreadyActive: !!result.alreadyActive,
+    message: result.alreadyActive
+      ? `Kode demo aktif ${result.code} sudah tersedia dan digunakan kembali (tidak dibuat duplikat).`
+      : `Permintaan demo dikonfirmasi dan kode ${result.code} (berlaku 6 jam) berhasil dibuat.`,
+    code: result.code,
+    codeId: result.codeId,
+    codeStatus: quick.status || result.codeStatus || 'ACTIVE',
+    createdAt: result.createdAt,
+    expiresAt: result.expiresAt,
+    demoName: latestReg.demoName,
+    demoSlug: latestReg.demoSlug,
+    fullName: latestReg.fullName,
+    whatsapp: latestReg.whatsapp,
+    whatsappMessage,
+    whatsappUrl,
+    whatsappError,
+    manualWhatsAppNotice:
+      'Membuka WhatsApp tidak berarti pesan sudah terkirim otomatis. Admin wajib menekan tombol Kirim di aplikasi WhatsApp.',
+    data: {
+      ...latestReg,
+      approvalStatus: evalRes.approvalStatus,
+      codeStatus: evalRes.codeStatus,
+      accessStatus: evalRes.accessStatus,
+      grantedAt: evalRes.grantedAt,
+      expiresAt: evalRes.expiresAt,
+      remainingMs: evalRes.remainingMs,
+      codeRemainingMs: evalRes.codeRemainingMs,
+      activeQuickCode: quick.code,
+      activeQuickCodeId: quick.codeId,
+      activeQuickCodeCreatedAt: quick.createdAt,
+      activeQuickCodeExpiresAt: quick.expiresAt,
+      activeQuickCodeStatus: quick.status,
+    },
   });
 });
 

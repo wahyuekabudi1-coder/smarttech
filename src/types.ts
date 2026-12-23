@@ -604,6 +604,7 @@ export interface DemoAccessSessionRecord {
 }
 
 export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED' | 'REVOKED';
+export type QuickDemoCodeDisplayStatus = OwnerDemoCodeStatus | 'EXPIRED';
 
 export interface OwnerDemoCodeRecord {
   id: string; // e.g. ODC-...
@@ -619,7 +620,8 @@ export interface OwnerDemoCodeRecord {
   customerEmail?: string;
   customerWhatsapp?: string;
   customerBusiness?: string;
-  leadId?: string; // CRM lead created when sales generates the code
+  leadId?: string; // CRM lead created/linked when code is generated
+  demoRequestId?: string; // Explicit link to DemoRegistrationRecord ID (e.g. DREQ-2026-0001)
   revokedAt?: string; // UTC ISO
   revokedBy?: string;
   revokedReason?: string;
@@ -704,6 +706,12 @@ export interface DemoRegistrationRecord {
   codeIssuedBy?: string;
   codeExpiresAt?: string; // UTC ISO (redemption deadline)
   codeRedeemedAt?: string; // UTC ISO (when prospect activated code)
+  // Linked DEMOSDI### quick code (6h validity, persists across page refresh, separate redeem per category)
+  activeQuickCode?: string;
+  activeQuickCodeId?: string;
+  activeQuickCodeCreatedAt?: string;
+  activeQuickCodeExpiresAt?: string;
+  activeQuickCodeStatus?: QuickDemoCodeDisplayStatus;
   demoDurationHours?: number; // Default 168 (7 × 24h)
   // Separated Demo Access Session Validity (168h timer starts ONLY when code is redeemed!)
   demoAccessStartedAt?: string; // UTC ISO (set ONLY on code redemption)
