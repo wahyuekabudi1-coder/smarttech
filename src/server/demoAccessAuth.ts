@@ -168,28 +168,41 @@ export function buildWhatsAppAccessCodeTemplate(params: {
   accessCode: string;
   demoUrl: string;
 }): string {
-  return `Halo ${params.fullName},
+  const fullName = String(params.fullName || '').trim();
+  const demoName = String(params.demoName || '').trim();
+  const accessCode = String(params.accessCode || '').trim();
+  const demoUrl = String(params.demoUrl || '').trim();
+  if (!fullName) {
+    throw new Error('Nama customer wajib diisi untuk membuat template WhatsApp.');
+  }
+  if (!demoName || demoName === '-' || demoName.toLowerCase() === 'unknown') {
+    throw new Error('Kategori demo tidak valid atau kosong — template WhatsApp dibatalkan untuk mencegah salah kategori.');
+  }
+  return `Halo ${fullName},
 
-Pengajuan akses demo Anda untuk ${params.demoName} telah disetujui oleh Smart Tech Digital Indonesia.
+Pengajuan akses demo Anda untuk produk *${demoName}* telah disetujui oleh Smart Tech Digital Indonesia.
 
 Berikut kode akses khusus Anda:
 
-${params.accessCode}
+${accessCode}
 
 Silakan buka link demo berikut:
-${params.demoUrl}
+${demoUrl}
 
 Masukkan kode tersebut pada halaman akses untuk mulai menggunakan demo.
 
 Masa penggunaan demo adalah maksimal 7 × 24 jam sejak kode berhasil diaktifkan.
 
-Terima kasih.`;
+Terima kasih.
+
+*Smart Tech Digital Indonesia*`;
 }
 
 export function buildWhatsAppDeepLink(rawPhone: string, message: string): string {
   let digits = String(rawPhone || '').replace(/\D/g, '');
   if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
   else if (digits.startsWith('8')) digits = `62${digits}`;
+  if (digits.length < 8 || digits.length > 15) return '';
   return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
 }
 

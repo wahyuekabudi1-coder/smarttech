@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLanguage, type Language } from '../../i18n';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { buildValidatedWhatsAppUrl } from '../../lib/demoRequestWhatsApp';
 import type {
   DemoAccessCodeRecord,
   DemoAccessCodeStatus,
@@ -145,32 +146,39 @@ function buildFollowUpWhatsAppHref(
   reqItem: EnrichedApprovalRequest,
   lang: Language = 'id'
 ): string {
-  let digits = (reqItem.whatsapp || '').replace(/\D/g, '');
-  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
-  else if (digits.startsWith('8')) digits = `62${digits}`;
-
   const isEn = lang === 'en';
+  const demoLabel = (reqItem.demoName || '').trim();
+  const fullName = (reqItem.fullName || '').trim();
+
   let text = isEn
-    ? `Hello ${reqItem.fullName}, thank you for requesting access to the "${reqItem.demoName}" demo at Smart Tech Digital Indonesia (ID: ${reqItem.id}). Our team is currently reviewing your request.`
-    : `Halo ${reqItem.fullName}, terima kasih telah mengajukan akses demo "${reqItem.demoName}" di Smart Tech Digital Indonesia (ID: ${reqItem.id}). Tim kami sedang meninjau pengajuan Anda.`;
+    ? `Hello ${fullName}, thank you for requesting access to the "${demoLabel}" demo at Smart Tech Digital Indonesia (ID: ${reqItem.id}). Our team is currently reviewing your request.`
+    : `Halo ${fullName}, terima kasih telah mengajukan akses demo produk *${demoLabel}* di Smart Tech Digital Indonesia (ID: ${reqItem.id}). Tim kami sedang meninjau pengajuan Anda.`;
   if (reqItem.accessStatus === 'Expiring Soon') {
     text = isEn
-      ? `Hello ${reqItem.fullName}, your access to the "${reqItem.demoName}" demo will expire in less than 24 hours. Does this demo fit ${reqItem.businessName}'s business needs? Our Smart Tech team is ready to discuss features or prepare a quotation.`
-      : `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" Anda akan segera berakhir dalam waktu kurang dari 24 jam. Apakah demo tersebut sudah sesuai dengan kebutuhan bisnis ${reqItem.businessName}? Tim Smart Tech siap membantu diskusi fitur atau penawaran.`;
+      ? `Hello ${fullName}, your access to the "${demoLabel}" demo will expire in less than 24 hours. Does this demo fit ${reqItem.businessName}'s business needs? Our Smart Tech team is ready to discuss features or prepare a quotation.`
+      : `Halo ${fullName}, masa penggunaan demo produk *${demoLabel}* Anda akan segera berakhir dalam waktu kurang dari 24 jam. Apakah demo tersebut sudah sesuai dengan kebutuhan bisnis ${reqItem.businessName}? Tim Smart Tech siap membantu diskusi fitur atau penawaran.`;
   } else if (reqItem.accessStatus === 'Expired') {
     text = isEn
-      ? `Hello ${reqItem.fullName}, your access period for the "${reqItem.demoName}" demo (${reqItem.id}) has ended. We would like to follow up and see if you are interested in moving forward with this project with Smart Tech Digital Indonesia.`
-      : `Halo ${reqItem.fullName}, masa penggunaan demo "${reqItem.demoName}" (${reqItem.id}) telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan proyek ini bersama Smart Tech Digital Indonesia?`;
+      ? `Hello ${fullName}, your access period for the "${demoLabel}" demo (${reqItem.id}) has ended. We would like to follow up and see if you are interested in moving forward with this project with Smart Tech Digital Indonesia.`
+      : `Halo ${fullName}, masa penggunaan demo produk *${demoLabel}* (${reqItem.id}) telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan proyek ini bersama Smart Tech Digital Indonesia?`;
   } else if (reqItem.accessStatus === 'Awaiting Redemption') {
     text = isEn
-      ? `Hello ${reqItem.fullName}, your demo access request for "${reqItem.demoName}" (${reqItem.id}) has been approved. Please visit ${reqItem.demoUrl} and enter the private access code we sent to begin your 7 × 24-hour evaluation window.`
-      : `Halo ${reqItem.fullName}, pengajuan akses demo "${reqItem.demoName}" (${reqItem.id}) Anda telah disetujui. Silakan buka ${reqItem.demoUrl} dan masukkan kode akses khusus yang telah kami kirimkan untuk memulai masa penggunaan 7 × 24 jam.`;
+      ? `Hello ${fullName}, your demo access request for "${demoLabel}" (${reqItem.id}) has been approved. Please visit ${reqItem.demoUrl} and enter the private access code we sent to begin your 7 × 24-hour evaluation window.`
+      : `Halo ${fullName}, pengajuan akses demo produk *${demoLabel}* (${reqItem.id}) Anda telah disetujui. Silakan buka ${reqItem.demoUrl} dan masukkan kode akses khusus yang telah kami kirimkan untuk memulai masa penggunaan 7 × 24 jam.`;
   } else if (reqItem.approvalStatus === 'Rejected') {
     text = isEn
-      ? `Hello ${reqItem.fullName}, thank you for your interest in Smart Tech Digital Indonesia. At this time, we are unable to approve your demo access request (${reqItem.id}). Please reach out to our team if you would like to discuss further.`
-      : `Halo ${reqItem.fullName}, terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo (${reqItem.id}) belum dapat kami setujui. Silakan hubungi tim kami jika ingin berdiskusi lebih lanjut.`;
+      ? `Hello ${fullName}, thank you for your interest in Smart Tech Digital Indonesia. At this time, we are unable to approve your demo access request for "${demoLabel}" (${reqItem.id}). Please reach out to our team if you would like to discuss further.`
+      : `Halo ${fullName}, terima kasih atas ketertarikan Anda terhadap Smart Tech Digital Indonesia. Saat ini pengajuan akses demo produk *${demoLabel}* (${reqItem.id}) belum dapat kami setujui. Silakan hubungi tim kami jika ingin berdiskusi lebih lanjut.`;
   }
-  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+
+  const result = buildValidatedWhatsAppUrl({
+    whatsapp: reqItem.whatsapp,
+    fullName,
+    demoCategoryLabel: demoLabel,
+    message: text,
+    requireCategory: true,
+  });
+  return result.valid ? result.waUrl : '';
 }
 
 async function copyTextToClipboard(text: string): Promise<boolean> {
@@ -1183,17 +1191,28 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       </button>
                     )}
 
-                    {needsFollowUp && (
-                      <a
-                        href={buildFollowUpWhatsAppHref(item, lang)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
-                      >
-                        <span className="material-symbols-outlined text-base">chat</span>
-                        <span>{bi('Tindak Lanjut WA', 'WhatsApp Follow-Up')}</span>
-                      </a>
-                    )}
+                    {needsFollowUp && (() => {
+                      const waHref = buildFollowUpWhatsAppHref(item, lang);
+                      return waHref ? (
+                        <a
+                          href={waHref}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <span className="material-symbols-outlined text-base">chat</span>
+                          <span>{bi('Tindak Lanjut WA', 'WhatsApp Follow-Up')}</span>
+                        </a>
+                      ) : (
+                        <span
+                          title={bi('Nomor WhatsApp atau kategori demo belum valid', 'Invalid WhatsApp number or missing demo category')}
+                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-not-allowed"
+                        >
+                          <span className="material-symbols-outlined text-base">chat_error</span>
+                          <span>{bi('WA Belum Valid', 'WA Invalid')}</span>
+                        </span>
+                      );
+                    })()}
 
                     <button
                       type="button"
@@ -1824,15 +1843,28 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   </button>
                 )}
 
-              <a
-                href={buildFollowUpWhatsAppHref(selectedRequest, lang)}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
-              >
-                <span className="material-symbols-outlined text-base">chat</span>
-                <span>{bi('Buka WhatsApp', 'Open WhatsApp')}</span>
-              </a>
+              {(() => {
+                const waHref = buildFollowUpWhatsAppHref(selectedRequest, lang);
+                return waHref ? (
+                  <a
+                    href={waHref}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
+                  >
+                    <span className="material-symbols-outlined text-base">chat</span>
+                    <span>{bi('Buka WhatsApp', 'Open WhatsApp')}</span>
+                  </a>
+                ) : (
+                  <span
+                    title={bi('Nomor WhatsApp atau kategori demo belum valid', 'Invalid WhatsApp number or missing demo category')}
+                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-not-allowed"
+                  >
+                    <span className="material-symbols-outlined text-base">chat_error</span>
+                    <span>{bi('WA Belum Valid', 'WA Invalid')}</span>
+                  </span>
+                );
+              })()}
 
               {(selectedRequest.accessStatus === 'Expiring Soon' ||
                 selectedRequest.accessStatus === 'Expired') && (

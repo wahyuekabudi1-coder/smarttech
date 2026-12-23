@@ -1310,7 +1310,22 @@ export class AdminStore {
         const pgUpdated = new Date(pgLead.updatedAt || pgLead.createdAt || 0).getTime();
         const localUpdated = new Date(local.updatedAt || local.createdAt || 0).getTime();
         if (pgUpdated >= localUpdated) {
+          const preservedDemo = {
+            demoId: local.demoId,
+            demoName: local.demoName,
+            demoSlug: local.demoSlug,
+            demoUrl: local.demoUrl,
+            registrationDate: local.registrationDate,
+            registrationTime: local.registrationTime,
+            accessStatus: local.accessStatus,
+            demoAccessHistory: local.demoAccessHistory,
+          };
           Object.assign(local, pgLead);
+          for (const [k, v] of Object.entries(preservedDemo)) {
+            if (v !== undefined && (local as any)[k] === undefined) {
+              (local as any)[k] = v;
+            }
+          }
         } else if (
           pgLeads.activitiesByLeadId[pgLead.id] &&
           pgLeads.activitiesByLeadId[pgLead.id].length > (local.activities?.length || 0)
@@ -1723,6 +1738,8 @@ export class AdminStore {
     const prevStatus = lead.status;
     const prevMarketing = lead.assignedMarketing;
     const prevFollowUp = lead.nextFollowUpDate;
+    const prevDemoName = lead.demoName || '';
+    const prevDemoSlug = lead.demoSlug || '';
     const trackedFields: Array<{ key: keyof Lead; label: string }> = [
       { key: 'name', label: 'Nama' },
       { key: 'email', label: 'Email' },
@@ -1731,6 +1748,8 @@ export class AdminStore {
       { key: 'company', label: 'Perusahaan' },
       { key: 'industry', label: 'Kategori Bisnis' },
       { key: 'serviceInterest', label: 'Layanan' },
+      { key: 'demoName', label: 'Kategori Demo' },
+      { key: 'demoSlug', label: 'Slug Demo' },
       { key: 'requestType', label: 'Jenis Permintaan' },
       { key: 'budget', label: 'Anggaran' },
       { key: 'timeline', label: 'Timeline' },
@@ -1747,18 +1766,37 @@ export class AdminStore {
 
     const now = new Date().toISOString();
 
-    // Prevent arbitrary overwrite of immutable identifiers or consent audit logs
+    // Prevent arbitrary overwrite of immutable identifiers, consent audit logs, or original customer demo history
     const safeUpdates: Partial<Lead> = { ...payload };
     delete (safeUpdates as any).id;
     delete (safeUpdates as any).createdAt;
     delete (safeUpdates as any).activities;
     delete (safeUpdates as any).notes;
     delete (safeUpdates as any).followUpHistory;
+    delete (safeUpdates as any).demoAccessHistory;
 
     Object.assign(lead, {
       ...safeUpdates,
       updatedAt: now,
     });
+
+    const newDemoName = lead.demoName || '';
+    const newDemoSlug = lead.demoSlug || '';
+    if (
+      (payload.demoName !== undefined && newDemoName.trim() !== prevDemoName.trim()) ||
+      (payload.demoSlug !== undefined && newDemoSlug.trim() !== prevDemoSlug.trim())
+    ) {
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'update',
+        channel: 'Admin CRM',
+        date: now,
+        user: actor,
+        action: 'Perubahan Kategori Demo (Manual)',
+        note: `Kategori demo diubah secara manual dari "${prevDemoName || '-'}${prevDemoSlug ? ` (${prevDemoSlug})` : ''}" menjadi "${newDemoName || '-'}${newDemoSlug ? ` (${newDemoSlug})` : ''}". Riwayat permintaan asli customer tetap dipertahankan.`,
+      });
+    }
 
     if (payload.status && payload.status !== prevStatus) {
       lead.activities.unshift({
@@ -8231,6 +8269,8 @@ export class AdminStore {
       lead.demoName = params.demo.name;
       lead.demoSlug = params.demo.slug;
       lead.demoUrl = params.demoUrl;
+      lead.requestType = `Pengajuan Demo: ${params.demo.name}`;
+      lead.interestSource = `${params.demo.id}: ${params.demo.name} (${params.demo.slug})`;
       lead.registrationDate = registrationDate;
       lead.registrationTime = registrationTime;
       lead.accessStatus = 'Not Granted';

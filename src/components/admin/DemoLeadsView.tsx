@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { buildValidatedWhatsAppUrl } from '../../lib/demoRequestWhatsApp';
 import { useLanguage } from '../../i18n';
 import type {
   DemoAccessStatus,
@@ -94,29 +95,46 @@ const PIPELINE_BADGE_MAP: Record<string, string> = {
 
 export function buildExpiringSoonWhatsAppMessage(
   fullName: string,
-  lang: 'id' | 'en' = 'id'
+  lang: 'id' | 'en' = 'id',
+  demoName?: string
 ): string {
+  const cleanDemo = (demoName || '').trim();
   if (lang === 'en') {
-    return `Hello ${fullName}, thank you for trying the website demo from Smart Tech Digital Indonesia. We would love to know whether the demo meets your business requirements. If there are any features or customizations you would like to discuss, our team is ready to assist.`;
+    const productPhrase = cleanDemo ? `the *${cleanDemo}* demo` : 'the website demo';
+    return `Hello ${fullName}, thank you for trying ${productPhrase} from Smart Tech Digital Indonesia. We would love to know whether the demo meets your business requirements. If there are any features or customizations you would like to discuss, our team is ready to assist.`;
   }
-  return `Halo ${fullName}, terima kasih telah mencoba demo website dari Smart Tech Digital Indonesia. Kami ingin mengetahui apakah demo yang Anda lihat sudah sesuai dengan kebutuhan bisnis Anda. Jika ada fitur atau penyesuaian yang ingin dibahas, tim kami siap membantu.`;
+  const productPhrase = cleanDemo ? `demo produk *${cleanDemo}*` : 'demo website';
+  return `Halo ${fullName}, terima kasih telah mencoba ${productPhrase} dari Smart Tech Digital Indonesia. Kami ingin mengetahui apakah demo yang Anda lihat sudah sesuai dengan kebutuhan bisnis Anda. Jika ada fitur atau penyesuaian yang ingin dibahas, tim kami siap membantu.`;
 }
 
 export function buildExpiredWhatsAppMessage(
   fullName: string,
-  lang: 'id' | 'en' = 'id'
+  lang: 'id' | 'en' = 'id',
+  demoName?: string
 ): string {
+  const cleanDemo = (demoName || '').trim();
   if (lang === 'en') {
-    return `Hello ${fullName}, the Smart Tech demo access window we previously granted has expired. We are following up to see if you are interested in moving forward with developing this website or application for your business. If so, we would be happy to prepare a quotation and consultation.`;
+    const productPhrase = cleanDemo ? `the *${cleanDemo}* demo` : 'the Smart Tech demo';
+    return `Hello ${fullName}, your access window for ${productPhrase} has expired. We are following up to see if you are interested in moving forward with developing this solution for your business. If so, we would be happy to prepare a quotation and consultation.`;
   }
-  return `Halo ${fullName}, masa akses demo Smart Tech yang sebelumnya kami berikan telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan website/aplikasi tersebut untuk bisnis Anda. Jika berkenan, kami dapat membantu memberikan penawaran dan konsultasi lebih lanjut.`;
+  const productPhrase = cleanDemo ? `demo produk *${cleanDemo}*` : 'demo Smart Tech';
+  return `Halo ${fullName}, masa akses ${productPhrase} yang sebelumnya kami berikan telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan solusi tersebut untuk bisnis Anda. Jika berkenan, kami dapat membantu memberikan penawaran dan konsultasi lebih lanjut.`;
 }
 
-function buildWhatsAppHref(rawPhone: string, message: string): string {
-  let digits = (rawPhone || '').replace(/\D/g, '');
-  if (digits.startsWith('0')) digits = `62${digits.slice(1)}`;
-  else if (digits.startsWith('8')) digits = `62${digits}`;
-  return `https://wa.me/${digits}?text=${encodeURIComponent(message)}`;
+function buildWhatsAppHref(
+  rawPhone: string,
+  message: string,
+  fullName?: string,
+  demoCategoryLabel?: string
+): string {
+  const result = buildValidatedWhatsAppUrl({
+    whatsapp: rawPhone,
+    fullName: fullName || '',
+    demoCategoryLabel: demoCategoryLabel || '',
+    message,
+    requireCategory: true,
+  });
+  return result.valid ? result.waUrl : '';
 }
 
 function formatWib(isoUtc?: string, lang: 'id' | 'en' = 'id'): string {
@@ -1279,13 +1297,27 @@ export const DemoLeadsView: React.FC<DemoLeadsViewProps> = ({
               const isExpanded = expandedRowId === row.id;
               const isExpiredOrRevoked =
                 row.accessStatus === 'Expired' || row.accessStatus === 'Revoked';
+              const waExpiringMessage = buildExpiringSoonWhatsAppMessage(
+                row.fullName,
+                lang,
+                row.demoName
+              );
+              const waExpiredMessage = buildExpiredWhatsAppMessage(
+                row.fullName,
+                lang,
+                row.demoName
+              );
               const waExpiringHref = buildWhatsAppHref(
                 row.whatsapp,
-                buildExpiringSoonWhatsAppMessage(row.fullName, lang)
+                waExpiringMessage,
+                row.fullName,
+                row.demoName
               );
               const waExpiredHref = buildWhatsAppHref(
                 row.whatsapp,
-                buildExpiredWhatsAppMessage(row.fullName, lang)
+                waExpiredMessage,
+                row.fullName,
+                row.demoName
               );
               const emailHref = `mailto:${encodeURIComponent(
                 row.email
@@ -1295,9 +1327,7 @@ export const DemoLeadsView: React.FC<DemoLeadsViewProps> = ({
                   `Demo Follow-Up: ${row.demoName} — Smart Tech Digital Indonesia`
                 )
               )}&body=${encodeURIComponent(
-                isExpiredOrRevoked
-                  ? buildExpiredWhatsAppMessage(row.fullName, lang)
-                  : buildExpiringSoonWhatsAppMessage(row.fullName, lang)
+                isExpiredOrRevoked ? waExpiredMessage : waExpiringMessage
               )}`;
 
               return (
@@ -1446,28 +1476,41 @@ export const DemoLeadsView: React.FC<DemoLeadsViewProps> = ({
 
                     {/* Col 4: Sales Follow-Up & Lifecycle Controls */}
                     <div className="xl:col-span-3 flex flex-wrap xl:justify-end gap-2 text-xs">
-                      <a
-                        href={isExpiredOrRevoked ? waExpiredHref : waExpiringHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
-                        title={
-                          isExpiredOrRevoked
-                            ? bi(
-                                'Template WhatsApp Demo Sudah Berakhir',
-                                'WhatsApp Template for Expired Demo'
-                              )
-                            : bi(
-                                'Template WhatsApp Demo Hampir Berakhir',
-                                'WhatsApp Template for Expiring Demo'
-                              )
-                        }
-                      >
-                        <span className="material-symbols-outlined text-sm">chat</span>
-                        {isExpiredOrRevoked
-                          ? bi('WA Kedaluwarsa', 'WA Expired')
-                          : bi('WA Tindak Lanjut', 'WA Follow Up')}
-                      </a>
+                      {(() => {
+                        const primaryWaHref = isExpiredOrRevoked ? waExpiredHref : waExpiringHref;
+                        return primaryWaHref ? (
+                          <a
+                            href={primaryWaHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                            title={
+                              isExpiredOrRevoked
+                                ? bi(
+                                    'Template WhatsApp Demo Sudah Berakhir',
+                                    'WhatsApp Template for Expired Demo'
+                                  )
+                                : bi(
+                                    'Template WhatsApp Demo Hampir Berakhir',
+                                    'WhatsApp Template for Expiring Demo'
+                                  )
+                            }
+                          >
+                            <span className="material-symbols-outlined text-sm">chat</span>
+                            {isExpiredOrRevoked
+                              ? bi('WA Kedaluwarsa', 'WA Expired')
+                              : bi('WA Tindak Lanjut', 'WA Follow Up')}
+                          </a>
+                        ) : (
+                          <span
+                            title={bi('Nomor WhatsApp atau kategori demo belum valid', 'Invalid WhatsApp number or missing demo category')}
+                            className="inline-flex items-center justify-center gap-1 min-h-[38px] px-3 py-2 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 font-semibold cursor-not-allowed"
+                          >
+                            <span className="material-symbols-outlined text-sm">chat_error</span>
+                            {bi('WA Belum Valid', 'WA Invalid')}
+                          </span>
+                        );
+                      })()}
 
                       <a
                         href={emailHref}
@@ -1585,16 +1628,22 @@ export const DemoLeadsView: React.FC<DemoLeadsViewProps> = ({
                               )}
                             </div>
                             <p className="text-[11px] text-slate-600 leading-relaxed mb-2">
-                              {buildExpiringSoonWhatsAppMessage(row.fullName, lang)}
+                              {waExpiringMessage}
                             </p>
-                            <a
-                              href={waExpiringHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
-                            >
-                              {bi('Kirim via WhatsApp →', 'Send via WhatsApp →')}
-                            </a>
+                            {waExpiringHref ? (
+                              <a
+                                href={waExpiringHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
+                              >
+                                {bi('Kirim via WhatsApp →', 'Send via WhatsApp →')}
+                              </a>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                {bi('Nomor WA / kategori demo belum valid', 'Invalid WA number / demo category')}
+                              </span>
+                            )}
                           </div>
                           <div className="bg-white rounded-lg p-2.5 border border-blue-100">
                             <div className="font-semibold text-red-700 mb-1">
@@ -1604,16 +1653,22 @@ export const DemoLeadsView: React.FC<DemoLeadsViewProps> = ({
                               )}
                             </div>
                             <p className="text-[11px] text-slate-600 leading-relaxed mb-2">
-                              {buildExpiredWhatsAppMessage(row.fullName, lang)}
+                              {waExpiredMessage}
                             </p>
-                            <a
-                              href={waExpiredHref}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
-                            >
-                              {bi('Kirim via WhatsApp →', 'Send via WhatsApp →')}
-                            </a>
+                            {waExpiredHref ? (
+                              <a
+                                href={waExpiredHref}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 text-[11px] font-bold text-emerald-700 hover:underline"
+                              >
+                                {bi('Kirim via WhatsApp →', 'Send via WhatsApp →')}
+                              </a>
+                            ) : (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-400">
+                                {bi('Nomor WA / kategori demo belum valid', 'Invalid WA number / demo category')}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>

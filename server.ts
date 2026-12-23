@@ -14,6 +14,10 @@ import {
 } from './src/server/crmLeadCleanup.ts';
 import { isSampleContohLead } from './src/lib/crmSampleLead.ts';
 import {
+  isValidWhatsAppPhone,
+  resolveLeadDemoCategory,
+} from './src/lib/demoRequestWhatsApp.ts';
+import {
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
   getOwnerDemoDbHealthState,
@@ -5459,7 +5463,25 @@ app.get('/api/admin/leads/:id', async (req: Request, res: Response) => {
   await adminStore.reconcileLeadsFromPostgres();
   const lead = adminStore.getLeadById(req.params.id as string);
   if (!lead) return res.status(404).json({ success: false, error: 'Lead tidak ditemukan' });
-  res.json({ success: true, data: lead });
+  const demoData = adminStore.getDemoLeadsData();
+  const linkedRegs = (demoData.registrations || [])
+    .filter((r) => r.leadId === lead.id)
+    .sort((a, b) => new Date(b.registeredAt || 0).getTime() - new Date(a.registeredAt || 0).getTime());
+  const latestReg = linkedRegs[0];
+  const enrichedLead = latestReg
+    ? {
+        ...lead,
+        demoId: lead.demoId || latestReg.demoId,
+        demoName: lead.demoName || latestReg.demoName,
+        demoSlug: lead.demoSlug || latestReg.demoSlug,
+        demoUrl: lead.demoUrl || latestReg.demoUrl,
+        accessStatus: lead.accessStatus || latestReg.accessStatus,
+        demoRequestId: latestReg.id,
+        demoApprovalStatus: latestReg.approvalStatus,
+        demoRequestedAt: latestReg.registeredAt,
+      }
+    : lead;
+  res.json({ success: true, data: enrichedLead });
 });
 
 app.post('/api/admin/leads', async (req: Request, res: Response) => {
@@ -5522,8 +5544,11 @@ const handleAdminUpdateLead = async (req: Request, res: Response) => {
   if (typeof body.company === 'string') sanitizedUpdate.company = body.company.trim().slice(0, 200);
   if (typeof body.industry === 'string') sanitizedUpdate.industry = body.industry.trim().slice(0, 120);
   if (typeof body.serviceInterest === 'string') sanitizedUpdate.serviceInterest = body.serviceInterest.trim().slice(0, 120);
-  if (typeof body.requestType === 'string') sanitizedUpdate.requestType = body.requestType.trim().slice(0, 80);
+  if (typeof body.requestType === 'string') sanitizedUpdate.requestType = body.requestType.trim().slice(0, 200);
   if (typeof body.description === 'string') sanitizedUpdate.description = body.description.trim().slice(0, 2500);
+  if (typeof body.demoId === 'string') sanitizedUpdate.demoId = body.demoId.trim().slice(0, 64);
+  if (typeof body.demoName === 'string') sanitizedUpdate.demoName = body.demoName.trim().slice(0, 200);
+  if (typeof body.demoSlug === 'string') sanitizedUpdate.demoSlug = body.demoSlug.trim().toLowerCase().slice(0, 128);
   if (typeof body.budget === 'string') sanitizedUpdate.budget = body.budget.trim().slice(0, 80);
   if (typeof body.timeline === 'string') sanitizedUpdate.timeline = body.timeline.trim().slice(0, 80);
   if (typeof body.followUpPreference === 'string') sanitizedUpdate.followUpPreference = body.followUpPreference.trim().slice(0, 120);
@@ -6275,8 +6300,20 @@ app.post('/api/admin/leads/:id/follow-up', async (req: Request, res: Response) =
         error: 'Pelanggan belum memberikan persetujuan komunikasi.',
       });
     }
-    if (!lead.whatsapp) {
-      return res.status(400).json({ success: false, error: 'Nomor WhatsApp pelanggan tidak tersedia.' });
+    if (!lead.whatsapp || !isValidWhatsAppPhone(lead.whatsapp)) {
+      return res.status(400).json({
+        success: false,
+        error: 'Nomor WhatsApp pelanggan tidak tersedia atau tidak valid (harus 8–15 digit).',
+      });
+    }
+    const resolvedCategory = resolveLeadDemoCategory(lead);
+    if (resolvedCategory.isDemoRequest && !resolvedCategory.valid) {
+      return res.status(400).json({
+        success: false,
+        error:
+          resolvedCategory.reason ||
+          'Kategori demo tidak ditemukan atau tidak valid. Sistem mencegah pengiriman pesan WhatsApp dengan kategori tebakan.',
+      });
     }
     if (!message || typeof message !== 'string' || !message.trim()) {
       return res.status(400).json({ success: false, error: 'Pesan WhatsApp tidak boleh kosong.' });

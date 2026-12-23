@@ -1,8 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Lead, LeadStatus, LeadNote, LeadSourceCategory } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
 import { isSampleContohLead, SAMPLE_CONTOH_DESCRIPTION, SAMPLE_CONTOH_LABEL } from '../../lib/crmSampleLead';
+import { DEMO_CATEGORY_OPTIONS } from '../../lib/demoCategoryMap';
+import {
+  buildDemoConfirmationWhatsAppMessage,
+  buildValidatedWhatsAppUrl,
+  isValidWhatsAppPhone,
+  resolveLeadDemoCategory,
+} from '../../lib/demoRequestWhatsApp';
 import { useLanguage, type Language } from '../../i18n';
 import {
   INDUSTRY_OPTIONS,
@@ -189,25 +196,45 @@ function translateLeadOption(value: string, lang: Language): string {
 }
 
 function buildDefaultWhatsAppTemplate(lead: Lead, lang: Language = 'id'): string {
+  const resolved = resolveLeadDemoCategory(lead);
+  if (!resolved.valid) {
+    // NEVER return a static default or guessed product/category name!
+    return '';
+  }
+  const additionalCategories = resolved.allRequestedDemos
+    .map((d) => d.demoName)
+    .filter((name) => name.toLowerCase() !== resolved.categoryLabel.toLowerCase());
+
+  if (resolved.isDemoRequest) {
+    try {
+      return buildDemoConfirmationWhatsAppMessage({
+        fullName: lead.name,
+        demoCategoryLabel: resolved.categoryLabel,
+        lang,
+        additionalCategories,
+        requestId: lead.demoRequestId,
+      });
+    } catch {
+      return '';
+    }
+  }
+
   if (lang === 'en') {
-    const serviceLabel = lead.serviceInterest
-      ? translateLeadOption(lead.serviceInterest, 'en')
-      : lead.interestSource || 'Smart Tech Digital Solutions';
+    const serviceLabel = translateLeadOption(resolved.categoryLabel, 'en');
     return (
-      `Hello ${lead.name}, thank you for contacting Smart Tech.\n\n` +
-      `We have received your inquiry regarding ${serviceLabel}.\n\n` +
-      `Our team at Smart Tech is ready to walk you through our solution or schedule a tailored demo session for your business needs.\n\n` +
+      `Hello ${lead.name}, thank you for contacting Smart Tech Digital Indonesia.\n\n` +
+      `We have received your inquiry regarding *${serviceLabel}*.\n\n` +
+      `Our team is ready to walk you through our solution or schedule a tailored session for your business needs.\n\n` +
       `Would now be a convenient time for a brief discussion?\n\n` +
-      `Best regards,\nSmart Tech Team`
+      `Best regards,\n*Smart Tech Digital Indonesia*`
     );
   }
-  const serviceLabel = lead.serviceInterest || lead.interestSource || 'Solusi Digital Smart Tech';
   return (
-    `Halo ${lead.name}, terima kasih telah menghubungi Smart Tech.\n\n` +
-    `Kami telah menerima permintaan Anda terkait ${serviceLabel}.\n\n` +
-    `Tim Smart Tech siap membantu menjelaskan solusi atau menjadwalkan sesi demo sesuai kebutuhan bisnis Anda.\n\n` +
+    `Halo ${lead.name}, terima kasih telah menghubungi Smart Tech Digital Indonesia.\n\n` +
+    `Kami telah menerima permintaan Anda terkait *${resolved.categoryLabel}*.\n\n` +
+    `Tim Smart Tech siap membantu menjelaskan solusi sesuai kebutuhan bisnis Anda.\n\n` +
     `Apakah waktu ini nyaman untuk kami diskusikan lebih lanjut?\n\n` +
-    `Salam,\nSmart Tech Team.`
+    `Salam,\n*Smart Tech Digital Indonesia*`
   );
 }
 
@@ -316,6 +343,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     company: '',
     industry: '',
     serviceInterest: '',
+    demoName: '',
+    demoSlug: '',
     requestType: '',
     description: '',
     whatsapp: '',
@@ -332,6 +361,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     nextFollowUpDate: '',
   });
   const [savingEditLead, setSavingEditLead] = useState(false);
+  const [manualCategoryConfirmed, setManualCategoryConfirmed] = useState(false);
+  const activeLeadReqRef = useRef(0);
 
   // New Lead Form State
   const [newLeadData, setNewLeadData] = useState({
@@ -390,10 +421,17 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   };
 
   const fetchLeadDetail = async (leadId: string) => {
+    const reqSeq = ++activeLeadReqRef.current;
+    // Immediately clear previous lead state to prevent cross-lead category leakage
+    setSelectedLead(null);
+    setWaMessage('');
+    setPreparedWaLink(null);
+    setManualCategoryConfirmed(false);
     setLoading(true);
     try {
       const res = await adminFetch(`/api/admin/leads/${leadId}`);
       const data = await res.json();
+      if (reqSeq !== activeLeadReqRef.current) return;
       if (data.success && data.data) {
         const lead: Lead = data.data;
         setSelectedLead(lead);
@@ -405,6 +443,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           company: lead.company || '',
           industry: lead.industry || '',
           serviceInterest: lead.serviceInterest || '',
+          demoName: lead.demoName || '',
+          demoSlug: lead.demoSlug || '',
           requestType: lead.requestType || '',
           description: lead.description || '',
           whatsapp: lead.whatsapp || '',
@@ -429,9 +469,12 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
         onNavigate(basePath);
       }
     } catch {
+      if (reqSeq !== activeLeadReqRef.current) return;
       onToast(bi('Terjadi Kesalahan', 'Error'), bi('Gagal memuat detail lead.', 'Failed to load lead details.'), 'error');
     } finally {
-      setLoading(false);
+      if (reqSeq === activeLeadReqRef.current) {
+        setLoading(false);
+      }
     }
   };
 
@@ -503,6 +546,22 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const handleSaveEditedLead = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!id || !editLeadData.name.trim() || savingEditLead) return;
+    const origDemoName = (selectedLead?.demoName || '').trim();
+    const origDemoSlug = (selectedLead?.demoSlug || '').trim().toLowerCase();
+    const newDemoName = editLeadData.demoName.trim();
+    const newDemoSlug = editLeadData.demoSlug.trim().toLowerCase();
+    const demoCategoryChanged = newDemoName !== origDemoName || newDemoSlug !== origDemoSlug;
+    if (demoCategoryChanged && !manualCategoryConfirmed) {
+      onToast(
+        bi('Konfirmasi Perubahan Kategori', 'Confirm Category Change'),
+        bi(
+          'Anda mengubah kategori demo secara manual. Centang konfirmasi terlebih dahulu sebelum menyimpan.',
+          'You modified the demo category manually. Check the confirmation box before saving.'
+        ),
+        'error'
+      );
+      return;
+    }
     setSavingEditLead(true);
     try {
       const res = await adminFetch(`/api/admin/leads/${id}`, {
@@ -513,6 +572,8 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           company: editLeadData.company.trim(),
           industry: editLeadData.industry.trim(),
           serviceInterest: editLeadData.serviceInterest.trim(),
+          demoName: newDemoName,
+          demoSlug: newDemoSlug,
           requestType: editLeadData.requestType.trim(),
           description: editLeadData.description.trim(),
           whatsapp: editLeadData.whatsapp.trim(),
@@ -531,12 +592,18 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        setManualCategoryConfirmed(false);
         onToast(
           bi('Berhasil', 'Success'),
-          bi(
-            'Informasi lead berhasil diperbarui dan dicatat di riwayat aktivitas.',
-            'Lead details have been updated and logged in the activity history.'
-          )
+          demoCategoryChanged
+            ? bi(
+                'Kategori demo diperbarui dan dicatat di audit log. Pesan WhatsApp tidak dikirim otomatis — silakan tinjau kembali sebelum konfirmasi.',
+                'Demo category updated and recorded in audit log. WhatsApp was not sent automatically — please review before confirming.'
+              )
+            : bi(
+                'Informasi lead berhasil diperbarui dan dicatat di riwayat aktivitas.',
+                'Lead details have been updated and logged in the activity history.'
+              )
         );
         onNavigate(`${basePath}/${id}`);
       } else {
@@ -556,7 +623,23 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // Digital Follow-up: WhatsApp
   const handleSendWhatsAppFollowUp = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!id || !waMessage.trim() || waSending) return;
+    if (!id || !selectedLead || waSending) return;
+    const resolvedCategory = resolveLeadDemoCategory(selectedLead);
+    const waCheck = buildValidatedWhatsAppUrl({
+      whatsapp: selectedLead.whatsapp,
+      fullName: selectedLead.name,
+      demoCategoryLabel: resolvedCategory.categoryLabel,
+      message: waMessage.trim(),
+      requireCategory: resolvedCategory.isDemoRequest,
+    });
+    if (!waCheck.valid) {
+      onToast(
+        bi('Validasi WhatsApp Gagal', 'WhatsApp Validation Failed'),
+        waCheck.error || bi('Data WhatsApp atau kategori demo tidak valid.', 'Invalid WhatsApp or demo category data.'),
+        'error'
+      );
+      return;
+    }
     setWaSending(true);
     setPreparedWaLink(null);
     try {
@@ -1328,6 +1411,128 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
             </div>
           </div>
 
+          {/* Manual Demo Category Override (with explicit confirmation & audit protection) */}
+          <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 className="text-xs font-bold text-navy flex items-center gap-1.5">
+                  <span className="material-symbols-outlined text-blue text-base">category</span>
+                  <span>{bi('Kategori Demo yang Diminta (Manual Override)', 'Requested Demo Category (Manual Override)')}</span>
+                </h4>
+                <p className="text-[11px] text-slate-600 mt-0.5">
+                  {bi(
+                    'Riwayat permintaan asli customer tetap tersimpan tanpa diubah. Perubahan manual akan dicatat di audit log dan tidak langsung mengirim WhatsApp.',
+                    'The customer’s original request history remains untouched. Manual edits are recorded in the audit log and do not auto-send WhatsApp.'
+                  )}
+                </p>
+              </div>
+              {selectedLead?.demoName && (
+                <span className="px-2 py-0.5 rounded bg-white border border-slate-200 text-[10px] font-mono text-slate-700">
+                  {bi('Tersimpan', 'Stored')}: {selectedLead.demoName}
+                  {selectedLead.demoSlug ? ` (${selectedLead.demoSlug})` : ''}
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Nama Kategori / Produk Demo', 'Demo Category / Product Name')}
+                </label>
+                <input
+                  type="text"
+                  list="crm-demo-category-names"
+                  value={editLeadData.demoName}
+                  onChange={(e) => {
+                    const nextVal = e.target.value;
+                    const matched = DEMO_CATEGORY_OPTIONS.find(
+                      (opt) => opt.labelId.toLowerCase() === nextVal.trim().toLowerCase()
+                    );
+                    setEditLeadData({
+                      ...editLeadData,
+                      demoName: nextVal,
+                      demoSlug: matched && !editLeadData.demoSlug ? (matched.slugs[0] || matched.key) : editLeadData.demoSlug,
+                    });
+                    setManualCategoryConfirmed(false);
+                  }}
+                  placeholder={bi('Contoh: E-Commerce, Hotel Management', 'e.g., E-Commerce, Hotel Management')}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs text-navy bg-white focus:outline-none focus:border-blue"
+                />
+                <datalist id="crm-demo-category-names">
+                  {DEMO_CATEGORY_OPTIONS.map((opt) => (
+                    <option key={opt.key} value={opt.labelId} />
+                  ))}
+                </datalist>
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-navy mb-1">
+                  {bi('Slug Demo (Referensi Teknis)', 'Demo Slug (Technical Reference)')}
+                </label>
+                <input
+                  type="text"
+                  list="crm-demo-category-slugs"
+                  value={editLeadData.demoSlug}
+                  onChange={(e) => {
+                    setEditLeadData({ ...editLeadData, demoSlug: e.target.value });
+                    setManualCategoryConfirmed(false);
+                  }}
+                  placeholder={bi('Contoh: toko-baju', 'e.g., toko-baju')}
+                  className="w-full px-3.5 py-2.5 rounded-lg border border-neutral-border text-xs font-mono text-navy bg-white focus:outline-none focus:border-blue"
+                />
+                <datalist id="crm-demo-category-slugs">
+                  {DEMO_CATEGORY_OPTIONS.flatMap((opt) =>
+                    opt.slugs.map((slug) => (
+                      <option key={`${opt.key}-${slug}`} value={slug}>
+                        {opt.labelId}
+                      </option>
+                    ))
+                  )}
+                </datalist>
+              </div>
+            </div>
+
+            {(() => {
+              const origName = (selectedLead?.demoName || '').trim();
+              const origSlug = (selectedLead?.demoSlug || '').trim().toLowerCase();
+              const hasChanged =
+                editLeadData.demoName.trim() !== origName ||
+                editLeadData.demoSlug.trim().toLowerCase() !== origSlug;
+              if (!hasChanged) return null;
+              return (
+                <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 space-y-2 text-xs text-amber-950">
+                  <div className="flex items-start gap-2">
+                    <span className="material-symbols-outlined text-amber-600 text-base shrink-0">warning</span>
+                    <div>
+                      <strong className="block">
+                        {bi('Konfirmasi Perubahan Kategori Demo Manual', 'Confirm Manual Demo Category Change')}
+                      </strong>
+                      <span>
+                        {bi(
+                          `Anda mengubah kategori dari "${origName || '-'}" menjadi "${editLeadData.demoName.trim() || '-'}"${editLeadData.demoSlug.trim() ? ` (${editLeadData.demoSlug.trim().toLowerCase()})` : ''}. WhatsApp tidak akan dikirim otomatis.`,
+                          `You are changing the category from "${origName || '-'}" to "${editLeadData.demoName.trim() || '-'}"${editLeadData.demoSlug.trim() ? ` (${editLeadData.demoSlug.trim().toLowerCase()})` : ''}. WhatsApp will not be sent automatically.`
+                        )}
+                      </span>
+                    </div>
+                  </div>
+                  <label className="flex items-start gap-2 cursor-pointer font-medium">
+                    <input
+                      type="checkbox"
+                      checked={manualCategoryConfirmed}
+                      onChange={(e) => setManualCategoryConfirmed(e.target.checked)}
+                      className="mt-0.5 rounded border-amber-400 text-blue focus:ring-blue"
+                    />
+                    <span>
+                      {bi(
+                        'Saya memastikan perubahan kategori demo ini benar, dicatat pada audit log, dan akan meninjau pesan WhatsApp secara manual sebelum mengirim.',
+                        'I confirm this manual demo category change is accurate, will be logged in the audit trail, and I will review the WhatsApp message manually before sending.'
+                      )}
+                    </span>
+                  </label>
+                </div>
+              );
+            })()}
+          </div>
+
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-semibold text-navy mb-1.5">
@@ -1470,6 +1675,13 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   // ==========================================================================
   if (mode === 'detail' && selectedLead) {
     const cleanWA = selectedLead.whatsapp ? selectedLead.whatsapp.replace(/[^0-9]/g, '') : '';
+    const isWaPhoneValid = isValidWhatsAppPhone(selectedLead.whatsapp);
+    const resolvedDemoCat = resolveLeadDemoCategory(selectedLead);
+    const demoRequestedAtRaw =
+      selectedLead.demoRequestedAt ||
+      (selectedLead.registrationDate
+        ? `${selectedLead.registrationDate}${selectedLead.registrationTime ? ` ${selectedLead.registrationTime}` : ''}`
+        : selectedLead.createdAt);
     const isDoNotContact =
       selectedLead.followUpPreference === 'Tidak ingin dihubungi dahulu, hanya meminta informasi';
     const prefersEmailOnly = selectedLead.followUpPreference === 'Email';
@@ -1614,6 +1826,83 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                   <span className="text-neutral-muted">{bi('Jenis Permintaan', 'Request Type')}</span>
                   <span className="text-slate-700 text-right">
                     {selectedLead.requestType ? translateLeadOption(selectedLead.requestType, lang) : '-'}
+                  </span>
+                </div>
+                <div className="py-2 flex justify-between gap-2 items-start">
+                  <span className="text-neutral-muted shrink-0">{bi('Kategori Demo yang Diminta', 'Requested Demo Category')}</span>
+                  <div className="text-right space-y-1">
+                    {resolvedDemoCat.valid ? (
+                      <>
+                        <span className="inline-block px-2 py-0.5 rounded bg-blue-50 text-blue border border-blue-200 font-semibold">
+                          {resolvedDemoCat.categoryLabel}
+                        </span>
+                        {resolvedDemoCat.demoSlug && (
+                          <div className="font-mono text-[10px] text-slate-500">
+                            slug: {resolvedDemoCat.demoSlug}
+                            {resolvedDemoCat.demoId ? ` · ${resolvedDemoCat.demoId}` : ''}
+                          </div>
+                        )}
+                        {resolvedDemoCat.allRequestedDemos.length > 1 && (
+                          <div className="text-[10px] text-indigo-700">
+                            {bi(
+                              `Riwayat (${resolvedDemoCat.allRequestedDemos.length} demo): ${resolvedDemoCat.allRequestedDemos.map((d) => d.demoName).join(', ')}`,
+                              `History (${resolvedDemoCat.allRequestedDemos.length} demos): ${resolvedDemoCat.allRequestedDemos.map((d) => d.demoName).join(', ')}`
+                            )}
+                          </div>
+                        )}
+                      </>
+                    ) : resolvedDemoCat.isDemoRequest ? (
+                      <span className="inline-block px-2 py-0.5 rounded bg-amber-50 text-amber-800 border border-amber-300 font-semibold">
+                        {bi('Kategori belum valid / kosong', 'Category missing / invalid')}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">-</span>
+                    )}
+                  </div>
+                </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-neutral-muted shrink-0">{bi('Tanggal Permintaan', 'Request Date')}</span>
+                  <span className="font-mono text-slate-700 text-right">
+                    {demoRequestedAtRaw
+                      ? (() => {
+                          const parsed = new Date(demoRequestedAtRaw);
+                          return Number.isNaN(parsed.getTime())
+                            ? demoRequestedAtRaw
+                            : parsed.toLocaleDateString(locale, {
+                                day: 'numeric',
+                                month: 'short',
+                                year: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              });
+                        })()
+                      : '-'}
+                  </span>
+                </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-neutral-muted shrink-0">{bi('Status Permintaan', 'Request Status')}</span>
+                  <span className="font-semibold text-navy text-right">
+                    {selectedLead.accessStatus || translateStatus(selectedLead.status)}
+                  </span>
+                </div>
+                <div className="py-2 flex justify-between gap-2">
+                  <span className="text-neutral-muted shrink-0">{bi('Status Persetujuan Demo', 'Demo Approval Status')}</span>
+                  <span className="text-right">
+                    {selectedLead.demoApprovalStatus ? (
+                      <span
+                        className={`inline-block px-2 py-0.5 rounded border font-semibold text-[11px] ${
+                          selectedLead.demoApprovalStatus === 'Approved'
+                            ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                            : selectedLead.demoApprovalStatus === 'Rejected'
+                              ? 'bg-rose-50 text-rose-700 border-rose-200'
+                              : 'bg-amber-50 text-amber-800 border-amber-300'
+                        }`}
+                      >
+                        {selectedLead.demoApprovalStatus}
+                      </span>
+                    ) : (
+                      <span className="text-slate-400">-</span>
+                    )}
                   </span>
                 </div>
                 <div className="py-2 flex justify-between gap-2">
@@ -1880,15 +2169,66 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                       </div>
                     )}
 
-                    {!cleanWA ? (
-                      <div className="p-4 rounded-lg bg-slate-50 border border-slate-200 text-xs text-slate-600">
-                        {bi(
-                          'Lead ini tidak mencantumkan nomor WhatsApp. Gunakan kanal Follow-up Email.',
-                          'This lead has no WhatsApp number on file. Please use the Email Follow-up channel.'
-                        )}
+                    {!cleanWA || !isWaPhoneValid ? (
+                      <div className="p-4 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-2">
+                        <span className="material-symbols-outlined text-amber-600 text-base shrink-0">warning</span>
+                        <span>
+                          {!cleanWA
+                            ? bi(
+                                'Lead ini tidak mencantumkan nomor WhatsApp. Gunakan kanal Follow-up Email.',
+                                'This lead has no WhatsApp number on file. Please use the Email Follow-up channel.'
+                              )
+                            : bi(
+                                `Nomor WhatsApp "${selectedLead.whatsapp}" tidak valid (harus 8–15 digit). Perbarui nomor terlebih dahulu sebelum mengirim pesan.`,
+                                `WhatsApp number "${selectedLead.whatsapp}" is invalid (must be 8–15 digits). Please update it before sending.`
+                              )}
+                        </span>
+                      </div>
+                    ) : resolvedDemoCat.isDemoRequest && !resolvedDemoCat.valid ? (
+                      <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-xs text-rose-900 flex items-start gap-2">
+                        <span className="material-symbols-outlined text-rose-600 text-base shrink-0">error</span>
+                        <div className="space-y-1">
+                          <strong className="block">
+                            {bi('Pengiriman WhatsApp Diblokir: Kategori Demo Belum Valid', 'WhatsApp Blocked: Demo Category Missing or Invalid')}
+                          </strong>
+                          <p>
+                            {resolvedDemoCat.reason ||
+                              bi(
+                                'Kategori demo tidak ditemukan pada record customer ini. Sistem tidak menggunakan kategori default.',
+                                'No demo category found on this customer record. The system will not fall back to a default category.'
+                              )}
+                          </p>
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(`${basePath}/${selectedLead.id}/edit`)}
+                            className="inline-flex items-center gap-1 underline font-semibold text-rose-800 cursor-pointer"
+                          >
+                            {bi('Periksa / Edit Informasi Lead', 'Review / Edit Lead Info')}
+                          </button>
+                        </div>
                       </div>
                     ) : (
                       <>
+                        {resolvedDemoCat.valid && (
+                          <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-xs text-navy flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="material-symbols-outlined text-blue text-base shrink-0">verified</span>
+                              <span>
+                                {bi('Kategori Sumber Pesan', 'Message Source Category')}:{' '}
+                                <strong className="text-blue">{resolvedDemoCat.categoryLabel}</strong>
+                                {resolvedDemoCat.demoSlug ? (
+                                  <span className="font-mono text-[10px] text-slate-600 ml-1">
+                                    ({resolvedDemoCat.demoSlug})
+                                  </span>
+                                ) : null}
+                              </span>
+                            </div>
+                            <span className="text-[10px] font-mono text-slate-600">
+                              {bi('Sumber', 'Source')}: {resolvedDemoCat.sourceField}
+                              {selectedLead.demoRequestId ? ` · ${selectedLead.demoRequestId}` : ''}
+                            </span>
+                          </div>
+                        )}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
                             <label className="text-xs font-semibold text-navy">

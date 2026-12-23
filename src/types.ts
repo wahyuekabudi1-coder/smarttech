@@ -197,6 +197,9 @@ export interface Lead {
     expiresAt?: string;
     selectedService?: string;
   }>;
+  demoRequestId?: string;
+  demoApprovalStatus?: 'Pending Approval' | 'Under Review' | 'Approved' | 'Rejected';
+  demoRequestedAt?: string;
   isSample?: boolean;
   sampleLabel?: string;
   createdAt: string;
