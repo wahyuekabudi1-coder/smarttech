@@ -21,6 +21,7 @@ interface UsersRolesViewProps {
 
 const ASSIGNABLE_ROLES: StaffRole[] = [
   'ADMIN',
+  'MARKETING',
   'SALES',
   'PROJECT_MANAGER',
   'DEVELOPER',

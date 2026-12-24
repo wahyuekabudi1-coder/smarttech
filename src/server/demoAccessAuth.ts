@@ -260,7 +260,7 @@ export function issueDemoAccessSession(params: {
   const grantExpiresAtMs =
     params.accessPath === 'GENERATED'
       ? typeof params.expiresAtMs === 'number' && Number.isFinite(params.expiresAtMs) && params.expiresAtMs > now
-        ? Math.min(params.expiresAtMs, now + QUICK_DEMO_SESSION_TTL_MS)
+        ? Math.min(params.expiresAtMs, now + DEMO_SESSION_TTL_MS)
         : now + QUICK_DEMO_SESSION_TTL_MS
       : typeof params.expiresAtMs === 'number' && Number.isFinite(params.expiresAtMs) && params.expiresAtMs > now
         ? params.expiresAtMs

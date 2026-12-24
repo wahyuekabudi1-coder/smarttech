@@ -109,15 +109,18 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
             })}
           </div>
 
-          {pendingDemoApprovalsCount > 0 && (
-            <button
-              type="button"
-              onClick={() => onNavigate('/admin/demo-approvals')}
-              className="min-h-[42px] px-3.5 py-2 rounded-xl border border-blue-200 bg-[#F0F7FF] hover:bg-blue-100 text-xs font-semibold text-[#2F70F2] transition-colors cursor-pointer whitespace-nowrap"
-            >
-              {bi('Permintaan Demo', 'Demo Requests')} ({pendingDemoApprovalsCount})
-            </button>
-          )}
+          <button
+            type="button"
+            onClick={() => onNavigate('/admin/demo-approvals')}
+            className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
+              activeTab === 'demo-requests'
+                ? 'border-[#2F70F2] bg-[#2F70F2] text-white'
+                : 'border-blue-200 bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2]'
+            }`}
+          >
+            {bi('Permintaan Demo', 'Demo Requests')}
+            {pendingDemoApprovalsCount > 0 ? ` (${pendingDemoApprovalsCount})` : ''}
+          </button>
         </div>
       </div>
 

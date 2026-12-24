@@ -28,6 +28,7 @@ export const VALID_STAFF_ROLES = new Set<StaffRole>([
   'SUPER_ADMIN',
   'ADMIN',
   'SALES',
+  'MARKETING',
   'PROJECT_MANAGER',
   'DEVELOPER',
   'SUPPORT',
@@ -53,6 +54,11 @@ export const ROLE_METADATA: Record<
     label: 'Sales & Growth',
     description:
       'Mengelola leads, konsultasi, proposal penawaran, dan persetujuan akses Private Demo.',
+  },
+  MARKETING: {
+    label: 'Marketing',
+    description:
+      'Akses terbatas untuk menindaklanjuti permintaan demo yang ditugaskan oleh Admin Utama, mencatat follow-up, dan menghubungi pelanggan via WhatsApp resmi. Tidak dapat menyetujui demo atau menerbitkan kode akses.',
   },
   PROJECT_MANAGER: {
     label: 'Project Manager',
@@ -107,6 +113,10 @@ export const DEFAULT_ROLE_PERMISSIONS: Record<StaffRole, PermissionKey[]> = {
     'demo.manage',
     'clients.view',
     'support.view',
+    'notifications.view',
+  ],
+  MARKETING: [
+    'demo.view',
     'notifications.view',
   ],
   PROJECT_MANAGER: [

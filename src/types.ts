@@ -566,7 +566,11 @@ export interface DemoApprovalAuditEntry {
     | 'Extended'
     | 'Revoked'
     | 'Admin Note Added'
-    | 'Sales Assigned';
+    | 'Sales Assigned'
+    | 'Marketing Assigned'
+    | 'Marketing Reassigned'
+    | 'Marketing Status Updated'
+    | 'Follow-up Note Added';
   note?: string;
 }
 
@@ -726,6 +730,15 @@ export interface DemoRegistrationRecord {
   revokeReason?: string;
   extensions: DemoAccessExtensionRecord[];
   salesPic?: string;
+  // Demo Leads & Marketing Management fields (optional for full backward compatibility)
+  assignedMarketingId?: string;
+  assignedMarketingName?: string;
+  assignedMarketingEmail?: string;
+  assignedMarketingAt?: string;
+  assignedMarketingBy?: string;
+  marketingStatus?: DemoMarketingStatus;
+  marketingAssignmentHistory?: DemoMarketingAssignmentHistoryEntry[];
+  marketingFollowUpNotes?: DemoMarketingFollowUpNote[];
   pipelineStatus: DemoSalesPipelineStatus;
   notifiedExpiringSoonAt?: string;
   notifiedExpiredAt?: string;
@@ -733,6 +746,38 @@ export interface DemoRegistrationRecord {
   leadSource: 'Website Demo Registration';
   consentStatus: 'Consented';
   isRepeatContact: boolean;
+}
+
+export type DemoMarketingStatus =
+  | 'Baru Masuk'
+  | 'Belum Ditugaskan'
+  | 'Sudah Ditugaskan'
+  | 'Sedang Follow-up'
+  | 'Menunggu Konfirmasi Admin'
+  | 'Demo Disetujui'
+  | 'Tidak Lanjut';
+
+export interface DemoMarketingAssignmentHistoryEntry {
+  id: string;
+  timestamp: string;
+  actor: string;
+  previousMarketingId?: string;
+  previousMarketingName?: string;
+  newMarketingId: string;
+  newMarketingName: string;
+  newMarketingEmail?: string;
+  note?: string;
+}
+
+export interface DemoMarketingFollowUpNote {
+  id: string;
+  date: string;
+  authorId?: string;
+  authorName: string;
+  authorEmail?: string;
+  authorRole?: string;
+  channel?: string;
+  content: string;
 }
 
 export type DemoAnalyticsEventType =
@@ -1020,6 +1065,7 @@ export type StaffRole =
   | 'SUPER_ADMIN'
   | 'ADMIN'
   | 'SALES'
+  | 'MARKETING'
   | 'PROJECT_MANAGER'
   | 'DEVELOPER'
   | 'SUPPORT'

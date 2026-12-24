@@ -424,7 +424,7 @@ export function buildDemoCodeWhatsAppMessage(params: {
   const productLabel = String(params.demoCategoryLabel || '').trim();
   const code = String(params.accessCode || '').trim().toUpperCase();
 
-  if (!fullName) {
+  if (!fullName || INVALID_PLACEHOLDER_VALUES.has(fullName.toLowerCase())) {
     throw new Error('Nama customer wajib tersedia untuk membuat pesan kode demo WhatsApp.');
   }
   if (!isMeaningfulLabel(productLabel)) {
@@ -434,48 +434,65 @@ export function buildDemoCodeWhatsAppMessage(params: {
     throw new Error('Kode demo DEMOSDI### tidak valid atau belum diterbitkan oleh backend.');
   }
 
-  if (params.lang === 'en') {
-    return [
-      `Hello ${fullName},`,
-      '',
-      `Thank you for requesting the *${productLabel}* demo from SmartTech Digital Indonesia.`,
-      '',
-      'Your demo request has been confirmed.',
-      '',
-      'Here is your demo access code:',
-      '',
-      `*Demo Code: ${code}*`,
-      '',
-      'Validity: 6 hours from the time the code was issued.',
-      params.demoUrl ? `Demo link: ${params.demoUrl.trim()}` : '',
-      '',
-      'Please enter this code on the corresponding product demo page.',
-      '',
-      'Thank you for trusting SmartTech Digital Indonesia.',
-    ]
-      .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
-      .join('\n');
+  const message =
+    params.lang === 'en'
+      ? [
+          `Hello ${fullName},`,
+          '',
+          'Thank you for your interest in PT. SmartTech Digital Indonesia services.',
+          '',
+          `Your demo request for the ${productLabel} product has been approved.`,
+          '',
+          'Here is your demo access information:',
+          '',
+          `*Access Code:* ${code}`,
+          `*Product:* ${productLabel}`,
+          '*Validity:* 7 days from the time the code was issued.',
+          '',
+          'Please use this code to access and explore our product demo.',
+          '',
+          'We hope you can get to know the features and solutions we offer.',
+          '',
+          'If you encounter any issues or have questions, please contact us via this WhatsApp.',
+          '',
+          'Thank you for your trust.',
+          '',
+          'PT. SmartTech Digital Indonesia',
+          'Technology Solutions for Your Business',
+        ].join('\n')
+      : [
+          `Halo Kak ${fullName},`,
+          '',
+          'Terima kasih telah tertarik dengan layanan PT. SmartTech Digital Indonesia.',
+          '',
+          `Permintaan demo untuk produk ${productLabel} telah kami setujui.`,
+          '',
+          'Berikut informasi akses demo Anda:',
+          '',
+          `*Kode Akses:* ${code}`,
+          `*Produk:* ${productLabel}`,
+          '*Masa Berlaku:* 7 hari sejak kode diterbitkan.',
+          '',
+          'Silakan gunakan kode tersebut untuk mengakses dan mencoba demo produk kami.',
+          '',
+          'Kami berharap Anda dapat mengenal lebih jauh fitur dan solusi yang kami tawarkan.',
+          '',
+          'Apabila mengalami kendala atau memiliki pertanyaan, silakan hubungi kami melalui WhatsApp ini.',
+          '',
+          'Terima kasih atas kepercayaan Anda.',
+          '',
+          'PT. SmartTech Digital Indonesia',
+          'Technology Solutions for Your Business',
+        ].join('\n');
+
+  if (
+    message.includes('[Nama Pelanggan]') ||
+    message.includes('[Nama Kategori Demo]') ||
+    message.includes('[KODE DEMO]')
+  ) {
+    throw new Error('Template WhatsApp memiliki variabel kosong yang belum terisi.');
   }
 
-  return [
-    `Halo ${fullName},`,
-    '',
-    `Terima kasih telah mengajukan demo *${productLabel}* dari SmartTech Digital Indonesia.`,
-    '',
-    'Permintaan demo Anda telah kami konfirmasi.',
-    '',
-    'Berikut kode akses demo Anda:',
-    '',
-    `*Kode Demo: ${code}*`,
-    '',
-    'Masa berlaku: 6 jam sejak kode diterbitkan.',
-    params.demoUrl ? `Halaman demo: ${params.demoUrl.trim()}` : '',
-    '',
-    'Silakan gunakan kode tersebut pada halaman demo produk yang sesuai.',
-    '',
-    'Terima kasih telah mempercayai SmartTech Digital Indonesia.',
-  ]
-    .filter((line, idx, arr) => !(line === '' && arr[idx - 1] === ''))
-    .join('\n');
+  return message;
 }
 

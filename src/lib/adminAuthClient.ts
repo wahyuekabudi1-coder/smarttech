@@ -17,6 +17,7 @@ export function normalizeAdminRole(raw?: string | null): StaffRole {
   if (!clean || clean === 'ADMIN') return 'ADMIN';
   if (clean === 'SUPER_ADMIN') return 'SUPER_ADMIN';
   if (clean === 'SALES') return 'SALES';
+  if (clean === 'MARKETING') return 'MARKETING';
   if (clean === 'PROJECT_MANAGER') return 'PROJECT_MANAGER';
   if (clean === 'DEVELOPER') return 'DEVELOPER';
   if (clean === 'SUPPORT') return 'SUPPORT';
@@ -27,6 +28,11 @@ export function normalizeAdminRole(raw?: string | null): StaffRole {
 export function isSuperAdminUser(user?: AdminUserInfo | null): boolean {
   if (!user) return false;
   return normalizeAdminRole(user.role) === 'SUPER_ADMIN';
+}
+
+export function isMarketingUser(user?: AdminUserInfo | null): boolean {
+  if (!user) return false;
+  return normalizeAdminRole(user.role) === 'MARKETING';
 }
 
 export function hasAdminPermission(

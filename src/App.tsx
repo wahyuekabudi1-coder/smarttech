@@ -10,6 +10,7 @@ import {
   clearAdminSession,
   getAdminUser,
   hasAdminPermission,
+  isMarketingUser,
   isSuperAdminUser,
   lockoutAdminSession,
   onAdminUnauthorized,
@@ -121,6 +122,11 @@ const FinanceHubView = React.lazy(() =>
 );
 const WebsiteDemoHubView = React.lazy(() =>
   import('./components/admin/WebsiteDemoHubView').then((m) => ({ default: m.WebsiteDemoHubView }))
+);
+const MarketingDemoDashboardView = React.lazy(() =>
+  import('./components/admin/MarketingDemoDashboardView').then((m) => ({
+    default: m.MarketingDemoDashboardView,
+  }))
 );
 const LeadsView = React.lazy(() =>
   import('./components/admin/LeadsView').then((m) => ({ default: m.LeadsView }))
@@ -1336,6 +1342,9 @@ const AppContent: React.FC = () => {
                   bi('Berhasil Masuk', 'Sign In Successful'),
                   bi(`Selamat datang di Smart Tech CRM, ${user.name}.`, `Welcome to Smart Tech CRM, ${user.name}.`)
                 );
+                if (isMarketingUser(user)) {
+                  navigate('/admin/marketing-demo');
+                }
               }}
               onNavigate={navigate}
               logoVersion={logoVersion}
@@ -1355,7 +1364,19 @@ const AppContent: React.FC = () => {
     const leadFilterParam = queryParams.get('filter');
     const settingsModeParam = queryParams.get('mode');
 
-    if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
+    const isMarketingAccount = isMarketingUser(adminUser);
+
+    if (cleanPath === '/admin/marketing-demo' || (isMarketingAccount && cleanPath.startsWith('/admin'))) {
+      adminView = 'marketing-demo';
+      requiredPerm = 'demo.view';
+      breadcrumbs = [{ label: bi('Dashboard Marketing', 'Marketing Dashboard'), path: '/admin/marketing-demo' }];
+      subContent = (
+        <MarketingDemoDashboardView
+          adminUser={adminUser}
+          onToast={addToast}
+        />
+      );
+    } else if (cleanPath === '/admin' || cleanPath === '/admin/dashboard') {
       adminView = 'overview';
       requiredPerm = 'command.overview';
       breadcrumbs = [{ label: bi('Beranda', 'Home'), path: '/admin/dashboard' }];
@@ -1937,10 +1958,12 @@ const AppContent: React.FC = () => {
           </p>
           <button
             type="button"
-            onClick={() => navigate('/admin/dashboard')}
+            onClick={() => navigate(isMarketingAccount ? '/admin/marketing-demo' : '/admin/dashboard')}
             className="min-h-[40px] px-5 py-2 rounded-xl bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
           >
-            {bi('Kembali ke Control Center', 'Return to Control Center')}
+            {isMarketingAccount
+              ? bi('Kembali ke Dashboard Marketing', 'Return to Marketing Dashboard')
+              : bi('Kembali ke Control Center', 'Return to Control Center')}
           </button>
         </div>
       );

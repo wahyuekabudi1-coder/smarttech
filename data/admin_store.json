@@ -6701,6 +6701,17 @@
       ],
       "updatedAt": "2026-12-15T13:40:11.696Z",
       "updatedBy": "System"
+    },
+    {
+      "role": "MARKETING",
+      "label": "Marketing",
+      "description": "Akses terbatas untuk menindaklanjuti permintaan demo yang ditugaskan oleh Admin Utama, mencatat follow-up, dan menghubungi pelanggan via WhatsApp resmi. Tidak dapat menyetujui demo atau menerbitkan kode akses.",
+      "permissions": [
+        "demo.view",
+        "notifications.view"
+      ],
+      "updatedAt": "2026-12-23T23:47:17.029Z",
+      "updatedBy": "System"
     }
   ],
   "impersonationSessions": [],

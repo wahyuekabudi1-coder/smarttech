@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { useLanguage, type Language } from '../../i18n';
-import { adminFetch } from '../../lib/adminAuthClient';
+import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
 import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
 } from '../../lib/demoRequestWhatsApp';
+import { getDemoCategoryForSlug } from '../../lib/demoCategoryMap';
 import type {
   DemoAccessCodeRecord,
   DemoAccessCodeStatus,
@@ -14,6 +15,9 @@ import type {
   DemoApprovalAuditEntry,
   DemoApprovalStatus,
   DemoLeadsAnalyticsSummary,
+  DemoMarketingAssignmentHistoryEntry,
+  DemoMarketingFollowUpNote,
+  DemoMarketingStatus,
   DemoRegistrationRecord,
   LeadActivity,
   LeadNote,
@@ -74,7 +78,56 @@ interface AccessHistoryPayload {
   sessions: DemoAccessSessionRecord[];
   approvalHistory: DemoApprovalAuditEntry[];
   extensions: DemoAccessExtensionRecord[];
+  marketingAssignmentHistory?: DemoMarketingAssignmentHistoryEntry[];
+  marketingFollowUpNotes?: DemoMarketingFollowUpNote[];
 }
+
+interface MarketingStaffOption {
+  id: string;
+  name: string;
+  email: string;
+  status: 'active' | 'inactive';
+}
+
+interface MarketingWorkloadItem {
+  id: string;
+  name: string;
+  email: string;
+  status: 'active' | 'inactive';
+  totalAssigned: number;
+  needsFollowUp: number;
+  contacted: number;
+  waitingAdminConfirmation: number;
+  approved: number;
+}
+
+interface MarketingDemoConfig {
+  whatsappMode: string;
+  sharedInboxConfigured: boolean;
+  incomingWebhookConfigured: boolean;
+  officialCompanyPhone?: string;
+  notice?: string;
+}
+
+const MARKETING_STATUS_OPTIONS: DemoMarketingStatus[] = [
+  'Baru Masuk',
+  'Belum Ditugaskan',
+  'Sudah Ditugaskan',
+  'Sedang Follow-up',
+  'Menunggu Konfirmasi Admin',
+  'Demo Disetujui',
+  'Tidak Lanjut',
+];
+
+const MARKETING_STATUS_BADGE_MAP: Record<DemoMarketingStatus, string> = {
+  'Baru Masuk': 'bg-sky-50 text-sky-800 border-sky-200',
+  'Belum Ditugaskan': 'bg-amber-50 text-amber-800 border-amber-300',
+  'Sudah Ditugaskan': 'bg-indigo-50 text-indigo-800 border-indigo-200',
+  'Sedang Follow-up': 'bg-blue-50 text-[#2F70F2] border-blue-200',
+  'Menunggu Konfirmasi Admin': 'bg-purple-50 text-purple-800 border-purple-200',
+  'Demo Disetujui': 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  'Tidak Lanjut': 'bg-slate-100 text-slate-600 border-slate-300',
+};
 
 type FilterTabId =
   | 'all'
@@ -312,9 +365,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       };
     }
     try {
+      const rawLabel = String(item.demoName || '').trim();
+      const rawSlug = String(item.demoSlug || '').trim().toLowerCase();
+      const canonicalFromSlug =
+        rawSlug && rawLabel.toLowerCase() === rawSlug
+          ? getDemoCategoryForSlug(rawSlug)?.labelId
+          : undefined;
+      const categoryLabel = canonicalFromSlug || rawLabel;
       const message = buildDemoCodeWhatsAppMessage({
         fullName: item.fullName,
-        demoCategoryLabel: item.demoName,
+        demoCategoryLabel: categoryLabel,
         accessCode: item.activeQuickCode,
         demoUrl: item.demoUrl,
         lang,
@@ -322,7 +382,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       const waRes = buildValidatedWhatsAppUrl({
         whatsapp: item.whatsapp,
         fullName: item.fullName,
-        demoCategoryLabel: item.demoName,
+        demoCategoryLabel: categoryLabel,
         message,
         requireCategory: true,
       });
@@ -426,11 +486,50 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const [showRevokeBox, setShowRevokeBox] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
+  const isSuperAdmin = isSuperAdminUser(getAdminUser());
+  const [marketingStatusFilter, setMarketingStatusFilter] = useState<string>('all');
+  const [marketingStaffList, setMarketingStaffList] = useState<MarketingStaffOption[]>([]);
+  const [marketingWorkload, setMarketingWorkload] = useState<MarketingWorkloadItem[]>([]);
+  const [marketingConfig, setMarketingConfig] = useState<MarketingDemoConfig | null>(null);
+  const [assignMarketingSelection, setAssignMarketingSelection] = useState('');
+  const [assignMarketingNote, setAssignMarketingNote] = useState('');
+  const [assignMarketingBusy, setAssignMarketingBusy] = useState(false);
+
+  const fetchMarketingOverview = useCallback(async () => {
+    if (!isSuperAdmin) return;
+    try {
+      const [staffRes, summaryRes, cfgRes] = await Promise.all([
+        adminFetch('/api/admin/marketing-demo/staff'),
+        adminFetch('/api/admin/marketing-demo/summary'),
+        adminFetch('/api/admin/marketing-demo/config'),
+      ]);
+      if (staffRes.ok) {
+        const j = await staffRes.json();
+        if (j?.success && Array.isArray(j.data)) setMarketingStaffList(j.data);
+      }
+      if (summaryRes.ok) {
+        const j = await summaryRes.json();
+        if (j?.success && Array.isArray(j.data?.teamWorkload)) {
+          setMarketingWorkload(j.data.teamWorkload);
+        }
+      }
+      if (cfgRes.ok) {
+        const j = await cfgRes.json();
+        if (j?.success && j.data) setMarketingConfig(j.data);
+      }
+    } catch {
+      // Non-blocking overview fetch
+    }
+  }, [isSuperAdmin]);
+
   const fetchApprovals = useCallback(async () => {
     setLoading(true);
     try {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
+      if (marketingStatusFilter !== 'all') {
+        params.set('marketingStatus', marketingStatusFilter);
+      }
       if (
         activeTab === 'Pending Approval' ||
         activeTab === 'Approved' ||
@@ -476,7 +575,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     } finally {
       setLoading(false);
     }
-  }, [activeTab, search, showToast, bi]);
+  }, [activeTab, search, marketingStatusFilter, showToast, bi]);
 
   const fetchAccessHistory = useCallback(async (requestId: string) => {
     setHistoryLoading(true);
@@ -499,15 +598,58 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
   useEffect(() => {
     fetchApprovals();
-  }, [fetchApprovals]);
+    fetchMarketingOverview();
+  }, [fetchApprovals, fetchMarketingOverview]);
 
   useEffect(() => {
     if (selectedRequest?.id) {
+      setAssignMarketingSelection(selectedRequest.assignedMarketingId || '');
+      setAssignMarketingNote('');
       fetchAccessHistory(selectedRequest.id);
     } else {
       setAccessHistory(null);
     }
-  }, [selectedRequest?.id, fetchAccessHistory]);
+  }, [selectedRequest?.id, selectedRequest?.assignedMarketingId, fetchAccessHistory]);
+
+  const handleAssignMarketing = async (requestId: string) => {
+    if (!assignMarketingSelection || assignMarketingBusy) return;
+    setAssignMarketingBusy(true);
+    try {
+      const res = await adminFetch(
+        `/api/admin/demo-approvals/${encodeURIComponent(requestId)}/assign-marketing`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            marketingUserId: assignMarketingSelection,
+            note: assignMarketingNote.trim() || undefined,
+          }),
+        }
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        showToast(
+          bi(
+            'Marketing penanggung jawab berhasil ditetapkan.',
+            'Marketing PIC successfully assigned.'
+          ),
+          'success'
+        );
+        setAssignMarketingNote('');
+        await Promise.all([fetchApprovals(), fetchMarketingOverview(), fetchAccessHistory(requestId)]);
+      } else {
+        showToast(
+          json.error ||
+            bi('Gagal menetapkan marketing penanggung jawab.', 'Failed to assign marketing PIC.'),
+          'error'
+        );
+      }
+    } catch {
+      showToast(bi('Gagal terhubung ke server.', 'Failed to connect to server.'), 'error');
+    } finally {
+      setAssignMarketingBusy(false);
+    }
+  };
 
   const handleMarkUnderReview = async (reqItem: EnrichedApprovalRequest) => {
     if (actionBusy) return;
@@ -576,8 +718,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 `Active demo code ${json.code} is still valid and shown again (no duplicate created).`
               )
             : bi(
-                `Kode Demo Berhasil Dibuat: ${json.code} (berlaku 6 jam).`,
-                `Demo Code Successfully Created: ${json.code} (valid 6 hours).`
+                `Kode Demo Berhasil Dibuat: ${json.code} (berlaku 7 hari).`,
+                `Demo Code Successfully Created: ${json.code} (valid 7 days).`
               ),
           'success'
         );
@@ -1048,8 +1190,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
             {bi(
-              'Hanya menampilkan permintaan demo dari customer (terpisah dari lead konsultasi/kontak). Konfirmasi permintaan untuk menerbitkan kode DEMOSDI### (berlaku 6 jam) yang tersimpan dan siap dikirim via WhatsApp.',
-              'Displays customer demo requests only (separate from consultation/contact leads). Confirm a request to issue a persistent DEMOSDI### code (valid 6 hours) ready for WhatsApp delivery.'
+              'Hanya menampilkan permintaan demo dari customer (terpisah dari lead konsultasi/kontak). Konfirmasi permintaan untuk menerbitkan kode DEMOSDI### (berlaku 7 hari) yang tersimpan dan siap dikirim via WhatsApp.',
+              'Displays customer demo requests only (separate from consultation/contact leads). Confirm a request to issue a persistent DEMOSDI### code (valid 7 days) ready for WhatsApp delivery.'
             )}
           </p>
         </div>
@@ -1175,21 +1317,109 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           })}
         </div>
 
-        <div className="relative">
-          <span className="material-symbols-outlined text-slate-400 text-lg absolute left-3.5 top-1/2 -translate-y-1/2">
-            search
-          </span>
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={bi(
-              'Cari berdasarkan nama, email, WhatsApp, ID Pengajuan (DREQ-...), bisnis, atau demo...',
-              'Search by name, email, WhatsApp, Request ID (DREQ-...), business, or demo...'
-            )}
-            className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-navy outline-none focus:border-blue"
-          />
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <div className="relative flex-1">
+            <span className="material-symbols-outlined text-slate-400 text-lg absolute left-3.5 top-1/2 -translate-y-1/2">
+              search
+            </span>
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={bi(
+                'Cari berdasarkan nama, email, WhatsApp, ID Pengajuan (DREQ-...), bisnis, atau demo...',
+                'Search by name, email, WhatsApp, Request ID (DREQ-...), business, or demo...'
+              )}
+              className="w-full min-h-[44px] pl-10 pr-4 py-2.5 rounded-xl border border-slate-200 text-xs sm:text-sm text-navy outline-none focus:border-blue"
+            />
+          </div>
+          <select
+            value={marketingStatusFilter}
+            onChange={(e) => setMarketingStatusFilter(e.target.value)}
+            aria-label={bi('Filter status follow-up marketing', 'Filter marketing follow-up status')}
+            className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-navy outline-none focus:border-blue sm:w-64"
+          >
+            <option value="all">{bi('Semua Status Follow-up', 'All Follow-up Statuses')}</option>
+            {MARKETING_STATUS_OPTIONS.map((st) => (
+              <option key={st} value={st}>
+                {st}
+              </option>
+            ))}
+          </select>
         </div>
+
+        {isSuperAdmin && (
+          <div className="pt-3 border-t border-slate-100 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-navy">
+                {bi('Ringkasan Beban Marketing', 'Marketing Workload Summary')}
+              </span>
+              <button
+                type="button"
+                onClick={() => onNavigate('/admin/users-roles')}
+                className="text-[11px] font-semibold text-[#2F70F2] hover:underline cursor-pointer"
+              >
+                {bi('Kelola Akun Marketing →', 'Manage Marketing Accounts →')}
+              </button>
+            </div>
+            {marketingWorkload.length === 0 ? (
+              <div className="text-xs text-slate-600 bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  {bi(
+                    'Belum ada akun dengan peran MARKETING. Buat akun staf marketing di menu Pengguna & Peran untuk mulai menugaskan permintaan demo.',
+                    'No MARKETING accounts exist yet. Create staff marketing accounts in Users & Roles to start assigning demo requests.'
+                  )}
+                </span>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
+                {marketingWorkload.map((mw) => (
+                  <div
+                    key={mw.id}
+                    className="rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-navy truncate">{mw.name}</span>
+                      <span
+                        className={`text-[10px] font-semibold px-1.5 py-0.5 rounded ${
+                          mw.status === 'active'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-slate-200 text-slate-600'
+                        }`}
+                      >
+                        {mw.status === 'active' ? bi('Aktif', 'Active') : bi('Nonaktif', 'Inactive')}
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-slate-600 flex flex-wrap gap-x-2.5">
+                      <span>
+                        {bi('Ditugaskan', 'Assigned')}: <strong className="text-navy">{mw.totalAssigned}</strong>
+                      </span>
+                      <span>
+                        {bi('Follow-up', 'Follow-up')}: <strong className="text-[#2F70F2]">{mw.needsFollowUp}</strong>
+                      </span>
+                      <span>
+                        {bi('Menunggu Admin', 'Awaiting Admin')}:{' '}
+                        <strong className="text-purple-700">{mw.waitingAdminConfirmation}</strong>
+                      </span>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            <div className="text-[11px] text-slate-600 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 flex items-start gap-2">
+              <span className="material-symbols-outlined text-sm text-amber-700 shrink-0 mt-0.5">
+                info
+              </span>
+              <span>
+                {marketingConfig?.notice ||
+                  bi(
+                    'Mode WhatsApp saat ini: tautan manual wa.me (satu arah). Kotak masuk bersama WhatsApp Business API & webhook masuk belum terhubung.',
+                    'Current WhatsApp mode: manual wa.me link (one-way). Shared WhatsApp Business API inbox & incoming webhook are not yet configured.'
+                  )}
+              </span>
+            </div>
+          </div>
+        )}
       </div>
 
       {/* Request List */}
@@ -1266,6 +1496,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       >
                         {bi('Akses', 'Access')}: {getAccessStatusLabel(item.accessStatus)}
                       </span>
+                      {item.marketingStatus && (
+                        <span
+                          className={`px-2 py-0.5 rounded-md border text-[11px] font-semibold ${
+                            MARKETING_STATUS_BADGE_MAP[item.marketingStatus] ||
+                            'bg-slate-100 text-slate-700 border-slate-200'
+                          }`}
+                        >
+                          {item.marketingStatus}
+                        </span>
+                      )}
                     </div>
 
                     <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-2">
@@ -1331,8 +1571,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         </span>
                       )}
                       <span>
-                        {bi('PIC Penjualan', 'Sales PIC')}:{' '}
-                        {item.salesPic || bi('Tim Penjualan Smart Tech', 'Smart Tech Sales Team')}
+                        {bi('Marketing PIC', 'Marketing PIC')}:{' '}
+                        <strong className="text-navy">
+                          {item.assignedMarketingName ||
+                            bi('Belum Ditugaskan', 'Unassigned')}
+                        </strong>
                       </span>
                     </div>
                   </div>
@@ -1995,7 +2238,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         ? bi('Dicabut', 'Revoked')
                         : expired
                         ? bi('Kedaluwarsa', 'Expired')
-                        : bi('Aktif (6 Jam)', 'Active (6 Hours)')}
+                        : bi('Aktif (7 Hari)', 'Active (7 Days)')}
                     </span>
                   </div>
 
@@ -2493,23 +2736,94 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               </div>
             </div>
 
-            {/* Sales PIC & Notification Status */}
+            {/* Marketing PIC Assignment (Super Admin Only) & Security Notice */}
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-xs">
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2">
-                <label className="block font-bold text-navy uppercase text-[10px] tracking-wider">
-                  {bi('Tugaskan PIC Penjualan', 'Assign Sales PIC')}
-                </label>
-                <select
-                  value={selectedRequest.salesPic || 'Tim Sales Smart Tech'}
-                  onChange={(e) => handleAssignSales(selectedRequest.id, e.target.value)}
-                  className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy"
-                >
-                  {salesPics.map((pic) => (
-                    <option key={pic} value={pic}>
-                      {pic}
-                    </option>
-                  ))}
-                </select>
+              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <label className="block font-bold text-navy uppercase text-[10px] tracking-wider">
+                    {bi('Marketing Penanggung Jawab', 'Assigned Marketing PIC')}
+                  </label>
+                  {selectedRequest.marketingStatus && (
+                    <span
+                      className={`px-2 py-0.5 rounded border text-[10px] font-bold ${
+                        MARKETING_STATUS_BADGE_MAP[selectedRequest.marketingStatus] ||
+                        'bg-slate-100 text-slate-700 border-slate-200'
+                      }`}
+                    >
+                      {selectedRequest.marketingStatus}
+                    </span>
+                  )}
+                </div>
+                {isSuperAdmin ? (
+                  <div className="space-y-2">
+                    <div className="text-[11px] text-slate-600">
+                      {bi('Aktif saat ini:', 'Currently active:')}{' '}
+                      <strong className="text-navy">
+                        {selectedRequest.assignedMarketingName ||
+                          bi('Belum Ditugaskan', 'Unassigned')}
+                      </strong>
+                    </div>
+                    <select
+                      value={assignMarketingSelection}
+                      onChange={(e) => setAssignMarketingSelection(e.target.value)}
+                      className="w-full min-h-[42px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy"
+                    >
+                      <option value="">
+                        {bi('-- Pilih Staf Marketing --', '-- Select Marketing Staff --')}
+                      </option>
+                      {marketingStaffList
+                        .filter((m) => m.status === 'active')
+                        .map((m) => (
+                          <option key={m.id} value={m.id}>
+                            {m.name} ({m.email})
+                          </option>
+                        ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={assignMarketingNote}
+                      onChange={(e) => setAssignMarketingNote(e.target.value)}
+                      placeholder={bi(
+                        'Catatan penugasan / alasan penggantian (opsional)...',
+                        'Assignment note / reassignment reason (optional)...'
+                      )}
+                      className="w-full min-h-[38px] px-3 rounded-lg border border-slate-300 bg-white text-xs text-navy outline-none focus:border-blue"
+                    />
+                    <button
+                      type="button"
+                      disabled={!assignMarketingSelection || assignMarketingBusy}
+                      onClick={() => handleAssignMarketing(selectedRequest.id)}
+                      className="w-full min-h-[40px] px-3.5 rounded-lg bg-[#2F70F2] hover:bg-blue-700 disabled:opacity-50 text-white text-xs font-bold cursor-pointer"
+                    >
+                      {assignMarketingBusy
+                        ? bi('Menyimpan...', 'Saving...')
+                        : selectedRequest.assignedMarketingId
+                          ? bi('Ganti Marketing Penanggung Jawab', 'Reassign Marketing PIC')
+                          : bi('Tetapkan Marketing Penanggung Jawab', 'Assign Marketing PIC')}
+                    </button>
+                  </div>
+                ) : (
+                  <p className="text-[11px] text-slate-600">
+                    {selectedRequest.assignedMarketingName || bi('Belum Ditugaskan', 'Unassigned')}
+                  </p>
+                )}
+
+                <div className="pt-2 border-t border-slate-200 space-y-1.5">
+                  <label className="block font-semibold text-slate-500 uppercase text-[10px] tracking-wider">
+                    {bi('Label PIC Sales (Lama)', 'Legacy Sales PIC Label')}
+                  </label>
+                  <select
+                    value={selectedRequest.salesPic || 'Tim Sales Smart Tech'}
+                    onChange={(e) => handleAssignSales(selectedRequest.id, e.target.value)}
+                    className="w-full min-h-[38px] px-3 rounded-lg border border-slate-200 bg-white text-[11px] text-slate-700"
+                  >
+                    {salesPics.map((pic) => (
+                      <option key={pic} value={pic}>
+                        {pic}
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
 
               <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-1.5">
@@ -2523,8 +2837,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 </div>
                 <p className="text-[11px] text-slate-600 leading-relaxed">
                   {bi(
-                    'Kode DEMOSDI### (berlaku 6 jam) terhubung langsung ke ID permintaan dan ID lead ini sehingga tetap terlihat setelah refresh halaman. Kode tidak pernah digandakan otomatis saat masih aktif dan tidak dapat dipakai lintas customer.',
-                    'DEMOSDI### codes (valid 6 hours) are strictly linked to this request ID and lead ID so they persist after page refresh. Active codes are reused without duplication and never cross between customers.'
+                    'Kode DEMOSDI### (berlaku 7 hari) terhubung langsung ke ID permintaan dan ID lead ini sehingga tetap terlihat setelah refresh halaman. Kode tidak pernah digandakan otomatis saat masih aktif dan tidak dapat dipakai lintas customer.',
+                    'DEMOSDI### codes (valid 7 days) are strictly linked to this request ID and lead ID so they persist after page refresh. Active codes are reused without duplication and never cross between customers.'
                   )}
                 </p>
               </div>
@@ -2656,6 +2970,83 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                             </div>
                           )}
                         </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Marketing Assignment History */}
+              {((accessHistory?.marketingAssignmentHistory ||
+                selectedRequest.marketingAssignmentHistory ||
+                []).length > 0) && (
+                <div className="border border-indigo-200 rounded-xl overflow-hidden">
+                  <div className="px-3.5 py-2 bg-indigo-50 border-b border-indigo-200 text-[11px] font-bold text-indigo-900">
+                    {bi('Riwayat Penugasan & Pergantian Marketing', 'Marketing Assignment History')} (
+                    {(accessHistory?.marketingAssignmentHistory ||
+                      selectedRequest.marketingAssignmentHistory ||
+                      []).length}
+                    )
+                  </div>
+                  <div className="divide-y divide-indigo-100 max-h-44 overflow-y-auto">
+                    {(accessHistory?.marketingAssignmentHistory ||
+                      selectedRequest.marketingAssignmentHistory ||
+                      []).map((h) => (
+                      <div
+                        key={h.id}
+                        className="p-3 flex flex-wrap items-start justify-between gap-2 text-xs"
+                      >
+                        <div className="space-y-0.5">
+                          <div className="font-semibold text-navy">
+                            {h.previousMarketingName
+                              ? `${h.previousMarketingName} → ${h.newMarketingName}`
+                              : h.newMarketingName}
+                          </div>
+                          {h.note && <div className="text-[11px] text-slate-600">{h.note}</div>}
+                        </div>
+                        <div className="text-right font-mono text-[10px] text-slate-500">
+                          <div className="text-navy font-semibold">{h.actor}</div>
+                          <div>{formatWib(h.timestamp, lang)}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Marketing Follow-Up Notes */}
+              {((accessHistory?.marketingFollowUpNotes ||
+                selectedRequest.marketingFollowUpNotes ||
+                []).length > 0) && (
+                <div className="border border-blue-200 rounded-xl overflow-hidden">
+                  <div className="px-3.5 py-2 bg-blue-50 border-b border-blue-200 text-[11px] font-bold text-navy">
+                    {bi('Catatan Follow-up Marketing', 'Marketing Follow-Up Notes')} (
+                    {(accessHistory?.marketingFollowUpNotes ||
+                      selectedRequest.marketingFollowUpNotes ||
+                      []).length}
+                    )
+                  </div>
+                  <div className="divide-y divide-blue-100 max-h-48 overflow-y-auto">
+                    {(accessHistory?.marketingFollowUpNotes ||
+                      selectedRequest.marketingFollowUpNotes ||
+                      []).map((n) => (
+                      <div key={n.id} className="p-3 text-xs space-y-1">
+                        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                          <span className="font-bold text-navy">
+                            {n.authorName}{' '}
+                            {n.authorRole && (
+                              <span className="font-mono text-[10px] text-slate-500">
+                                ({n.authorRole})
+                              </span>
+                            )}
+                          </span>
+                          <span className="font-mono text-[10px] text-slate-500">
+                            {formatWib(n.date, lang)}
+                          </span>
+                        </div>
+                        <p className="text-slate-700 leading-relaxed whitespace-pre-wrap">
+                          {n.content}
+                        </p>
                       </div>
                     ))}
                   </div>

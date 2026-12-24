@@ -68,6 +68,9 @@ import type {
   DemoApprovalAuditEntry,
   DemoCustomerNotificationRecord,
   DemoRegistrationRecord,
+  DemoMarketingStatus,
+  DemoMarketingAssignmentHistoryEntry,
+  DemoMarketingFollowUpNote,
   DemoAnalyticsEvent,
   DemoAnalyticsEventType,
   DataDeletionRequest,
@@ -128,6 +131,7 @@ import {
   revokeDemoSession,
   isDemoSessionRevoked,
 } from './demoAccessAuth.ts';
+import { getDemoCategoryForSlug } from '../lib/demoCategoryMap.ts';
 import {
   PRICING_PACKAGES,
   MOBILE_APP_PACKAGES,
@@ -544,6 +548,21 @@ export class AdminStore {
   private pgInitPromise: Promise<void> | null = null;
   private lastSyncTime = 0;
   private inFlightOwnerCodeRedemptions = new Set<string>();
+  private inFlightConfirmDemoRequests = new Map<
+    string,
+    Promise<{
+      success: boolean;
+      statusCode?: number;
+      error?: string;
+      alreadyActive?: boolean;
+      registration?: DemoRegistrationRecord;
+      code?: string;
+      codeId?: string;
+      codeStatus?: QuickDemoCodeDisplayStatus;
+      createdAt?: string;
+      expiresAt?: string;
+    }>
+  >();
 
   constructor() {
     this.data = this.loadOrInit();
@@ -6438,6 +6457,7 @@ export class AdminStore {
     customerWhatsapp?: string;
     customerBusiness?: string;
     demoCategory?: string;
+    demoCategoryLabel?: string;
     expiresInDays?: number;
     nowMs?: number;
     leadId?: string;
@@ -6482,11 +6502,29 @@ export class AdminStore {
       };
     }
 
-    // Quick access codes are NOT bound to a single demo category, are valid for strictly 6 hours from Admin creation,
-    // and require a separate per-category redemption for each demo category the prospect opens.
-    const multiCategoryLabel = 'Multi-Kategori (6 Jam · Redeem per Kategori)';
+    // Request Demo confirmation codes bound to a demoRequestId use exact 7-day (168h) validity
+    // and store the exact requested demo category/label.
+    // Unbound quick meeting codes (no demoRequestId) keep their existing 6-hour validity.
+    const isRequestDemoBound = Boolean(params.demoRequestId);
+    const requestedDays =
+      typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
+        ? Math.min(params.expiresInDays, DEMO_ACCESS_DURATION_HOURS / 24)
+        : DEMO_ACCESS_DURATION_HOURS / 24;
+    const effectiveDurationHours = isRequestDemoBound
+      ? requestedDays * 24
+      : QUICK_DEMO_ACCESS_DURATION_HOURS;
+    const durationSummaryId = isRequestDemoBound
+      ? `${requestedDays} hari`
+      : `${QUICK_DEMO_ACCESS_DURATION_HOURS} jam`;
+    const boundCategory = isRequestDemoBound
+      ? String(params.demoCategory || '').trim() || undefined
+      : undefined;
+    const boundCategoryLabel = isRequestDemoBound
+      ? String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined
+      : undefined;
+    const multiCategoryLabel = boundCategoryLabel || 'Multi-Kategori (6 Jam · Redeem per Kategori)';
     const expiresAtIso = new Date(
-      nowMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000
+      nowMs + effectiveDurationHours * 60 * 60 * 1000
     ).toISOString();
 
     // CRITICAL SERVERLESS GUARD: Never issue ephemeral RAM-only codes in serverless runtimes
@@ -6592,7 +6630,7 @@ export class AdminStore {
             date: nowIso,
             user: safeOwnerName,
             action: `Kode Demo Cepat Diterbitkan (${code})`,
-            note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama 6 jam sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
+            note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama ${durationSummaryId} sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
           };
           if (cleanBusiness && !lead.company) lead.company = cleanBusiness;
           if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
@@ -6623,7 +6661,7 @@ export class AdminStore {
         createdByName: safeOwnerName,
         createdAt: nowIso,
         expiresAt: expiresAtIso,
-        demoCategory: undefined,
+        demoCategory: boundCategory,
         demoCategoryLabel: multiCategoryLabel,
         customerName: cleanName || undefined,
         customerEmail: cleanEmail || undefined,
@@ -6660,7 +6698,7 @@ export class AdminStore {
         persistedRecord = {
           ...record,
           ...pgRes.record,
-          demoCategory: undefined,
+          demoCategory: boundCategory ?? pgRes.record.demoCategory,
           demoCategoryLabel: pgRes.record.demoCategoryLabel || multiCategoryLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
         };
@@ -6692,7 +6730,7 @@ export class AdminStore {
             customerName: cleanName || undefined,
             customerEmail: cleanEmail || undefined,
             leadId: lead?.id,
-            demoSlug: 'multi-category',
+            demoSlug: boundCategory || 'multi-category',
             verificationStatus: 'ISSUED',
             reason: 'admin_quick_code_generated',
             accessedAt: nowIso,
@@ -6744,7 +6782,7 @@ export class AdminStore {
           customerName: cleanName || undefined,
           customerEmail: cleanEmail || undefined,
           leadId: lead?.id,
-          demoSlug: 'multi-category',
+          demoSlug: boundCategory || 'multi-category',
           verificationStatus: 'ISSUED',
           reason: 'admin_quick_code_generated',
           accessedAt: nowIso,
@@ -6797,6 +6835,12 @@ export class AdminStore {
               String(reg.activeQuickCode || '').trim().toUpperCase()
           )
         : undefined) ||
+      list.find((c) => {
+        if (c.demoRequestId !== reg.id) return false;
+        if (c.status !== 'ACTIVE') return false;
+        const exp = c.expiresAt ? Date.parse(c.expiresAt) : NaN;
+        return !Number.isFinite(exp) || nowMs <= exp;
+      }) ||
       list.find((c) => c.demoRequestId === reg.id);
 
     const code = matched?.code || reg.activeQuickCode;
@@ -6834,7 +6878,8 @@ export class AdminStore {
 
   /**
    * Idempotent single-button workflow:
-   * Customer Request Demo -> Validate -> Check Existing Active DEMOSDI### -> Generate (6h) if none -> Link & Persist -> Update Status.
+   * Customer Request Demo -> Validate -> Check Existing Active DEMOSDI### -> Generate (7 days) if none -> Link & Persist -> Update Status.
+   * Uses a per-requestId in-flight lock to prevent duplicate codes on concurrent double-clicks.
    * NEVER creates dummy leads, NEVER returns success when generator fails, NEVER rotates an active code automatically.
    */
   public async confirmDemoRequestAndGenerateCode(
@@ -6853,145 +6898,194 @@ export class AdminStore {
     createdAt?: string;
     expiresAt?: string;
   }> {
-    this.ensureDemoCollections();
-    const reg = this.getDemoRegistrationById(requestId);
-    if (!reg) {
-      return {
-        success: false,
-        statusCode: 404,
-        error: 'Permintaan demo tidak ditemukan.',
-      };
-    }
-
-    const demoName = String(reg.demoName || '').trim();
-    const demoSlug = String(reg.demoSlug || '').trim();
-    if (!demoName || demoName === '-' || !demoSlug) {
+    const cleanRequestId = String(requestId || '').trim();
+    if (!cleanRequestId) {
       return {
         success: false,
         statusCode: 400,
-        error:
-          'Kategori produk demo pada permintaan customer ini belum lengkap atau tidak valid. Mohon periksa data permintaan terlebih dahulu.',
+        error: 'ID permintaan demo tidak valid.',
       };
     }
 
-    const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
-    const nowIso = new Date(nowMs).toISOString();
+    const pendingPromise = this.inFlightConfirmDemoRequests.get(cleanRequestId);
+    if (pendingPromise) {
+      return pendingPromise;
+    }
 
-    // Reuse existing ACTIVE code instead of generating duplicates on double-click or repeat confirmation
-    const existing = this.getDemoRequestQuickCodeStatus(reg, nowMs);
-    if (existing.isActive && existing.code) {
-      reg.activeQuickCode = existing.code;
-      reg.activeQuickCodeId = existing.codeId;
-      reg.activeQuickCodeCreatedAt = existing.createdAt;
-      reg.activeQuickCodeExpiresAt = existing.expiresAt;
+    const run = async () => {
+      this.ensureDemoCollections();
+      const reg = this.getDemoRegistrationById(cleanRequestId);
+      if (!reg) {
+        return {
+          success: false,
+          statusCode: 404,
+          error: 'Permintaan demo tidak ditemukan.',
+        };
+      }
+
+      const rawDemoName = String(reg.demoName || '').trim();
+      const demoSlug = String(reg.demoSlug || '').trim();
+      const invalidLabels = new Set([
+        '',
+        '-',
+        '--',
+        'n/a',
+        'na',
+        'none',
+        'null',
+        'undefined',
+        'unknown',
+        'default',
+        'tidak diketahui',
+        'belum dipilih',
+      ]);
+      if (!demoSlug || invalidLabels.has(rawDemoName.toLowerCase())) {
+        return {
+          success: false,
+          statusCode: 400,
+          error:
+            'Kategori produk demo pada permintaan customer ini belum lengkap atau tidak valid. Mohon periksa data permintaan terlebih dahulu.',
+        };
+      }
+
+      let demoName = rawDemoName;
+      if (rawDemoName.toLowerCase() === demoSlug.toLowerCase()) {
+        const canonicalOpt = getDemoCategoryForSlug(demoSlug);
+        if (canonicalOpt?.labelId) {
+          demoName = canonicalOpt.labelId;
+        }
+      }
+
+      const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
+      const nowIso = new Date(nowMs).toISOString();
+
+      // Reuse existing ACTIVE code instead of generating duplicates on double-click or repeat confirmation
+      const existing = this.getDemoRequestQuickCodeStatus(reg, nowMs);
+      if (existing.isActive && existing.code) {
+        reg.activeQuickCode = existing.code;
+        reg.activeQuickCodeId = existing.codeId;
+        reg.activeQuickCodeCreatedAt = existing.createdAt;
+        reg.activeQuickCodeExpiresAt = existing.expiresAt;
+        reg.activeQuickCodeStatus = 'ACTIVE';
+        return {
+          success: true,
+          statusCode: 200,
+          alreadyActive: true,
+          registration: reg,
+          code: existing.code,
+          codeId: existing.codeId,
+          codeStatus: 'ACTIVE' as QuickDemoCodeDisplayStatus,
+          createdAt: existing.createdAt,
+          expiresAt: existing.expiresAt,
+        };
+      }
+
+      // Generate strictly using existing DEMOSDI### generator with exact 7-day validity & request category binding
+      const genResult = await this.generateOwnerDemoCode({
+        ownerEmail: actor.email,
+        ownerName: actor.name,
+        customerName: reg.fullName,
+        customerEmail: reg.email,
+        customerWhatsapp: reg.whatsapp,
+        customerBusiness: reg.businessName,
+        demoCategory: demoSlug,
+        demoCategoryLabel: demoName,
+        expiresInDays: 7,
+        leadId: reg.leadId,
+        demoRequestId: reg.id,
+        nowMs,
+      });
+
+      if (!genResult.success || !genResult.record) {
+        // Do NOT alter request status on generator failure!
+        return {
+          success: false,
+          statusCode: genResult.statusCode || 500,
+          error:
+            genResult.error ||
+            'Gagal membuat kode demo DEMOSDI###. Status permintaan tidak diubah.',
+        };
+      }
+
+      const issued = genResult.record;
+
+      reg.approvalStatus = 'Approved';
+      reg.approvedAt = reg.approvedAt || nowIso;
+      reg.approvedBy = actor.name || actor.email || 'Admin';
+      reg.accessStatus = 'Awaiting Redemption';
+      reg.codeStatus = 'Active';
+      reg.demoDurationHours = DEMO_ACCESS_DURATION_HOURS;
+      reg.codeIssuedAt = issued.createdAt;
+      reg.codeIssuedBy = actor.name || actor.email || 'Admin';
+      reg.codeExpiresAt = issued.expiresAt;
+      reg.activeQuickCode = issued.code;
+      reg.activeQuickCodeId = issued.id;
+      reg.activeQuickCodeCreatedAt = issued.createdAt;
+      reg.activeQuickCodeExpiresAt = issued.expiresAt;
       reg.activeQuickCodeStatus = 'ACTIVE';
+      reg.marketingStatus = 'Demo Disetujui';
+      reg.rejectedAt = undefined;
+      reg.rejectedBy = undefined;
+      reg.rejectionReason = undefined;
+
+      if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+      const noteText = (options?.note || '').trim();
+      reg.approvalHistory.unshift({
+        id: `AUD-${nowMs.toString(36).toUpperCase()}-QD`,
+        timestamp: nowIso,
+        actor: actor.name || actor.email || 'Admin',
+        action: 'Code Generated',
+        note: `Permintaan dikonfirmasi & kode demo ${issued.code} (berlaku 7 hari hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}) diterbitkan untuk produk "${demoName}".${noteText ? ` Catatan: ${noteText}` : ''}`,
+      });
+
+      if (reg.pipelineStatus === 'New Demo Request') {
+        reg.pipelineStatus = 'Demo Access Granted';
+      }
+
+      const lead = this.getLeadById(reg.leadId);
+      if (lead) {
+        lead.accessStatus = 'Awaiting Redemption';
+        if (
+          lead.status === 'New Demo Request' ||
+          lead.status === 'New' ||
+          lead.status === 'New Lead'
+        ) {
+          lead.status = 'Demo Access Granted';
+        }
+        lead.updatedAt = nowIso;
+        if (!Array.isArray(lead.activities)) lead.activities = [];
+        lead.activities.unshift({
+          id: this.generateLeadActivityId(),
+          leadId: lead.id,
+          activityType: 'demo',
+          channel: 'Admin Permintaan Demo',
+          date: nowIso,
+          user: actor.name || actor.email || 'Admin',
+          action: `Permintaan Demo Dikonfirmasi (${issued.code})`,
+          note: `Request ${reg.id} produk "${demoName}" dikonfirmasi. Kode ${issued.code} berlaku 7 hari hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}.`,
+        });
+      }
+
+      this.saveData();
+
       return {
         success: true,
         statusCode: 200,
-        alreadyActive: true,
+        alreadyActive: false,
         registration: reg,
-        code: existing.code,
-        codeId: existing.codeId,
-        codeStatus: 'ACTIVE',
-        createdAt: existing.createdAt,
-        expiresAt: existing.expiresAt,
+        code: issued.code,
+        codeId: issued.id,
+        codeStatus: 'ACTIVE' as QuickDemoCodeDisplayStatus,
+        createdAt: issued.createdAt,
+        expiresAt: issued.expiresAt,
       };
-    }
-
-    // Generate strictly using existing DEMOSDI### 6-hour generator (unbound per-category redeem, zero wildcard access)
-    const genResult = await this.generateOwnerDemoCode({
-      ownerEmail: actor.email,
-      ownerName: actor.name,
-      customerName: reg.fullName,
-      customerEmail: reg.email,
-      customerWhatsapp: reg.whatsapp,
-      customerBusiness: reg.businessName,
-      leadId: reg.leadId,
-      demoRequestId: reg.id,
-      nowMs,
-    });
-
-    if (!genResult.success || !genResult.record) {
-      // Do NOT alter request status on generator failure!
-      return {
-        success: false,
-        statusCode: genResult.statusCode || 500,
-        error:
-          genResult.error ||
-          'Gagal membuat kode demo DEMOSDI###. Status permintaan tidak diubah.',
-      };
-    }
-
-    const issued = genResult.record;
-
-    reg.approvalStatus = 'Approved';
-    reg.approvedAt = reg.approvedAt || nowIso;
-    reg.approvedBy = actor.name || actor.email || 'Admin';
-    reg.accessStatus = 'Awaiting Redemption';
-    reg.codeStatus = 'Active';
-    reg.codeIssuedAt = issued.createdAt;
-    reg.codeIssuedBy = actor.name || actor.email || 'Admin';
-    reg.codeExpiresAt = issued.expiresAt;
-    reg.activeQuickCode = issued.code;
-    reg.activeQuickCodeId = issued.id;
-    reg.activeQuickCodeCreatedAt = issued.createdAt;
-    reg.activeQuickCodeExpiresAt = issued.expiresAt;
-    reg.activeQuickCodeStatus = 'ACTIVE';
-    reg.rejectedAt = undefined;
-    reg.rejectedBy = undefined;
-    reg.rejectionReason = undefined;
-
-    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
-    const noteText = (options?.note || '').trim();
-    reg.approvalHistory.unshift({
-      id: `AUD-${nowMs.toString(36).toUpperCase()}-QD`,
-      timestamp: nowIso,
-      actor: actor.name || actor.email || 'Admin',
-      action: 'Code Generated',
-      note: `Permintaan dikonfirmasi & kode demo ${issued.code} (berlaku 6 jam hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}) diterbitkan untuk produk "${demoName}".${noteText ? ` Catatan: ${noteText}` : ''}`,
-    });
-
-    if (reg.pipelineStatus === 'New Demo Request') {
-      reg.pipelineStatus = 'Demo Access Granted';
-    }
-
-    const lead = this.getLeadById(reg.leadId);
-    if (lead) {
-      lead.accessStatus = 'Awaiting Redemption';
-      if (
-        lead.status === 'New Demo Request' ||
-        lead.status === 'New' ||
-        lead.status === 'New Lead'
-      ) {
-        lead.status = 'Demo Access Granted';
-      }
-      lead.updatedAt = nowIso;
-      if (!Array.isArray(lead.activities)) lead.activities = [];
-      lead.activities.unshift({
-        id: this.generateLeadActivityId(),
-        leadId: lead.id,
-        activityType: 'demo',
-        channel: 'Admin Permintaan Demo',
-        date: nowIso,
-        user: actor.name || actor.email || 'Admin',
-        action: `Permintaan Demo Dikonfirmasi (${issued.code})`,
-        note: `Request ${reg.id} produk "${demoName}" dikonfirmasi. Kode ${issued.code} berlaku 6 jam hingga ${formatJakartaDateTime(issued.expiresAt || nowIso)}.`,
-      });
-    }
-
-    this.saveData();
-
-    return {
-      success: true,
-      statusCode: 200,
-      alreadyActive: false,
-      registration: reg,
-      code: issued.code,
-      codeId: issued.id,
-      codeStatus: 'ACTIVE',
-      createdAt: issued.createdAt,
-      expiresAt: issued.expiresAt,
     };
+
+    const promise = run().finally(() => {
+      this.inFlightConfirmDemoRequests.delete(cleanRequestId);
+    });
+    this.inFlightConfirmDemoRequests.set(cleanRequestId, promise);
+    return promise;
   }
 
   /**
@@ -7381,11 +7475,18 @@ export class AdminStore {
         };
       }
 
-      // Strict fixed 6-hour expiration from Admin code creation — NEVER extended on reuse
+      // Strict fixed expiration from Admin code creation — NEVER extended on reuse.
+      // Request Demo bound codes (with demoRequestId) are valid for exact 7 days (168h).
+      // Unbound quick meeting codes keep their existing 6-hour cap.
+      const isRequestDemoBoundCode = Boolean(existingRecord.demoRequestId);
+      const maxDurationHours = isRequestDemoBoundCode
+        ? DEMO_ACCESS_DURATION_HOURS
+        : QUICK_DEMO_ACCESS_DURATION_HOURS;
+      const expiryLabelId = isRequestDemoBoundCode ? '7 hari' : '6 jam';
       const createdMs = existingRecord.createdAt ? Date.parse(existingRecord.createdAt) : nowMs;
       const hardMaxExpiresMs = Number.isFinite(createdMs)
-        ? createdMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000
-        : nowMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+        ? createdMs + maxDurationHours * 60 * 60 * 1000
+        : nowMs + maxDurationHours * 60 * 60 * 1000;
       const storedExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : hardMaxExpiresMs;
       const codeExpiresMs = Number.isFinite(storedExpiresMs)
         ? Math.min(storedExpiresMs, hardMaxExpiresMs)
@@ -7411,12 +7512,12 @@ export class AdminStore {
           failureReason: 'EXPIRED',
           dbLookupFound: true,
           statusCode: 410,
-          error: 'Kode demo telah kedaluwarsa (melewati batas waktu 6 jam). Silakan ajukan Request Demo melalui formulir yang tersedia.',
+          error: `Kode demo telah kedaluwarsa (melewati batas waktu ${expiryLabelId}). Silakan ajukan Request Demo melalui formulir yang tersedia.`,
         };
       }
 
-      // Quick access codes (DEMOSDI###) are valid for 6 hours across multiple categories,
-      // but each category requires its own separate redemption and receives a slug-bound session ONLY for targetDemo.
+      // Quick access codes (DEMOSDI###) may be redeemed per category within their validity window,
+      // and each category receives a slug-bound session ONLY for targetDemo.
 
       // 2. Resolve per-category registration for targetDemo ONLY (never reuse another category's registration)
       let reg = params.registrationId
@@ -7532,7 +7633,7 @@ export class AdminStore {
           approvalStatus: 'Approved',
           approvedAt: nowIso,
           approvedBy: `Admin Quick Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`,
-          demoDurationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
+          demoDurationHours: maxDurationHours,
           codeStatus: 'Redeemed',
           accessStatus: 'Active',
           pipelineStatus: 'Demo Viewed',
@@ -7551,8 +7652,8 @@ export class AdminStore {
       }
 
       const freshReg = this.getDemoRegistrationById(reg!.id) || reg!;
-      // STRICT BUSINESS RULE: Session expiry MUST NOT exceed the code's original 6-hour expiration from Admin creation.
-      const durationHours = QUICK_DEMO_ACCESS_DURATION_HOURS;
+      // STRICT BUSINESS RULE: Session expiry MUST NOT exceed the code's original expiration from Admin creation.
+      const durationHours = maxDurationHours;
       freshReg.demoDurationHours = durationHours;
       const demoExpiresAtIso = new Date(codeExpiresMs).toISOString();
       const sessionId = `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
@@ -7606,7 +7707,7 @@ export class AdminStore {
             failureReason: 'EXPIRED',
             dbLookupFound: true,
             statusCode: 410,
-            error: 'Kode demo telah kedaluwarsa (melewati batas waktu 6 jam). Silakan ajukan Request Demo melalui formulir yang tersedia.',
+            error: `Kode demo telah kedaluwarsa (melewati batas waktu ${expiryLabelId}). Silakan ajukan Request Demo melalui formulir yang tersedia.`,
           };
         }
         if (pgClaim.outcome === 'already_used') {
@@ -8334,6 +8435,452 @@ export class AdminStore {
     return { success: true, lead, registration: byReq };
   }
 
+  public resolveDemoMarketingStatus(reg: DemoRegistrationRecord): DemoMarketingStatus {
+    if (reg.approvalStatus === 'Approved') {
+      return 'Demo Disetujui';
+    }
+    if (reg.marketingStatus && reg.marketingStatus !== 'Demo Disetujui') {
+      return reg.marketingStatus;
+    }
+    if (reg.approvalStatus === 'Rejected') {
+      return 'Tidak Lanjut';
+    }
+    if (reg.assignedMarketingId || reg.assignedMarketingEmail) {
+      return 'Sudah Ditugaskan';
+    }
+    return 'Baru Masuk';
+  }
+
+  public isDemoRequestAssignedToMarketing(
+    reg: DemoRegistrationRecord,
+    user: { userId?: string; email?: string }
+  ): boolean {
+    if (!reg || !user) return false;
+    const assignedId = (reg.assignedMarketingId || '').trim();
+    const userId = (user.userId || '').trim();
+    if (assignedId && userId) {
+      return assignedId === userId;
+    }
+    const assignedEmail = (reg.assignedMarketingEmail || '').trim().toLowerCase();
+    const userEmail = (user.email || '').trim().toLowerCase();
+    if (assignedEmail && userEmail) {
+      return assignedEmail === userEmail;
+    }
+    return false;
+  }
+
+  public getMarketingStaffList(): Array<{
+    id: string;
+    name: string;
+    email: string;
+    phone?: string;
+    status: 'active' | 'inactive';
+  }> {
+    return this.getStaffUsers()
+      .filter((u) => u.role === 'MARKETING')
+      .map((u) => ({
+        id: u.id,
+        name: u.name,
+        email: u.email,
+        phone: u.phone,
+        status: u.status,
+      }));
+  }
+
+  public assignMarketingToDemoRequest(
+    requestId: string,
+    marketingUserId: string,
+    actor: { name: string; email: string },
+    note?: string
+  ): {
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    registration?: DemoRegistrationRecord;
+  } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) {
+      return { success: false, statusCode: 404, error: 'Permintaan demo tidak ditemukan.' };
+    }
+
+    const cleanTargetId = String(marketingUserId || '').trim();
+    if (!cleanTargetId) {
+      return { success: false, statusCode: 400, error: 'Pilih akun marketing penanggung jawab.' };
+    }
+
+    const targetUser = this.getStaffUsers().find(
+      (u) => u.id === cleanTargetId && u.role === 'MARKETING'
+    );
+    if (!targetUser) {
+      return {
+        success: false,
+        statusCode: 404,
+        error: 'Akun marketing tidak ditemukan.',
+      };
+    }
+    if (targetUser.status !== 'active') {
+      return {
+        success: false,
+        statusCode: 400,
+        error: 'Akun marketing tersebut sedang nonaktif.',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorLabel = actor.name || actor.email || 'Admin Utama';
+    const prevId = reg.assignedMarketingId;
+    const prevName = reg.assignedMarketingName;
+
+    if (!Array.isArray(reg.marketingAssignmentHistory)) {
+      reg.marketingAssignmentHistory = [];
+    }
+    const historyEntry: DemoMarketingAssignmentHistoryEntry = {
+      id: `MASG-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      timestamp: nowIso,
+      actor: actorLabel,
+      previousMarketingId: prevId,
+      previousMarketingName: prevName,
+      newMarketingId: targetUser.id,
+      newMarketingName: targetUser.name,
+      newMarketingEmail: targetUser.email,
+      note: note?.trim() || undefined,
+    };
+    reg.marketingAssignmentHistory.unshift(historyEntry);
+
+    reg.assignedMarketingId = targetUser.id;
+    reg.assignedMarketingName = targetUser.name;
+    reg.assignedMarketingEmail = targetUser.email;
+    reg.assignedMarketingAt = nowIso;
+    reg.assignedMarketingBy = actorLabel;
+    reg.salesPic = targetUser.name;
+
+    const currentStatus = this.resolveDemoMarketingStatus(reg);
+    if (currentStatus === 'Baru Masuk' || currentStatus === 'Belum Ditugaskan') {
+      reg.marketingStatus = 'Sudah Ditugaskan';
+    }
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-ASG`,
+      timestamp: nowIso,
+      actor: actorLabel,
+      action: prevName ? 'Marketing Reassigned' : 'Marketing Assigned',
+      note: prevName
+        ? `Penanggung jawab diganti dari ${prevName} ke ${targetUser.name} (${targetUser.email}).${note?.trim() ? ` Catatan: ${note.trim()}` : ''}`
+        : `Ditugaskan ke marketing ${targetUser.name} (${targetUser.email}).${note?.trim() ? ` Catatan: ${note.trim()}` : ''}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.assignedMarketing = targetUser.name;
+      lead.updatedAt = nowIso;
+      if (!Array.isArray(lead.activities)) lead.activities = [];
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'demo',
+        channel: 'Admin Utama',
+        date: nowIso,
+        user: actorLabel,
+        action: prevName ? 'Ganti Marketing Demo' : 'Tugaskan Marketing Demo',
+        note: prevName
+          ? `Request ${reg.id}: ${prevName} → ${targetUser.name}.`
+          : `Request ${reg.id} ditugaskan ke ${targetUser.name}.`,
+      });
+    }
+
+    this.logActivity(
+      actorLabel,
+      'Demo',
+      prevName ? 'Ganti Marketing Demo' : 'Tugaskan Marketing Demo',
+      `${reg.id} (${reg.fullName}) → ${targetUser.name}`
+    );
+    this.saveData();
+    return { success: true, statusCode: 200, registration: reg };
+  }
+
+  public updateDemoRequestMarketingStatus(
+    requestId: string,
+    newStatus: DemoMarketingStatus,
+    actor: { userId?: string; name: string; email: string; role: StaffRole },
+    note?: string
+  ): {
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    registration?: DemoRegistrationRecord;
+  } {
+    const ALLOWED_STATUSES: DemoMarketingStatus[] = [
+      'Baru Masuk',
+      'Belum Ditugaskan',
+      'Sudah Ditugaskan',
+      'Sedang Follow-up',
+      'Menunggu Konfirmasi Admin',
+      'Demo Disetujui',
+      'Tidak Lanjut',
+    ];
+    if (!ALLOWED_STATUSES.includes(newStatus)) {
+      return { success: false, statusCode: 400, error: 'Status demo tidak valid.' };
+    }
+
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) {
+      return { success: false, statusCode: 404, error: 'Permintaan demo tidak ditemukan.' };
+    }
+
+    const isSuperAdmin = actor.role === 'SUPER_ADMIN';
+    if (!isSuperAdmin && newStatus === 'Demo Disetujui') {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Hanya Admin Utama yang dapat mengubah status menjadi Demo Disetujui.',
+      };
+    }
+    if (!isSuperAdmin && (newStatus === 'Belum Ditugaskan' || newStatus === 'Baru Masuk')) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Marketing tidak dapat mengubah status penugasan.',
+      };
+    }
+    if (actor.role === 'MARKETING' && !this.isDemoRequestAssignedToMarketing(reg, actor)) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Anda tidak memiliki akses ke permintaan demo ini.',
+      };
+    }
+
+    const prevStatus = this.resolveDemoMarketingStatus(reg);
+    reg.marketingStatus = newStatus;
+    const nowIso = new Date().toISOString();
+    const actorLabel = actor.name || actor.email || 'Staf';
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-MST`,
+      timestamp: nowIso,
+      actor: actorLabel,
+      action: 'Marketing Status Updated',
+      note: `Status follow-up diubah: "${prevStatus}" → "${newStatus}".${note?.trim() ? ` Catatan: ${note.trim()}` : ''}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.updatedAt = nowIso;
+      if (!Array.isArray(lead.activities)) lead.activities = [];
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'demo',
+        channel: actor.role === 'MARKETING' ? 'Marketing' : 'Admin Utama',
+        date: nowIso,
+        user: actorLabel,
+        action: `Status Demo: ${newStatus}`,
+        note: `Request ${reg.id}: "${prevStatus}" → "${newStatus}".${note?.trim() ? ` ${note.trim()}` : ''}`,
+      });
+    }
+
+    this.logActivity(
+      actorLabel,
+      'Demo',
+      'Update Status Follow-up Demo',
+      `${reg.id} (${reg.fullName}): ${prevStatus} → ${newStatus}`
+    );
+    this.saveData();
+    return { success: true, statusCode: 200, registration: reg };
+  }
+
+  public addMarketingFollowUpNote(
+    requestId: string,
+    content: string,
+    actor: { userId?: string; name: string; email: string; role: StaffRole },
+    channel = 'WhatsApp'
+  ): {
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    note?: DemoMarketingFollowUpNote;
+  } {
+    this.ensureDemoCollections();
+    const reg = this.getDemoRegistrationById(requestId);
+    if (!reg) {
+      return { success: false, statusCode: 404, error: 'Permintaan demo tidak ditemukan.' };
+    }
+    if (actor.role === 'MARKETING' && !this.isDemoRequestAssignedToMarketing(reg, actor)) {
+      return {
+        success: false,
+        statusCode: 403,
+        error: 'Anda tidak memiliki akses ke permintaan demo ini.',
+      };
+    }
+
+    const cleanContent = String(content || '').trim();
+    if (cleanContent.length < 2 || cleanContent.length > 1000) {
+      return {
+        success: false,
+        statusCode: 400,
+        error: 'Catatan follow-up wajib diisi (2–1000 karakter).',
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorLabel = actor.name || actor.email || 'Staf';
+    const noteObj: DemoMarketingFollowUpNote = {
+      id: `MFU-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`,
+      date: nowIso,
+      authorId: actor.userId,
+      authorName: actorLabel,
+      authorEmail: actor.email,
+      authorRole: actor.role,
+      channel: String(channel || 'WhatsApp').trim().slice(0, 40),
+      content: cleanContent,
+    };
+
+    if (!Array.isArray(reg.marketingFollowUpNotes)) reg.marketingFollowUpNotes = [];
+    reg.marketingFollowUpNotes.unshift(noteObj);
+
+    if (!Array.isArray(reg.adminNotes)) reg.adminNotes = [];
+    reg.adminNotes.unshift({
+      id: noteObj.id,
+      date: nowIso,
+      author: actorLabel,
+      content: cleanContent,
+    });
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-MFU`,
+      timestamp: nowIso,
+      actor: actorLabel,
+      action: 'Follow-up Note Added',
+      note: `[${noteObj.channel}] ${cleanContent}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      if (!Array.isArray(lead.notes)) lead.notes = [];
+      lead.notes.unshift({
+        id: noteObj.id,
+        date: nowIso,
+        author: actorLabel,
+        type: noteObj.channel === 'WhatsApp' ? 'WhatsApp' : 'Catatan',
+        content: `[Demo ${reg.id}] ${cleanContent}`,
+      });
+      lead.updatedAt = nowIso;
+    }
+
+    this.saveData();
+    return { success: true, statusCode: 201, note: noteObj };
+  }
+
+  public getMarketingDemoSummary(actor: {
+    userId?: string;
+    email?: string;
+    role?: StaffRole;
+  }): {
+    totalAssigned: number;
+    unassignedCount: number;
+    needsFollowUp: number;
+    contacted: number;
+    waitingAdminConfirmation: number;
+    approved: number;
+    notContinuing: number;
+    teamWorkload?: Array<{
+      id: string;
+      name: string;
+      email: string;
+      status: 'active' | 'inactive';
+      totalAssigned: number;
+      needsFollowUp: number;
+      contacted: number;
+      waitingAdminConfirmation: number;
+      approved: number;
+    }>;
+  } {
+    this.ensureDemoCollections();
+    const isMarketing = actor.role === 'MARKETING';
+    const allRegs = this.data.demoRegistrations || [];
+    const scoped = isMarketing
+      ? allRegs.filter((r) => this.isDemoRequestAssignedToMarketing(r, actor))
+      : allRegs;
+
+    let unassignedCount = 0;
+    let needsFollowUp = 0;
+    let contacted = 0;
+    let waitingAdminConfirmation = 0;
+    let approved = 0;
+    let notContinuing = 0;
+
+    for (const reg of scoped) {
+      const st = this.resolveDemoMarketingStatus(reg);
+      if (!reg.assignedMarketingId && !reg.assignedMarketingEmail && st !== 'Demo Disetujui') {
+        unassignedCount++;
+      }
+      if (st === 'Baru Masuk' || st === 'Belum Ditugaskan' || st === 'Sudah Ditugaskan') {
+        needsFollowUp++;
+      } else if (st === 'Sedang Follow-up') {
+        contacted++;
+      } else if (st === 'Menunggu Konfirmasi Admin') {
+        waitingAdminConfirmation++;
+      } else if (st === 'Demo Disetujui') {
+        approved++;
+      } else if (st === 'Tidak Lanjut') {
+        notContinuing++;
+      }
+    }
+
+    const base = {
+      totalAssigned: scoped.length,
+      unassignedCount,
+      needsFollowUp,
+      contacted,
+      waitingAdminConfirmation,
+      approved,
+      notContinuing,
+    };
+
+    if (isMarketing) {
+      return base;
+    }
+
+    const marketingStaff = this.getMarketingStaffList();
+    const teamWorkload = marketingStaff.map((m) => {
+      const mine = allRegs.filter((r) =>
+        this.isDemoRequestAssignedToMarketing(r, { userId: m.id, email: m.email })
+      );
+      let mNeeds = 0;
+      let mContacted = 0;
+      let mWaiting = 0;
+      let mApproved = 0;
+      for (const r of mine) {
+        const st = this.resolveDemoMarketingStatus(r);
+        if (st === 'Baru Masuk' || st === 'Belum Ditugaskan' || st === 'Sudah Ditugaskan') mNeeds++;
+        else if (st === 'Sedang Follow-up') mContacted++;
+        else if (st === 'Menunggu Konfirmasi Admin') mWaiting++;
+        else if (st === 'Demo Disetujui') mApproved++;
+      }
+      return {
+        id: m.id,
+        name: m.name,
+        email: m.email,
+        status: m.status,
+        totalAssigned: mine.length,
+        needsFollowUp: mNeeds,
+        contacted: mContacted,
+        waitingAdminConfirmation: mWaiting,
+        approved: mApproved,
+      };
+    });
+
+    return {
+      ...base,
+      teamWorkload,
+    };
+  }
+
   public createProposalFromDemoLead(
     requestId: string,
     actor = 'Admin'
@@ -8667,7 +9214,10 @@ export class AdminStore {
         message: pendingCustomerMessage,
         updatedAt: nowIso,
       },
-      salesPic: lead.assignedMarketing || 'Tim Sales Smart Tech',
+      salesPic: lead.assignedMarketing || 'Belum Ditugaskan',
+      marketingStatus: 'Baru Masuk',
+      marketingAssignmentHistory: [],
+      marketingFollowUpNotes: [],
       pipelineStatus: isRepeatContact
         ? this.normalizePipelineStatus(lead.status)
         : 'New Demo Request',
@@ -8701,6 +9251,9 @@ export class AdminStore {
     approvalStatus?: string;
     accessStatus?: string;
     status?: string;
+    marketingStatus?: string;
+    assignedMarketingId?: string;
+    assignedMarketingEmail?: string;
     search?: string;
   }, nowMsOverride?: number): {
     registrations: Array<
@@ -8755,7 +9308,8 @@ export class AdminStore {
         activeQuickCodeCreatedAt: quick.createdAt,
         activeQuickCodeExpiresAt: quick.expiresAt,
         activeQuickCodeStatus: quick.status,
-        salesPic: reg.salesPic || lead?.assignedMarketing || 'Tim Sales Smart Tech',
+        salesPic: reg.assignedMarketingName || reg.salesPic || lead?.assignedMarketing || 'Belum Ditugaskan',
+        marketingStatus: this.resolveDemoMarketingStatus(reg),
         pipelineStatus,
         leadStatus: (lead?.status || pipelineStatus) as LeadStatus,
         notesCount: (lead?.notes?.length || 0) + (reg.adminNotes?.length || 0),
@@ -8813,11 +9367,30 @@ export class AdminStore {
       ) {
         return false;
       }
+      if (
+        filters?.assignedMarketingId ||
+        filters?.assignedMarketingEmail
+      ) {
+        const matchesAssigned = this.isDemoRequestAssignedToMarketing(item, {
+          userId: filters.assignedMarketingId,
+          email: filters.assignedMarketingEmail,
+        });
+        if (!matchesAssigned) return false;
+      }
+      if (filters?.marketingStatus && filters.marketingStatus !== 'all') {
+        if (
+          this.resolveDemoMarketingStatus(item).toLowerCase() !==
+          filters.marketingStatus.toLowerCase()
+        ) {
+          return false;
+        }
+      }
       if (filters?.status && filters.status !== 'all') {
         const target = filters.status.toLowerCase();
         if (
           item.pipelineStatus.toLowerCase() !== target &&
-          item.leadStatus.toLowerCase() !== target
+          item.leadStatus.toLowerCase() !== target &&
+          this.resolveDemoMarketingStatus(item).toLowerCase() !== target
         ) {
           return false;
         }

@@ -19,6 +19,7 @@ import {
   isValidWhatsAppPhone,
   resolveLeadDemoCategory,
 } from './src/lib/demoRequestWhatsApp.ts';
+import { getDemoCategoryForSlug } from './src/lib/demoCategoryMap.ts';
 import {
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
@@ -1717,7 +1718,44 @@ app.use('/api/admin', (req: Request, res: Response, next: NextFunction) => {
   if (adminUser.role === 'SUPER_ADMIN') return next();
 
   const p = req.path || '';
-  const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(req.method.toUpperCase());
+  const method = req.method.toUpperCase();
+  const isWrite = !['GET', 'HEAD', 'OPTIONS'].includes(method);
+
+  // Strict server-side confinement for MARKETING role:
+  // Only allow auth, notifications, marketing-demo summary/config, and assigned demo-approvals read/notes/status.
+  // Explicitly block ALL other admin endpoints, approvals, code generation, assignment, delete, and system settings.
+  if (adminUser.role === 'MARKETING') {
+    const isAuth = p.startsWith('/auth');
+    const isNotifications = p.startsWith('/notifications');
+    const isMarketingDemo = p.startsWith('/marketing-demo');
+    const isDemoApprovalsList = method === 'GET' && p === '/demo-approvals';
+    const isDemoApprovalsDetail =
+      method === 'GET' && /^\/demo-approvals\/[^/]+(\/history)?$/.test(p);
+    const isDemoApprovalsFollowUpNote =
+      method === 'POST' && /^\/demo-approvals\/[^/]+\/notes$/.test(p);
+    const isDemoApprovalsMarketingStatus =
+      method === 'PATCH' && /^\/demo-approvals\/[^/]+\/marketing-status$/.test(p);
+
+    if (
+      isAuth ||
+      isNotifications ||
+      isMarketingDemo ||
+      isDemoApprovalsList ||
+      isDemoApprovalsDetail ||
+      isDemoApprovalsFollowUpNote ||
+      isDemoApprovalsMarketingStatus
+    ) {
+      return next();
+    }
+
+    return res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+      error:
+        'Akses ditolak: akun Marketing hanya dapat mengakses permintaan demo yang ditugaskan kepadanya.',
+    });
+  }
+
   let required: import('./src/types.ts').PermissionKey | null = null;
 
   if (p.startsWith('/notifications')) required = 'notifications.view';
@@ -3194,8 +3232,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
           .catch(() => null);
         const reg = dbCheck?.registration;
         const isQuickDemo = Boolean(
-          expiredGrantRef.accessPath === 'GENERATED' ||
-            reg?.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
+          reg?.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
         );
         return res.json({
           success: true,
@@ -3263,7 +3300,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
               reg?.grantedAt ||
               new Date(demoSession.iat).toISOString(),
             expiresAt: reg?.expiresAt || new Date(grantRef.expiresAtMs).toISOString(),
-            durationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
+            durationHours: reg?.demoDurationHours || QUICK_DEMO_ACCESS_DURATION_HOURS,
             fullName: reg?.fullName,
             businessName: reg?.businessName,
           },
@@ -3438,8 +3475,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
 
       if (check.accessStatus === 'Expired' && check.registration) {
         const isQuickDemo = Boolean(
-          grantRef.accessPath === 'GENERATED' ||
-            check.registration.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
+          check.registration.demoDurationHours === QUICK_DEMO_ACCESS_DURATION_HOURS
         );
         return res.json({
           success: true,
@@ -4282,6 +4318,12 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       storage: dbIdentity,
     });
 
+    const isRequestDemoQuickCode = Boolean(ownerRedemption.ownerCode?.demoRequestId);
+    const effectiveQuickDurationHours = isRequestDemoQuickCode
+      ? DEMO_ACCESS_DURATION_HOURS
+      : QUICK_DEMO_ACCESS_DURATION_HOURS;
+    const effectiveQuickDurationLabel = isRequestDemoQuickCode ? '7 hari' : '6 jam';
+
     return res.status(200).json({
       success: true,
       granted: true,
@@ -4289,7 +4331,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       accessPath: 'GENERATED',
       ownerQuickDemo: true,
       ownerCode: ownerRedemption.ownerCode?.code,
-      message: `Kode berhasil diverifikasi untuk ${demo.name}. Akses kategori ini aktif hingga batas masa berlaku kode 6 jam.`,
+      message: `Kode berhasil diverifikasi untuk ${demo.name}. Akses kategori ini aktif hingga batas masa berlaku kode ${effectiveQuickDurationLabel}.`,
       token,
       demo: serializePublicDemoPreview(demo),
       serverTimeUtc: new Date().toISOString(),
@@ -4305,7 +4347,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         expiresAt: session.expiresAt,
         remainingMs: liveEval.remainingMs,
         accessStatus: liveEval.accessStatus,
-        durationHours: QUICK_DEMO_ACCESS_DURATION_HOURS,
+        durationHours: effectiveQuickDurationHours,
         totalAccessCount: reg.totalAccessCount,
         lastAccessedAt: reg.lastAccessedAt,
       },
@@ -5612,13 +5654,61 @@ app.post('/api/admin/leads/:id/activities', async (req: Request, res: Response) 
 // ============================================================================
 // 7.6 ADMIN DEMO APPROVAL REQUESTS, DEMO LEADS & DEMO MANAGEMENT (Protected)
 // ============================================================================
+// Demo Leads & Marketing Management endpoints (honest WhatsApp status, scoped summary, staff list)
+app.get('/api/admin/marketing-demo/config', (_req: Request, res: Response) => {
+  const hasCloudApiEnv = Boolean(
+    process.env.WHATSAPP_API_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim()
+  );
+  const officialPhone =
+    process.env.COMPANY_WHATSAPP_NUMBER?.trim() ||
+    adminStore.getSettings()?.studioPhone ||
+    '';
+  return res.json({
+    success: true,
+    data: {
+      whatsappMode: hasCloudApiEnv ? 'cloud_api_outbound_only' : 'wa_me_manual',
+      sharedInboxConfigured: false,
+      incomingWebhookConfigured: false,
+      officialCompanyPhone: officialPhone || null,
+      notice:
+        'Sistem saat ini menggunakan tautan manual WhatsApp (wa.me). Integrasi multi-agent shared inbox belum aktif karena provider WhatsApp Business Platform/API dan webhook percakapan belum dikonfigurasi.',
+    },
+  });
+});
+
+app.get('/api/admin/marketing-demo/summary', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    email?: string;
+    role?: StaffRole;
+  };
+  const summary = adminStore.getMarketingDemoSummary(adminUser || {});
+  return res.json({ success: true, data: summary });
+});
+
+app.get('/api/admin/marketing-demo/staff', requireSuperAdmin, (_req: Request, res: Response) => {
+  return res.json({
+    success: true,
+    data: adminStore.getMarketingStaffList(),
+  });
+});
+
 app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   await adminStore.reconcileLeadsFromPostgres();
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    email?: string;
+    name?: string;
+    role?: StaffRole;
+  } | undefined;
+  const isMarketing = adminUser?.role === 'MARKETING';
   const {
     approvalStatus,
     accessStatus,
     status,
+    marketingStatus,
     demoId,
     salesPic,
     dateFrom,
@@ -5630,12 +5720,37 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
     approvalStatus: typeof approvalStatus === 'string' ? approvalStatus : undefined,
     accessStatus: typeof accessStatus === 'string' ? accessStatus : undefined,
     status: typeof status === 'string' ? status : undefined,
+    marketingStatus: typeof marketingStatus === 'string' ? marketingStatus : undefined,
     demoId: typeof demoId === 'string' ? demoId : undefined,
     salesPic: typeof salesPic === 'string' ? salesPic : undefined,
     dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
     dateTo: typeof dateTo === 'string' ? dateTo : undefined,
     search: typeof search === 'string' ? search : undefined,
+    // Strict backend data isolation for MARKETING role
+    assignedMarketingId: isMarketing ? adminUser?.userId : undefined,
+    assignedMarketingEmail: isMarketing ? adminUser?.email : undefined,
   });
+
+  if (isMarketing) {
+    // Strip demo access codes and code management fields from Marketing responses
+    const sanitizedRegs = result.registrations.map((r) => ({
+      ...r,
+      activeQuickCode: undefined,
+      activeQuickCodeId: undefined,
+      activeQuickCodeCreatedAt: undefined,
+      activeQuickCodeExpiresAt: undefined,
+      activeQuickCodeStatus: undefined,
+      accessGrantTokenHash: undefined,
+    }));
+    return res.json({
+      success: true,
+      pendingCount: 0,
+      data: {
+        ...result,
+        registrations: sanitizedRegs,
+      },
+    });
+  }
 
   return res.json({
     success: true,
@@ -5647,21 +5762,38 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
 app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   await adminStore.reconcileLeadsFromPostgres();
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    email?: string;
+    role?: StaffRole;
+  } | undefined;
   const requestId = String(req.params.requestId || '');
   const reg = adminStore.getDemoRegistrationById(requestId);
   if (!reg) {
     return res.status(404).json({ success: false, error: 'Pengajuan akses demo tidak ditemukan.' });
+  }
+  if (
+    adminUser?.role === 'MARKETING' &&
+    !adminStore.isDemoRequestAssignedToMarketing(reg, adminUser)
+  ) {
+    return res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+      error: 'Akses ditolak: permintaan demo ini tidak ditugaskan kepada Anda.',
+    });
   }
   const evalRes = adminStore.evaluateDemoGrantStatus(reg);
   const quick = adminStore.getDemoRequestQuickCodeStatus(reg);
   const lead = adminStore.getLeadById(reg.leadId);
   const demo = adminStore.resolveDemoBySlug(reg.demoSlug);
   const accessHistory = adminStore.getDemoAccessHistoryForRequest(requestId);
+  const isMarketing = adminUser?.role === 'MARKETING';
   return res.json({
     success: true,
     data: {
       request: {
         ...reg,
+        marketingStatus: adminStore.resolveDemoMarketingStatus(reg),
         approvalStatus: evalRes.approvalStatus,
         codeStatus: evalRes.codeStatus,
         accessStatus: evalRes.accessStatus,
@@ -5669,40 +5801,136 @@ app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Respon
         expiresAt: evalRes.expiresAt,
         remainingMs: evalRes.remainingMs,
         codeRemainingMs: evalRes.codeRemainingMs,
-        activeQuickCode: quick.code,
-        activeQuickCodeId: quick.codeId,
-        activeQuickCodeCreatedAt: quick.createdAt,
-        activeQuickCodeExpiresAt: quick.expiresAt,
-        activeQuickCodeStatus: quick.status,
+        ...(isMarketing
+          ? {
+              activeQuickCode: undefined,
+              activeQuickCodeId: undefined,
+              activeQuickCodeCreatedAt: undefined,
+              activeQuickCodeExpiresAt: undefined,
+              activeQuickCodeStatus: undefined,
+              accessGrantTokenHash: undefined,
+            }
+          : {
+              activeQuickCode: quick.code,
+              activeQuickCodeId: quick.codeId,
+              activeQuickCodeCreatedAt: quick.createdAt,
+              activeQuickCodeExpiresAt: quick.expiresAt,
+              activeQuickCodeStatus: quick.status,
+            }),
       },
-      lead,
+      lead: isMarketing
+        ? { id: lead?.id, name: lead?.name, notes: lead?.notes || [] }
+        : lead,
       demo: serializePublicDemoPreview(demo),
-      accessHistory,
+      accessHistory: isMarketing ? { codes: [], sessions: [] } : accessHistory,
     },
   });
 });
 
 app.get('/api/admin/demo-approvals/:requestId/history', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    email?: string;
+    role?: StaffRole;
+  } | undefined;
   const requestId = String(req.params.requestId || '');
   const reg = adminStore.getDemoRegistrationById(requestId);
   if (!reg) {
     return res.status(404).json({ success: false, error: 'Pengajuan akses demo tidak ditemukan.' });
   }
+  if (
+    adminUser?.role === 'MARKETING' &&
+    !adminStore.isDemoRequestAssignedToMarketing(reg, adminUser)
+  ) {
+    return res.status(403).json({
+      success: false,
+      code: 'FORBIDDEN_INSUFFICIENT_ROLE',
+      error: 'Akses ditolak: permintaan demo ini tidak ditugaskan kepada Anda.',
+    });
+  }
   const { codes, sessions } = adminStore.getDemoAccessHistoryForRequest(requestId);
+  const isMarketing = adminUser?.role === 'MARKETING';
   return res.json({
     success: true,
     data: {
       requestId: reg.id,
-      codes,
-      sessions,
+      codes: isMarketing ? [] : codes,
+      sessions: isMarketing ? [] : sessions,
       approvalHistory: reg.approvalHistory || [],
+      marketingAssignmentHistory: reg.marketingAssignmentHistory || [],
+      marketingFollowUpNotes: reg.marketingFollowUpNotes || [],
       extensions: reg.extensions || [],
     },
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/review', (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/assign-marketing', requireSuperAdmin, async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
+  const requestId = String(req.params.requestId || '').trim();
+  const marketingUserId = String(req.body?.marketingUserId || '').trim();
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined;
+  const adminUser = (req as any).adminUser as { name?: string; email?: string } | undefined;
+  const actor = {
+    name: String(adminUser?.name || adminUser?.email || 'Admin Utama').trim(),
+    email: String(adminUser?.email || '').trim(),
+  };
+
+  const result = adminStore.assignMarketingToDemoRequest(requestId, marketingUserId, actor, note);
+  if (!result.success || !result.registration) {
+    return res.status(result.statusCode || 400).json({
+      success: false,
+      error: result.error || 'Gagal menetapkan marketing penanggung jawab.',
+    });
+  }
+  await adminStore.flushToStorage();
+  return res.json({
+    success: true,
+    message: `Permintaan demo ditugaskan ke ${result.registration.assignedMarketingName}.`,
+    data: {
+      ...result.registration,
+      marketingStatus: adminStore.resolveDemoMarketingStatus(result.registration),
+    },
+  });
+});
+
+app.patch('/api/admin/demo-approvals/:requestId/marketing-status', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale(true);
+  const requestId = String(req.params.requestId || '').trim();
+  const status = String(req.body?.status || '').trim() as import('./src/types.ts').DemoMarketingStatus;
+  const note = typeof req.body?.note === 'string' ? req.body.note.trim() : undefined;
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    name?: string;
+    email?: string;
+    role?: StaffRole;
+  } | undefined;
+  const actor = {
+    userId: adminUser?.userId,
+    name: String(adminUser?.name || adminUser?.email || 'Staf').trim(),
+    email: String(adminUser?.email || '').trim(),
+    role: (adminUser?.role || 'MARKETING') as StaffRole,
+  };
+
+  const result = adminStore.updateDemoRequestMarketingStatus(requestId, status, actor, note);
+  if (!result.success || !result.registration) {
+    return res.status(result.statusCode || 400).json({
+      success: false,
+      error: result.error || 'Gagal memperbarui status follow-up demo.',
+    });
+  }
+  await adminStore.flushToStorage();
+  return res.json({
+    success: true,
+    message: `Status follow-up diperbarui menjadi "${status}".`,
+    data: {
+      ...result.registration,
+      marketingStatus: adminStore.resolveDemoMarketingStatus(result.registration),
+    },
+  });
+});
+
+app.post('/api/admin/demo-approvals/:requestId/review', requireSuperAdmin, (req: Request, res: Response) => {
   const requestId = String(req.params.requestId || '');
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const result = adminStore.markDemoRequestUnderReview(requestId, actor);
@@ -5716,7 +5944,7 @@ app.post('/api/admin/demo-approvals/:requestId/review', (req: Request, res: Resp
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/approve', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
@@ -5789,7 +6017,7 @@ app.post('/api/admin/demo-approvals/:requestId/approve', async (req: Request, re
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '').trim();
   if (!requestId) {
@@ -5817,10 +6045,18 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req
   let whatsappUrl = '';
   let whatsappError: string | undefined;
 
+  const rawDemoName = String(reg.demoName || '').trim();
+  const rawDemoSlug = String(reg.demoSlug || '').trim().toLowerCase();
+  const canonicalFromSlug =
+    rawDemoSlug && rawDemoName.toLowerCase() === rawDemoSlug
+      ? getDemoCategoryForSlug(rawDemoSlug)?.labelId
+      : undefined;
+  const resolvedCategoryLabel = canonicalFromSlug || rawDemoName;
+
   try {
     whatsappMessage = buildDemoCodeWhatsAppMessage({
       fullName: reg.fullName,
-      demoCategoryLabel: reg.demoName,
+      demoCategoryLabel: resolvedCategoryLabel,
       accessCode: result.code,
       demoUrl: reg.demoUrl,
       lang: 'id',
@@ -5828,7 +6064,7 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req
     const waRes = buildValidatedWhatsAppUrl({
       whatsapp: reg.whatsapp,
       fullName: reg.fullName,
-      demoCategoryLabel: reg.demoName,
+      demoCategoryLabel: resolvedCategoryLabel,
       message: whatsappMessage,
       requireCategory: true,
     });
@@ -5850,13 +6086,15 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req
     alreadyActive: !!result.alreadyActive,
     message: result.alreadyActive
       ? `Kode demo aktif ${result.code} sudah tersedia dan digunakan kembali (tidak dibuat duplikat).`
-      : `Permintaan demo dikonfirmasi dan kode ${result.code} (berlaku 6 jam) berhasil dibuat.`,
+      : `Permintaan demo dikonfirmasi dan kode ${result.code} (berlaku 7 hari) berhasil dibuat.`,
     code: result.code,
     codeId: result.codeId,
     codeStatus: quick.status || result.codeStatus || 'ACTIVE',
+    validityDays: 7,
     createdAt: result.createdAt,
     expiresAt: result.expiresAt,
     demoName: latestReg.demoName,
+    demoCategoryLabel: resolvedCategoryLabel,
     demoSlug: latestReg.demoSlug,
     fullName: latestReg.fullName,
     whatsapp: latestReg.whatsapp,
@@ -5883,7 +6121,7 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', async (req
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/regenerate-code', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/regenerate-code', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const note = typeof req.body?.note === 'string' ? req.body.note : undefined;
@@ -5920,7 +6158,7 @@ app.post('/api/admin/demo-approvals/:requestId/regenerate-code', async (req: Req
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/reject', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
@@ -5968,18 +6206,32 @@ app.post('/api/admin/demo-approvals/:requestId/reject', async (req: Request, res
   });
 });
 
-app.post('/api/admin/demo-approvals/:requestId/notes', (req: Request, res: Response) => {
+app.post('/api/admin/demo-approvals/:requestId/notes', async (req: Request, res: Response) => {
+  await adminStore.syncFromPostgresIfStale();
   const requestId = String(req.params.requestId || '');
   const content = typeof req.body?.content === 'string' ? req.body.content : '';
-  const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
+  const channel = typeof req.body?.channel === 'string' ? req.body.channel : 'WhatsApp';
+  const adminUser = (req as any).adminUser as {
+    userId?: string;
+    name?: string;
+    email?: string;
+    role?: StaffRole;
+  } | undefined;
+  const actor = {
+    userId: adminUser?.userId,
+    name: String(adminUser?.name || adminUser?.email || 'Admin').trim(),
+    email: String(adminUser?.email || '').trim(),
+    role: (adminUser?.role || 'SUPER_ADMIN') as StaffRole,
+  };
 
-  const result = adminStore.addDemoRequestAdminNote(requestId, content, actor);
+  const result = adminStore.addMarketingFollowUpNote(requestId, content, actor, channel);
   if (!result.success) {
-    return res.status(400).json({ success: false, error: result.error });
+    return res.status(result.statusCode || 400).json({ success: false, error: result.error });
   }
+  await adminStore.flushToStorage();
   return res.status(201).json({
     success: true,
-    message: 'Catatan admin berhasil disimpan.',
+    message: 'Catatan follow-up berhasil disimpan.',
     data: result.note,
   });
 });
@@ -6165,7 +6417,7 @@ app.post('/api/admin/demo-leads/:leadId/notes', (req: Request, res: Response) =>
   return res.status(201).json({ success: true, message: 'Catatan follow-up ditambahkan.', data: note });
 });
 
-app.post('/api/admin/demo-leads/:requestId/extend', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-leads/:requestId/extend', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const addedHours = Number(req.body?.addedHours ?? 168);
@@ -6184,7 +6436,7 @@ app.post('/api/admin/demo-leads/:requestId/extend', async (req: Request, res: Re
   });
 });
 
-app.post('/api/admin/demo-leads/:requestId/revoke', async (req: Request, res: Response) => {
+app.post('/api/admin/demo-leads/:requestId/revoke', requireSuperAdmin, async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale(true);
   const requestId = String(req.params.requestId || '');
   const reason = typeof req.body?.reason === 'string' ? req.body.reason : '';
@@ -6202,7 +6454,7 @@ app.post('/api/admin/demo-leads/:requestId/revoke', async (req: Request, res: Re
   });
 });
 
-app.patch('/api/admin/demo-leads/:id/assign-sales', (req: Request, res: Response) => {
+app.patch('/api/admin/demo-leads/:id/assign-sales', requireSuperAdmin, (req: Request, res: Response) => {
   const idParam = String(req.params.id || '');
   const salesPic = typeof req.body?.salesPic === 'string' ? req.body.salesPic : '';
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
@@ -6242,7 +6494,7 @@ app.post('/api/admin/demo-leads/:id/mark-contacted', (req: Request, res: Respons
   });
 });
 
-app.post('/api/admin/demo-leads/:requestId/create-proposal', (req: Request, res: Response) => {
+app.post('/api/admin/demo-leads/:requestId/create-proposal', requireSuperAdmin, (req: Request, res: Response) => {
   const requestId = String(req.params.requestId || '');
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
 

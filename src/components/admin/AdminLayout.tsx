@@ -32,7 +32,8 @@ export type AdminPrimarySection =
   | 'notification-center'
   | 'system-health'
   | 'users-roles'
-  | 'audit-logs';
+  | 'audit-logs'
+  | 'marketing-demo';
 
 export interface ActiveImpersonationBanner {
   id: string;
@@ -114,6 +115,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     'system-health': 'Pengaturan',
     'users-roles': 'Pengaturan',
     'audit-logs': 'Pengaturan',
+    'marketing-demo': 'Dashboard Marketing',
   };
 
   const navLabelMapEn: Partial<Record<AdminPrimarySection, string>> = {
@@ -129,6 +131,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     'project-monitor': 'Projects',
     'system-health': 'Settings',
     'notification-center': 'Notifications',
+    'marketing-demo': 'Marketing Dashboard',
   };
 
   const getLocalizedNavLabel = (id: AdminPrimarySection, fallbackEn: string) =>
@@ -203,9 +206,22 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
   ];
 
-  const visiblePrimaryItems = navItems.filter(
-    (item) => !item.permission || hasAdminPermission(adminUser, item.permission)
-  );
+  const isMarketingRole = normalizedRole === 'MARKETING';
+  const marketingOnlyItems: SidebarNavItem[] = [
+    {
+      id: 'marketing-demo',
+      icon: 'support_agent',
+      label: 'Marketing Dashboard',
+      path: '/admin/marketing-demo',
+      permission: 'demo.view',
+    },
+  ];
+
+  const visiblePrimaryItems = isMarketingRole
+    ? marketingOnlyItems
+    : navItems.filter(
+        (item) => !item.permission || hasAdminPermission(adminUser, item.permission)
+      );
 
   const initials = (adminUser?.name || 'ST')
     .split(' ')
@@ -222,7 +238,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
           type="button"
           onClick={() => {
             setSidebarOpen(false);
-            onNavigate('/admin/dashboard');
+            onNavigate(isMarketingRole ? '/admin/marketing-demo' : '/admin/dashboard');
           }}
           className="flex items-center gap-3 min-w-0 text-left cursor-pointer"
         >
