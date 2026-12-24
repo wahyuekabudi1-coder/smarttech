@@ -546,7 +546,9 @@ export class AdminStore {
   private pgSaveDirty = false;
   private pgSaveNeedsNormalized = false;
   private pgInitPromise: Promise<void> | null = null;
+  private pgSyncInFlight: Promise<void> | null = null;
   private lastSyncTime = 0;
+  private lastMetaCheckAt = 0;
   private inFlightOwnerCodeRedemptions = new Set<string>();
   private inFlightConfirmDemoRequests = new Map<
     string,
@@ -741,72 +743,97 @@ export class AdminStore {
     if (this.pgSaveInFlight || this.pgSaveDirty) {
       await this.flushToStorage();
     }
-    try {
-      const syncWork = (async () => {
-        const metaRes = await pool!.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
-        if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
-          const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
-          if (force || rowTime > this.lastSyncTime) {
-            const res = await pool!.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
-            if (res.rows.length > 0 && res.rows[0].value) {
-              const pgData = res.rows[0].value;
-              if (pgData && Array.isArray(pgData.consultations)) {
-                const preservedSessions = this.data.adminSessions;
-                const preservedOwnerDemoCodes = Array.isArray(this.data.ownerDemoCodes)
-                  ? [...this.data.ownerDemoCodes]
-                  : [];
-                this.data = pgData;
-                const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
-                if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
-                  this.data.adminSessions = preservedSessions;
-                }
-                if (preservedOwnerDemoCodes.length > 0) {
-                  const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
-                  for (const pgOdc of this.data.ownerDemoCodes || []) {
-                    const key = String(pgOdc.code || '').trim().toUpperCase();
-                    if (key) mergedOwnerCodes.set(key, pgOdc);
+    const now = Date.now();
+    // Short 3-second TTL coalesce for non-forced reads prevents concurrent page loads from saturating
+    // Vercel serverless pools (max: 3). force=true (demo code issuance/redemption) ALWAYS checks DB.
+    if (!force && this.lastSyncTime > 0 && now - this.lastMetaCheckAt < 3000) {
+      return;
+    }
+    if (!force && this.pgSyncInFlight) {
+      return this.pgSyncInFlight;
+    }
+    const runSync = async (): Promise<void> => {
+      try {
+        const syncWork = (async () => {
+          const metaRes = await pool!.query('SELECT updated_at FROM app_state WHERE key = $1', ['admin_store']);
+          this.lastMetaCheckAt = Date.now();
+          if (metaRes.rows.length > 0 && metaRes.rows[0].updated_at) {
+            const rowTime = new Date(metaRes.rows[0].updated_at).getTime();
+            if (force || rowTime > this.lastSyncTime) {
+              const res = await pool!.query('SELECT value, updated_at FROM app_state WHERE key = $1', ['admin_store']);
+              if (res.rows.length > 0 && res.rows[0].value) {
+                const pgData = res.rows[0].value;
+                if (pgData && Array.isArray(pgData.consultations)) {
+                  const preservedSessions = this.data.adminSessions;
+                  const preservedOwnerDemoCodes = Array.isArray(this.data.ownerDemoCodes)
+                    ? [...this.data.ownerDemoCodes]
+                    : [];
+                  this.data = pgData;
+                  const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
+                  if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
+                    this.data.adminSessions = preservedSessions;
                   }
-                  const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
-                  for (const localOdc of preservedOwnerDemoCodes) {
-                    const key = String(localOdc.code || '').trim().toUpperCase();
-                    if (!key) continue;
-                    const existing = mergedOwnerCodes.get(key);
-                    if (!existing || statusRank(localOdc.status) > statusRank(existing.status)) {
-                      mergedOwnerCodes.set(key, localOdc);
+                  if (preservedOwnerDemoCodes.length > 0) {
+                    const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
+                    for (const pgOdc of this.data.ownerDemoCodes || []) {
+                      const key = String(pgOdc.code || '').trim().toUpperCase();
+                      if (key) mergedOwnerCodes.set(key, pgOdc);
                     }
+                    const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
+                    for (const localOdc of preservedOwnerDemoCodes) {
+                      const key = String(localOdc.code || '').trim().toUpperCase();
+                      if (!key) continue;
+                      const existing = mergedOwnerCodes.get(key);
+                      if (!existing || statusRank(localOdc.status) > statusRank(existing.status)) {
+                        mergedOwnerCodes.set(key, localOdc);
+                      }
+                    }
+                    this.data.ownerDemoCodes = Array.from(mergedOwnerCodes.values()).sort(
+                      (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+                    );
                   }
-                  this.data.ownerDemoCodes = Array.from(mergedOwnerCodes.values()).sort(
-                    (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
-                  );
-                }
-                if (force) {
-                  await this.reconcileDemoAccessTablesFromPostgres();
-                }
-                this.lastSyncTime = res.rows[0].updated_at
-                  ? new Date(res.rows[0].updated_at).getTime()
-                  : rowTime;
-                try {
-                  fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
-                } catch (_) {}
-                if (migratedOnSync) {
-                  try {
-                    const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
-                    if (updatedTs) {
-                      this.lastSyncTime = updatedTs;
-                    }
-                  } catch (_) {}
+                  if (force) {
+                    await this.reconcileDemoAccessTablesFromPostgres();
+                  }
+                  this.lastSyncTime = res.rows[0].updated_at
+                    ? new Date(res.rows[0].updated_at).getTime()
+                    : rowTime;
+                  this.lastMetaCheckAt = Date.now();
+                  // Skip blocking synchronous full-store disk mirror on serverless runtimes
+                  if (!isServerlessRuntime()) {
+                    try {
+                      fs.writeFileSync(STORE_FILE, JSON.stringify(this.data), 'utf8');
+                    } catch (_) {}
+                  }
+                  if (migratedOnSync) {
+                    try {
+                      const updatedTs = await persistAdminStoreSnapshot(this.data, { skipNormalizedSync: true });
+                      if (updatedTs) {
+                        this.lastSyncTime = updatedTs;
+                      }
+                    } catch (_) {}
+                  }
                 }
               }
             }
+          } else if (force) {
+            await this.reconcileDemoAccessTablesFromPostgres();
           }
-        } else if (force) {
-          await this.reconcileDemoAccessTablesFromPostgres();
-        }
-      })();
-      await this.withPgTimeout(syncWork, 7500, 'syncFromPostgresIfStale');
-    } catch (_) {
-      // Graceful fallback to in-memory state during transient network issues
+        })();
+        await this.withPgTimeout(syncWork, 7500, 'syncFromPostgresIfStale');
+      } catch (_) {
+        // Graceful fallback to in-memory state during transient network issues
+      }
+    };
+    const promise = runSync().finally(() => {
+      if (this.pgSyncInFlight === promise) {
+        this.pgSyncInFlight = null;
+      }
+    });
+    if (!force) {
+      this.pgSyncInFlight = promise;
     }
+    return promise;
   }
 
   private loadOrInit(): AdminStoreData {
@@ -1091,6 +1118,39 @@ export class AdminStore {
 
     const upcomingEvents = (this.data.calendarEvents || []).slice(0, 5);
 
+    const projectSummary = (p: any) => ({
+      id: p.id,
+      name: p.name,
+      title: p.title || p.name,
+      clientName: p.clientName,
+      status: p.status,
+      progress: p.progress,
+      dueDate: p.dueDate,
+      deadline: p.deadline,
+    });
+    const compactLeadSummary = (l: Lead) => ({
+      id: l.id,
+      name: l.name,
+      company: l.company,
+      email: l.email,
+      whatsapp: l.whatsapp,
+      phone: l.phone,
+      status: l.status,
+      source: l.source,
+      serviceInterest: l.serviceInterest,
+      requestType: l.requestType,
+      demoId: l.demoId,
+      demoName: l.demoName,
+      demoSlug: l.demoSlug,
+      demoRequestId: l.demoRequestId,
+      createdAt: l.createdAt,
+      updatedAt: l.updatedAt,
+    });
+
+    const compactFollowUpLeads = followUpLeads.map(compactLeadSummary);
+    const compactRecentLeads = allLeads.slice(0, 6).map(compactLeadSummary);
+    const compactActiveProjects = activeProjectsList.map(projectSummary);
+
     return {
       kpi: {
         totalConsultations,
@@ -1123,14 +1183,22 @@ export class AdminStore {
         approvalStatus: r.approvalStatus,
         registeredAt: r.registeredAt,
       })),
-      followUpLeads,
+      followUpLeads: compactFollowUpLeads,
       pendingProposalsList,
-      unpaidInvoicesList,
-      recentLeads: allLeads.slice(0, 6),
+      unpaidInvoicesList: unpaidInvoicesList.map((i) => ({
+        id: i.id,
+        invoiceNumber: i.invoiceNumber,
+        title: i.title,
+        clientName: i.clientName,
+        amount: i.amount,
+        status: i.status,
+        dueDate: i.dueDate,
+      })),
+      recentLeads: compactRecentLeads,
       recentActivity: this.data.activityLogs.slice(0, 8),
       recentConsultations: this.data.consultations.slice(0, 5),
-      activeProjects: activeProjectsList.map(p => ({ ...p, title: (p as any).title || p.name })),
-      activeProjectsList,
+      activeProjects: compactActiveProjects,
+      activeProjectsList: compactActiveProjects,
       upcomingEvents,
       unreadNotifications: unreadNotifications.slice(0, 10)
     };

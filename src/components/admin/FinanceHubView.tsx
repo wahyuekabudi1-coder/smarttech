@@ -2,6 +2,12 @@ import React, { useEffect, useState } from 'react';
 import { AlertTriangle, CreditCard } from 'lucide-react';
 import type { CommandOverviewData, Invoice } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import {
+  dedupeAdminRequest,
+  getAdminCache,
+  invalidateAdminCache,
+  setAdminCache,
+} from '../../lib/adminDataCache';
 import { useLanguage } from '../../i18n';
 
 // Finance sections: Revenue Diterima | Outstanding Payments | All Invoices | Payments & Riwayat
@@ -17,45 +23,105 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
   onToast,
 }) => {
   const { bi, translateStatus, formatCurrency, formatDate } = useLanguage();
+  const FINANCE_CACHE_KEY = 'finance:hub';
+  const initialFinanceCache = getAdminCache<{
+    invoices: Invoice[];
+    orders: any[];
+    overdueInvoices: Invoice[];
+    commandSummary: CommandOverviewData['finance'] | null;
+    totalContractValue: number;
+  }>(FINANCE_CACHE_KEY);
+
   const [activeTab, setActiveTab] = useState<FinanceTab>('outstanding');
-  const [invoices, setInvoices] = useState<Invoice[]>([]);
-  const [orders, setOrders] = useState<any[]>([]);
-  const [overdueInvoices, setOverdueInvoices] = useState<Invoice[]>([]);
-  const [commandSummary, setCommandSummary] = useState<CommandOverviewData['finance'] | null>(null);
-  const [totalContractValue, setTotalContractValue] = useState<number>(0);
-  const [loading, setLoading] = useState(true);
+  const [invoices, setInvoices] = useState<Invoice[]>(initialFinanceCache?.value.invoices || []);
+  const [orders, setOrders] = useState<any[]>(initialFinanceCache?.value.orders || []);
+  const [overdueInvoices, setOverdueInvoices] = useState<Invoice[]>(
+    initialFinanceCache?.value.overdueInvoices || []
+  );
+  const [commandSummary, setCommandSummary] = useState<CommandOverviewData['finance'] | null>(
+    initialFinanceCache?.value.commandSummary || null
+  );
+  const [totalContractValue, setTotalContractValue] = useState<number>(
+    initialFinanceCache?.value.totalContractValue || 0
+  );
+  const [loading, setLoading] = useState(!initialFinanceCache);
   const [processingId, setProcessingId] = useState<string | null>(null);
 
-  const fetchFinanceData = async () => {
-    setLoading(true);
+  const fetchFinanceData = async (opts?: { force?: boolean }) => {
+    const cached = getAdminCache<{
+      invoices: Invoice[];
+      orders: any[];
+      overdueInvoices: Invoice[];
+      commandSummary: CommandOverviewData['finance'] | null;
+      totalContractValue: number;
+    }>(FINANCE_CACHE_KEY);
+    if (cached && !opts?.force) {
+      if (cached.isFresh) {
+        setLoading(false);
+        return;
+      }
+    } else if (!cached) {
+      setLoading(true);
+    }
     try {
-      const [invRes, repRes, cmdFinRes] = await Promise.all([
-        adminFetch('/api/admin/invoices'),
-        adminFetch('/api/admin/reports'),
-        adminFetch('/api/command/finance'),
-      ]);
-      const [invJson, repJson, cmdFinJson] = await Promise.all([
-        invRes.json().catch(() => null),
-        repRes.json().catch(() => null),
-        cmdFinRes.json().catch(() => null),
-      ]);
-      if (invJson?.success && Array.isArray(invJson.data)) {
-        setInvoices(invJson.data);
-      }
-      if (repJson?.success && repJson.data?.financial?.totalContractValue != null) {
-        setTotalContractValue(repJson.data.financial.totalContractValue);
-      }
-      if (cmdFinJson?.success && cmdFinJson?.data) {
-        setCommandSummary(cmdFinJson.data.summary || null);
-        setOrders(Array.isArray(cmdFinJson.data.orders) ? cmdFinJson.data.orders : []);
-        setOverdueInvoices(Array.isArray(cmdFinJson.data.overdueInvoices) ? cmdFinJson.data.overdueInvoices : []);
-      }
-    } catch {
-      onToast(
-        bi('Terjadi Kesalahan', 'Error'),
-        bi('Gagal memuat data keuangan.', 'Failed to load financial data.'),
-        'error'
+      const payload = await dedupeAdminRequest(FINANCE_CACHE_KEY, async () => {
+        const [invRes, repRes, cmdFinRes] = await Promise.all([
+          adminFetch('/api/admin/invoices'),
+          adminFetch('/api/admin/reports'),
+          adminFetch('/api/command/finance'),
+        ]);
+        const [invJson, repJson, cmdFinJson] = await Promise.all([
+          invRes.json().catch(() => null),
+          repRes.json().catch(() => null),
+          cmdFinRes.json().catch(() => null),
+        ]);
+        return { invJson, repJson, cmdFinJson };
+      });
+      const nextInvoices =
+        payload.invJson?.success && Array.isArray(payload.invJson.data)
+          ? payload.invJson.data
+          : invoices;
+      const nextContractVal =
+        payload.repJson?.success && payload.repJson.data?.financial?.totalContractValue != null
+          ? payload.repJson.data.financial.totalContractValue
+          : totalContractValue;
+      const nextSummary =
+        payload.cmdFinJson?.success && payload.cmdFinJson?.data
+          ? payload.cmdFinJson.data.summary || null
+          : commandSummary;
+      const nextOrders =
+        payload.cmdFinJson?.success && Array.isArray(payload.cmdFinJson.data?.orders)
+          ? payload.cmdFinJson.data.orders
+          : orders;
+      const nextOverdue =
+        payload.cmdFinJson?.success && Array.isArray(payload.cmdFinJson.data?.overdueInvoices)
+          ? payload.cmdFinJson.data.overdueInvoices
+          : overdueInvoices;
+
+      setInvoices(nextInvoices);
+      setTotalContractValue(nextContractVal);
+      setCommandSummary(nextSummary);
+      setOrders(nextOrders);
+      setOverdueInvoices(nextOverdue);
+      setAdminCache(
+        FINANCE_CACHE_KEY,
+        {
+          invoices: nextInvoices,
+          orders: nextOrders,
+          overdueInvoices: nextOverdue,
+          commandSummary: nextSummary,
+          totalContractValue: nextContractVal,
+        },
+        20_000
       );
+    } catch {
+      if (!cached) {
+        onToast(
+          bi('Terjadi Kesalahan', 'Error'),
+          bi('Gagal memuat data keuangan.', 'Failed to load financial data.'),
+          'error'
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -84,7 +150,9 @@ export const FinanceHubView: React.FC<FinanceHubViewProps> = ({
           bi(`Tagihan ${inv.id} berhasil ditandai lunas.`, `Invoice ${inv.id} has been marked as paid.`),
           'success'
         );
-        await fetchFinanceData();
+        invalidateAdminCache('finance:hub');
+        invalidateAdminCache('dashboard:summary');
+        await fetchFinanceData({ force: true });
       } else {
         onToast(
           bi('Gagal', 'Failed'),

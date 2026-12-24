@@ -3,6 +3,7 @@
 // zero session tokens are ever stored in browser JS memory or storage.
 
 import type { PermissionKey, StaffRole } from '../types';
+import { clearAllAdminCache } from './adminDataCache';
 
 export interface AdminUserInfo {
   userId?: string;
@@ -79,6 +80,7 @@ export function setAdminUser(user: AdminUserInfo): void {
 
 export function clearAdminSession(): void {
   currentAdminUser = null;
+  clearAllAdminCache();
 }
 
 export function getAdminUser(): AdminUserInfo | null {

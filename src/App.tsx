@@ -521,14 +521,30 @@ const AppContent: React.FC = () => {
     );
   }, [addToast, bi, portalMode]);
 
+  const isOnAdminRoute = currentPath.split('?')[0].startsWith('/admin');
   useEffect(() => {
-    const clean = currentPath.split('?')[0];
-    if (adminAuthState !== 'authenticated' || !adminUser || !clean.startsWith('/admin')) return;
+    if (adminAuthState !== 'authenticated' || !adminUser || !isOnAdminRoute) return;
     fetchAdminNotifications();
     fetchActiveImpersonation();
-    const timer = setInterval(fetchAdminNotifications, 25000);
-    return () => clearInterval(timer);
-  }, [adminAuthState, adminUser, currentPath, fetchAdminNotifications, fetchActiveImpersonation]);
+    const timer = setInterval(() => {
+      if (typeof document !== 'undefined' && document.hidden) return;
+      fetchAdminNotifications();
+    }, 30000);
+    const onVisibility = () => {
+      if (typeof document !== 'undefined' && !document.hidden) {
+        fetchAdminNotifications();
+      }
+    };
+    if (typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVisibility);
+    }
+    return () => {
+      clearInterval(timer);
+      if (typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVisibility);
+      }
+    };
+  }, [adminAuthState, adminUser, isOnAdminRoute, fetchAdminNotifications, fetchActiveImpersonation]);
 
   const handleMarkAllNotificationsRead = async () => {
     try {

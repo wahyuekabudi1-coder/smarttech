@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { ArrowLeft, ChevronRight } from 'lucide-react';
 import type { Lead, LeadStatus, LeadNote, LeadSourceCategory } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
+import { invalidateAdminCache } from '../../lib/adminDataCache';
 import { isSampleContohLead, SAMPLE_CONTOH_DESCRIPTION, SAMPLE_CONTOH_LABEL } from '../../lib/crmSampleLead';
 import { DEMO_CATEGORY_OPTIONS } from '../../lib/demoCategoryMap';
 import {
@@ -636,6 +637,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const json = await res.json().catch(() => null);
       if (res.ok && json?.success) {
+        invalidateAdminCache('dashboard:summary');
         setLeads((prev) =>
           prev.map((item) => (item.id === lead.id ? { ...item, status: nextStatus } : item))
         );
@@ -755,6 +757,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        invalidateAdminCache('dashboard:summary');
         setManualCategoryConfirmed(false);
         onToast(
           bi('Berhasil', 'Success'),
@@ -1006,6 +1009,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           bi('Berhasil', 'Success'),
           bi('Status dan penugasan lead berhasil disimpan.', 'Lead status and assignment have been saved.')
         );
+        invalidateAdminCache('dashboard:summary');
         fetchLeadDetail(id);
       } else {
         onToast(
@@ -1068,6 +1072,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           bi('Berhasil Dikonversi ke Klien', 'Converted to Client'),
           data.message || bi('Lead resmi tercatat sebagai Klien.', 'Lead has been officially registered as a Client.')
         );
+        invalidateAdminCache('dashboard:summary');
         fetchLeadDetail(id);
       } else {
         onToast(
@@ -1134,6 +1139,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
           bi('Berhasil', 'Success'),
           bi('Lead baru berhasil ditambahkan ke CRM.', 'New lead has been added to the CRM.')
         );
+        invalidateAdminCache('dashboard:summary');
         onNavigate(basePath);
       } else {
         onToast(
@@ -2415,7 +2421,19 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             </div>
                             <button
                               type="button"
-                              onClick={() => onNavigate('/admin/demo-approvals')}
+                              onClick={() => {
+                                const q = (
+                                  selectedLead.demoRequestId ||
+                                  selectedLead.email ||
+                                  selectedLead.name ||
+                                  ''
+                                ).trim();
+                                onNavigate(
+                                  q
+                                    ? `/admin/demo-approvals?search=${encodeURIComponent(q)}`
+                                    : '/admin/demo-approvals'
+                                );
+                              }}
                               className="shrink-0 min-h-[38px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                             >
                               {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
@@ -3249,7 +3267,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         {resolveLeadDemoCategory(lead).isDemoRequest ? (
                           <button
                             type="button"
-                            onClick={() => onNavigate('/admin/demo-approvals')}
+                            onClick={() => {
+                              const q = (lead.demoRequestId || lead.email || lead.name || '').trim();
+                              onNavigate(
+                                q
+                                  ? `/admin/demo-approvals?search=${encodeURIComponent(q)}`
+                                  : '/admin/demo-approvals'
+                              );
+                            }}
                             className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
                           >
                             {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
@@ -3364,7 +3389,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             {resolveLeadDemoCategory(lead).isDemoRequest ? (
                               <button
                                 type="button"
-                                onClick={() => onNavigate('/admin/demo-approvals')}
+                                onClick={() => {
+                                  const q = (lead.demoRequestId || lead.email || lead.name || '').trim();
+                                  onNavigate(
+                                    q
+                                      ? `/admin/demo-approvals?search=${encodeURIComponent(q)}`
+                                      : '/admin/demo-approvals'
+                                  );
+                                }}
                                 className="min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
                               >
                                 {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}

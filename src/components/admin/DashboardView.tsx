@@ -3,6 +3,11 @@ import { RefreshCw } from 'lucide-react';
 import type { DashboardSummary, Lead } from '../../types';
 import { adminFetch } from '../../lib/adminAuthClient';
 import {
+  dedupeAdminRequest,
+  getAdminCache,
+  setAdminCache,
+} from '../../lib/adminDataCache';
+import {
   buildDemoConfirmationWhatsAppMessage,
   buildValidatedWhatsAppUrl,
   resolveLeadDemoCategory,
@@ -115,26 +120,42 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
   onToast,
 }) => {
   const { bi, lang } = useLanguage();
+  const DASH_CACHE_KEY = 'dashboard:summary';
   const [activeTab, setActiveTab] = useState<OverviewSubTab>(initialTab);
-  const [data, setData] = useState<DashboardSummary | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [data, setData] = useState<DashboardSummary | null>(
+    () => getAdminCache<DashboardSummary>(DASH_CACHE_KEY)?.value || null
+  );
+  const [loading, setLoading] = useState<boolean>(
+    () => !getAdminCache<DashboardSummary>(DASH_CACHE_KEY)
+  );
   const [fetchError, setFetchError] = useState('');
 
   useEffect(() => {
     setActiveTab(initialTab);
   }, [initialTab]);
 
-  const loadDashboard = React.useCallback(async () => {
-    setLoading(true);
+  const loadDashboard = React.useCallback(async (opts?: { force?: boolean }) => {
+    const cached = getAdminCache<DashboardSummary>(DASH_CACHE_KEY);
+    if (cached && !opts?.force) {
+      setData(cached.value);
+      setLoading(false);
+      if (cached.isFresh) return;
+    } else if (!cached) {
+      setLoading(true);
+    }
     setFetchError('');
     try {
-      const dashRes = await adminFetch('/api/admin/dashboard');
-      const json = await dashRes.json().catch(() => null);
-      if (dashRes.ok && json?.success && json?.data) {
-        setData(json.data);
-      } else if (dashRes.status !== 401) {
+      const json = await dedupeAdminRequest(DASH_CACHE_KEY, async () => {
+        const dashRes = await adminFetch('/api/admin/dashboard');
+        const body = await dashRes.json().catch(() => null);
+        return { ok: dashRes.ok, status: dashRes.status, body };
+      });
+      if (json.ok && json.body?.success && json.body?.data) {
+        setAdminCache(DASH_CACHE_KEY, json.body.data as DashboardSummary, 20_000);
+        setData(json.body.data);
+      } else if (json.status !== 401 && !cached) {
         setFetchError(
-          json?.error ||
+          json.body?.error ||
             bi(
               'Gagal memuat ringkasan Beranda. Silakan coba lagi.',
               'Failed to load Home summary. Please try again.'
@@ -142,12 +163,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         );
       }
     } catch {
-      setFetchError(
-        bi(
-          'Koneksi ke server terputus saat memuat Beranda.',
-          'Connection to server lost while loading Home.'
-        )
-      );
+      if (!cached) {
+        setFetchError(
+          bi(
+            'Koneksi ke server terputus saat memuat Beranda.',
+            'Connection to server lost while loading Home.'
+          )
+        );
+      }
     } finally {
       setLoading(false);
     }
@@ -275,7 +298,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
         <button
           type="button"
-          onClick={loadDashboard}
+          onClick={() => loadDashboard({ force: true })}
           disabled={loading}
           aria-label={bi('Muat ulang', 'Refresh')}
           title={bi('Muat ulang', 'Refresh')}
@@ -296,7 +319,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
           <p className="text-sm text-slate-700">{fetchError}</p>
           <button
             type="button"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard({ force: true })}
             className="min-h-[44px] px-4 py-2 rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
           >
             {bi('Coba Lagi', 'Try Again')}
@@ -397,7 +420,14 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         {isDemoLead ? (
                           <button
                             type="button"
-                            onClick={() => onNavigate('/admin/demo-approvals')}
+                            onClick={() => {
+                              const q = (lead.demoRequestId || lead.email || lead.name || '').trim();
+                              onNavigate(
+                                q
+                                  ? `/admin/demo-approvals?search=${encodeURIComponent(q)}`
+                                  : '/admin/demo-approvals'
+                              );
+                            }}
                             className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
                           >
                             {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}

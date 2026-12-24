@@ -710,6 +710,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_demo_slug ON demo_access_requests (demo_slug);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_registered_at ON demo_access_requests (registered_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_id_slug ON demo_access_requests (id, demo_slug);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_approval_reg ON demo_access_requests (approval_status, registered_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_email_slug ON demo_access_requests (LOWER(email), demo_slug);`);
 
     // Idempotent column additions for Private Demo Access Code lifecycle

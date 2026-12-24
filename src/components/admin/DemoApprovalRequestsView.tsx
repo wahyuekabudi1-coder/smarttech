@@ -1,6 +1,11 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLanguage, type Language } from '../../i18n';
 import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
+import {
+  getAdminCache,
+  invalidateAdminCache,
+  setAdminCache,
+} from '../../lib/adminDataCache';
 import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
@@ -276,9 +281,30 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const [data, setData] = useState<ApprovalListPayload | null>(null);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState<FilterTabId>('all');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('search') || '';
+    } catch {
+      return '';
+    }
+  });
+  const [debouncedSearch, setDebouncedSearch] = useState(() => {
+    try {
+      return new URLSearchParams(window.location.search).get('search') || '';
+    } catch {
+      return '';
+    }
+  });
+  const approvalsAbortRef = useRef<AbortController | null>(null);
   const [justGeneratedCodeReqId, setJustGeneratedCodeReqId] = useState<string | null>(null);
   const [copiedQuickCode, setCopiedQuickCode] = useState(false);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search);
+    }, search.trim() ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search]);
 
   const isQuickCodeExpired = (item: EnrichedApprovalRequest): boolean => {
     if (!item.activeQuickCode) return false;
@@ -522,11 +548,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     }
   }, [isSuperAdmin]);
 
-  const fetchApprovals = useCallback(async () => {
-    setLoading(true);
-    try {
+  const fetchApprovals = useCallback(
+    async (opts?: { force?: boolean }) => {
       const params = new URLSearchParams();
-      if (search.trim()) params.set('search', search.trim());
+      if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
       if (marketingStatusFilter !== 'all') {
         params.set('marketingStatus', marketingStatusFilter);
       }
@@ -546,36 +571,66 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       }
 
       const qs = params.toString();
-      const res = await adminFetch(`/api/admin/demo-approvals${qs ? `?${qs}` : ''}`);
-      const json = await res.json();
-      if (res.ok && json.success && json.data) {
-        setData(json.data);
-        setSelectedRequest((prev) => {
-          if (!prev) return prev;
-          const updatedSel = (json.data.registrations || []).find(
-            (r: EnrichedApprovalRequest) => r.id === prev.id
-          );
-          return updatedSel || prev;
-        });
-      } else {
-        showToast(
-          json.error ||
-            bi('Gagal memuat daftar pengajuan demo.', 'Failed to load demo requests.'),
-          'error'
-        );
+      const cacheKey = `demo-approvals:${qs || 'default'}`;
+      const cached = getAdminCache<ApprovalListPayload>(cacheKey);
+      if (cached && !opts?.force) {
+        setData(cached.value);
+        if (cached.isFresh) {
+          setLoading(false);
+          return;
+        }
+      } else if (!cached) {
+        setLoading(true);
       }
-    } catch {
-      showToast(
-        bi(
-          'Gagal terhubung ke server untuk memuat pengajuan demo.',
-          'Failed to connect to the server while loading demo requests.'
-        ),
-        'error'
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [activeTab, search, marketingStatusFilter, showToast, bi]);
+
+      if (approvalsAbortRef.current) {
+        approvalsAbortRef.current.abort();
+      }
+      const controller = new AbortController();
+      approvalsAbortRef.current = controller;
+
+      try {
+        const res = await adminFetch(`/api/admin/demo-approvals${qs ? `?${qs}` : ''}`, {
+          signal: controller.signal,
+        });
+        const json = await res.json();
+        if (controller.signal.aborted) return;
+        if (res.ok && json.success && json.data) {
+          setData(json.data);
+          setAdminCache<ApprovalListPayload>(cacheKey, json.data, 15_000);
+          setSelectedRequest((prev) => {
+            if (!prev) return prev;
+            const updatedSel = (json.data.registrations || []).find(
+              (r: EnrichedApprovalRequest) => r.id === prev.id
+            );
+            return updatedSel || prev;
+          });
+        } else {
+          showToast(
+            json.error ||
+              bi('Gagal memuat daftar pengajuan demo.', 'Failed to load demo requests.'),
+            'error'
+          );
+        }
+      } catch (err: any) {
+        if (err?.name === 'AbortError' || controller.signal.aborted) return;
+        if (!cached) {
+          showToast(
+            bi(
+              'Gagal terhubung ke server untuk memuat pengajuan demo.',
+              'Failed to connect to the server while loading demo requests.'
+            ),
+            'error'
+          );
+        }
+      } finally {
+        if (!controller.signal.aborted) {
+          setLoading(false);
+        }
+      }
+    },
+    [activeTab, debouncedSearch, marketingStatusFilter, showToast, bi]
+  );
 
   const fetchAccessHistory = useCallback(async (requestId: string) => {
     setHistoryLoading(true);
@@ -598,8 +653,16 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
   useEffect(() => {
     fetchApprovals();
+    return () => {
+      if (approvalsAbortRef.current) {
+        approvalsAbortRef.current.abort();
+      }
+    };
+  }, [fetchApprovals]);
+
+  useEffect(() => {
     fetchMarketingOverview();
-  }, [fetchApprovals, fetchMarketingOverview]);
+  }, [fetchMarketingOverview]);
 
   useEffect(() => {
     if (selectedRequest?.id) {
@@ -636,7 +699,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'success'
         );
         setAssignMarketingNote('');
-        await Promise.all([fetchApprovals(), fetchMarketingOverview(), fetchAccessHistory(requestId)]);
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await Promise.all([
+          fetchApprovals({ force: true }),
+          fetchMarketingOverview(),
+          fetchAccessHistory(requestId),
+        ]);
       } else {
         showToast(
           json.error ||
@@ -669,7 +738,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'info'
         );
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         if (selectedRequest?.id === reqItem.id) await fetchAccessHistory(reqItem.id);
       } else {
         showToast(
@@ -723,8 +794,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               ),
           'success'
         );
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        await fetchApprovals({ force: true });
         await fetchAccessHistory(reqItem.id);
       } else {
         showToast(
@@ -798,7 +871,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'success'
         );
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
         showToast(
@@ -862,7 +937,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'success'
         );
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
         showToast(
@@ -914,7 +991,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         setRejectTarget(null);
         setRejectReason('');
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         if (selectedRequest?.id === rid) await fetchAccessHistory(rid);
       } else {
         showToast(
@@ -956,7 +1035,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'success'
         );
         setAdminNoteInput('');
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -987,7 +1068,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           bi(`PIC Penjualan diperbarui ke ${salesPic}.`, `Sales PIC updated to ${salesPic}.`),
           'success'
         );
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
       } else {
         showToast(
           json.error || bi('Gagal memperbarui PIC Penjualan.', 'Failed to update Sales PIC.'),
@@ -1025,7 +1108,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           ),
           'success'
         );
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
       } else {
         showToast(
           json.error || bi('Gagal mencatat tindak lanjut.', 'Failed to log follow-up.'),
@@ -1073,7 +1158,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         );
         setExtendReason('');
         setShowExtendBox(false);
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -1117,7 +1204,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         setRevokeReason('');
         setShowRevokeBox(false);
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -1199,7 +1288,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => fetchApprovals()}
+            onClick={() => fetchApprovals({ force: true })}
             className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">refresh</span>
@@ -2478,28 +2567,32 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   </button>
                 )}
 
-              {!hasActiveQuickCode(selectedRequest) && (() => {
-                const waHref = buildFollowUpWhatsAppHref(selectedRequest, lang);
-                return waHref ? (
-                  <a
-                    href={waHref}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
-                  >
-                    <span className="material-symbols-outlined text-base">chat</span>
-                    <span>{bi('Buka WhatsApp (Follow-up)', 'Open WhatsApp (Follow-up)')}</span>
-                  </a>
-                ) : (
-                  <span
-                    title={bi('Nomor WhatsApp atau kategori demo belum valid', 'Invalid WhatsApp number or missing demo category')}
-                    className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-not-allowed"
-                  >
-                    <span className="material-symbols-outlined text-base">chat_error</span>
-                    <span>{bi('WA Belum Valid', 'WA Invalid')}</span>
-                  </span>
-                );
-              })()}
+              {!hasActiveQuickCode(selectedRequest) &&
+                (selectedRequest.approvalStatus === 'Rejected' ||
+                  selectedRequest.accessStatus === 'Expiring Soon' ||
+                  selectedRequest.accessStatus === 'Expired') &&
+                (() => {
+                  const waHref = buildFollowUpWhatsAppHref(selectedRequest, lang);
+                  return waHref ? (
+                    <a
+                      href={waHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
+                    >
+                      <span className="material-symbols-outlined text-base">chat</span>
+                      <span>{bi('Buka WhatsApp (Follow-up)', 'Open WhatsApp (Follow-up)')}</span>
+                    </a>
+                  ) : (
+                    <span
+                      title={bi('Nomor WhatsApp atau kategori demo belum valid', 'Invalid WhatsApp number or missing demo category')}
+                      className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-100 text-slate-400 border border-slate-200 text-xs font-semibold inline-flex items-center gap-1.5 cursor-not-allowed"
+                    >
+                      <span className="material-symbols-outlined text-base">chat_error</span>
+                      <span>{bi('WA Belum Valid', 'WA Invalid')}</span>
+                    </span>
+                  );
+                })()}
 
               {(selectedRequest.accessStatus === 'Expiring Soon' ||
                 selectedRequest.accessStatus === 'Expired') && (

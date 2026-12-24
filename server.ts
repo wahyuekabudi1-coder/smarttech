@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 import multer from 'multer';
 import { PaymentGateway } from './src/lib/paymentGateway.ts';
@@ -459,6 +460,7 @@ app.use('/api', async (req: Request, _res: Response, next: NextFunction) => {
       req.path.startsWith('/owner-demo-codes/');
     if (!skipGlobalSync) {
       await adminStore.syncFromPostgresIfStale();
+      (req as any).__pgSynced = true;
     }
   } catch (_) {}
   next();
@@ -1707,6 +1709,36 @@ app.post('/api/support/tickets/track/reply', async (req: Request, res: Response)
     data: resReply ? adminStore.lookupPublicSupportTicket(ticketNumber, email) : null,
   });
 });
+
+// Lightweight private-cache protection + built-in gzip compression for Admin/Command JSON APIs
+const attachAdminPerfMiddleware = (req: Request, res: Response, next: NextFunction) => {
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate');
+  res.setHeader('Vary', 'Accept-Encoding, Cookie');
+  const acceptEncoding = String(req.headers['accept-encoding'] || '');
+  if (!acceptEncoding.includes('gzip')) {
+    return next();
+  }
+  const origJson = res.json.bind(res);
+  res.json = ((body: any) => {
+    try {
+      const payload = JSON.stringify(body);
+      if (payload.length >= 1024 && !res.headersSent) {
+        const compressed = zlib.gzipSync(Buffer.from(payload, 'utf8'));
+        res.setHeader('Content-Type', 'application/json; charset=utf-8');
+        res.setHeader('Content-Encoding', 'gzip');
+        res.setHeader('Content-Length', String(compressed.length));
+        return res.send(compressed);
+      }
+    } catch (_) {
+      // Fall back to standard JSON response
+    }
+    return origJson(body);
+  }) as any;
+  return next();
+};
+
+app.use('/api/admin', attachAdminPerfMiddleware);
+app.use('/api/command', attachAdminPerfMiddleware);
 
 // Enforce Admin Auth globally for ALL remaining /api/admin/* routes
 app.use('/api/admin', requireAdminAuth);
@@ -5285,9 +5317,11 @@ app.get('/api/admin/leads/analytics', (req: Request, res: Response) => {
   res.json({ success: true, data: analytics });
 });
 
-app.get('/api/admin/notifications', (_req: Request, res: Response) => {
+app.get('/api/admin/notifications', (req: Request, res: Response) => {
   adminStore.syncDemoExpirationNotifications();
-  const list = adminStore.getNotifications(50);
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 25;
+  const list = adminStore.getNotifications(limit);
   const unreadCount = list.filter(n => !n.read).length;
   const pendingDemoApprovalsCount = adminStore.getPendingDemoApprovalsCount();
   res.json({ success: true, unreadCount, pendingDemoApprovalsCount, data: list });
@@ -5309,7 +5343,9 @@ app.post('/api/admin/notifications/mark-read', (req: Request, res: Response) => 
 
 // Admin Leads Endpoints (Protected by global requireAdminAuth middleware)
 app.get('/api/admin/leads', async (req: Request, res: Response) => {
-  await adminStore.syncFromPostgresIfStale();
+  if (!(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale();
+  }
   await adminStore.reconcileLeadsFromPostgres();
   const { search, status, marketing, source, service, dateFrom, dateTo, from, to, formType } = req.query;
   const list = adminStore.getAllLeads({
@@ -5677,7 +5713,9 @@ app.get('/api/admin/marketing-demo/config', (_req: Request, res: Response) => {
 });
 
 app.get('/api/admin/marketing-demo/summary', async (req: Request, res: Response) => {
-  await adminStore.syncFromPostgresIfStale();
+  if (!(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale();
+  }
   const adminUser = (req as any).adminUser as {
     userId?: string;
     email?: string;
@@ -5695,7 +5733,9 @@ app.get('/api/admin/marketing-demo/staff', requireSuperAdmin, (_req: Request, re
 });
 
 app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
-  await adminStore.syncFromPostgresIfStale();
+  if (!(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale();
+  }
   await adminStore.reconcileLeadsFromPostgres();
   const adminUser = (req as any).adminUser as {
     userId?: string;
