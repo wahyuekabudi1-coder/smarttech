@@ -28,7 +28,10 @@ import app, { adminStore } from '../server.ts';
 async function runPricingAndServicesVerification() {
   console.log('Running Smart Tech Digital Indonesia Services & Pricing Restructuring Tests...\n');
 
-  const storePath = path.resolve('data/admin_store.json');
+  const storePath = path.join(
+    process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.resolve('data'),
+    'admin_store.json'
+  );
   const originalStoreBackup = fs.existsSync(storePath) ? fs.readFileSync(storePath, 'utf8') : null;
 
   try {

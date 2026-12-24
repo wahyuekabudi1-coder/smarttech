@@ -58,6 +58,20 @@
       "headers": [
         { "key": "Content-Type", "value": "application/manifest+json; charset=utf-8" }
       ]
+    },
+    {
+      "source": "/(admin|marketing|portal|demo|private-demo|elane-boutique|app-demo)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "private, no-store, no-cache, must-revalidate" }
+      ]
+    },
+    {
+      "source": "/(admin|marketing|portal|demo|private-demo|elane-boutique|app-demo)/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "private, no-store, no-cache, must-revalidate" }
+      ]
     }
   ],
   "rewrites": [

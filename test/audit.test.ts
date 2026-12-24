@@ -9,6 +9,26 @@ const __dirname = path.dirname(__filename);
 
 process.env.NODE_ENV = 'test';
 
+const DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
+const AUDIT_DATA_FILES = [
+  path.join(DATA_DIR, 'admin_store.json'),
+  path.join(DATA_DIR, 'orders.json'),
+  path.join(DATA_DIR, 'processed_events.json'),
+];
+const auditDataBackups = AUDIT_DATA_FILES.map((filePath) => ({
+  filePath,
+  content: fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null,
+}));
+function restoreAuditData() {
+  for (const item of auditDataBackups) {
+    if (item.content !== null) {
+      fs.writeFileSync(item.filePath, item.content, 'utf8');
+    }
+  }
+}
+
 async function runAudit() {
   console.log('======================================================');
   console.log('🔍 AUDIT MENYELURUH SMART TECH ADMIN & CLIENT PORTAL');
@@ -125,8 +145,8 @@ async function runAudit() {
   // TEST 2: PERSISTENSI DATABASE KE DISK SETELAH RESTART
   // --------------------------------------------------------------------------
   try {
-    const storePath = path.resolve(__dirname, '../data/admin_store.json');
-    assert(fs.existsSync(storePath), 'File data/admin_store.json harus ada');
+    const storePath = path.join(DATA_DIR, 'admin_store.json');
+    assert(fs.existsSync(storePath), 'File admin_store.json harus ada');
     const rawData = fs.readFileSync(storePath, 'utf8');
     const parsed = JSON.parse(rawData);
     assert(Array.isArray(parsed.consultations) && parsed.consultations.length > 0, 'Consultations tersimpan di JSON');
@@ -447,7 +467,7 @@ async function runAudit() {
     assert.strictEqual(convertResult2.consultation.id, convertResult1.consultation.id, 'Tidak boleh membuat konsultasi ganda');
 
     // 11.6 Persistensi Data Leads ke File Disk
-    const storePath = path.resolve(__dirname, '../data/admin_store.json');
+    const storePath = path.join(DATA_DIR, 'admin_store.json');
     const diskRaw = fs.readFileSync(storePath, 'utf8');
     const diskParsed = JSON.parse(diskRaw);
     assert(Array.isArray(diskParsed.leads) && diskParsed.leads.some((l: any) => l.id === newLead.id), 'Data lead harus persisten tersimpan di JSON');
@@ -461,6 +481,7 @@ async function runAudit() {
   console.log(`🏁 HASIL AUDIT: ${passed} LULUS, ${failed} GAGAL`);
   console.log('======================================================\n');
 
+  restoreAuditData();
   if (failed > 0) {
     console.error('Detail Kegagalan:');
     failureDetails.forEach(f => console.error(' - ' + f));
@@ -471,6 +492,7 @@ async function runAudit() {
 }
 
 runAudit().catch(err => {
+  restoreAuditData();
   console.error('Fatal audit failure:', err);
   process.exit(1);
 });

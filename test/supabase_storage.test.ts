@@ -15,7 +15,10 @@ import {
 } from '../src/server/supabaseStorage.ts';
 
 const ROOT = process.cwd();
-const ADMIN_STORE_PATH = path.join(ROOT, 'data', 'admin_store.json');
+const ADMIN_STORE_PATH = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(ROOT, 'data'),
+  'admin_store.json'
+);
 const UPLOADS_DIR = path.join(ROOT, 'public', 'uploads');
 
 function isWebpMagic(buf: Buffer): boolean {

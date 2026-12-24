@@ -122,7 +122,7 @@ function runTests() {
     ['src/components/public/MobileAppPricingSection.tsx', ['type-display']],
     ['src/components/public/DigitalMarketingPricingSection.tsx', ['type-display']],
     ['src/components/public/ServicesCategoryPage.tsx', ['type-display']],
-    ['src/components/admin/DashboardView.tsx', ['type-h1', 'type-metric-sm']],
+    ['src/components/admin/DashboardView.tsx', ['type-h2', 'font-heading']],
     ['src/components/admin/DemoApprovalRequestsView.tsx', ['type-h2', 'type-metric-sm']],
     ['src/components/admin/DemoLeadsView.tsx', ['type-h2', 'type-metric-sm']],
     ['src/components/admin/ReportsView.tsx', ['type-h2', 'type-metric']],

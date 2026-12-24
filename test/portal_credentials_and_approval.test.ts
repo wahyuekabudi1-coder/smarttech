@@ -5,7 +5,10 @@ import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;
@@ -20,7 +23,7 @@ const EXPECTED_REJECTED_MSG =
 async function runTests() {
   const { app } = await import('../server.ts');
   const { adminStore } = await import('../src/server/adminStore.ts');
-  const { issueAdminToken } = await import('../src/server/adminAuth.ts');
+  const { issueAdminToken, hashPassword } = await import('../src/server/adminAuth.ts');
   const { DEMO_SESSION_TTL_MS } = await import('../src/server/demoAccessAuth.ts');
 
   const server = app.listen(0);
@@ -92,6 +95,17 @@ async function runTests() {
       404,
       'POST /api/portal-access-info/admin/generate-temp MUST be removed (404)'
     );
+
+    if (!adminStore.getAdminCredential()) {
+      const { salt, hash } = hashPassword('StrongTestPassword123!');
+      adminStore.setAdminCredential({
+        email: adminInfoJson.data.username,
+        name: 'Admin Test',
+        salt,
+        hash,
+        createdAt: new Date().toISOString(),
+      });
+    }
 
     const storedAdminCred = adminStore.getAdminCredential();
     assert.ok(storedAdminCred?.hash && storedAdminCred?.salt, 'Admin credential must store scrypt hash + salt');

@@ -4,13 +4,20 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import app from '../server.ts';
+
+process.env.NODE_ENV = 'test';
+process.env.ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@smarttech.id';
+process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'StrongTestPassword123!';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function runLeadCrmTests() {
-  const storePath = path.resolve(__dirname, '../data/admin_store.json');
+  const { default: app } = await import('../server.ts');
+  const storePath = path.join(
+    process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.resolve(__dirname, '../data'),
+    'admin_store.json'
+  );
   const originalStoreBackup = fs.existsSync(storePath) ? fs.readFileSync(storePath, 'utf8') : null;
 
   console.log('\n======================================================');
@@ -80,7 +87,7 @@ async function runLeadCrmTests() {
     assert(appSrc.includes("setPrefillLeadSource('Demo Showcase')"), 'App harus meneruskan Lead Source Demo Showcase');
     assert(inquirySrc.includes('communicationConsent: false'), 'Checkbox persetujuan komunikasi harus default unchecked');
     assert(inquirySrc.includes('marketingConsent: false'), 'Checkbox persetujuan pemasaran harus terpisah & default unchecked');
-    assert(inquirySrc.includes('Tahap {step} dari 2'), 'Formulir harus menggunakan tampilan multi-step 2 tahap');
+    assert(inquirySrc.includes('Tahap ${step} dari 2') || inquirySrc.includes('Tahap {step} dari 2'), 'Formulir harus menggunakan tampilan multi-step 2 tahap');
 
     recordPass('2 & 3. Demo interaktif bebas tanpa form & permintaan demo khusus mengarah ke form 2 tahap dengan atribusi');
   } catch (err) {
@@ -258,6 +265,8 @@ async function runLeadCrmTests() {
         leadSource: 'Demo Showcase',
         interestSource: 'Demo: Restoran & Kuliner (Nusantara Bistro)',
         demoInterest: 'Demo: Restoran & Kuliner (Nusantara Bistro)',
+        demoSlug: 'restoran',
+        demoName: 'Restoran & Kuliner',
         utm: {
           utm_source: 'google',
           utm_medium: 'cpc',

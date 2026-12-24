@@ -5,7 +5,10 @@ import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;
@@ -577,14 +580,14 @@ async function runTests() {
       'Proposal Sent'
     );
 
-    // 14. Admin Preview, 11-KPI Dashboard & 6 Filters + CSV Export
+    // 14. Strict Access Enforcement (no implicit admin bypass), KPI Dashboard & Filters
     const adminPreviewVerify = await fetch(
       `${baseUrl}/api/demo-access/verify?slug=hotel`,
       { headers: adminHeaders }
     );
     const adminPreviewJson = await adminPreviewVerify.json();
-    assert.equal(adminPreviewJson.granted, true);
-    assert.equal(adminPreviewJson.mode, 'admin_preview');
+    assert.equal(adminPreviewJson.granted, false, 'Admin header must not bypass manual demo code verification');
+    assert.equal(adminPreviewJson.mode, undefined, 'Legacy implicit admin_preview bypass must stay disabled');
 
     const demoLeadsRes = await fetch(
       `${baseUrl}/api/admin/demo-leads?salesPic=${encodeURIComponent('Budi Santoso')}&accessStatus=Extended`,
@@ -697,7 +700,7 @@ async function runTests() {
     );
     assert.ok(
       expiredWa.includes(
-        'Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan website/aplikasi tersebut untuk bisnis Anda.'
+        'Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan solusi tersebut untuk bisnis Anda.'
       )
     );
 

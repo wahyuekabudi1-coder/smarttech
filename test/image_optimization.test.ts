@@ -187,6 +187,13 @@ async function runTests() {
   );
 
   // 6. Live Express server checks (Cache-Control, WebP Content-Type, Serverless logo upload 501)
+  const adminStoreFile = path.join(
+    process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(ROOT_DIR, 'data'),
+    'admin_store.json'
+  );
+  const adminStoreSnapshot = fs.existsSync(adminStoreFile)
+    ? fs.readFileSync(adminStoreFile)
+    : null;
   process.env.ADMIN_SESSION_SECRET = process.env.ADMIN_SESSION_SECRET || 'test-image-opt-secret-key-2026';
   const { app } = await import('../server.ts');
   const server = http.createServer(app);
@@ -322,6 +329,11 @@ async function runTests() {
     assert.equal(invalidMime.status, 400);
   } finally {
     await new Promise<void>((resolve) => server.close(() => resolve()));
+    if (adminStoreSnapshot !== null) {
+      fs.writeFileSync(adminStoreFile, adminStoreSnapshot);
+    } else if (fs.existsSync(adminStoreFile)) {
+      fs.unlinkSync(adminStoreFile);
+    }
   }
 
   console.log('ALL IMAGE OPTIMIZATION PHASE 1 + PHASE 2 TESTS PASSED');

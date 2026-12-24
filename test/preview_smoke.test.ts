@@ -2,6 +2,27 @@ import assert from 'node:assert';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+const SMOKE_DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
+const SMOKE_DATA_FILES = [
+  path.join(SMOKE_DATA_DIR, 'admin_store.json'),
+  path.join(SMOKE_DATA_DIR, 'orders.json'),
+  path.join(SMOKE_DATA_DIR, 'processed_events.json'),
+];
+const smokeBackups = SMOKE_DATA_FILES.map((filePath) => ({
+  filePath,
+  content: fs.existsSync(filePath) ? fs.readFileSync(filePath, 'utf8') : null,
+}));
+function restoreSmokeData() {
+  for (const item of smokeBackups) {
+    if (item.content !== null) {
+      fs.writeFileSync(item.filePath, item.content, 'utf8');
+    }
+  }
+}
+
 import app from '../server.ts';
 import handler from '../api/index.ts';
 
@@ -197,6 +218,7 @@ async function runSmokeTests() {
   console.log(`🏁 HASIL SMOKE TEST: ${passed} LULUS, ${failed} GAGAL`);
   console.log('======================================================\n');
 
+  restoreSmokeData();
   if (failed > 0) {
     process.exit(1);
   } else {
@@ -205,6 +227,7 @@ async function runSmokeTests() {
 }
 
 runSmokeTests().catch((err) => {
+  restoreSmokeData();
   console.error('Fatal smoke test error:', err);
   process.exit(1);
 });

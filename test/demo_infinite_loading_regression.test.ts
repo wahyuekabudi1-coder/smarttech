@@ -5,7 +5,10 @@ import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;

@@ -31,7 +31,10 @@ process.env.ADMIN_PASSWORD = TEST_ADMIN_PASSWORD;
 process.env.SESSION_SECRET = TEST_SESSION_SECRET;
 process.env.ADMIN_EMAIL = 'admin@smarttech.id';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 const originalStoreSnapshot = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf-8')
   : null;

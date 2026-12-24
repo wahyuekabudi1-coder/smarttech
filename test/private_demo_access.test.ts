@@ -5,7 +5,10 @@ import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;
@@ -457,7 +460,7 @@ async function runTests() {
     assert.ok(gateSrc.includes('overflow-x-hidden') && gateSrc.includes('min-h-[48px]'));
     assert.ok(adminViewSrc.includes('Copy Access Code') && adminViewSrc.includes('Open WhatsApp'));
     assert.ok(adminViewSrc.includes('Generate New Code') && adminViewSrc.includes('/regenerate-code'));
-    assert.ok(adminViewSrc.includes('Hash-Only Storage'));
+    assert.ok(adminViewSrc.includes('Displayed Once for Security'));
 
     const histRes = await fetch(
       `${baseUrl}/api/admin/demo-approvals/${encodeURIComponent(reg2Id)}/history`,

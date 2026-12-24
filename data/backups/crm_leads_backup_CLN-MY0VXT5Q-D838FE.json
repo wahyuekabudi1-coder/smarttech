@@ -1,0 +1,558 @@
+{
+  "backupId": "CLN-MY0VXT5Q-D838FE",
+  "executedAt": "2026-12-24T01:30:55.066Z",
+  "executedBy": "owner@smarttech.id",
+  "totalBefore": 4,
+  "deletedLeadIds": [
+    "LEAD-2026-059"
+  ],
+  "deletedDemoRegistrationIds": [
+    "DREQ-Q-MY0VXT3T-B4265E",
+    "DREQ-Q-MY0VXT2N-ECBEB7"
+  ],
+  "deletedDemoSessionIds": [
+    "DSESS-MY0VXT3T-C8AA61C6",
+    "DSESS-MY0VXT2N-845B67B2"
+  ],
+  "deletedDemoCodeIds": [],
+  "deletedOwnerDemoCodeIds": [
+    "ODC-MY0VXT22-D09E319E"
+  ],
+  "allLeadsBeforeCleanup": [
+    {
+      "id": "LEAD-2026-060",
+      "name": "Ibu Ratna Kusumaningrum",
+      "company": "Hotel Bintang Lima Bali",
+      "industry": "Hotel & Resort",
+      "serviceInterest": "Website Development",
+      "requestType": "Pengajuan Demo: Hotel & Resort — GRAND ARUNA Resort",
+      "description": "Pengajuan akses demo \"Hotel & Resort — GRAND ARUNA Resort\" (DEMO012 · http://127.0.0.1:62771/demo/hotel-resort). Status: Pending Approval. Kebutuhan: Website Development.",
+      "email": "ratna@hotelbintanglima.co.id",
+      "whatsapp": "081234509876",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website Demo Registration",
+      "sourcePage": "/demo/hotel-resort",
+      "formType": "private_demo_registration",
+      "interestSource": "DEMO012: Hotel & Resort — GRAND ARUNA Resort (hotel-resort)",
+      "utm": {},
+      "landingPage": "/demo/hotel-resort",
+      "referrer": "",
+      "status": "New Demo Request",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [],
+      "activities": [
+        {
+          "id": "LACT-my0vxt4d-cc110b0d",
+          "leadId": "LEAD-2026-060",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-24T01:30:55.021Z",
+          "user": "Demo Access Gate",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website Demo Registration\" (/demo/hotel-resort) • Layanan: Website Development • Ketertarikan: DEMO012: Hotel & Resort — GRAND ARUNA Resort (hotel-resort)"
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-24T01:30:55.020Z",
+      "marketingConsent": false,
+      "demoId": "DEMO012",
+      "demoName": "Hotel & Resort — GRAND ARUNA Resort",
+      "demoSlug": "hotel-resort",
+      "demoUrl": "http://127.0.0.1:62771/demo/hotel-resort",
+      "registrationDate": "2026-12-24",
+      "registrationTime": "01:30:55",
+      "accessStatus": "Not Granted",
+      "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0004",
+          "demoId": "DEMO012",
+          "demoName": "Hotel & Resort — GRAND ARUNA Resort",
+          "demoSlug": "hotel-resort",
+          "demoUrl": "http://127.0.0.1:62771/demo/hotel-resort",
+          "registeredAt": "2026-12-24T01:30:55.020Z",
+          "selectedService": "Website Development"
+        }
+      ],
+      "createdAt": "2026-12-24T01:30:55.021Z",
+      "updatedAt": "2026-12-24T01:30:55.021Z"
+    },
+    {
+      "id": "LEAD-2026-059",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-my0vxoa1-yjy2",
+          "date": "2026-12-24T01:30:48.745Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-my0vxoaf-3e79d048",
+          "leadId": "LEAD-2026-059",
+          "activityType": "conversion",
+          "date": "2026-12-24T01:30:48.759Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-007"
+        },
+        {
+          "id": "LACT-my0vxoa1-a2e798c3",
+          "leadId": "LEAD-2026-059",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-24T01:30:48.745Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-my0vxo9w-e8ff0520",
+          "leadId": "LEAD-2026-059",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-my0vxo9u-77168871",
+          "leadId": "LEAD-2026-059",
+          "activityType": "update",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-my0vxo9r-03902fa1",
+          "leadId": "LEAD-2026-059",
+          "activityType": "status_change",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-my0vxo9n-d50370dc",
+          "leadId": "LEAD-2026-059",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-24T01:30:48.731Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-24T01:30:48.731Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-007",
+      "createdAt": "2026-12-24T01:30:48.731Z",
+      "updatedAt": "2026-12-24T01:30:48.759Z"
+    },
+    {
+      "id": "LEAD-2026-058",
+      "name": "Tumpang Go",
+      "company": "wewe",
+      "industry": "E-Commerce & Fashion Rental",
+      "serviceInterest": "Website Development",
+      "requestType": "Pengajuan Demo: Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "description": "Pengajuan akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DEMO001 · https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique). Status: Pending Approval. Kebutuhan: Website Development.",
+      "email": "tumpanggo@gmail.com",
+      "whatsapp": "08524539855",
+      "phone": "",
+      "address": "",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website Demo Registration",
+      "interestSource": "DEMO001: Fashion Rental & Boutique (ÉLANE BOUTIQUE) (fashion-boutique)",
+      "utm": {},
+      "landingPage": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+      "referrer": "",
+      "status": "Demo Access Granted",
+      "assignedMarketing": "Belum Ditugaskan",
+      "nextFollowUpDate": "",
+      "nextFollowUpTime": "",
+      "notes": [],
+      "activities": [
+        {
+          "date": "2026-12-13T04:03:09.149Z",
+          "user": "Administrator Smart Tech",
+          "action": "Pengajuan Demo Disetujui (Approved)",
+          "note": "Akses demo \"Fashion Rental & Boutique (ÉLANE BOUTIQUE)\" (DREQ-2026-0001) aktif selama 168 jam hingga 20 Des 2026, 11.03 WIB. Sales dapat mulai menghubungi prospek."
+        },
+        {
+          "date": "2026-12-13T04:02:12.369Z",
+          "user": "Demo Access Gate",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website Demo Registration\" • Layanan: Website Development • Ketertarikan: DEMO001: Fashion Rental & Boutique (ÉLANE BOUTIQUE) (fashion-boutique)"
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-13T04:02:12.368Z",
+      "marketingConsent": false,
+      "demoId": "DEMO001",
+      "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+      "demoSlug": "fashion-boutique",
+      "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+      "registrationDate": "2026-12-13",
+      "registrationTime": "04:02:12",
+      "accessStatus": "Awaiting Redemption",
+      "demoAccessHistory": [
+        {
+          "registrationId": "DREQ-2026-0001",
+          "demoId": "DEMO001",
+          "demoName": "Fashion Rental & Boutique (ÉLANE BOUTIQUE)",
+          "demoSlug": "fashion-boutique",
+          "demoUrl": "https://ais-dev-ye2yivcnnb6cygpi3jiyj2-693133126077.asia-southeast1.run.app/demo/fashion-boutique",
+          "registeredAt": "2026-12-13T04:02:12.368Z",
+          "selectedService": "Website Development",
+          "grantedAt": "2026-12-13T04:03:09.149Z",
+          "expiresAt": "2026-12-20T04:03:09.149Z"
+        }
+      ],
+      "createdAt": "2026-12-13T04:02:12.369Z",
+      "updatedAt": "2026-12-13T04:03:09.149Z"
+    },
+    {
+      "id": "LEAD-SAMPLE-CONTOH",
+      "name": "CONTOH",
+      "company": "SAMPLE DATA",
+      "industry": "Referensi CRM",
+      "serviceInterest": "Referensi Tampilan CRM (Sample)",
+      "requestType": "SAMPLE DATA",
+      "description": "Data contoh untuk referensi tampilan CRM Leads.",
+      "email": "",
+      "whatsapp": "-",
+      "phone": "",
+      "address": "-",
+      "source": "Other",
+      "interestSource": "SAMPLE DATA",
+      "formType": "other",
+      "status": "Contoh",
+      "assignedMarketing": "Belum Ditugaskan",
+      "isSample": true,
+      "sampleLabel": "SAMPLE DATA",
+      "notes": [
+        {
+          "id": "NOTE-SAMPLE-CONTOH",
+          "date": "2026-01-01T00:00:00.000Z",
+          "author": "System",
+          "type": "Catatan",
+          "content": "Data contoh untuk referensi tampilan CRM Leads."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-SAMPLE-CONTOH",
+          "leadId": "LEAD-SAMPLE-CONTOH",
+          "activityType": "created",
+          "channel": "System",
+          "date": "2026-01-01T00:00:00.000Z",
+          "user": "System",
+          "action": "Data Sample Referensi CRM",
+          "note": "Data contoh untuk referensi tampilan CRM Leads."
+        }
+      ],
+      "consentGiven": false,
+      "createdAt": "2026-01-01T00:00:00.000Z",
+      "updatedAt": "2026-01-01T00:00:00.000Z"
+    }
+  ],
+  "deletedLeadRecords": [
+    {
+      "id": "LEAD-2026-059",
+      "name": "Ir. Rahmat Hidayat",
+      "company": "",
+      "industry": "",
+      "serviceInterest": "",
+      "requestType": "",
+      "description": "",
+      "email": "rahmat@inovasimaju.id",
+      "whatsapp": "+6281311223344",
+      "phone": "031-778899",
+      "address": "Jl. Pemuda No. 88, Surabaya, Jawa Timur",
+      "budget": "",
+      "timeline": "",
+      "followUpPreference": "",
+      "source": "Website",
+      "sourcePage": "",
+      "interestSource": "",
+      "utm": {},
+      "landingPage": "",
+      "referrer": "",
+      "status": "Tertarik",
+      "assignedMarketing": "Sarah Wijaya",
+      "nextFollowUpDate": "2026-10-25",
+      "nextFollowUpTime": "",
+      "notes": [
+        {
+          "id": "NOTE-my0vxoa1-yjy2",
+          "date": "2026-12-24T01:30:48.745Z",
+          "author": "Sarah Wijaya",
+          "type": "WhatsApp",
+          "content": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        }
+      ],
+      "activities": [
+        {
+          "id": "LACT-my0vxoaf-3e79d048",
+          "leadId": "LEAD-2026-059",
+          "activityType": "conversion",
+          "date": "2026-12-24T01:30:48.759Z",
+          "user": "Sarah Wijaya",
+          "action": "Konversi ke Konsultasi",
+          "note": "Berhasil diteruskan ke alur konsultasi resmi: CNS-2026-007"
+        },
+        {
+          "id": "LACT-my0vxoa1-a2e798c3",
+          "leadId": "LEAD-2026-059",
+          "activityType": "note",
+          "channel": "WhatsApp",
+          "date": "2026-12-24T01:30:48.745Z",
+          "user": "Sarah Wijaya",
+          "action": "Catatan Follow-up (WhatsApp)",
+          "note": "Calon pelanggan berminat membuat sistem logistik terpadu dan meminta estimasi jadwal."
+        },
+        {
+          "id": "LACT-my0vxo9w-e8ff0520",
+          "leadId": "LEAD-2026-059",
+          "activityType": "follow_up",
+          "channel": "Schedule",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Jadwal Follow-up",
+          "note": "Dijadwalkan follow-up pada 2026-10-25"
+        },
+        {
+          "id": "LACT-my0vxo9u-77168871",
+          "leadId": "LEAD-2026-059",
+          "activityType": "update",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Penugasan PIC",
+          "note": "PIC dialihkan ke Sarah Wijaya"
+        },
+        {
+          "id": "LACT-my0vxo9r-03902fa1",
+          "leadId": "LEAD-2026-059",
+          "activityType": "status_change",
+          "date": "2026-12-24T01:30:48.735Z",
+          "user": "Sarah Wijaya",
+          "action": "Perubahan Status",
+          "note": "Status diubah dari \"Baru\" menjadi \"Sudah Dihubungi\""
+        },
+        {
+          "id": "LACT-my0vxo9n-d50370dc",
+          "leadId": "LEAD-2026-059",
+          "activityType": "created",
+          "channel": "Website",
+          "date": "2026-12-24T01:30:48.731Z",
+          "user": "Website Form",
+          "action": "New Lead Masuk",
+          "note": "Lead diterima dari sumber \"Website\""
+        }
+      ],
+      "followUpHistory": [],
+      "consentGiven": true,
+      "communicationConsent": true,
+      "communicationConsentAt": "2026-12-24T01:30:48.731Z",
+      "marketingConsent": false,
+      "consultationId": "CNS-2026-007",
+      "createdAt": "2026-12-24T01:30:48.731Z",
+      "updatedAt": "2026-12-24T01:30:48.759Z"
+    }
+  ],
+  "deletedDemoRegistrations": [
+    {
+      "id": "DREQ-Q-MY0VXT3T-B4265E",
+      "leadId": "QDEMO-DEMOSDI539",
+      "demoId": "DEMO016",
+      "demoSlug": "travel-agency",
+      "demoName": "Travel Agency & Tour Package — EXPLORE Indonesia",
+      "fullName": "Tamu Meeting (DEMOSDI539)",
+      "email": "guest-demosdi539@demo.smarttechindo.com",
+      "whatsapp": "-",
+      "businessName": "Prospek Sales Meeting (DEMOSDI539)",
+      "businessCategory": "Travel & Tourism",
+      "selectedService": "Travel Agency & Tour Package — EXPLORE Indonesia",
+      "demoUrl": "/demo/travel-agency",
+      "registrationDate": "2026-12-24",
+      "registrationTime": "01:30:55",
+      "registeredAt": "2026-12-24T01:30:55.001Z",
+      "approvalStatus": "Approved",
+      "approvedAt": "2026-12-24T01:30:55.001Z",
+      "approvedBy": "Admin Quick Demo Code (DEMOSDI539) — Owner / Super Admin",
+      "demoDurationHours": 6,
+      "codeStatus": "Redeemed",
+      "accessStatus": "Active",
+      "pipelineStatus": "Demo Viewed",
+      "approvalHistory": [
+        {
+          "id": "AUD-MY0VXT3T-Q",
+          "timestamp": "2026-12-24T01:30:55.001Z",
+          "actor": "Tamu Meeting (DEMOSDI539)",
+          "action": "Code Redeemed",
+          "note": "Akses demo diaktifkan melalui Kode Sales (DEMOSDI539) terbitan Owner / Super Admin (owner@smarttech.id). Kategori: Multi-Kategori (6 Jam · Redeem per Kategori). Pelanggan: Tamu Meeting (DEMOSDI539) (guest-demosdi539@demo.smarttechindo.com / -) — Prospek Sales Meeting (DEMOSDI539). Waktu: 24 Des 2026, 08.30 WIB. Status akses: Active (6 jam hingga 24 Des 2026, 14.30 WIB)."
+        }
+      ],
+      "extensions": [],
+      "leadSource": "Website Demo Registration",
+      "consentStatus": "Consented",
+      "isRepeatContact": false,
+      "totalAccessCount": 1,
+      "activeCodeId": "ODC-MY0VXT22-D09E319E",
+      "codeIssuedAt": "2026-12-24T01:30:54.938Z",
+      "codeRedeemedAt": "2026-12-24T01:30:55.001Z",
+      "demoAccessStartedAt": "2026-12-24T01:30:55.001Z",
+      "grantedAt": "2026-12-24T01:30:55.001Z",
+      "expiresAt": "2026-12-24T07:30:54.938Z",
+      "activeSessionId": "DSESS-MY0VXT3T-C8AA61C6",
+      "sessionId": "DSESS-MY0VXT3T-C8AA61C6",
+      "firstAccessedAt": "2026-12-24T01:30:55.001Z",
+      "lastAccessedAt": "2026-12-24T01:30:55.001Z",
+      "notifiedFirstAccessAt": "2026-12-24T01:30:55.001Z"
+    },
+    {
+      "id": "DREQ-Q-MY0VXT2N-ECBEB7",
+      "leadId": "QDEMO-DEMOSDI539",
+      "demoId": "DEMO012",
+      "demoSlug": "hotel-resort",
+      "demoName": "Hotel & Resort — GRAND ARUNA Resort",
+      "fullName": "Tamu Meeting (DEMOSDI539)",
+      "email": "guest-demosdi539@demo.smarttechindo.com",
+      "whatsapp": "-",
+      "businessName": "Prospek Sales Meeting (DEMOSDI539)",
+      "businessCategory": "Hotel & Hospitality",
+      "selectedService": "Hotel & Resort — GRAND ARUNA Resort",
+      "demoUrl": "/demo/hotel-resort",
+      "registrationDate": "2026-12-24",
+      "registrationTime": "01:30:54",
+      "registeredAt": "2026-12-24T01:30:54.959Z",
+      "approvalStatus": "Approved",
+      "approvedAt": "2026-12-24T01:30:54.959Z",
+      "approvedBy": "Admin Quick Demo Code (DEMOSDI539) — Owner / Super Admin",
+      "demoDurationHours": 6,
+      "codeStatus": "Redeemed",
+      "accessStatus": "Active",
+      "pipelineStatus": "Demo Viewed",
+      "approvalHistory": [
+        {
+          "id": "AUD-MY0VXT2N-Q",
+          "timestamp": "2026-12-24T01:30:54.959Z",
+          "actor": "Tamu Meeting (DEMOSDI539)",
+          "action": "Code Redeemed",
+          "note": "Akses demo diaktifkan melalui Kode Sales (DEMOSDI539) terbitan Owner / Super Admin (owner@smarttech.id). Kategori: Multi-Kategori (6 Jam · Redeem per Kategori). Pelanggan: Tamu Meeting (DEMOSDI539) (guest-demosdi539@demo.smarttechindo.com / -) — Prospek Sales Meeting (DEMOSDI539). Waktu: 24 Des 2026, 08.30 WIB. Status akses: Active (6 jam hingga 24 Des 2026, 14.30 WIB)."
+        }
+      ],
+      "extensions": [],
+      "leadSource": "Website Demo Registration",
+      "consentStatus": "Consented",
+      "isRepeatContact": false,
+      "totalAccessCount": 1,
+      "activeCodeId": "ODC-MY0VXT22-D09E319E",
+      "codeIssuedAt": "2026-12-24T01:30:54.938Z",
+      "codeRedeemedAt": "2026-12-24T01:30:54.959Z",
+      "demoAccessStartedAt": "2026-12-24T01:30:54.959Z",
+      "grantedAt": "2026-12-24T01:30:54.959Z",
+      "expiresAt": "2026-12-24T07:30:54.938Z",
+      "activeSessionId": "DSESS-MY0VXT2N-845B67B2",
+      "sessionId": "DSESS-MY0VXT2N-845B67B2",
+      "firstAccessedAt": "2026-12-24T01:30:54.959Z",
+      "lastAccessedAt": "2026-12-24T01:30:54.959Z",
+      "notifiedFirstAccessAt": "2026-12-24T01:30:54.959Z"
+    }
+  ],
+  "deletedDemoAccessSessions": [
+    {
+      "id": "DSESS-MY0VXT3T-C8AA61C6",
+      "requestId": "DREQ-Q-MY0VXT3T-B4265E",
+      "leadId": "QDEMO-DEMOSDI539",
+      "codeId": "ODC-MY0VXT22-D09E319E",
+      "demoId": "DEMO016",
+      "demoSlug": "travel-agency",
+      "status": "Active",
+      "startedAt": "2026-12-24T01:30:55.001Z",
+      "expiresAt": "2026-12-24T07:30:54.938Z",
+      "lastAccessedAt": "2026-12-24T01:30:55.001Z",
+      "accessCount": 1
+    },
+    {
+      "id": "DSESS-MY0VXT2N-845B67B2",
+      "requestId": "DREQ-Q-MY0VXT2N-ECBEB7",
+      "leadId": "QDEMO-DEMOSDI539",
+      "codeId": "ODC-MY0VXT22-D09E319E",
+      "demoId": "DEMO012",
+      "demoSlug": "hotel-resort",
+      "status": "Active",
+      "startedAt": "2026-12-24T01:30:54.959Z",
+      "expiresAt": "2026-12-24T07:30:54.938Z",
+      "lastAccessedAt": "2026-12-24T01:30:54.959Z",
+      "accessCount": 1
+    }
+  ],
+  "deletedDemoAccessCodes": [],
+  "deletedOwnerDemoCodes": [
+    {
+      "id": "ODC-MY0VXT22-D09E319E",
+      "code": "DEMOSDI539",
+      "status": "ACTIVE",
+      "createdByEmail": "owner@smarttech.id",
+      "createdByName": "Owner / Super Admin",
+      "createdAt": "2026-12-24T01:30:54.938Z",
+      "expiresAt": "2026-12-24T07:30:54.938Z",
+      "demoCategoryLabel": "Multi-Kategori (6 Jam · Redeem per Kategori)",
+      "demoAccessStatus": "Active",
+      "usedAt": "2026-12-24T01:30:54.959Z",
+      "usedByName": "Tamu Meeting (DEMOSDI539)",
+      "usedByEmail": "guest-demosdi539@demo.smarttechindo.com",
+      "usedByWhatsapp": "-",
+      "usedByBusiness": "Prospek Sales Meeting (DEMOSDI539)",
+      "usedDemoId": "DEMO016",
+      "usedDemoSlug": "travel-agency",
+      "usedDemoName": "Travel Agency & Tour Package — EXPLORE Indonesia",
+      "usedRequestId": "DREQ-Q-MY0VXT3T-B4265E",
+      "usedLeadId": "QDEMO-DEMOSDI539",
+      "usedSessionId": "DSESS-MY0VXT3T-C8AA61C6"
+    }
+  ]
+}

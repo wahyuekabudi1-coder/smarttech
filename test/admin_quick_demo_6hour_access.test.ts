@@ -21,7 +21,10 @@ import {
   getGrantRefForSlug,
 } from '../src/server/demoAccessAuth.ts';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 let originalStoreBackup: string | null = null;
 let server: http.Server;
 let baseUrl = '';

@@ -26,7 +26,9 @@ if (!process.env.ADMIN_PASSWORD) {
 const { default: app } = await import('../server.ts');
 const { adminStore } = await import('../src/server/adminStore.ts');
 
-const DATA_DIR = path.resolve(process.cwd(), 'data');
+const DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
 const BACKUP_FILES = ['admin_store.json', 'orders.json', 'processed_events.json'].map((name) => {
   const fullPath = path.join(DATA_DIR, name);
   return {

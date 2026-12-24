@@ -502,7 +502,10 @@ describe('CRM Leads Safe Cleanup — Classification, PostgreSQL Transaction & Ro
     let baseUrl = '';
     let adminStoreRef: any;
     let originalStoreJson: string | null = null;
-    const storeFilePath = path.resolve(process.cwd(), 'data', 'admin_store.json');
+    const storeFilePath = path.join(
+      process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.resolve(process.cwd(), 'data'),
+      'admin_store.json'
+    );
     const adminJar: Record<string, string> = {};
 
     before(async () => {

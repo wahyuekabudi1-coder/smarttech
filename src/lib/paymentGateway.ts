@@ -7,7 +7,9 @@ import { pool, isPostgresConfigured } from '../server/db.ts';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
-const DATA_DIR = path.resolve(__dirname, '../../data');
+const DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve(__dirname, '../../data');
 const ORDERS_FILE = path.join(DATA_DIR, 'orders.json');
 const EVENTS_FILE = path.join(DATA_DIR, 'processed_events.json');
 
@@ -130,30 +132,33 @@ export class PaymentGateway {
     }
   }
 
-  public persistOrderToDb(order: ShopOrder) {
+  public async persistOrderToDb(order: ShopOrder): Promise<void> {
     this.persistOrders();
     if (pool) {
-      pool.query(
-        `INSERT INTO orders (
-          order_id, customer_name, customer_email, customer_phone, items,
-          base_amount, unique_code, gross_amount, currency, status,
-          payment_id, payment_url, created_at, expires_at, paid_at, payment_method, dispute_reason, notes
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
-        ON CONFLICT (order_id) DO UPDATE SET
-          status = EXCLUDED.status,
-          paid_at = EXCLUDED.paid_at,
-          payment_method = EXCLUDED.payment_method,
-          dispute_reason = EXCLUDED.dispute_reason,
-          notes = EXCLUDED.notes`,
-        [
-          order.orderId, order.customerName, order.customerEmail, order.customerPhone || null, JSON.stringify(order.items || []),
-          order.baseAmount, order.uniqueCode, order.grossAmount, order.currency || 'IDR', order.status,
-          order.paymentId || null, order.paymentUrl || null, order.createdAt || new Date().toISOString(), order.expiresAt || null,
-          order.paidAt || null, order.paymentMethod || null, order.disputeReason || null, order.notes || null
-        ]
-      ).catch((err: any) => {
+      try {
+        await pool.query(
+          `INSERT INTO orders (
+            order_id, customer_name, customer_email, customer_phone, items,
+            base_amount, unique_code, gross_amount, currency, status,
+            payment_id, payment_url, created_at, expires_at, paid_at, payment_method, dispute_reason, notes
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)
+          ON CONFLICT (order_id) DO UPDATE SET
+            status = EXCLUDED.status,
+            paid_at = EXCLUDED.paid_at,
+            payment_method = EXCLUDED.payment_method,
+            dispute_reason = EXCLUDED.dispute_reason,
+            notes = EXCLUDED.notes`,
+          [
+            order.orderId, order.customerName, order.customerEmail, order.customerPhone || null, JSON.stringify(order.items || []),
+            order.baseAmount, order.uniqueCode, order.grossAmount, order.currency || 'IDR', order.status,
+            order.paymentId || null, order.paymentUrl || null, order.createdAt || new Date().toISOString(), order.expiresAt || null,
+            order.paidAt || null, order.paymentMethod || null, order.disputeReason || null, order.notes || null
+          ]
+        );
+      } catch (err: any) {
         console.error('[PaymentGateway] PostgreSQL order persist error:', err.message);
-      });
+        throw err;
+      }
     }
   }
 
@@ -166,15 +171,18 @@ export class PaymentGateway {
     }
   }
 
-  public persistEventToDb(eventKey: string) {
+  public async persistEventToDb(eventKey: string): Promise<void> {
     this.persistEvents();
     if (pool) {
-      pool.query(
-        'INSERT INTO processed_events (event_key, processed_at) VALUES ($1, NOW()) ON CONFLICT (event_key) DO NOTHING',
-        [eventKey]
-      ).catch((err: any) => {
+      try {
+        await pool.query(
+          'INSERT INTO processed_events (event_key, processed_at) VALUES ($1, NOW()) ON CONFLICT (event_key) DO NOTHING',
+          [eventKey]
+        );
+      } catch (err: any) {
         console.error('[PaymentGateway] PostgreSQL event persist error:', err.message);
-      });
+        throw err;
+      }
     }
   }
 
@@ -306,7 +314,13 @@ export class PaymentGateway {
       };
 
       this.orders.set(orderId, newOrder);
-      this.persistOrderToDb(newOrder);
+      try {
+        await this.persistOrderToDb(newOrder);
+      } catch (err) {
+        this.orders.delete(orderId);
+        this.persistOrders();
+        throw err;
+      }
 
       return newOrder;
     });
@@ -398,13 +412,22 @@ export class PaymentGateway {
         };
       }
 
+      const previousOrderSnapshot = { ...order };
+
       // 5. Exact Amount Matching
       if (orderData.gross_amount !== order.grossAmount) {
         order.status = 'AMOUNT_MISMATCH';
         order.disputeReason = `Expected Rp ${order.grossAmount}, received Rp ${orderData.gross_amount}`;
-        this.processedEvents.add(eventId);
-        this.persistOrderToDb(order);
-        this.persistEventToDb(eventId);
+        try {
+          await this.persistOrderToDb(order);
+          this.processedEvents.add(eventId);
+          await this.persistEventToDb(eventId);
+        } catch (err) {
+          Object.assign(order, previousOrderSnapshot);
+          this.processedEvents.delete(eventId);
+          this.persistOrders();
+          throw err;
+        }
         return {
           success: false,
           statusCode: 422,
@@ -445,10 +468,17 @@ export class PaymentGateway {
         };
       }
 
-      // 7. Record Processed Event & Persist
-      this.processedEvents.add(eventId);
-      this.persistOrderToDb(order);
-      this.persistEventToDb(eventId);
+      // 7. Persist Order & Record Processed Event atomically with rollback on DB error
+      try {
+        await this.persistOrderToDb(order);
+        this.processedEvents.add(eventId);
+        await this.persistEventToDb(eventId);
+      } catch (err) {
+        Object.assign(order, previousOrderSnapshot);
+        this.processedEvents.delete(eventId);
+        this.persistOrders();
+        throw err;
+      }
 
       return {
         success: true,
@@ -484,7 +514,9 @@ export class PaymentGateway {
     order.status = 'PAID';
     order.paidAt = new Date().toISOString();
     order.paymentMethod = 'SANDBOX_SIMULATION_AUTHORIZED';
-    this.persistOrderToDb(order);
+    void this.persistOrderToDb(order).catch((err) => {
+      console.error('[PaymentGateway] simulatePayment persist error:', err?.message || err);
+    });
 
     return order;
   }

@@ -6,7 +6,10 @@ import type { AddressInfo } from 'node:net';
 process.env.NODE_ENV = 'test';
 
 const ROOT_DIR = process.cwd();
-const STORE_FILE = path.join(ROOT_DIR, 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(ROOT_DIR, 'data'),
+  'admin_store.json'
+);
 const originalStoreBackup = fs.existsSync(STORE_FILE)
   ? fs.readFileSync(STORE_FILE, 'utf8')
   : null;
@@ -104,7 +107,7 @@ async function runTests() {
     );
   }
 
-  const storeJsonRaw = fs.readFileSync(STORE_FILE, 'utf8');
+  const storeJsonRaw = fs.readFileSync(path.join(ROOT_DIR, 'data', 'admin_store.json'), 'utf8');
   assert.ok(
     !storeJsonRaw.includes('/src/assets/images/'),
     'data/admin_store.json must not contain /src/assets/images/ references'

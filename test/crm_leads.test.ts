@@ -10,7 +10,10 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
 async function runCrmLeadsTests() {
-  const storePath = path.resolve(__dirname, '../data/admin_store.json');
+  const storePath = path.join(
+    process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.resolve(__dirname, '../data'),
+    'admin_store.json'
+  );
   const originalStoreBackup = fs.existsSync(storePath) ? fs.readFileSync(storePath, 'utf8') : null;
   const originalAdminPassword = process.env.ADMIN_PASSWORD;
   process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'SmartTechCrmTest#2026!';

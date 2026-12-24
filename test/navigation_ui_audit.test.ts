@@ -56,7 +56,7 @@ assert.ok(
   'Header dropdown chevrons must rotate strictly between rotate-0 (down/closed) and rotate-180 (up/open)'
 );
 assert.ok(
-  headerCode.includes('lg:gap-4 xl:gap-7'),
+  headerCode.includes('lg:gap-3 xl:gap-6'),
   'Header desktop nav must tighten spacing at 1024px laptop viewports to avoid crowding/clipping'
 );
 assert.ok(

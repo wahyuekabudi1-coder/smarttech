@@ -705,52 +705,60 @@ app.post('/api/checkout', async (req: Request, res: Response) => {
 // 3. ARTOPAY WEBHOOK NOTIFICATION ENDPOINT (Priority 6)
 // ============================================================================
 app.post('/api/payment/artopay/webhook', async (req: any, res: Response) => {
-  const signature = req.headers['x-artopay-signature'] || req.headers['x-signature'] || '';
-  const timestamp = req.headers['x-artopay-timestamp'] || req.headers['x-timestamp'] || '';
+  try {
+    const signature = req.headers['x-artopay-signature'] || req.headers['x-signature'] || '';
+    const timestamp = req.headers['x-artopay-timestamp'] || req.headers['x-timestamp'] || '';
 
-  const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}), 'utf8');
+    const rawBody = req.rawBody || Buffer.from(JSON.stringify(req.body || {}), 'utf8');
 
-  const result = await paymentGateway.handleWebhook(rawBody, signature as string, timestamp as string);
+    const result = await paymentGateway.handleWebhook(rawBody, signature as string, timestamp as string);
 
-  if (result.success && !result.isDuplicate && result.orderId) {
-    try {
-      const order = paymentGateway.getOrder(result.orderId);
-      if (order) {
-        if (order.status === 'PAID') {
-          adminStore.recordPaymentCommission({
-            orderId: order.orderId,
-            grossAmount: order.grossAmount,
-            netPaymentReceived: order.grossAmount,
-            orderCustomerEmail: order.customerEmail,
-            explicitReferralCode: order.referralCode,
-            transactionRef: `ORDER:${order.orderId}`,
-            paymentStageLabel: 'Checkout Payment',
-            actor: 'ArtoPay Webhook',
-          });
-          await adminStore.flushToStorage();
-        } else if (order.status === 'CANCELLED' || order.status === 'REFUNDED') {
-          const cancelledCount = adminStore.cancelCommissionsForOrder(
-            order.orderId,
-            order.status === 'REFUNDED' ? 'Refunded' : 'Cancelled',
-            `Webhook status ${order.status}`,
-            'ArtoPay Webhook'
-          );
-          if (cancelledCount > 0) {
+    if (result.success && !result.isDuplicate && result.orderId) {
+      try {
+        const order = paymentGateway.getOrder(result.orderId);
+        if (order) {
+          if (order.status === 'PAID') {
+            adminStore.recordPaymentCommission({
+              orderId: order.orderId,
+              grossAmount: order.grossAmount,
+              netPaymentReceived: order.grossAmount,
+              orderCustomerEmail: order.customerEmail,
+              explicitReferralCode: order.referralCode,
+              transactionRef: `ORDER:${order.orderId}`,
+              paymentStageLabel: 'Checkout Payment',
+              actor: 'ArtoPay Webhook',
+            });
             await adminStore.flushToStorage();
+          } else if (order.status === 'CANCELLED' || order.status === 'REFUNDED') {
+            const cancelledCount = adminStore.cancelCommissionsForOrder(
+              order.orderId,
+              order.status === 'REFUNDED' ? 'Refunded' : 'Cancelled',
+              `Webhook status ${order.status}`,
+              'ArtoPay Webhook'
+            );
+            if (cancelledCount > 0) {
+              await adminStore.flushToStorage();
+            }
           }
         }
+      } catch (commErr: any) {
+        console.error('[WebhookCommission] Error processing order commission:', commErr?.message || commErr);
       }
-    } catch (commErr: any) {
-      console.error('[WebhookCommission] Error processing order commission:', commErr?.message || commErr);
     }
-  }
 
-  res.status(result.statusCode).json({
-    success: result.success,
-    message: result.message,
-    orderId: result.orderId,
-    isDuplicate: result.isDuplicate || false
-  });
+    res.status(result.statusCode).json({
+      success: result.success,
+      message: result.message,
+      orderId: result.orderId,
+      isDuplicate: result.isDuplicate || false
+    });
+  } catch (err: any) {
+    console.error('[API /api/payment/artopay/webhook] Persistence/processing error:', err?.message || err);
+    res.status(500).json({
+      success: false,
+      message: 'Failed to persist webhook event. Please retry.'
+    });
+  }
 });
 
 // ============================================================================
@@ -2573,6 +2581,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     formType,
     interestSource,
     demoInterest,
+    demoSlug,
+    demoName,
     utm,
     landingPage,
     referrer,
@@ -2916,6 +2926,23 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     });
   }
 
+  const cleanDemoSlug =
+    typeof demoSlug === 'string' && demoSlug.trim()
+      ? demoSlug.trim().toLowerCase().slice(0, 80)
+      : undefined;
+  const canonicalDemoCategory = cleanDemoSlug ? getDemoCategoryForSlug(cleanDemoSlug) : undefined;
+  const rawDemoName =
+    typeof demoName === 'string' && demoName.trim()
+      ? demoName.trim().slice(0, 120)
+      : undefined;
+  const cleanDemoName = cleanDemoSlug
+    ? canonicalDemoCategory
+      ? rawDemoName && rawDemoName.toLowerCase() !== cleanDemoSlug
+        ? rawDemoName
+        : canonicalDemoCategory.labelId
+      : undefined
+    : rawDemoName;
+
   const nowIso = new Date().toISOString();
   const lead = adminStore.createLead({
     name: name.trim(),
@@ -2935,6 +2962,8 @@ app.post('/api/leads', async (req: Request, res: Response) => {
     sourcePage: resolvedSourcePage,
     formType: resolvedFormType,
     interestSource: finalInterestSource,
+    demoSlug: cleanDemoSlug,
+    demoName: cleanDemoName,
     utm: sanitizedUtm,
     landingPage: typeof landingPage === 'string' && landingPage.trim() ? landingPage.trim().slice(0, 300) : resolvedSourcePage,
     referrer: typeof referrer === 'string' ? referrer.trim().slice(0, 300) : '',
@@ -5451,8 +5480,11 @@ app.get('/api/admin/leads/cleanup-audit', requireSuperAdmin, async (req: Request
       const report = await runPostgresLeadCleanup(pool, { dryRun: true, actor });
       return res.json({ success: true, data: report });
     }
-    const storeFilePath = path.resolve(process.cwd(), 'data', 'admin_store.json');
-    const backupDirPath = path.resolve(process.cwd(), 'data', 'backups');
+    const dataDirPath = process.env.SMARTTECH_DATA_DIR
+      ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+      : path.resolve(process.cwd(), 'data');
+    const storeFilePath = path.join(dataDirPath, 'admin_store.json');
+    const backupDirPath = path.join(dataDirPath, 'backups');
     const report = runLocalJsonLeadCleanup({
       storeFilePath,
       backupDirPath,
@@ -5504,8 +5536,11 @@ app.post('/api/admin/leads/cleanup-execute', requireSuperAdmin, async (req: Requ
       return res.json({ success: true, data: report });
     }
 
-    const storeFilePath = path.resolve(process.cwd(), 'data', 'admin_store.json');
-    const backupDirPath = path.resolve(process.cwd(), 'data', 'backups');
+    const dataDirPath = process.env.SMARTTECH_DATA_DIR
+      ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+      : path.resolve(process.cwd(), 'data');
+    const storeFilePath = path.join(dataDirPath, 'admin_store.json');
+    const backupDirPath = path.join(dataDirPath, 'backups');
     const report = runLocalJsonLeadCleanup({
       storeFilePath,
       backupDirPath,

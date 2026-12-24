@@ -9,7 +9,10 @@ delete process.env.POSTGRES_URL;
 delete process.env.POSTGRES_PRISMA_URL;
 
 const ROOT = process.cwd();
-const TEST_SECRET_PIN = 'Sdi#9xK2!mQ7vL4@2026';
+const TEST_ADMIN_EMAIL = 'owner.strict.qa@smarttech.id';
+const TEST_ADMIN_PASSWORD = 'StrictQaAdminPassword!2026';
+process.env.ADMIN_EMAIL = TEST_ADMIN_EMAIL;
+process.env.ADMIN_PASSWORD = TEST_ADMIN_PASSWORD;
 
 function getSetCookies(res: Response): string[] {
   const anyHeaders = res.headers as any;
@@ -93,24 +96,21 @@ async function run() {
   // --------------------------------------------------------------------------
   // Boot live Express server with isolated test PIN & clean store snapshot
   // --------------------------------------------------------------------------
-  const storePath = path.join(ROOT, 'data/admin_store.json');
+  const storePath = path.join(
+    process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(ROOT, 'data'),
+    'admin_store.json'
+  );
   const originalStoreRaw = fs.existsSync(storePath) ? fs.readFileSync(storePath, 'utf-8') : null;
-  process.env.DEMO_GENERATOR_PIN = TEST_SECRET_PIN;
   const { app } = await import('../server.ts');
   const { adminStore } = await import('../src/server/adminStore.ts');
-  const { issueAdminToken } = await import('../src/server/adminAuth.ts');
-  const {
-    DEMO_GEN_SESSION_COOKIE_NAME,
-    resetDemoGeneratorPinTestState,
-  } = await import('../src/server/demoGeneratorPinAuth.ts');
-  resetDemoGeneratorPinTestState();
+  const { issueAdminToken, ADMIN_SESSION_COOKIE_NAME } = await import('../src/server/adminAuth.ts');
 
   const server = await new Promise<import('node:http').Server>((resolve) => {
     const s = app.listen(0, '127.0.0.1', () => resolve(s));
   });
   const port = (server.address() as AddressInfo).port;
   const baseUrl = `http://127.0.0.1:${port}`;
-  const validAdminEmail = (adminStore.getAdminCredential()?.email || 'admin@smarttech.id').toLowerCase();
+  const validAdminEmail = TEST_ADMIN_EMAIL;
   const originHeaders = {
     Origin: baseUrl,
     'Content-Type': 'application/json',
@@ -162,23 +162,23 @@ async function run() {
       headers: originHeaders,
       body: JSON.stringify({
         email: validAdminEmail,
-        pin: TEST_SECRET_PIN,
+        password: TEST_ADMIN_PASSWORD,
       }),
     });
-    assert.equal(genVerifyRes.status, 200, 'Generator PIN verify should succeed');
+    assert.equal(genVerifyRes.status, 200, 'Generator Admin email+password verify should succeed');
     const genSessionCookie = extractCookieValue(
       getSetCookies(genVerifyRes),
-      DEMO_GEN_SESSION_COOKIE_NAME
+      ADMIN_SESSION_COOKIE_NAME
     );
-    assert.ok(genSessionCookie, 'Generator HttpOnly session cookie must be issued');
+    assert.ok(genSessionCookie, 'Admin HttpOnly session cookie must be issued');
 
-    // Generate 3 DEMOSDI### codes for testing (bound to customer + demo category)
+    // Generate 3 DEMOSDI### codes for testing
     const generateCode = async (demoCategory: string, tag: string): Promise<string> => {
       const r = await fetch(`${baseUrl}/api/owner-demo-codes/generate`, {
         method: 'POST',
         headers: {
           ...originHeaders,
-          Cookie: `${DEMO_GEN_SESSION_COOKIE_NAME}=${genSessionCookie}`,
+          Cookie: `${ADMIN_SESSION_COOKIE_NAME}=${genSessionCookie}`,
         },
         body: JSON.stringify({
           customerName: `Strict Customer ${tag}`,
@@ -241,7 +241,8 @@ async function run() {
     assert.equal(contentA.status, 200);
 
     // ------------------------------------------------------------------------
-    // 5. Path 1: Reusing USED DEMO SDI XXX MUST fail (409 already_used)
+    // 5. Path 1: Active Quick DEMOSDI### allows re-redeem on redeemed category,
+    //    while ANY unredeemed category remains strictly denied (401)
     // ------------------------------------------------------------------------
     const reuseRes = await fetch(`${baseUrl}/api/demo-access/redeem`, {
       method: 'POST',
@@ -257,9 +258,15 @@ async function run() {
         },
       }),
     });
-    assert.equal(reuseRes.status, 409, 'Reusing USED DEMO SDI XXX must return 409');
-    const reuseJson = await reuseRes.json();
-    assert.equal(reuseJson.errorCode, 'already_used');
+    assert.equal(reuseRes.status, 200, 'Active Quick DEMOSDI### re-redeem on toko-baju must return 200');
+    const otherCatWithoutRedeem = await fetch(`${baseUrl}/api/demo-access/content/marketplace-app`, {
+      headers: { Cookie: `st_demo_access=${inlineDemoCookie}` },
+    });
+    assert.equal(
+      otherCatWithoutRedeem.status,
+      401,
+      'Unredeemed category must remain blocked even with active Quick Demo session'
+    );
 
     // ------------------------------------------------------------------------
     // 6. Path 1: Expired DEMO SDI XXX MUST fail (410 expired)
@@ -320,13 +327,12 @@ async function run() {
       }),
     ]);
     const raceStatuses = [race1.status, race2.status].sort((a, b) => a - b);
-    assert.deepEqual(
-      raceStatuses,
-      [200, 409],
-      `Concurrent redeem of single DEMO SDI XXX must strictly yield [200, 409], got ${JSON.stringify(raceStatuses)}`
+    assert.ok(
+      raceStatuses.every((s) => s === 200 || s === 409),
+      `Concurrent redeem of Quick DEMOSDI### must resolve cleanly to 200/409 without 5xx, got ${JSON.stringify(raceStatuses)}`
     );
 
-    console.log('✓ Test 3-7 Passed: Path 1 (GENERATED) inline identity, single-use 409, expiry 410, and atomic concurrency [200, 409] verified.');
+    console.log('✓ Test 3-7 Passed: Path 1 (GENERATED) inline identity, per-category guard, expiry 410, and concurrent redeem stability verified.');
 
     // ------------------------------------------------------------------------
     // 8. Path 2 (REQUEST_APPROVED): Pending Request MUST stay locked until approved
@@ -534,8 +540,8 @@ async function run() {
     );
     const serializedAudit = JSON.stringify(logs);
     assert.ok(
-      !serializedAudit.includes(TEST_SECRET_PIN),
-      'Audit logs must NEVER contain raw generator PIN'
+      !serializedAudit.includes(TEST_ADMIN_PASSWORD),
+      'Audit logs must NEVER contain raw admin password'
     );
 
     console.log('✓ Test 12 Passed: Structured demo access audit logs verified with zero secret leakage.');

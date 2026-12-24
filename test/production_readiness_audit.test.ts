@@ -10,9 +10,12 @@ process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'SuperOwnerAuditPass!
 process.env.SESSION_SECRET =
   process.env.SESSION_SECRET || 'smarttech-audit-session-secret-minimum-32-chars-ok';
 
-const ADMIN_STORE_PATH = path.resolve('data/admin_store.json');
-const PROCESSED_EVENTS_PATH = path.resolve('data/processed_events.json');
-const ORDERS_PATH = path.resolve('data/orders.json');
+const TEST_DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve('data');
+const ADMIN_STORE_PATH = path.join(TEST_DATA_DIR, 'admin_store.json');
+const PROCESSED_EVENTS_PATH = path.join(TEST_DATA_DIR, 'processed_events.json');
+const ORDERS_PATH = path.join(TEST_DATA_DIR, 'orders.json');
 
 const backupAdminStore = fs.existsSync(ADMIN_STORE_PATH)
   ? fs.readFileSync(ADMIN_STORE_PATH, 'utf8')

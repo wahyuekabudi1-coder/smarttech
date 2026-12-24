@@ -7,7 +7,10 @@ process.env.NODE_ENV = 'test';
 process.env.ADMIN_EMAIL = process.env.ADMIN_EMAIL || 'admin@smarttech.id';
 process.env.ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || 'SmartTechTest#2026!';
 
-const STORE_FILE = path.join(process.cwd(), 'data', 'admin_store.json');
+const STORE_FILE = path.join(
+  process.env.SMARTTECH_DATA_DIR ? path.resolve(process.env.SMARTTECH_DATA_DIR) : path.join(process.cwd(), 'data'),
+  'admin_store.json'
+);
 
 async function runBugfixE2ETests() {
   const originalStoreBackup = fs.existsSync(STORE_FILE)

@@ -1,7 +1,22 @@
 import assert from 'node:assert/strict';
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
 import { ArtopayAdapter } from '../src/server/artopayAdapter.ts';
 import { PaymentGateway, type ShopOrder } from '../src/lib/paymentGateway.ts';
+
+const TEST_DATA_DIR = process.env.SMARTTECH_DATA_DIR
+  ? path.resolve(process.env.SMARTTECH_DATA_DIR)
+  : path.resolve(process.cwd(), 'data');
+const ORDERS_FILE = path.join(TEST_DATA_DIR, 'orders.json');
+const EVENTS_FILE = path.join(TEST_DATA_DIR, 'processed_events.json');
+const backupOrders = fs.existsSync(ORDERS_FILE) ? fs.readFileSync(ORDERS_FILE, 'utf8') : null;
+const backupEvents = fs.existsSync(EVENTS_FILE) ? fs.readFileSync(EVENTS_FILE, 'utf8') : null;
+
+function restorePaymentData() {
+  if (backupOrders !== null) fs.writeFileSync(ORDERS_FILE, backupOrders, 'utf8');
+  if (backupEvents !== null) fs.writeFileSync(EVENTS_FILE, backupEvents, 'utf8');
+}
 
 const TEST_SECRET = 'sec_sandbox_test_secret_999888777';
 const TEST_API_KEY = 'api_sandbox_test_key_111222333';
@@ -310,12 +325,14 @@ async function runTests() {
   console.log(`🏁 TEST SUMMARY: ${passed} PASSED, ${failed} FAILED`);
   console.log('======================================================\n');
 
+  restorePaymentData();
   if (failed > 0) {
     process.exit(1);
   }
 }
 
 runTests().catch(err => {
+  restorePaymentData();
   console.error('Test Suite Fatal Exception:', err);
   process.exit(1);
 });

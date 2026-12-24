@@ -46,6 +46,8 @@ function createIsolatedStore(): AdminStore {
     let i = 1;
     return () => `ACT-TEST-${i++}`;
   })();
+  anyStore.inFlightConfirmDemoRequests = new Map();
+  anyStore.inFlightOwnerCodeRedemptions = new Set();
   return store;
 }
 
@@ -163,15 +165,15 @@ async function runTests() {
   assert.equal(confirm1.registration?.approvalStatus, 'Approved');
   results.push({ id: 3, name: 'Admin mengonfirmasi permintaan demo', status: 'PASS' });
 
-  // Scenario 4: DEMOSDI### code generated with 6-hour expiration and strict ID linking
+  // Scenario 4: DEMOSDI### code generated with 7-day expiration and strict ID linking
   assert.ok(confirm1.code && /^DEMOSDI\d{3}$/.test(confirm1.code), `Invalid code: ${confirm1.code}`);
-  const expectedExpiryMs = baseNowMs + 6 * 60 * 60 * 1000;
+  const expectedExpiryMs = baseNowMs + 7 * 24 * 60 * 60 * 1000;
   assert.equal(Date.parse(confirm1.expiresAt || ''), expectedExpiryMs);
   const storedCode1 = data.ownerDemoCodes.find((c: any) => c.code === confirm1.code);
   assert.ok(storedCode1);
   assert.equal(storedCode1.demoRequestId, 'DREQ-TEST-ECOM');
   assert.equal(storedCode1.leadId, 'LEAD-TEST-ECOM');
-  results.push({ id: 4, name: 'Kode DEMOSDI### berhasil dibuat (berlaku 6 jam) & tertaut ID', status: 'PASS' });
+  results.push({ id: 4, name: 'Kode DEMOSDI### berhasil dibuat (berlaku 7 hari) & tertaut ID', status: 'PASS' });
 
   // Scenario 5: Code displayed in detail lookup (getDemoRequestQuickCodeStatus)
   const detailStatus1 = store.getDemoRequestQuickCodeStatus(reg1, baseNowMs + 1000);
@@ -190,9 +192,9 @@ async function runTests() {
     lang: 'id',
   });
   assert.ok(waMsg1.includes('Budi Santoso'));
-  assert.ok(waMsg1.includes('*E-Commerce Modern*'));
-  assert.ok(waMsg1.includes(`*Kode Demo: ${confirm1.code}*`));
-  assert.ok(waMsg1.includes('6 jam'));
+  assert.ok(waMsg1.includes('Produk: E-Commerce Modern'));
+  assert.ok(waMsg1.includes(`Kode Akses: ${confirm1.code}`));
+  assert.ok(waMsg1.includes('Masa Berlaku: 7 hari sejak kode diterbitkan.'));
   assert.ok(!waMsg1.includes('LMS'));
   const waUrl1 = buildValidatedWhatsAppUrl({
     whatsapp: reg1.whatsapp,
@@ -261,14 +263,14 @@ async function runTests() {
     demoUrl: reg2.demoUrl,
     lang: 'id',
   });
-  assert.ok(waMsg2.includes('*Learning Management System (LMS)*'));
-  assert.ok(waMsg2.includes(`*Kode Demo: ${confirm2.code}*`));
+  assert.ok(waMsg2.includes('Produk: Learning Management System (LMS)'));
+  assert.ok(waMsg2.includes(`Kode Akses: ${confirm2.code}`));
   assert.ok(!waMsg2.includes(confirm1.code));
   assert.ok(!waMsg2.includes('E-Commerce Modern'));
   results.push({ id: 9, name: 'Customer kedua (LMS) menerima kode berbeda tanpa kebocoran data', status: 'PASS' });
 
-  // Scenario 10: Expired code is displayed properly as EXPIRED after >6 hours
-  const afterExpiryMs = baseNowMs + 6 * 60 * 60 * 1000 + 60_000;
+  // Scenario 10: Expired code is displayed properly as EXPIRED after >7 days
+  const afterExpiryMs = baseNowMs + 7 * 24 * 60 * 60 * 1000 + 60_000;
   const expiredCheck = store.getDemoRequestQuickCodeStatus(reg1, afterExpiryMs);
   assert.equal(expiredCheck.code, confirm1.code);
   assert.equal(expiredCheck.status, 'EXPIRED');
@@ -277,7 +279,7 @@ async function runTests() {
   const listAfterExpiry = store.getDemoLeadsData({}, afterExpiryMs);
   const reg1AfterExpiry = listAfterExpiry.registrations.find((r: any) => r.id === 'DREQ-TEST-ECOM');
   assert.equal(reg1AfterExpiry?.activeQuickCodeStatus, 'EXPIRED');
-  results.push({ id: 10, name: 'Kode lewat 6 jam ditandai EXPIRED secara akurat', status: 'PASS' });
+  results.push({ id: 10, name: 'Kode lewat 7 hari ditandai EXPIRED secara akurat', status: 'PASS' });
 
   // Scenario 11: Non-demo lead view does NOT contain any generate demo code button
   const leadsViewPath = path.resolve(process.cwd(), 'src/components/admin/LeadsView.tsx');
