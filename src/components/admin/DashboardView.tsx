@@ -380,6 +380,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                 </p>
               ) : (
                 followUpLeads.map((lead) => {
+                  const isDemoLead = resolveLeadDemoCategory(lead).isDemoRequest;
                   const waUrl = buildQuickLeadWaUrl(lead, lang);
                   return (
                     <div
@@ -393,7 +394,15 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                         </p>
                       </div>
                       <div className="flex items-center gap-2 shrink-0">
-                        {waUrl && (
+                        {isDemoLead ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/admin/demo-approvals')}
+                            className="flex-1 sm:flex-initial min-h-[40px] inline-flex items-center justify-center px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
+                          </button>
+                        ) : waUrl ? (
                           <a
                             href={waUrl}
                             target="_blank"
@@ -402,7 +411,7 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
                           >
                             {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
                           </a>
-                        )}
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onNavigate(`/admin/leads/${lead.id}`)}

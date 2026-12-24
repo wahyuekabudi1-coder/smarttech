@@ -225,8 +225,8 @@ function buildFollowUpWhatsAppHref(
       : `Halo ${fullName}, masa penggunaan demo produk *${demoLabel}* (${reqItem.id}) telah berakhir. Kami ingin menindaklanjuti apakah Anda tertarik melanjutkan pengembangan proyek ini bersama Smart Tech Digital Indonesia?`;
   } else if (reqItem.accessStatus === 'Awaiting Redemption') {
     text = isEn
-      ? `Hello ${fullName}, your demo access request for "${demoLabel}" (${reqItem.id}) has been approved. Please visit ${reqItem.demoUrl} and enter the private access code we sent to begin your 7 × 24-hour evaluation window.`
-      : `Halo ${fullName}, pengajuan akses demo produk *${demoLabel}* (${reqItem.id}) Anda telah disetujui. Silakan buka ${reqItem.demoUrl} dan masukkan kode akses khusus yang telah kami kirimkan untuk memulai masa penggunaan 7 × 24 jam.`;
+      ? `Hello ${fullName}, we are following up on your "${demoLabel}" (${reqItem.id}) demo request at Smart Tech Digital Indonesia. Please let us know if you need any assistance.`
+      : `Halo ${fullName}, kami ingin menindaklanjuti permintaan demo produk *${demoLabel}* (${reqItem.id}) di Smart Tech Digital Indonesia. Silakan beri tahu kami jika ada hal yang perlu dibantu.`;
   } else if (reqItem.approvalStatus === 'Rejected') {
     text = isEn
       ? `Hello ${fullName}, thank you for your interest in Smart Tech Digital Indonesia. At this time, we are unable to approve your demo access request for "${demoLabel}" (${reqItem.id}). Please reach out to our team if you would like to discuss further.`
@@ -1598,6 +1598,31 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       </button>
                     )}
 
+                    {quickActive && (() => {
+                      const waInfo = buildQuickCodeWhatsAppInfo(item);
+                      return waInfo.blocked ? (
+                        <button
+                          type="button"
+                          disabled
+                          title={waInfo.error}
+                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-200 text-slate-500 text-xs font-bold inline-flex items-center gap-1.5 cursor-not-allowed"
+                        >
+                          <span className="material-symbols-outlined text-base">chat_error</span>
+                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                        </button>
+                      ) : (
+                        <a
+                          href={waInfo.waUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <span className="material-symbols-outlined text-base">chat</span>
+                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                        </a>
+                      );
+                    })()}
+
                     {isActionable && (
                       <button
                         type="button"
@@ -2328,7 +2353,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-not-allowed"
                         >
                           <span className="material-symbols-outlined text-base">chat_error</span>
-                          <span>{bi('KIRIM KODE MELALUI WHATSAPP', 'SEND CODE VIA WHATSAPP')}</span>
+                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
                         </button>
                       ) : (
                         <a
@@ -2338,7 +2363,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
                         >
                           <span className="material-symbols-outlined text-base">chat</span>
-                          <span>{bi('KIRIM KODE MELALUI WHATSAPP', 'SEND CODE VIA WHATSAPP')}</span>
+                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
                         </a>
                       )}
                     </div>
@@ -2453,7 +2478,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   </button>
                 )}
 
-              {(() => {
+              {!hasActiveQuickCode(selectedRequest) && (() => {
                 const waHref = buildFollowUpWhatsAppHref(selectedRequest, lang);
                 return waHref ? (
                   <a
@@ -2463,7 +2488,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 border border-emerald-200 text-xs font-semibold inline-flex items-center gap-1.5"
                   >
                     <span className="material-symbols-outlined text-base">chat</span>
-                    <span>{bi('Buka WhatsApp', 'Open WhatsApp')}</span>
+                    <span>{bi('Buka WhatsApp (Follow-up)', 'Open WhatsApp (Follow-up)')}</span>
                   </a>
                 ) : (
                   <span

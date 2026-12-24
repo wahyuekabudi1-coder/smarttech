@@ -280,8 +280,9 @@ export function isValidWhatsAppPhone(rawPhone?: string | null): boolean {
 }
 
 /**
- * Builds the dynamic WhatsApp confirmation message strictly from the stored customer name and category label.
- * Never inserts a static/default category name.
+ * Builds the INITIAL RECEIPT WhatsApp message (penerimaan Request Demo).
+ * STRICTLY NOT an approval message and NEVER claims a demo code has been issued.
+ * For approved demos with a generated DEMOSDI### code, ALWAYS use buildDemoCodeWhatsAppMessage().
  */
 export function buildDemoConfirmationWhatsAppMessage(params: {
   fullName: string;
@@ -289,8 +290,6 @@ export function buildDemoConfirmationWhatsAppMessage(params: {
   lang?: SupportedWhatsAppLang;
   additionalCategories?: string[];
   requestId?: string;
-  demoUrl?: string;
-  accessCode?: string;
 }): string {
   const fullName = String(params.fullName || '').trim();
   const category = String(params.demoCategoryLabel || '').trim();
@@ -315,14 +314,10 @@ export function buildDemoConfirmationWhatsAppMessage(params: {
         ? `*[${category}, ${uniqueExtras.join(', ')}]*`
         : `*${category}*`;
     const refLine = params.requestId ? `\nRequest ID: ${params.requestId}\n` : '';
-    const codeBlock =
-      params.accessCode && params.demoUrl
-        ? `\nAccess Code: *${params.accessCode}*\nDemo Link: ${params.demoUrl}\n`
-        : '';
     return (
       `Hello ${fullName},\n\n` +
       `Thank you for submitting a demo request for the ${productText} product from Smart Tech Digital Indonesia.\n\n` +
-      `Your demo request has been received.${refLine}${codeBlock}\n` +
+      `Your demo request has been received.${refLine}\n` +
       `Our team will assist you with the demo access process and provide further information shortly.\n\n` +
       `Thank you for your interest.\n\n` +
       `*Smart Tech Digital Indonesia*`
@@ -334,15 +329,11 @@ export function buildDemoConfirmationWhatsAppMessage(params: {
       ? `*${category}* (serta permintaan lainnya: ${uniqueExtras.join(', ')})`
       : `*${category}*`;
   const refLine = params.requestId ? `\nID Permintaan: ${params.requestId}\n` : '';
-  const codeBlock =
-    params.accessCode && params.demoUrl
-      ? `\nKode Akses Khusus: *${params.accessCode}*\nLink Demo: ${params.demoUrl}\n`
-      : '';
 
   return (
     `Halo ${fullName},\n\n` +
     `Terima kasih telah mengajukan permintaan demo untuk produk ${productText} dari Smart Tech Digital Indonesia.\n\n` +
-    `Permintaan demo Anda telah kami terima.${refLine}${codeBlock}\n` +
+    `Permintaan demo Anda telah kami terima.${refLine}\n` +
     `Tim kami akan membantu proses akses demo dan memberikan informasi selanjutnya.\n\n` +
     `Terima kasih atas ketertarikan Anda.\n\n` +
     `*Smart Tech Digital Indonesia*`
@@ -435,17 +426,17 @@ export function buildDemoCodeWhatsAppMessage(params: {
   }
 
   const message = [
-    `Halo Kak **${fullName}**,`,
+    `Halo Kak ${fullName},`,
     '',
-    'Terima kasih telah tertarik dengan layanan **PT. SmartTech Digital Indonesia**.',
+    'Terima kasih telah tertarik dengan layanan PT. SmartTech Digital Indonesia.',
     '',
-    `Permintaan demo untuk produk **${productLabel}** telah kami setujui.`,
+    `Permintaan demo untuk produk ${productLabel} telah kami setujui.`,
     '',
     'Berikut informasi akses demo Anda:',
     '',
-    `**Kode Akses:** \`${code}\``,
-    `**Produk:** ${productLabel}`,
-    '**Masa Berlaku:** 7 hari sejak kode diterbitkan.',
+    `Kode Akses: ${code}`,
+    `Produk: ${productLabel}`,
+    'Masa Berlaku: 7 hari sejak kode diterbitkan.',
     '',
     'Silakan gunakan kode tersebut untuk mengakses dan mencoba demo produk kami.',
     '',
@@ -455,8 +446,8 @@ export function buildDemoCodeWhatsAppMessage(params: {
     '',
     'Terima kasih atas kepercayaan Anda.',
     '',
-    '**PT. SmartTech Digital Indonesia**',
-    '*Technology Solutions for Your Business*',
+    'PT. SmartTech Digital Indonesia',
+    'Technology Solutions for Your Business',
   ].join('\n');
 
   if (

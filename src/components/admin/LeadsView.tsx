@@ -2397,6 +2397,31 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             </span>
                           </div>
                         )}
+                        {resolvedDemoCat.isDemoRequest && (
+                          <div className="p-3.5 rounded-lg bg-amber-50 border border-amber-300 text-xs text-amber-950 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                            <div className="space-y-0.5">
+                              <strong className="block">
+                                {bi(
+                                  'Ini hanya pesan penerimaan awal (tanpa kode demo).',
+                                  'This is only an initial receipt message (no demo code).'
+                                )}
+                              </strong>
+                              <span className="text-[11px] text-amber-900">
+                                {bi(
+                                  'Untuk menyetujui demo dan mengirim kode akses DEMOSDI### (berlaku 7 hari) dengan template resmi, gunakan menu Permintaan Demo.',
+                                  'To approve the demo and send a 7-day DEMOSDI### access code with the official template, open Demo Requests.'
+                                )}
+                              </span>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onNavigate('/admin/demo-approvals')}
+                              className="shrink-0 min-h-[38px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
+                            >
+                              {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
+                            </button>
+                          </div>
+                        )}
                         <div>
                           <div className="flex items-center justify-between mb-1.5">
                             <label className="text-xs font-semibold text-navy">
@@ -3221,7 +3246,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                       )}
 
                       <div className="flex items-center gap-2">
-                        {waAction.valid && (
+                        {resolveLeadDemoCategory(lead).isDemoRequest ? (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate('/admin/demo-approvals')}
+                            className="flex-1 min-h-[44px] inline-flex items-center justify-center px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold whitespace-nowrap cursor-pointer"
+                          >
+                            {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
+                          </button>
+                        ) : waAction.valid ? (
                           <a
                             href={waAction.waUrl}
                             target="_blank"
@@ -3230,11 +3263,11 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                           >
                             {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
                           </a>
-                        )}
+                        ) : null}
                         <button
                           type="button"
                           onClick={() => onNavigate(`${basePath}/${lead.id}`)}
-                          className={`${waAction.valid ? '' : 'flex-1'} min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#171E24] text-xs font-semibold cursor-pointer`}
+                          className={`${resolveLeadDemoCategory(lead).isDemoRequest || waAction.valid ? '' : 'flex-1'} min-h-[44px] inline-flex items-center justify-center px-4 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-[#171E24] text-xs font-semibold cursor-pointer`}
                         >
                           {bi('Detail', 'Details')}
                         </button>
@@ -3328,7 +3361,15 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                         </td>
                         <td className="px-4 py-3.5 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-1.5">
-                            {waAction.valid && (
+                            {resolveLeadDemoCategory(lead).isDemoRequest ? (
+                              <button
+                                type="button"
+                                onClick={() => onNavigate('/admin/demo-approvals')}
+                                className="min-h-[36px] inline-flex items-center justify-center px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer"
+                              >
+                                {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
+                              </button>
+                            ) : waAction.valid ? (
                               <a
                                 href={waAction.waUrl}
                                 target="_blank"
@@ -3337,7 +3378,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               >
                                 {bi('Hubungi via WhatsApp', 'Contact via WhatsApp')}
                               </a>
-                            )}
+                            ) : null}
                             <button
                               type="button"
                               onClick={() => onNavigate(`${basePath}/${lead.id}`)}
