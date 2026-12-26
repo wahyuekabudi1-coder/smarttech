@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useLanguage, type Language } from '../../i18n';
 import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
 import {
@@ -1960,7 +1961,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
                 className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-navy text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
-                <span className="material-symbols-outlined text-base">chevron_left</span>
+                <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
                 <span>{bi('Sebelumnya', 'Previous')}</span>
               </button>
               <span className="text-xs font-semibold text-navy px-2 tabular-nums">
@@ -1973,7 +1974,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-navy text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
               >
                 <span>{bi('Berikutnya', 'Next')}</span>
-                <span className="material-symbols-outlined text-base">chevron_right</span>
+                <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
               </button>
             </div>
           </div>

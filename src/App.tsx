@@ -1541,18 +1541,34 @@ const AppContent: React.FC = () => {
       );
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/demo-approvals') {
-      // Consolidated inside Demo Produk hub
-      adminView = 'website-demo';
+      // Unified inside CRM & Sales Management hub
+      adminView = 'leads-sales';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: bi('Demo Produk', 'Product Demos'), path: '/admin/website-demo' },
-        { label: bi('Permintaan & Kode Akses', 'Requests & Access Codes'), path: '/admin/demo-approvals' }
+        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Demo Requests', 'Demo Requests'), path: '/admin/demo-approvals' }
       );
       subContent = (
-        <WebsiteDemoHubView
-          initialTab="approvals"
+        <LeadsSalesHubView
+          activeTab="demo-requests"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
           onNavigate={navigate}
-          onPortfolioUpdated={(nextPortfolio) => setPortfolioImages(nextPortfolio)}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
+    } else if (cleanPath === '/admin/demo-codes') {
+      adminView = 'leads-sales';
+      requiredPerm = 'demo.view';
+      breadcrumbs.push(
+        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Demo Codes', 'Demo Codes'), path: '/admin/demo-codes' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="demo-codes"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
         />
@@ -1620,15 +1636,16 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'clients.view';
       breadcrumbs.push(
-        { label: bi('Leads & Pelanggan', 'Leads & Customers'), path: '/admin/leads' },
-        { label: bi('Pelanggan', 'Customers'), path: '/admin/clients' }
+        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Customers', 'Customers'), path: '/admin/clients' }
       );
       subContent = (
-        <ClientsView
-          mode="list"
+        <LeadsSalesHubView
+          activeTab="clients"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
           onNavigate={navigate}
           onToast={addToast}
-          onImpersonationStarted={fetchActiveImpersonation}
+          onStatusChanged={fetchAdminNotifications}
         />
       );
     } else if (cleanPath === '/admin/clients/new') {
@@ -1823,10 +1840,21 @@ const AppContent: React.FC = () => {
         />
       );
     } else if (cleanPath === '/admin/marketing') {
-      adminView = 'marketing';
+      adminView = 'leads-sales';
       requiredPerm = 'crm.view';
-      breadcrumbs.push({ label: bi('Promosi', 'Promotions'), path: '/admin/marketing' });
-      subContent = <MarketingHubView onNavigate={navigate} onToast={addToast} />;
+      breadcrumbs.push(
+        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Marketing Referral', 'Marketing Referral'), path: '/admin/marketing' }
+      );
+      subContent = (
+        <LeadsSalesHubView
+          activeTab="marketing-referral"
+          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
     } else if (cleanPath === '/admin/support') {
       adminView = 'system-health';
       requiredPerm = 'support.view';

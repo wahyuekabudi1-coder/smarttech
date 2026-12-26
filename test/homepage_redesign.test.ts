@@ -101,8 +101,11 @@ assert.ok(
   'Header must be compact sticky bar with dropdowns, active state, Consultation CTA, and #inspirasi link'
 );
 assert.ok(
-  !headerSrc.includes('btn_portal') && !headerSrc.includes("onNavigate('/portal')"),
-  'Header must not expose direct portal links'
+  headerSrc.includes("onNavigate('/portal')") &&
+    headerSrc.includes('Client Portal') &&
+    !headerSrc.includes("onNavigate('/admin") &&
+    !headerSrc.includes('btn_portal'),
+  'Header must expose public Client Portal (/portal) while keeping Admin portal strictly hidden'
 );
 const inquirySrc = read('src/components/public/InquirySection.tsx');
 assert.ok(

@@ -176,10 +176,10 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
     },
     {
       id: 'leads-sales',
-      label: 'Leads & Customers',
+      label: 'CRM & Sales',
       icon: 'groups',
       path: '/admin/leads',
-      counter: unreadCount > 0 ? unreadCount : undefined,
+      counter: (unreadCount + pendingDemoApprovalsCount) > 0 ? unreadCount + pendingDemoApprovalsCount : undefined,
       permission: 'crm.view',
     },
     {
@@ -201,7 +201,6 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'Settings',
       icon: 'settings',
       path: '/admin/settings',
-      counter: pendingDemoApprovalsCount > 0 ? pendingDemoApprovalsCount : undefined,
       permission: 'settings.manage',
     },
   ];

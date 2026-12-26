@@ -454,6 +454,26 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
   const [savingDetailChanges, setSavingDetailChanges] = useState(false);
   const [convertingToConsultation, setConvertingToConsultation] = useState(false);
   const [convertingToClient, setConvertingToClient] = useState(false);
+  const [showConvertModal, setShowConvertModal] = useState(false);
+  const [convertForm, setConvertForm] = useState({
+    name: '',
+    company: '',
+    email: '',
+    phone: '',
+    productName: '',
+    packageName: '',
+    dealValue: '',
+    projectNotes: '',
+    createProject: true,
+    projectTargetDate: '',
+  });
+  const [convertedResult, setConvertedResult] = useState<{
+    clientId: string;
+    portalAccessCode?: string;
+    projectId?: string;
+    whatsappMessage?: string;
+    whatsappUrl?: string;
+  } | null>(null);
 
   // Edit Lead Info Form State
   const [editLeadData, setEditLeadData] = useState({
@@ -1056,8 +1076,28 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
     }
   };
 
+  // Open Convert Lead to Customer Modal
+  const openConvertToClientModal = () => {
+    if (!selectedLead) return;
+    setConvertedResult(null);
+    setConvertForm({
+      name: selectedLead.name || '',
+      company: selectedLead.company || selectedLead.name || '',
+      email: selectedLead.email || '',
+      phone: selectedLead.whatsapp || selectedLead.phone || '',
+      productName: selectedLead.demoName || selectedLead.serviceInterest || '',
+      packageName: '',
+      dealValue: selectedLead.dealValue ? String(selectedLead.dealValue) : '',
+      projectNotes: '',
+      createProject: true,
+      projectTargetDate: '',
+    });
+    setShowConvertModal(true);
+  };
+
   // Convert Lead to Client
-  const handleConvertToClient = async () => {
+  const handleConvertToClient = async (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
     if (!id || convertingToClient) return;
 
     setConvertingToClient(true);
@@ -1065,12 +1105,42 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
       const res = await adminFetch(`/api/admin/leads/${id}/convert-to-client`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: convertForm.name.trim() || undefined,
+          company: convertForm.company.trim() || undefined,
+          email: convertForm.email.trim() || undefined,
+          phone: convertForm.phone.trim() || undefined,
+          productName: convertForm.productName.trim() || undefined,
+          packageName: convertForm.packageName.trim() || undefined,
+          dealValue: convertForm.dealValue ? Number(convertForm.dealValue) : undefined,
+          projectNotes: convertForm.projectNotes.trim() || undefined,
+          createProject: convertForm.createProject,
+          projectTargetDate: convertForm.projectTargetDate.trim() || undefined,
+        }),
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        const clientRec = data.data?.client;
+        const projRec = data.data?.project;
+        const portalMsg: string | undefined = data.data?.portalActivationMessage;
+        let waUrl = '';
+        const rawPhone = (convertForm.phone || selectedLead?.whatsapp || selectedLead?.phone || '').replace(/\D/g, '');
+        if (rawPhone && portalMsg) {
+          const normPhone = rawPhone.startsWith('0') ? `62${rawPhone.slice(1)}` : rawPhone.startsWith('8') ? `62${rawPhone}` : rawPhone;
+          if (normPhone.length >= 8 && normPhone.length <= 15) {
+            waUrl = `https://wa.me/${normPhone}?text=${encodeURIComponent(portalMsg)}`;
+          }
+        }
+        setConvertedResult({
+          clientId: clientRec?.id || '',
+          portalAccessCode: clientRec?.portalAccessCode,
+          projectId: projRec?.id,
+          whatsappMessage: portalMsg,
+          whatsappUrl: waUrl,
+        });
         onToast(
-          bi('Berhasil Dikonversi ke Klien', 'Converted to Client'),
-          data.message || bi('Lead resmi tercatat sebagai Klien.', 'Lead has been officially registered as a Client.')
+          bi('Berhasil Dikonversi ke Customer', 'Converted to Customer'),
+          data.message || bi('Lead resmi tercatat sebagai Customer & akses Client Portal aktif.', 'Lead registered as Customer with active Client Portal.')
         );
         invalidateAdminCache('dashboard:summary');
         fetchLeadDetail(id);
@@ -1918,9 +1988,10 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 <span>{bi('Lihat Klien', 'View Client')} ({selectedLead.clientId})</span>
               </button>
             ) : (
+              <>
               <button
                 type="button"
-                onClick={handleConvertToClient}
+                onClick={openConvertToClientModal}
                 disabled={convertingToClient}
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shadow-xs transition-colors cursor-pointer disabled:opacity-60"
               >
@@ -1928,9 +1999,205 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                 <span>
                   {convertingToClient
                     ? bi('Mengonversi...', 'Converting...')
-                    : bi('Konversi ke Klien', 'Convert to Client')}
+                    : bi('CONVERT TO CUSTOMER', 'CONVERT TO CUSTOMER')}
                 </span>
               </button>
+              {showConvertModal && (
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  className="fixed inset-0 z-[70] bg-slate-950/70 flex items-start sm:items-center justify-center p-4 overflow-y-auto"
+                >
+                  <div className="w-full max-w-lg bg-white rounded-2xl border border-slate-200 shadow-2xl overflow-hidden">
+                    <div className="bg-[#171E24] text-white px-5 py-4 flex items-center justify-between">
+                      <div>
+                        <h3 className="font-heading font-bold text-base">
+                          {bi('Convert Lead to Customer', 'Convert Lead to Customer')}
+                        </h3>
+                        <p className="text-[11px] text-slate-300 mt-0.5">
+                          {bi('Data lead, riwayat demo, & atribusi referral tetap tersimpan.', 'Lead, demo history, and referral attribution are preserved.')}
+                        </p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => setShowConvertModal(false)}
+                        className="text-white/80 hover:text-white text-lg px-2 cursor-pointer"
+                        aria-label={bi('Tutup', 'Close')}
+                      >
+                        ×
+                      </button>
+                    </div>
+                    {convertedResult ? (
+                      <div className="p-5 space-y-4">
+                        <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-1.5 text-xs">
+                          <div className="font-bold text-emerald-800">
+                            {bi('Customer & Akses Client Portal Aktif', 'Customer & Client Portal Activated')}
+                          </div>
+                          <div>ID Customer: <span className="font-mono font-bold">{convertedResult.clientId}</span></div>
+                          {convertedResult.portalAccessCode && (
+                            <div>Kode Akses Client Portal: <span className="font-mono font-bold">{convertedResult.portalAccessCode}</span></div>
+                          )}
+                          {convertedResult.projectId && (
+                            <div>ID Proyek Awal: <span className="font-mono font-bold">{convertedResult.projectId}</span></div>
+                          )}
+                        </div>
+                        {convertedResult.whatsappUrl && (
+                          <a
+                            href={convertedResult.whatsappUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="w-full min-h-[42px] px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2"
+                          >
+                            <span>{bi('Kirim Akses Client Portal via WhatsApp', 'Send Client Portal Access via WhatsApp')}</span>
+                          </a>
+                        )}
+                        <div className="flex gap-2">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowConvertModal(false);
+                              onNavigate(`/admin/clients/${convertedResult.clientId}`);
+                            }}
+                            className="flex-1 min-h-[40px] rounded-lg bg-[#2F70F2] text-white text-xs font-semibold cursor-pointer"
+                          >
+                            {bi('Lihat Profil Customer', 'View Customer Profile')}
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setShowConvertModal(false)}
+                            className="px-4 min-h-[40px] rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                          >
+                            {bi('Tutup', 'Close')}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <form onSubmit={handleConvertToClient} className="p-5 space-y-3 text-left">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Nama Customer', 'Customer Name')}</label>
+                            <input
+                              type="text"
+                              required
+                              value={convertForm.name}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, name: e.target.value }))}
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Perusahaan / Bisnis', 'Company')}</label>
+                            <input
+                              type="text"
+                              value={convertForm.company}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, company: e.target.value }))}
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">Email</label>
+                            <input
+                              type="email"
+                              value={convertForm.email}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, email: e.target.value }))}
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">WhatsApp</label>
+                            <input
+                              type="text"
+                              value={convertForm.phone}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, phone: e.target.value }))}
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Produk / Layanan', 'Product / Service')}</label>
+                            <input
+                              type="text"
+                              value={convertForm.productName}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, productName: e.target.value }))}
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Paket', 'Package')}</label>
+                            <input
+                              type="text"
+                              value={convertForm.packageName}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, packageName: e.target.value }))}
+                              placeholder="Starter / Business / Enterprise"
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Nilai Deal (Rp)', 'Deal Value (IDR)')}</label>
+                            <input
+                              type="number"
+                              min={0}
+                              value={convertForm.dealValue}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, dealValue: e.target.value }))}
+                              placeholder="0"
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Target Selesai', 'Target Date')}</label>
+                            <input
+                              type="text"
+                              value={convertForm.projectTargetDate}
+                              onChange={(e) => setConvertForm((f) => ({ ...f, projectTargetDate: e.target.value }))}
+                              placeholder="Contoh: 30 Maret 2027"
+                              className="w-full min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                            />
+                          </div>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-semibold text-[#171E24] mb-1">{bi('Catatan Proyek', 'Project Notes')}</label>
+                          <textarea
+                            rows={2}
+                            value={convertForm.projectNotes}
+                            onChange={(e) => setConvertForm((f) => ({ ...f, projectNotes: e.target.value }))}
+                            className="w-full px-3 py-1.5 rounded-lg border border-slate-300 text-xs"
+                          />
+                        </div>
+                        <label className="flex items-center gap-2 text-xs text-slate-700 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={convertForm.createProject}
+                            onChange={(e) => setConvertForm((f) => ({ ...f, createProject: e.target.checked }))}
+                            className="rounded border-slate-300"
+                          />
+                          <span>{bi('Sekaligus buat proyek awal di Project Management & Client Portal', 'Also create initial project in Project Management & Client Portal')}</span>
+                        </label>
+                        <div className="flex justify-end gap-2 pt-2">
+                          <button
+                            type="button"
+                            onClick={() => setShowConvertModal(false)}
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+                          >
+                            {bi('Batal', 'Cancel')}
+                          </button>
+                          <button
+                            type="submit"
+                            disabled={convertingToClient}
+                            className="min-h-[38px] px-4 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+                          >
+                            {convertingToClient ? bi('Memproses...', 'Converting...') : bi('Konversi Sekarang', 'Confirm Conversion')}
+                          </button>
+                        </div>
+                      </form>
+                    )}
+                  </div>
+                </div>
+              )}
+              </>
             )}
             {selectedLead.consultationId ? (
               <button

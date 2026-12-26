@@ -178,6 +178,7 @@ export interface Lead {
   submissionId?: string;
   consultationId?: string;
   clientId?: string;
+  dealValue?: number;
   website?: string;
   demoId?: string;
   demoName?: string;
@@ -641,6 +642,13 @@ export interface OwnerDemoCodeRecord {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: DemoAccessStatus;
+  sourceType?: 'request_demo' | 'manual_admin' | 'quick_meeting';
+  notes?: string;
+  marketingId?: string;
+  referralCode?: string;
+  isMultiUse?: boolean;
+  usageCount?: number;
+  lastUsedAt?: string;
 }
 
 export type DemoAccessPath = 'GENERATED' | 'REQUEST_APPROVED' | 'SESSION' | 'UNKNOWN';
@@ -684,6 +692,7 @@ export interface DemoRegistrationRecord {
   businessCategory: string;
   businessWebsite?: string;
   selectedService: string;
+  customerNotes?: string;
   demoId: string;
   demoName: string;
   demoSlug: string;
@@ -860,6 +869,7 @@ export interface DashboardSummary {
     newConsultations: number;
     activeClients?: number;
     totalClients?: number;
+    totalCustomers?: number;
     pendingProposals: number;
     activeProjects: number;
     unpaidInvoices?: number;
@@ -872,6 +882,8 @@ export interface DashboardSummary {
     unfollowedLeads?: number;
     followUpPending?: number;
     pendingDemoApprovals?: number;
+    activeDemoCodes?: number;
+    expiredDemoCodes?: number;
     unreadNotifications?: number;
   };
   followUps?: Array<{

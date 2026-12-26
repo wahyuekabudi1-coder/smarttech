@@ -195,6 +195,10 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
     estimatedRevenue: 0,
     pendingInvoicesAmount: 0,
     pendingDemoApprovals: 0,
+    activeDemoCodes: 0,
+    expiredDemoCodes: 0,
+    totalClients: 0,
+    totalCustomers: 0,
     totalConsultations: 0,
     newConsultations: 0,
   };
@@ -206,32 +210,46 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
 
   const summaryStats = [
     {
-      label: bi('Leads Baru', 'New Leads'),
-      value: String((kpi.newLeads ?? 0) + (kpi.pendingDemoApprovals ?? 0)),
-      hint: bi('Menunggu direspons', 'Waiting for reply'),
-      path: '/admin/leads?filter=new',
-      accent: 'text-[#2F70F2]',
-    },
-    {
-      label: bi('Perlu Dihubungi', 'Need Follow-Up'),
-      value: String(kpi.followUpPending ?? kpi.unfollowedLeads ?? 0),
-      hint: bi('Tindak lanjut pelanggan', 'Customer follow-up'),
-      path: '/admin/leads?filter=followup',
-      accent: (kpi.followUpPending ?? 0) > 0 ? 'text-amber-700' : 'text-[#171E24]',
-    },
-    {
-      label: bi('Proyek Berjalan', 'Active Projects'),
-      value: String(kpi.activeProjects ?? 0),
-      hint: bi('Sedang dikerjakan', 'In progress'),
-      path: '/admin/projects',
+      label: bi('Total Leads', 'Total Leads'),
+      value: String(kpi.totalLeads ?? 0),
+      hint: bi(`${kpi.followUpPending ?? 0} perlu follow-up`, `${kpi.followUpPending ?? 0} need follow-up`),
+      path: '/admin/leads',
       accent: 'text-[#171E24]',
     },
     {
-      label: bi('Tagihan Belum Lunas', 'Unpaid Invoices'),
-      value: String(kpi.unpaidInvoices ?? 0),
-      hint: formatRupiah(kpi.pendingInvoicesAmount ?? 0),
-      path: '/admin/finance',
-      accent: (kpi.unpaidInvoices ?? 0) > 0 ? 'text-red-600' : 'text-[#171E24]',
+      label: bi('Pending Demo Requests', 'Pending Demo Requests'),
+      value: String(kpi.pendingDemoApprovals ?? 0),
+      hint: bi('Menunggu persetujuan', 'Waiting approval'),
+      path: '/admin/demo-approvals',
+      accent: (kpi.pendingDemoApprovals ?? 0) > 0 ? 'text-[#2F70F2]' : 'text-[#171E24]',
+    },
+    {
+      label: bi('Active Demo Codes', 'Active Demo Codes'),
+      value: String(kpi.activeDemoCodes ?? 0),
+      hint: bi('Kode demo aktif', 'Active access codes'),
+      path: '/admin/demo-codes',
+      accent: 'text-emerald-700',
+    },
+    {
+      label: bi('Expired Demo Codes', 'Expired Demo Codes'),
+      value: String(kpi.expiredDemoCodes ?? 0),
+      hint: bi('Perlu follow-up WA', 'Ready for follow-up'),
+      path: '/admin/demo-codes',
+      accent: (kpi.expiredDemoCodes ?? 0) > 0 ? 'text-amber-700' : 'text-[#171E24]',
+    },
+    {
+      label: bi('Total Customers', 'Total Customers'),
+      value: String(kpi.totalCustomers ?? kpi.totalClients ?? 0),
+      hint: bi('Klien terdaftar', 'Registered customers'),
+      path: '/admin/clients',
+      accent: 'text-[#171E24]',
+    },
+    {
+      label: bi('Total Active Projects', 'Total Active Projects'),
+      value: String(kpi.activeProjects ?? 0),
+      hint: bi(`${kpi.unpaidInvoices ?? 0} tagihan aktif`, `${kpi.unpaidInvoices ?? 0} unpaid invoices`),
+      path: '/admin/projects',
+      accent: 'text-[#2F70F2]',
     },
   ];
 
@@ -327,8 +345,8 @@ export const DashboardView: React.FC<DashboardViewProps> = ({
         </div>
       ) : (
         <div className="space-y-5">
-          {/* 4 Essential Summary Numbers */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+          {/* 6 Essential CRM & Operations KPIs */}
+          <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4">
             {summaryStats.map((card) => (
               <button
                 key={card.label}

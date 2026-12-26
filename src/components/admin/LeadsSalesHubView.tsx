@@ -6,6 +6,8 @@ export type LeadsSalesTab =
   | 'new-leads'
   | 'followup'
   | 'demo-requests'
+  | 'demo-codes'
+  | 'marketing-referral'
   | 'proposals'
   | 'pipeline'
   | 'consultations'
@@ -19,12 +21,17 @@ interface LeadsSalesHubViewProps {
   onStatusChanged?: () => void;
 }
 
-// Lazy-load each sub-view so opening Pelanggan only loads the active tab
 const LeadsView = React.lazy(() =>
   import('./LeadsView').then((m) => ({ default: m.LeadsView }))
 );
 const DemoApprovalRequestsView = React.lazy(() =>
   import('./DemoApprovalRequestsView').then((m) => ({ default: m.DemoApprovalRequestsView }))
+);
+const DemoCodesView = React.lazy(() =>
+  import('./DemoCodesView').then((m) => ({ default: m.DemoCodesView }))
+);
+const MarketingHubView = React.lazy(() =>
+  import('./MarketingHubView').then((m) => ({ default: m.MarketingHubView }))
 );
 const DemoLeadsView = React.lazy(() =>
   import('./DemoLeadsView').then((m) => ({ default: m.DemoLeadsView }))
@@ -45,8 +52,11 @@ const TABS: Array<{
   labelId: string;
   path: string;
 }> = [
+  { id: 'demo-requests', label: 'Demo Requests', labelId: 'Demo Requests', path: '/admin/demo-approvals' },
   { id: 'all-leads', label: 'Leads', labelId: 'Leads', path: '/admin/leads' },
-  { id: 'clients', label: 'Customers', labelId: 'Pelanggan', path: '/admin/clients' },
+  { id: 'demo-codes', label: 'Demo Codes', labelId: 'Demo Codes', path: '/admin/demo-codes' },
+  { id: 'marketing-referral', label: 'Marketing Referral', labelId: 'Marketing Referral', path: '/admin/marketing' },
+  { id: 'clients', label: 'Customers', labelId: 'Customers', path: '/admin/clients' },
 ];
 
 const TabFallback = () => (
@@ -68,24 +78,24 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+      <div className="flex flex-col gap-3">
         <div>
           <h1 className="type-h2 font-heading font-extrabold text-[#171E24]">
-            {bi('Leads & Pelanggan', 'Leads & Customers')}
+            {bi('CRM & Sales Management', 'CRM & Sales Management')}
           </h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
             {bi(
-              'Kelola calon pelanggan dan pelanggan aktif dalam satu halaman.',
-              'Manage prospects and active customers in one place.'
+              'Satu alur terpadu: Request Demo, Leads, Kode Demo, Marketing Referral, dan Customers.',
+              'One unified flow: Demo Requests, Leads, Demo Codes, Marketing Referral, and Customers.'
             )}
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 self-start sm:self-auto">
+        <div className="overflow-x-auto pb-1">
           <div
             role="tablist"
-            aria-label={bi('Pilihan Leads & Pelanggan', 'Leads & Customers View')}
-            className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl"
+            aria-label={bi('Menu CRM & Sales Management', 'CRM & Sales Management Tabs')}
+            className="inline-flex items-center gap-1 p-1 bg-white border border-slate-200 rounded-xl min-w-max"
           >
             {TABS.map((tab) => {
               const isActive =
@@ -97,30 +107,26 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
                   role="tab"
                   aria-selected={isActive}
                   onClick={() => onNavigate(tab.path)}
-                  className={`min-h-[42px] px-4 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                  className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap shrink-0 inline-flex items-center gap-1.5 ${
                     isActive
                       ? 'bg-[#2F70F2] text-white'
                       : 'text-slate-600 hover:text-[#171E24] hover:bg-[#F0F7FF]'
                   }`}
                 >
-                  {bi(tab.labelId, tab.label)}
+                  <span>{bi(tab.labelId, tab.label)}</span>
+                  {tab.id === 'demo-requests' && pendingDemoApprovalsCount > 0 && (
+                    <span
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-bold tabular-nums ${
+                        isActive ? 'bg-white/20 text-white' : 'bg-blue-100 text-[#2F70F2]'
+                      }`}
+                    >
+                      {pendingDemoApprovalsCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
           </div>
-
-          <button
-            type="button"
-            onClick={() => onNavigate('/admin/demo-approvals')}
-            className={`min-h-[42px] px-3.5 py-2 rounded-xl border text-xs font-semibold transition-colors cursor-pointer whitespace-nowrap ${
-              activeTab === 'demo-requests'
-                ? 'border-[#2F70F2] bg-[#2F70F2] text-white'
-                : 'border-blue-200 bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2]'
-            }`}
-          >
-            {bi('Permintaan Demo', 'Demo Requests')}
-            {pendingDemoApprovalsCount > 0 ? ` (${pendingDemoApprovalsCount})` : ''}
-          </button>
         </div>
       </div>
 
@@ -146,6 +152,12 @@ export const LeadsSalesHubView: React.FC<LeadsSalesHubViewProps> = ({
             }
             onStatusChanged={onStatusChanged}
           />
+        )}
+        {activeTab === 'demo-codes' && (
+          <DemoCodesView onNavigate={onNavigate} onToast={onToast} />
+        )}
+        {activeTab === 'marketing-referral' && (
+          <MarketingHubView onNavigate={onNavigate} onToast={onToast} />
         )}
         {activeTab === 'proposals' && (
           <ProposalsView mode="list" onNavigate={onNavigate} onToast={onToast} />

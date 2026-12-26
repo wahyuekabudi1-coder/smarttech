@@ -418,6 +418,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
   const [businessName, setBusinessName] = useState('');
   const [businessCategory, setBusinessCategory] = useState('');
   const [businessWebsite, setBusinessWebsite] = useState('');
+  const [customerNotes, setCustomerNotes] = useState('');
   const [referralCode, setReferralCode] = useState<string>(
     () => getStoredReferralAttribution()?.referralCode || ''
   );
@@ -893,6 +894,7 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
           referrer: currentReferrer,
           referralCode: finalReferralCode,
           referralSource: finalReferralSource,
+          notes: customerNotes.trim() || undefined,
         }),
       });
 
@@ -2546,6 +2548,31 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         'e.g. PARTNER10 (auto-filled from referral link)'
                       )}
                       className="w-full min-h-[46px] rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm font-mono uppercase text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none transition"
+                    />
+                  </div>
+
+                  {/* Optional Additional Message / Business Needs */}
+                  <div>
+                    <label
+                      htmlFor="demo-reg-notes"
+                      className="block text-sm font-semibold text-[#171E24] mb-1.5"
+                    >
+                      {bi('Pesan / Kebutuhan Tambahan', 'Notes / Additional Message')}{' '}
+                      <span className="text-slate-400 font-normal">
+                        ({bi('Opsional', 'Optional')})
+                      </span>
+                    </label>
+                    <textarea
+                      id="demo-reg-notes"
+                      rows={3}
+                      maxLength={1000}
+                      value={customerNotes}
+                      onChange={(e) => setCustomerNotes(e.target.value)}
+                      placeholder={bi(
+                        'Ceritakan singkat fitur yang ingin Anda lihat atau kebutuhan bisnis Anda...',
+                        'Briefly share the features you want to see or your business needs...'
+                      )}
+                      className="w-full rounded-xl border border-slate-300 px-3.5 py-2.5 text-base sm:text-sm text-[#171E24] focus:border-[#2F70F2] focus:ring-2 focus:ring-[#2F70F2]/20 outline-none transition resize-y"
                     />
                   </div>
 

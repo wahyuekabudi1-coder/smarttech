@@ -42,6 +42,7 @@ import {
   isSampleContohLead,
   SAMPLE_CONTOH_LEAD_ID,
 } from '../lib/crmSampleLead.ts';
+import { buildPortalActivationWhatsAppMessage } from '../lib/demoRequestWhatsApp.ts';
 import type {
   LeadStatus,
   LeadSourceCategory,
@@ -1155,6 +1156,26 @@ export class AdminStore {
     const compactRecentLeads = allLeads.slice(0, 6).map(compactLeadSummary);
     const compactActiveProjects = activeProjectsList.map(projectSummary);
 
+    const nowMsDash = Date.now();
+    const ownerCodesDash = this.data.ownerDemoCodes || [];
+    let activeDemoCodes = 0;
+    let expiredDemoCodes = 0;
+    for (const c of ownerCodesDash) {
+      if (c.status === 'REVOKED' || c.status === 'USED') continue;
+      const maxHrs = c.demoRequestId || c.sourceType === 'manual_admin'
+        ? DEMO_ACCESS_DURATION_HOURS
+        : QUICK_DEMO_ACCESS_DURATION_HOURS;
+      const createdMs = c.createdAt ? Date.parse(c.createdAt) : nowMsDash;
+      const expMs = c.expiresAt
+        ? Date.parse(c.expiresAt)
+        : (Number.isFinite(createdMs) ? createdMs : nowMsDash) + maxHrs * 60 * 60 * 1000;
+      if (Number.isFinite(expMs) && nowMsDash >= expMs) {
+        expiredDemoCodes += 1;
+      } else {
+        activeDemoCodes += 1;
+      }
+    }
+
     return {
       kpi: {
         totalConsultations,
@@ -1167,12 +1188,15 @@ export class AdminStore {
         unpaidInvoices,
         pendingInvoicesAmount,
         totalClients: this.data.clients.length,
+        totalCustomers: this.data.clients.length,
         activeClients: this.data.clients.filter(c => c.type === 'Klien Aktif').length,
         totalLeads: allLeads.length,
         newLeads: unfollowedLeads,
         unfollowedLeads,
         followUpPending: allLeads.filter(l => followUpStatuses.has(l.status)).length,
         pendingDemoApprovals: pendingDemoRequests.length,
+        activeDemoCodes,
+        expiredDemoCodes,
         unreadNotifications: unreadNotifications.length
       },
       followUps,
@@ -2498,26 +2522,96 @@ export class AdminStore {
     return item;
   }
 
-  public convertLeadToClient(leadId: string, actor = 'Admin'): { lead: Lead; client: Client; alreadyConverted: boolean } {
+  public convertLeadToClient(
+    leadId: string,
+    actor = 'Admin',
+    options?: {
+      name?: string;
+      company?: string;
+      email?: string;
+      phone?: string;
+      productName?: string;
+      packageName?: string;
+      dealValue?: number;
+      projectNotes?: string;
+      createProject?: boolean;
+      projectTargetDate?: string;
+      portalUrl?: string;
+    }
+  ): {
+    lead: Lead;
+    client: Client;
+    alreadyConverted: boolean;
+    project?: Project;
+    portalActivationMessage?: string;
+  } {
     const lead = this.getLeadById(leadId);
     if (!lead) {
       throw new Error('Data Lead tidak ditemukan');
     }
+
+    const portalUrl = options?.portalUrl || 'https://www.smarttechindo.com/portal';
+    const buildSafePortalMsg = (c: Client, prodName?: string) => {
+      try {
+        return buildPortalActivationWhatsAppMessage({
+          fullName: c.name,
+          companyName: c.company,
+          portalAccessCode: c.portalAccessCode,
+          portalUrl,
+          productName: prodName,
+        });
+      } catch {
+        return undefined;
+      }
+    };
+
     if (lead.clientId) {
       const existing = this.getClientById(lead.clientId);
       if (existing) {
-        return { lead, client: existing, alreadyConverted: true };
+        const existingProject = (this.data.projects || []).find(
+          (p) => p.clientId === existing.id
+        );
+        return {
+          lead,
+          client: existing,
+          alreadyConverted: true,
+          project: existingProject,
+          portalActivationMessage: buildSafePortalMsg(existing, options?.productName || existingProject?.name),
+        };
       }
     }
-    const client = this.createClient({
-      name: lead.name,
-      company: lead.company || lead.name,
-      email: lead.email || `${lead.id.toLowerCase()}@klien.smarttechindo.com`,
-      phone: lead.whatsapp || lead.phone || '-',
+
+    const cleanName = String(options?.name || lead.name || '').trim() || lead.name;
+    const cleanCompany = String(options?.company || lead.company || cleanName).trim() || cleanName;
+    const cleanEmail = String(options?.email || lead.email || `${lead.id.toLowerCase()}@klien.smarttechindo.com`).trim().toLowerCase();
+    const cleanPhone = String(options?.phone || lead.whatsapp || lead.phone || '-').trim() || '-';
+    const productName = String(options?.productName || lead.demoName || lead.serviceInterest || '').trim();
+    const packageName = String(options?.packageName || '').trim();
+    const dealValue = typeof options?.dealValue === 'number' && Number.isFinite(options.dealValue) && options.dealValue >= 0
+      ? options.dealValue
+      : undefined;
+    const projectNotes = String(options?.projectNotes || '').trim();
+
+    const noteParts: string[] = [`Dikonversi dari Lead ${lead.id}`];
+    if (lead.referralCode) noteParts.push(`Referral: ${lead.referralCode}`);
+    if (productName) noteParts.push(`Produk/Layanan: ${productName}`);
+    if (packageName) noteParts.push(`Paket: ${packageName}`);
+    if (typeof dealValue === 'number' && dealValue > 0) noteParts.push(`Nilai Deal: Rp ${dealValue.toLocaleString('id-ID')}`);
+    if (projectNotes) noteParts.push(`Catatan Proyek: ${projectNotes}`);
+
+    // Prevent duplicate client creation by matching normalized email if already registered
+    const duplicateClient = cleanEmail
+      ? (this.data.clients || []).find((c) => (c.email || '').trim().toLowerCase() === cleanEmail)
+      : undefined;
+    const client = duplicateClient || this.createClient({
+      name: cleanName,
+      company: cleanCompany,
+      email: cleanEmail,
+      phone: cleanPhone,
       industry: lead.industry || 'Teknologi & Bisnis',
       type: 'Klien Aktif',
       address: lead.address || 'Jakarta, Indonesia',
-      notes: `Dikonversi dari Lead ${lead.id}${lead.referralCode ? ` (Referral ${lead.referralCode})` : ''}.`,
+      notes: noteParts.join(' · '),
       leadId: lead.id,
       consultationId: lead.consultationId,
       marketingId: lead.marketingId,
@@ -2530,6 +2624,9 @@ export class AdminStore {
     lead.clientId = client.id;
     lead.status = 'Won';
     lead.updatedAt = now;
+    if (typeof dealValue === 'number' && dealValue > 0) {
+      lead.dealValue = dealValue;
+    }
     lead.activities.unshift({
       id: this.generateLeadActivityId(),
       leadId: lead.id,
@@ -2537,13 +2634,41 @@ export class AdminStore {
       date: now,
       user: actor,
       action: 'Konversi Menjadi Klien',
-      note: `Lead resmi dikonversi menjadi Klien ${client.id} (${client.company}).`,
+      note: `Lead resmi dikonversi menjadi Klien ${client.id} (${client.company}).${productName ? ` Layanan: ${productName}.` : ''}${packageName ? ` Paket: ${packageName}.` : ''}${lead.referralCode ? ` Referral: ${lead.referralCode}.` : ''}`,
     });
+
+    // Optional transactional-style initial project creation (idempotent per client + project name)
+    let createdProject: Project | undefined = (this.data.projects || []).find(
+      (p) => p.clientId === client.id && (p.leadId === lead.id || (productName && p.name === productName))
+    );
+    if (options?.createProject && !createdProject) {
+      createdProject = this.createProject({
+        name: productName || `Proyek ${cleanCompany}`,
+        clientId: client.id,
+        clientName: cleanCompany,
+        clientEmail: cleanEmail,
+        leadId: lead.id,
+        marketingId: lead.marketingId,
+        referralCode: lead.referralCode,
+        referralSource: lead.referralSource,
+        referralAttributedAt: lead.referralAttributedAt,
+        deadline: options.projectTargetDate || '30 Desember 2026',
+        progressPercentage: 0,
+        status: 'Kickoff',
+      }, actor);
+    }
+
     this.saveData();
     if (pool) {
       upsertLeadAndActivitiesInPostgres(lead).catch(() => {});
     }
-    return { lead, client, alreadyConverted: false };
+    return {
+      lead,
+      client,
+      alreadyConverted: Boolean(duplicateClient),
+      project: createdProject,
+      portalActivationMessage: buildSafePortalMsg(client, productName || createdProject?.name),
+    };
   }
 
   public updateClient(id: string, payload: Partial<Client>, actor = 'Admin') {
@@ -6563,6 +6688,10 @@ export class AdminStore {
     nowMs?: number;
     leadId?: string;
     demoRequestId?: string;
+    isManualAdminDemo?: boolean;
+    notes?: string;
+    marketingId?: string;
+    referralCode?: string;
   }): Promise<{
     success: boolean;
     statusCode?: number;
@@ -6603,27 +6732,40 @@ export class AdminStore {
       };
     }
 
-    // Request Demo confirmation codes bound to a demoRequestId use exact 7-day (168h) validity
-    // and store the exact requested demo category/label.
-    // Unbound quick meeting codes (no demoRequestId) keep their existing 6-hour validity.
+    // Request Demo confirmation codes (demoRequestId) AND SUPER_ADMIN manual demo codes (isManualAdminDemo)
+    // use exact 7-day (168h) validity and store the selected demo category/label.
+    // Unbound quick meeting codes (neither flag set) keep their existing 6-hour validity.
     const isRequestDemoBound = Boolean(params.demoRequestId);
+    const isManualAdminDemo = Boolean(params.isManualAdminDemo) && !isRequestDemoBound;
+    const isSevenDayDemo = isRequestDemoBound || isManualAdminDemo;
+    const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' = isRequestDemoBound
+      ? 'request_demo'
+      : isManualAdminDemo
+        ? 'manual_admin'
+        : 'quick_meeting';
     const requestedDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
-        ? Math.min(params.expiresInDays, DEMO_ACCESS_DURATION_HOURS / 24)
+        ? Math.min(params.expiresInDays, isManualAdminDemo ? 30 : DEMO_ACCESS_DURATION_HOURS / 24)
         : DEMO_ACCESS_DURATION_HOURS / 24;
-    const effectiveDurationHours = isRequestDemoBound
+    const effectiveDurationHours = isSevenDayDemo
       ? requestedDays * 24
       : QUICK_DEMO_ACCESS_DURATION_HOURS;
-    const durationSummaryId = isRequestDemoBound
+    const durationSummaryId = isSevenDayDemo
       ? `${requestedDays} hari`
       : `${QUICK_DEMO_ACCESS_DURATION_HOURS} jam`;
-    const boundCategory = isRequestDemoBound
+    const boundCategory = isSevenDayDemo
       ? String(params.demoCategory || '').trim() || undefined
       : undefined;
-    const boundCategoryLabel = isRequestDemoBound
+    const boundCategoryLabel = isSevenDayDemo
       ? String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined
       : undefined;
     const multiCategoryLabel = boundCategoryLabel || 'Multi-Kategori (6 Jam · Redeem per Kategori)';
+    const cleanNotes = String(params.notes || '').trim() || undefined;
+    const resolvedMarketing = params.marketingId
+      ? (this.data.marketingAccounts || []).find((m) => m.id === params.marketingId)
+      : params.referralCode
+        ? this.resolveMarketingByReferralCode(params.referralCode, true)
+        : undefined;
     const expiresAtIso = new Date(
       nowMs + effectiveDurationHours * 60 * 60 * 1000
     ).toISOString();
@@ -6771,6 +6913,12 @@ export class AdminStore {
         leadId: params.leadId || lead?.id,
         demoRequestId: params.demoRequestId || undefined,
         demoAccessStatus: 'Not Granted',
+        sourceType,
+        notes: cleanNotes,
+        marketingId: resolvedMarketing?.id || params.marketingId,
+        referralCode: resolvedMarketing?.referralCode || (params.referralCode ? params.referralCode.trim().toUpperCase() : undefined),
+        isMultiUse: isSevenDayDemo ? true : undefined,
+        usageCount: 0,
       };
 
       let persistedRecord: OwnerDemoCodeRecord = record;
@@ -7193,6 +7341,94 @@ export class AdminStore {
    * Admin / Sales revocation for any Sales-generated DEMOSDI### code.
    * Immediately marks the code REVOKED and terminates any active demo session created from it.
    */
+  public getAllDemoCodesNormalized(filters?: {
+    search?: string;
+    status?: string;
+    sourceType?: string;
+    category?: string;
+  }, nowMsOverride?: number) {
+    this.ensureDemoCollections();
+    const nowMs = typeof nowMsOverride === 'number' ? nowMsOverride : Date.now();
+    const searchQ = String(filters?.search || '').trim().toLowerCase();
+    const statusFilter = String(filters?.status || '').trim().toUpperCase();
+    const sourceFilter = String(filters?.sourceType || '').trim().toLowerCase();
+    const categoryFilter = String(filters?.category || '').trim().toLowerCase();
+
+    const mapped = (this.data.ownerDemoCodes || []).map((c) => {
+      const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' =
+        c.sourceType || (c.demoRequestId ? 'request_demo' : 'quick_meeting');
+      const maxHours =
+        sourceType === 'request_demo' || sourceType === 'manual_admin'
+          ? DEMO_ACCESS_DURATION_HOURS
+          : QUICK_DEMO_ACCESS_DURATION_HOURS;
+      const createdMs = c.createdAt ? Date.parse(c.createdAt) : nowMs;
+      const hardMaxExpMs = Number.isFinite(createdMs)
+        ? createdMs + maxHours * 60 * 60 * 1000
+        : nowMs + maxHours * 60 * 60 * 1000;
+      const storedExpMs = c.expiresAt ? Date.parse(c.expiresAt) : hardMaxExpMs;
+      const effectiveExpMs = Number.isFinite(storedExpMs)
+        ? storedExpMs
+        : hardMaxExpMs;
+      const isExpired = c.status === 'ACTIVE' && nowMs >= effectiveExpMs;
+      const displayStatus: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'USED' =
+        c.status === 'REVOKED'
+          ? 'REVOKED'
+          : c.status === 'USED'
+            ? 'USED'
+            : isExpired
+              ? 'EXPIRED'
+              : 'ACTIVE';
+      return {
+        ...c,
+        sourceType,
+        displayStatus,
+        effectiveExpiresAt: new Date(effectiveExpMs).toISOString(),
+        isExpired,
+        isExpiringSoon: displayStatus === 'ACTIVE' && effectiveExpMs - nowMs <= 24 * 60 * 60 * 1000,
+      };
+    });
+
+    const summary = {
+      total: mapped.length,
+      active: mapped.filter((c) => c.displayStatus === 'ACTIVE').length,
+      expired: mapped.filter((c) => c.displayStatus === 'EXPIRED').length,
+      revoked: mapped.filter((c) => c.displayStatus === 'REVOKED').length,
+      used: mapped.filter((c) => c.displayStatus === 'USED').length,
+    };
+
+    const filtered = mapped.filter((c) => {
+      if (statusFilter && statusFilter !== 'ALL' && c.displayStatus !== statusFilter) return false;
+      if (sourceFilter && sourceFilter !== 'all' && c.sourceType !== sourceFilter) return false;
+      if (categoryFilter && categoryFilter !== 'all') {
+        const cat = String(c.demoCategory || '').toLowerCase();
+        const label = String(c.demoCategoryLabel || '').toLowerCase();
+        if (!cat.includes(categoryFilter) && !label.includes(categoryFilter)) return false;
+      }
+      if (searchQ) {
+        const hay = [
+          c.code,
+          c.customerName,
+          c.customerEmail,
+          c.customerWhatsapp,
+          c.customerBusiness,
+          c.demoCategoryLabel,
+          c.demoCategory,
+          c.createdByName,
+          c.referralCode,
+          c.leadId,
+          c.demoRequestId,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
+        if (!hay.includes(searchQ)) return false;
+      }
+      return true;
+    }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    return { items: filtered, summary };
+  }
+
   public async revokeOwnerDemoCode(params: {
     code: string;
     actorEmail: string;
@@ -7584,13 +7820,15 @@ export class AdminStore {
       }
 
       // Strict fixed expiration from Admin code creation — NEVER extended on reuse.
-      // Request Demo bound codes (with demoRequestId) are valid for exact 7 days (168h).
-      // Unbound quick meeting codes keep their existing 6-hour cap.
+      // Request Demo bound codes (demoRequestId) AND SUPER_ADMIN manual demo codes (sourceType === 'manual_admin')
+      // are valid for exact 7 days (168h). Unbound quick meeting codes keep their existing 6-hour cap.
       const isRequestDemoBoundCode = Boolean(existingRecord.demoRequestId);
-      const maxDurationHours = isRequestDemoBoundCode
+      const isManualAdminDemoCode = existingRecord.sourceType === 'manual_admin';
+      const isSevenDayDemoCode = isRequestDemoBoundCode || isManualAdminDemoCode;
+      const maxDurationHours = isSevenDayDemoCode
         ? DEMO_ACCESS_DURATION_HOURS
         : QUICK_DEMO_ACCESS_DURATION_HOURS;
-      const expiryLabelId = isRequestDemoBoundCode ? '7 hari' : '6 jam';
+      const expiryLabelId = isSevenDayDemoCode ? '7 hari' : '6 jam';
       const createdMs = existingRecord.createdAt ? Date.parse(existingRecord.createdAt) : nowMs;
       const hardMaxExpiresMs = Number.isFinite(createdMs)
         ? createdMs + maxDurationHours * 60 * 60 * 1000
@@ -7728,6 +7966,41 @@ export class AdminStore {
         }
 
         reg = boundReg;
+      } else if (isManualAdminDemoCode && existingRecord.demoCategory) {
+        const expectedCatNorm = String(existingRecord.demoCategory).trim().toLowerCase();
+        const targetSlugNorm = String(params.canonicalSlug || '').trim().toLowerCase();
+        const expectedResolved = this.resolveDemoBySlug(expectedCatNorm);
+        const expectedSlugNorm = String(expectedResolved?.slug || expectedCatNorm).trim().toLowerCase();
+        const targetResolvedSlugNorm = String(targetDemo?.slug || targetSlugNorm).trim().toLowerCase();
+        const isCatMatch =
+          expectedCatNorm === 'all' ||
+          expectedSlugNorm === targetSlugNorm ||
+          expectedSlugNorm === targetResolvedSlugNorm ||
+          expectedCatNorm === targetSlugNorm ||
+          (expectedResolved?.id && targetDemo?.id && expectedResolved.id === targetDemo.id);
+        if (!isCatMatch) {
+          await persistAuditSafely({
+            codeRef: canonicalCode,
+            accessPath: 'GENERATED',
+            customerName: existingRecord.customerName || params.customerInfo?.fullName,
+            customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+            leadId: existingRecord.leadId,
+            demoId: targetDemo?.id || params.demoId,
+            demoSlug: params.canonicalSlug,
+            verificationStatus: 'DENIED',
+            reason: 'wrong_demo',
+            accessedAt: nowIso,
+          });
+          return {
+            success: false,
+            errorCode: 'wrong_demo',
+            reason: 'wrong_demo',
+            failureReason: 'CATEGORY_MISMATCH',
+            dbLookupFound: true,
+            statusCode: 403,
+            error: `Kode demo ini hanya berlaku untuk kategori "${existingRecord.demoCategoryLabel || existingRecord.demoCategory}". Silakan buka kategori demo yang sesuai.`,
+          };
+        }
       } else if (reg && reg.demoSlug !== params.canonicalSlug) {
         reg = undefined;
       }
@@ -7934,6 +8207,8 @@ export class AdminStore {
       existingRecord.usedLeadId = freshReg.leadId;
       existingRecord.usedSessionId = sessionId;
       existingRecord.demoAccessStatus = 'Active';
+      existingRecord.usageCount = (existingRecord.usageCount || 0) + 1;
+      existingRecord.lastUsedAt = nowIso;
 
       // 5. Create active category-specific demo session (NEVER wildcard '*') capped strictly at codeExpiresMs
       const sessionRecord: DemoAccessSessionRecord = {
@@ -9185,11 +9460,14 @@ export class AdminStore {
     visitorKey: string;
     referralCode?: string;
     referralSource?: ReferralAttributionSource;
+    customerNotes?: string;
     submittedAtMs?: number;
   }): {
     lead: Lead;
     registration: DemoRegistrationRecord;
     isRepeatContact: boolean;
+    referralStatus: 'valid' | 'invalid' | 'none';
+    referralMarketingName?: string;
   } {
     this.ensureDemoCollections();
     if (!this.data.leads) this.data.leads = [];
@@ -9379,6 +9657,7 @@ export class AdminStore {
       businessCategory: params.businessCategory.trim() || params.demo.category,
       businessWebsite: params.businessWebsite?.trim() || undefined,
       selectedService: params.selectedService.trim(),
+      customerNotes: params.customerNotes?.trim() || undefined,
       demoId: params.demo.id,
       demoName: params.demo.name,
       demoSlug: params.demo.slug,
@@ -9436,7 +9715,19 @@ export class AdminStore {
     });
 
     this.saveData();
-    return { lead, registration, isRepeatContact };
+    const cleanRefSubmitted = String(params.referralCode || '').trim();
+    const referralStatus: 'valid' | 'invalid' | 'none' = !cleanRefSubmitted
+      ? 'none'
+      : resolvedMkt
+        ? 'valid'
+        : 'invalid';
+    return {
+      lead,
+      registration,
+      isRepeatContact,
+      referralStatus,
+      referralMarketingName: resolvedMkt?.name,
+    };
   }
 
   public getDemoLeadsData(filters?: {

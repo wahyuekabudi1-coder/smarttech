@@ -598,6 +598,19 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             </div>
 
+            {/* Public Client Portal Link (Admin portal remains strictly hidden via copyright trigger) */}
+            <a
+              href="/portal"
+              onClick={(e) => {
+                e.preventDefault();
+                setMobileMenuOpen(false);
+                onNavigate('/portal');
+              }}
+              className="hidden sm:inline-flex items-center justify-center min-h-[40px] px-3 py-2 rounded-lg border border-white/15 bg-white/5 hover:bg-white/15 text-slate-100 hover:text-white font-semibold text-xs transition-colors whitespace-nowrap shrink-0"
+            >
+              {isId ? 'Client Portal' : 'Client Portal'}
+            </a>
+
             {/* Desktop & Tablet Consultation CTA (hidden < 640px to guarantee zero mobile header crowding) */}
             <a
               href="/konsultasi"
@@ -746,6 +759,18 @@ export const Header: React.FC<HeaderProps> = ({
             </nav>
 
             <div className="pt-3 border-t border-white/12 flex flex-col gap-3">
+              <a
+                href="/portal"
+                onClick={(e) => {
+                  e.preventDefault();
+                  setMobileMenuOpen(false);
+                  onNavigate('/portal');
+                }}
+                className="w-full min-h-[44px] inline-flex items-center justify-center gap-2 py-2.5 px-4 rounded-xl border border-white/20 bg-white/10 hover:bg-white/15 text-white text-sm font-semibold transition-colors"
+              >
+                <span>Client Portal</span>
+              </a>
+
               <a
                 href="/konsultasi"
                 onClick={(e) => handleNavClick(e, '/konsultasi', 'consultation')}

@@ -425,35 +425,36 @@ export function buildDemoCodeWhatsAppMessage(params: {
     throw new Error('Kode demo DEMOSDI### tidak valid atau belum diterbitkan oleh backend.');
   }
 
+  const demoUrlLine = params.demoUrl && String(params.demoUrl).trim()
+    ? `\nLink Demo: ${String(params.demoUrl).trim()}`
+    : '';
+
   const message = [
-    `Halo Kak ${fullName},`,
+    `Halo Bapak/Ibu ${fullName},`,
     '',
-    'Terima kasih telah tertarik dengan layanan PT. SmartTech Digital Indonesia.',
+    'Terima kasih telah mengajukan permintaan demo di Smart Tech Digital Indonesia.',
+    `Permintaan Anda untuk kategori *${productLabel}* telah kami setujui.`,
     '',
-    `Permintaan demo untuk produk ${productLabel} telah kami setujui.`,
-    '',
-    'Berikut informasi akses demo Anda:',
-    '',
+    'Berikut akses demo Anda:',
     `Kode Akses: ${code}`,
     `Produk: ${productLabel}`,
     'Masa Berlaku: 7 hari sejak kode diterbitkan.',
+    ...(demoUrlLine ? [demoUrlLine.trim()] : []),
     '',
-    'Silakan gunakan kode tersebut untuk mengakses dan mencoba demo produk kami.',
+    'Silakan gunakan kode tersebut untuk melihat dan mencoba demo sesuai kategori yang Anda pilih.',
+    'Jika Bapak/Ibu membutuhkan panduan penggunaan atau ingin berkonsultasi lebih lanjut, silakan membalas pesan ini.',
     '',
-    'Kami berharap Anda dapat mengenal lebih jauh fitur dan solusi yang kami tawarkan.',
-    '',
-    'Apabila mengalami kendala atau memiliki pertanyaan, silakan hubungi kami melalui WhatsApp ini.',
-    '',
-    'Terima kasih atas kepercayaan Anda.',
-    '',
-    'PT. SmartTech Digital Indonesia',
-    'Technology Solutions for Your Business',
+    'Salam hangat,',
+    'Sara',
+    'Customer Relations',
+    'PT Smart Tech Digital Indonesia',
   ].join('\n');
 
   if (
     message.includes('[Nama Pelanggan]') ||
     message.includes('[Nama Kategori Demo]') ||
-    message.includes('[KODE DEMO]')
+    message.includes('[KODE DEMO]') ||
+    message.includes('[NAMA CUSTOMER]')
   ) {
     throw new Error('Template WhatsApp memiliki variabel kosong yang belum terisi.');
   }
@@ -461,3 +462,82 @@ export function buildDemoCodeWhatsAppMessage(params: {
   return message;
 }
 
+/**
+ * Builds the official Sara / Customer Relations follow-up WhatsApp message for
+ * active, expiring-soon, or expired demo requests.
+ */
+export function buildDemoFollowUpWhatsAppMessage(params: {
+  fullName?: string | null;
+  demoCategoryLabel?: string | null;
+  status?: 'active' | 'expiring_soon' | 'expired';
+  expiresAtLabel?: string | null;
+}): string {
+  const fullName = String(params.fullName || '').trim();
+  const productLabel = String(params.demoCategoryLabel || '').trim();
+  if (!fullName || INVALID_PLACEHOLDER_VALUES.has(fullName.toLowerCase())) {
+    throw new Error('Nama customer wajib tersedia untuk membuat pesan follow-up WhatsApp.');
+  }
+  if (!isMeaningfulLabel(productLabel)) {
+    throw new Error('Kategori produk demo tidak valid untuk pesan follow-up.');
+  }
+
+  const statusLine =
+    params.status === 'expired'
+      ? `Sebelumnya Bapak/Ibu telah mencoba demo *${productLabel}* dan masa aktif akses demo tersebut telah berakhir.`
+      : params.status === 'expiring_soon'
+        ? `Masa aktif akses demo *${productLabel}* Bapak/Ibu akan segera berakhir${params.expiresAtLabel ? ` (${params.expiresAtLabel})` : ''}.`
+        : `Kami ingin menindaklanjuti akses demo *${productLabel}* yang telah kami kirimkan sebelumnya.`;
+
+  return [
+    `Halo Bapak/Ibu ${fullName},`,
+    '',
+    statusLine,
+    '',
+    'Apakah ada fitur yang ingin Bapak/Ibu tanyakan lebih lanjut, atau ingin kami bantu menjadwalkan diskusi kebutuhan bisnis beserta estimasi pengembangannya?',
+    '',
+    'Silakan membalas pesan ini apabila Bapak/Ibu membutuhkan perpanjangan akses demo atau konsultasi langsung dengan tim kami.',
+    '',
+    'Salam hangat,',
+    'Sara',
+    'Customer Relations',
+    'PT Smart Tech Digital Indonesia',
+  ].join('\n');
+}
+
+/**
+ * Builds the official Client Portal activation WhatsApp message after Lead-to-Customer conversion.
+ */
+export function buildPortalActivationWhatsAppMessage(params: {
+  fullName?: string | null;
+  companyName?: string | null;
+  portalAccessCode?: string | null;
+  portalUrl?: string | null;
+  productName?: string | null;
+}): string {
+  const fullName = String(params.fullName || '').trim();
+  if (!fullName || INVALID_PLACEHOLDER_VALUES.has(fullName.toLowerCase())) {
+    throw new Error('Nama customer wajib tersedia untuk pesan aktivasi Client Portal.');
+  }
+  const code = String(params.portalAccessCode || '').trim();
+  const portalUrl = String(params.portalUrl || 'https://www.smarttechindo.com/portal').trim();
+  const productLine = params.productName ? `\nLayanan / Produk: ${params.productName}` : '';
+  const companyLine = params.companyName ? ` (${params.companyName})` : '';
+
+  return [
+    `Halo Bapak/Ibu ${fullName}${companyLine},`,
+    '',
+    'Selamat datang di PT Smart Tech Digital Indonesia! Akun Client Portal Anda kini sudah aktif.',
+    ...(productLine ? [productLine.trim()] : []),
+    '',
+    'Anda dapat memantau progres proyek, dokumen, invoice, dan komunikasi bersama tim kami melalui Client Portal:',
+    `Link Client Portal: ${portalUrl}`,
+    ...(code ? [`Kode Akses Portal: ${code}`] : []),
+    '',
+    'Jika Bapak/Ibu membutuhkan bantuan saat masuk ke Client Portal, silakan membalas pesan ini.',
+    '',
+    'Salam hangat,',
+    'Sara',
+    'Customer Relations',
+    'PT Smart Tech Digital Indonesia',
+  ].join('\n');
+}
