@@ -797,6 +797,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         customer_whatsapp VARCHAR(64),
         customer_business VARCHAR(255),
         lead_id VARCHAR(64),
+        demo_request_id VARCHAR(64),
         revoked_at TIMESTAMPTZ,
         revoked_by VARCHAR(255),
         revoked_reason TEXT,
@@ -823,6 +824,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_request_id VARCHAR(64);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
@@ -832,6 +834,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);`);
 
     // Structured Audit Log for all Private Demo Access verification, grants, denials, and logouts
     await client.query(`
@@ -1699,7 +1702,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           INSERT INTO owner_demo_codes (
             id, code, status, created_by_email, created_by_name, created_at, expires_at,
             demo_category, demo_category_label,
-            customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+            customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
             revoked_at, revoked_by, revoked_reason,
             used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
             used_demo_id, used_demo_slug, used_demo_name,
@@ -1707,11 +1710,11 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9,
-            $10, $11, $12, $13, $14,
-            $15, $16, $17,
-            $18, $19, $20, $21, $22,
-            $23, $24, $25,
-            $26, $27, $28, $29, NOW()
+            $10, $11, $12, $13, $14, $15,
+            $16, $17, $18,
+            $19, $20, $21, $22, $23,
+            $24, $25, $26,
+            $27, $28, $29, $30, NOW()
           )
           ON CONFLICT (code) DO UPDATE SET
             status = CASE
@@ -1728,6 +1731,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             customer_whatsapp = COALESCE(EXCLUDED.customer_whatsapp, owner_demo_codes.customer_whatsapp),
             customer_business = COALESCE(EXCLUDED.customer_business, owner_demo_codes.customer_business),
             lead_id = COALESCE(EXCLUDED.lead_id, owner_demo_codes.lead_id),
+            demo_request_id = COALESCE(EXCLUDED.demo_request_id, owner_demo_codes.demo_request_id),
             revoked_at = COALESCE(EXCLUDED.revoked_at, owner_demo_codes.revoked_at),
             revoked_by = COALESCE(EXCLUDED.revoked_by, owner_demo_codes.revoked_by),
             revoked_reason = COALESCE(EXCLUDED.revoked_reason, owner_demo_codes.revoked_reason),
@@ -1759,6 +1763,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           odc.customerWhatsapp || null,
           odc.customerBusiness || null,
           odc.leadId || null,
+          odc.demoRequestId || null,
           odc.revokedAt || null,
           odc.revokedBy || null,
           odc.revokedReason || null,
@@ -2238,6 +2243,7 @@ export interface PgOwnerDemoCodeRow {
   customerWhatsapp?: string;
   customerBusiness?: string;
   leadId?: string;
+  demoRequestId?: string;
   revokedAt?: string;
   revokedBy?: string;
   revokedReason?: string;
@@ -2278,6 +2284,7 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     customerWhatsapp: r.customer_whatsapp || undefined,
     customerBusiness: r.customer_business || undefined,
     leadId: r.lead_id || undefined,
+    demoRequestId: r.demo_request_id || undefined,
     revokedAt: toIso(r.revoked_at),
     revokedBy: r.revoked_by || undefined,
     revokedReason: r.revoked_reason || undefined,
@@ -2483,6 +2490,7 @@ const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
   'customer_whatsapp',
   'customer_business',
   'lead_id',
+  'demo_request_id',
   'revoked_at',
   'revoked_by',
   'revoked_reason',
@@ -2514,6 +2522,7 @@ const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_request_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`,
@@ -2539,6 +2548,7 @@ const OWNER_DEMO_CODES_INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);`,
 ] as const;
 
 /**
@@ -2574,8 +2584,11 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
           return true;
         }
 
-        // 2. Non-destructive idempotent DDL migration (serialized with PG advisory lock when client connect is available)
-        const runDdl = async (exec: (sql: string, params?: any[]) => Promise<any>) => {
+        // 2. Non-destructive idempotent DDL migration (serialized with PG advisory transaction lock when client connect is available)
+        const runDdl = async (
+          exec: (sql: string, params?: any[]) => Promise<any>,
+          useSavepoints: boolean
+        ) => {
           if (!tableExists) {
             await exec(`
               CREATE TABLE IF NOT EXISTS owner_demo_codes (
@@ -2593,6 +2606,7 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
                 customer_whatsapp VARCHAR(64),
                 customer_business VARCHAR(255),
                 lead_id VARCHAR(64),
+                demo_request_id VARCHAR(64),
                 revoked_at TIMESTAMPTZ,
                 revoked_by VARCHAR(255),
                 revoked_reason TEXT,
@@ -2617,10 +2631,22 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
             }
           }
 
-          for (const idxStmt of OWNER_DEMO_CODES_INDEX_STATEMENTS) {
+          for (let i = 0; i < OWNER_DEMO_CODES_INDEX_STATEMENTS.length; i++) {
+            const idxStmt = OWNER_DEMO_CODES_INDEX_STATEMENTS[i];
+            const savepointName = `sp_odc_idx_${i}`;
+            if (useSavepoints) {
+              await exec(`SAVEPOINT ${savepointName}`);
+            }
             try {
               await exec(idxStmt);
+              if (useSavepoints) {
+                await exec(`RELEASE SAVEPOINT ${savepointName}`);
+              }
             } catch (idxErr: any) {
+              if (useSavepoints) {
+                await exec(`ROLLBACK TO SAVEPOINT ${savepointName}`);
+                await exec(`RELEASE SAVEPOINT ${savepointName}`);
+              }
               console.warn(
                 '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
                 idxErr?.code || '',
@@ -2637,7 +2663,7 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
             await client.query('BEGIN');
             await client.query(`SET LOCAL lock_timeout = '8000ms'`);
             await client.query(`SELECT pg_advisory_xact_lock(${OWNER_DEMO_ADVISORY_LOCK_KEY})`);
-            await runDdl((sql, params) => client.query(sql, params));
+            await runDdl((sql, params) => client.query(sql, params), true);
             await client.query('COMMIT');
           } catch (txErr) {
             try {
@@ -2648,7 +2674,7 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
             client.release();
           }
         } else {
-          await runDdl((sql, params) => queryWithTransientRetry(sql, params));
+          await runDdl((sql, params) => queryWithTransientRetry(sql, params), false);
         }
 
         ownerDemoTableVerified = true;
@@ -2676,7 +2702,7 @@ function isOwnerDemoSchemaMissingError(err: any): boolean {
 const OWNER_DEMO_CODE_SELECT_COLS = `
   id, code, status, created_by_email, created_by_name, created_at, expires_at,
   demo_category, demo_category_label,
-  customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+  customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
   revoked_at, revoked_by, revoked_reason,
   used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
   used_demo_id, used_demo_slug, used_demo_name,
@@ -2789,9 +2815,9 @@ export async function insertOwnerDemoCodeInPostgres(
       `INSERT INTO owner_demo_codes (
          id, code, status, created_by_email, created_by_name, created_at, expires_at,
          demo_category, demo_category_label,
-         customer_name, customer_email, customer_whatsapp, customer_business, lead_id,
+         customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
          updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, NOW())
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
        RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
       [
         record.id,
@@ -2807,6 +2833,7 @@ export async function insertOwnerDemoCodeInPostgres(
         record.customerWhatsapp || null,
         record.customerBusiness || null,
         record.leadId || null,
+        record.demoRequestId || null,
       ],
       { maxRetries: 0 }
     );

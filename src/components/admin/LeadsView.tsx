@@ -2408,14 +2408,14 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                             <div className="space-y-0.5">
                               <strong className="block">
                                 {bi(
-                                  'Ini hanya pesan penerimaan awal (tanpa kode demo).',
-                                  'This is only an initial receipt message (no demo code).'
+                                  'Ini hanya follow-up awal (penerimaan request, TANPA kode demo).',
+                                  'This is only an initial receipt follow-up (NO demo code).'
                                 )}
                               </strong>
                               <span className="text-[11px] text-amber-900">
                                 {bi(
-                                  'Untuk menyetujui demo dan mengirim kode akses DEMOSDI### (berlaku 7 hari) dengan template resmi, gunakan menu Permintaan Demo.',
-                                  'To approve the demo and send a 7-day DEMOSDI### access code with the official template, open Demo Requests.'
+                                  'Untuk menyetujui permintaan, menerbitkan kode akses DEMOSDI### (berlaku 7 hari), dan membuka konfirmasi WhatsApp resmi, gunakan menu Permintaan Demo.',
+                                  'To approve the request, issue a 7-day DEMOSDI### access code, and open the official WhatsApp confirmation, open Demo Requests.'
                                 )}
                               </span>
                             </div>
@@ -2436,7 +2436,7 @@ export const LeadsView: React.FC<LeadsViewProps> = ({
                               }}
                               className="shrink-0 min-h-[38px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold cursor-pointer whitespace-nowrap"
                             >
-                              {bi('Konfirmasi & Kode Demo', 'Approve & Demo Code')}
+                              {bi('Buka Persetujuan Demo', 'Open Demo Approvals')}
                             </button>
                           </div>
                         )}

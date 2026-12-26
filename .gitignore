@@ -17,6 +17,9 @@ dist-ssr/
 # Vercel output
 .vercel/
 
+# Local backup snapshots (never sync customer backups to Git)
+data/backups/
+
 # System and editor files
 .DS_Store
 Thumbs.db

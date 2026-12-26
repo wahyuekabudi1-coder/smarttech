@@ -3,6 +3,10 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { AdminStore } from '../src/server/adminStore.ts';
 import {
+  __setTestPoolOverride,
+  ensureOwnerDemoCodesTable,
+} from '../src/server/db.ts';
+import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
 } from '../src/lib/demoRequestWhatsApp.ts';
@@ -41,7 +45,11 @@ function createIsolatedStore(): AdminStore {
   anyStore.saveData = () => undefined;
   anyStore.reloadOwnerDemoCodesFromDiskIfLocal = () => undefined;
   anyStore.logActivity = () => undefined;
-  anyStore.recordDemoAccessAuditLog = () => undefined;
+  anyStore.data.demoAccessAuditLogs = [];
+  anyStore.recordDemoAccessAuditLog = (entry: any) => {
+    anyStore.data.demoAccessAuditLogs.unshift(entry);
+    return entry;
+  };
   anyStore.generateLeadActivityId = (() => {
     let i = 1;
     return () => `ACT-TEST-${i++}`;
@@ -286,9 +294,101 @@ async function runTests() {
   const leadsViewSrc = fs.readFileSync(leadsViewPath, 'utf-8');
   assert.ok(!leadsViewSrc.includes('confirm-and-generate'));
   assert.ok(!leadsViewSrc.includes('KONFIRMASI & BUAT KODE DEMO'));
+  assert.ok(!leadsViewSrc.includes('SETUJUI & TERBITKAN KODE DEMO'));
   assert.ok(!leadsViewSrc.includes('generateOwnerDemoCode'));
   assert.ok(!leadsViewSrc.includes('setConfirmApproveTarget'));
   results.push({ id: 11, name: 'Lead non-demo tidak menampilkan tombol buat kode demo', status: 'PASS' });
+
+  // Scenario 12: Request Demo bound code enforces strict category lock & updates original request (no DREQ-Q duplicate)
+  const wrongCatRedeem = await store.redeemOwnerDemoCode({
+    code: confirm1.code,
+    canonicalSlug: 'lms',
+    nowMs: baseNowMs + 60_000,
+  });
+  assert.equal(wrongCatRedeem.success, false);
+  assert.equal(wrongCatRedeem.errorCode, 'wrong_demo');
+  assert.equal(wrongCatRedeem.failureReason, 'CATEGORY_MISMATCH');
+  assert.equal(wrongCatRedeem.statusCode, 403);
+
+  const countRegsBefore = data.demoRegistrations.length;
+  const rightCatRedeem = await store.redeemOwnerDemoCode({
+    code: confirm1.code,
+    canonicalSlug: 'ecommerce-modern',
+    nowMs: baseNowMs + 120_000,
+  });
+  assert.equal(rightCatRedeem.success, true);
+  assert.equal(rightCatRedeem.registration?.id, 'DREQ-TEST-ECOM');
+  assert.equal(data.demoRegistrations.length, countRegsBefore, 'Must NOT create synthetic DREQ-Q duplicate');
+  assert.equal(reg1.accessStatus, 'Active');
+  assert.ok(reg1.firstAccessedAt);
+  assert.equal(reg1.approvedBy, actor.name);
+  assert.equal(reg1.expiresAt, confirm1.expiresAt, 'Expiry must stay pinned to exact 7-day code expiry');
+
+  // Expired after 7 days rejected
+  const expiredRedeem = await store.redeemOwnerDemoCode({
+    code: confirm1.code,
+    canonicalSlug: 'ecommerce-modern',
+    nowMs: afterExpiryMs,
+  });
+  assert.equal(expiredRedeem.success, false);
+  assert.equal(expiredRedeem.errorCode, 'expired');
+  assert.equal(expiredRedeem.statusCode, 410);
+
+  // Revoked code rejected
+  const revokeRes = await store.revokeOwnerDemoCode({
+    code: confirm2.code,
+    actorEmail: actor.email,
+    actorName: actor.name,
+    reason: 'Uji pencabutan',
+  });
+  assert.equal(revokeRes.success, true);
+  assert.equal(reg2.activeQuickCodeStatus, 'REVOKED');
+  const revokedRedeem = await store.redeemOwnerDemoCode({
+    code: confirm2.code,
+    canonicalSlug: 'lms',
+    nowMs: baseNowMs + 240_000,
+  });
+  assert.equal(revokedRedeem.success, false);
+  assert.equal(revokedRedeem.errorCode, 'revoked');
+  assert.equal(revokedRedeem.statusCode, 403);
+
+  // Explicitly verify Rejected request cannot be redeemed even with an active bound code
+  const rejectedReg = makeDemoReg({
+    id: 'DREQ-TEST-REJECTED',
+    leadId: 'LEAD-TEST-REJECTED',
+    demoSlug: 'ecommerce-modern',
+    demoName: 'E-Commerce Modern',
+    approvalStatus: 'Rejected',
+  });
+  data.demoRegistrations.push(rejectedReg);
+  data.ownerDemoCodes.push({
+    id: 'ODC-TEST-REJECTED',
+    code: 'DEMOSDI992',
+    status: 'ACTIVE',
+    createdByEmail: actor.email,
+    createdByName: actor.name,
+    createdAt: new Date(baseNowMs).toISOString(),
+    expiresAt: new Date(baseNowMs + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    demoCategory: 'ecommerce-modern',
+    demoCategoryLabel: 'E-Commerce Modern',
+    customerName: 'Synthetic Rejected Check',
+    customerEmail: 'rejected@example.test',
+    customerWhatsapp: '081200009992',
+    customerBusiness: 'Toko Uji Rejected',
+    leadId: 'LEAD-TEST-REJECTED',
+    demoRequestId: 'DREQ-TEST-REJECTED',
+    demoAccessStatus: 'Not Granted',
+  });
+  const rejectedRedeem = await store.redeemOwnerDemoCode({
+    code: 'DEMOSDI992',
+    canonicalSlug: 'ecommerce-modern',
+    nowMs: baseNowMs + 30_000,
+  });
+  assert.equal(rejectedRedeem.success, false);
+  assert.equal(rejectedRedeem.errorCode, 'revoked');
+  assert.equal(rejectedRedeem.statusCode, 403);
+
+  results.push({ id: 12, name: 'Validasi kategori ketat, ikatan request asli, kedaluwarsa 7 hari, dan penolakan Rejected/Revoked berfungsi', status: 'PASS' });
 
   // Bonus safety check: invalid category blocks code generation and leaves status unchanged
   const badReg = makeDemoReg({
@@ -306,10 +406,153 @@ async function runTests() {
   assert.equal(badReg.approvalStatus, 'Pending Approval');
   assert.equal(badReg.activeQuickCode, undefined);
 
-  for (const r of results) {
-    console.log(`PASS [${r.id}/11] ${r.name}`);
+  // Scenario 13: Request Demo bound code with missing original registration returns 404 (NEVER creates DREQ-Q-*)
+  data.ownerDemoCodes.push({
+    id: 'ODC-TEST-ORPHAN',
+    code: 'DEMOSDI991',
+    status: 'ACTIVE',
+    createdByEmail: actor.email,
+    createdByName: actor.name,
+    createdAt: new Date(baseNowMs).toISOString(),
+    expiresAt: new Date(baseNowMs + 7 * 24 * 60 * 60 * 1000).toISOString(),
+    demoCategory: 'ecommerce-modern',
+    demoCategoryLabel: 'E-Commerce Modern',
+    customerName: 'Synthetic Orphan Check',
+    customerEmail: 'orphan@example.test',
+    customerWhatsapp: '081200009999',
+    customerBusiness: 'Toko Uji Orphan',
+    leadId: 'LEAD-TEST-ORPHAN',
+    demoRequestId: 'DREQ-DOES-NOT-EXIST',
+    demoAccessStatus: 'Not Granted',
+  });
+  const countBeforeOrphan = data.demoRegistrations.length;
+  const orphanRedeem = await store.redeemOwnerDemoCode({
+    code: 'DEMOSDI991',
+    canonicalSlug: 'ecommerce-modern',
+    nowMs: baseNowMs + 30_000,
+  });
+  assert.equal(orphanRedeem.success, false);
+  assert.equal(orphanRedeem.statusCode, 404);
+  assert.equal(orphanRedeem.failureReason, 'NOT_FOUND');
+  assert.equal(data.demoRegistrations.length, countBeforeOrphan, 'Must NOT create synthetic DREQ-Q-* registration');
+  assert.equal(
+    data.demoRegistrations.some((r: any) => String(r.id).startsWith('DREQ-Q-')),
+    false,
+    'No DREQ-Q-* registration may exist for Request Demo bound code'
+  );
+  const orphanAudit = (data.demoAccessAuditLogs || []).find(
+    (a: any) => a.codeRef === 'DEMOSDI991' && a.verificationStatus === 'DENIED' && a.reason === 'not_found'
+  );
+  assert.ok(orphanAudit, 'Must record DENIED audit log with reason not_found when boundReg is missing');
+  results.push({ id: 13, name: 'boundReg tidak ditemukan mengembalikan 404, mencatat audit DENIED not_found, dan memblokir DREQ-Q-*', status: 'PASS' });
+
+  // Scenario 14: ensureOwnerDemoCodesTable uses SAVEPOINT so CREATE INDEX failure does not abort ALTER TABLE COMMIT
+  const prevNodeEnv = process.env.NODE_ENV;
+  process.env.NODE_ENV = 'test';
+  try {
+    const executedSql: string[] = [];
+    let releasedCount = 0;
+    let simulatedAborted = false;
+    let savepointActive: string | null = null;
+    const makeFakePool = (options: { failIndexOnce?: boolean; failAlter?: boolean }) => ({
+      query: async (sql: string) => {
+        const s = String(sql).trim();
+        executedSql.push(`POOL: ${s}`);
+        if (s.includes('information_schema.columns')) {
+          return { rows: [{ tbl: 'owner_demo_codes', matched_columns: 29 }] };
+        }
+        return { rows: [] };
+      },
+      connect: async () => ({
+        query: async (sql: string) => {
+          const s = String(sql).trim();
+          executedSql.push(s);
+          if (s === 'BEGIN') {
+            simulatedAborted = false;
+            savepointActive = null;
+            return { rows: [] };
+          }
+          if (s === 'ROLLBACK') {
+            simulatedAborted = false;
+            savepointActive = null;
+            return { rows: [] };
+          }
+          if (s.startsWith('SAVEPOINT ')) {
+            savepointActive = s.slice('SAVEPOINT '.length).trim();
+            return { rows: [] };
+          }
+          if (s.startsWith('ROLLBACK TO SAVEPOINT ')) {
+            simulatedAborted = false;
+            return { rows: [] };
+          }
+          if (s.startsWith('RELEASE SAVEPOINT ')) {
+            savepointActive = null;
+            return { rows: [] };
+          }
+          if (simulatedAborted) {
+            const err: any = new Error('current transaction is aborted, commands ignored until end of transaction block');
+            err.code = '25P02';
+            throw err;
+          }
+          if (options.failAlter && s.includes('ADD COLUMN IF NOT EXISTS demo_request_id')) {
+            simulatedAborted = true;
+            const err: any = new Error('simulated alter failure');
+            err.code = '42501';
+            throw err;
+          }
+          if (options.failIndexOnce && s.includes('idx_owner_demo_codes_demo_request_id')) {
+            if (!savepointActive) {
+              simulatedAborted = true;
+            } else {
+              simulatedAborted = true; // PostgreSQL marks tx aborted until ROLLBACK TO SAVEPOINT
+            }
+            const err: any = new Error('simulated index lock timeout');
+            err.code = '55P03';
+            throw err;
+          }
+          return { rows: [] };
+        },
+        release: () => {
+          releasedCount++;
+        },
+      }),
+    });
+
+    // 14a: Index failure inside SAVEPOINT rolls back ONLY the index and COMMIT succeeds
+    __setTestPoolOverride(makeFakePool({ failIndexOnce: true }) as any);
+    const migOk = await ensureOwnerDemoCodesTable({ force: true });
+    assert.equal(migOk, true);
+    assert.ok(executedSql.some((s) => s.includes('pg_advisory_xact_lock')));
+    assert.ok(executedSql.some((s) => s.includes('lock_timeout')));
+    assert.ok(executedSql.some((s) => s.includes('ADD COLUMN IF NOT EXISTS demo_request_id')));
+    assert.ok(executedSql.some((s) => s.startsWith('SAVEPOINT sp_odc_idx_')));
+    assert.ok(executedSql.some((s) => s.startsWith('ROLLBACK TO SAVEPOINT sp_odc_idx_')));
+    assert.ok(executedSql.some((s) => s.startsWith('RELEASE SAVEPOINT sp_odc_idx_')));
+    assert.equal(executedSql[executedSql.length - 1], 'COMMIT');
+    assert.equal(releasedCount, 1);
+
+    // 14b: Critical ALTER TABLE failure rolls back transaction, releases client, and rethrows
+    executedSql.length = 0;
+    releasedCount = 0;
+    __setTestPoolOverride(makeFakePool({ failAlter: true }) as any);
+    await assert.rejects(
+      () => ensureOwnerDemoCodesTable({ force: true }),
+      /simulated alter failure/
+    );
+    assert.ok(executedSql.includes('ROLLBACK'));
+    assert.equal(executedSql.includes('COMMIT'), false);
+    assert.equal(releasedCount, 1);
+  } finally {
+    __setTestPoolOverride(null);
+    if (prevNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = prevNodeEnv;
   }
-  console.log('ALL 11 SCENARIOS + INVALID CATEGORY GUARD PASSED');
+  results.push({ id: 14, name: 'ensureOwnerDemoCodesTable SAVEPOINT menjaga COMMIT saat CREATE INDEX gagal dan ROLLBACK saat error kritis', status: 'PASS' });
+
+  for (const r of results) {
+    console.log(`PASS [${r.id}/14] ${r.name}`);
+  }
+  console.log('ALL 14 SCENARIOS + INVALID CATEGORY GUARD PASSED');
 }
 
 runTests().catch((err) => {

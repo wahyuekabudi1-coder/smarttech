@@ -323,6 +323,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     return !isQuickCodeExpired(item) && item.activeQuickCodeStatus !== 'REVOKED';
   };
 
+  const hasActualCustomerAccess = (item: EnrichedApprovalRequest): boolean =>
+    Boolean(item.firstAccessedAt || item.codeRedeemedAt || (item.totalAccessCount || 0) > 0);
+
   const getUnifiedStatusBadge = (
     item: EnrichedApprovalRequest
   ): { label: string; className: string } => {
@@ -341,29 +344,51 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       }
       if (isQuickCodeExpired(item)) {
         return {
-          label: bi('Kode Kedaluwarsa', 'Code Expired'),
+          label: bi('Kedaluwarsa', 'Expired'),
           className: 'bg-red-50 text-red-700 border-red-200',
         };
       }
+      if (
+        hasActualCustomerAccess(item) &&
+        (item.accessStatus === 'Active' ||
+          item.accessStatus === 'Extended' ||
+          item.accessStatus === 'Expiring Soon')
+      ) {
+        return {
+          label: bi('Demo Sedang Digunakan', 'Demo In Use'),
+          className: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+        };
+      }
       return {
-        label: bi('Kode Demo Diterbitkan', 'Demo Code Issued'),
+        label: bi('Disetujui — Kode Demo Terbit', 'Approved — Code Issued'),
         className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
       };
     }
     if (item.accessStatus === 'Expired' || item.codeStatus === 'Expired') {
       return {
-        label: bi('Kode Kedaluwarsa', 'Code Expired'),
+        label: bi('Kedaluwarsa', 'Expired'),
         className: 'bg-red-50 text-red-700 border-red-200',
       };
     }
     if (item.approvalStatus === 'Approved') {
+      if (
+        hasActualCustomerAccess(item) &&
+        (item.accessStatus === 'Active' ||
+          item.accessStatus === 'Extended' ||
+          item.accessStatus === 'Expiring Soon')
+      ) {
+        return {
+          label: bi('Demo Sedang Digunakan', 'Demo In Use'),
+          className: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+        };
+      }
       return {
-        label: bi('Sudah Dikonfirmasi', 'Confirmed'),
+        label: bi('Disetujui — Kode Demo Terbit', 'Approved — Code Issued'),
         className: 'bg-blue-50 text-[#2F70F2] border-blue-200',
       };
     }
     return {
-      label: bi('Menunggu Konfirmasi', 'Awaiting Confirmation'),
+      label: bi('Menunggu Persetujuan', 'Pending Approval'),
       className: 'bg-amber-50 text-amber-800 border-amber-300',
     };
   };
@@ -431,11 +456,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const getApprovalLabel = (status: DemoApprovalStatus) => {
     switch (status) {
       case 'Pending Approval':
-        return bi('Menunggu Konfirmasi', 'Awaiting Confirmation');
+        return bi('Menunggu Persetujuan', 'Pending Approval');
       case 'Under Review':
         return bi('Sedang Ditinjau', 'Under Review');
       case 'Approved':
-        return bi('Sudah Dikonfirmasi', 'Confirmed');
+        return bi('Disetujui — Kode Demo Terbit', 'Approved — Code Issued');
       case 'Rejected':
         return bi('Ditolak', 'Rejected');
       default:
@@ -467,9 +492,9 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       case 'Not Granted':
         return bi('Belum Diberikan', 'Not Granted');
       case 'Awaiting Redemption':
-        return bi('Menunggu Aktivasi Kode', 'Awaiting Redemption');
+        return bi('Menunggu Customer Mengakses', 'Awaiting Customer Access');
       case 'Active':
-        return bi('Aktif', 'Active');
+        return bi('Demo Sedang Digunakan', 'Demo In Use');
       case 'Extended':
         return bi('Diperpanjang', 'Extended');
       case 'Expiring Soon':
@@ -1236,17 +1261,17 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     { id: 'all', label: bi('Semua Permintaan', 'All Requests'), count: analytics?.totalDemoRequests },
     {
       id: 'Pending Approval',
-      label: bi('Menunggu Konfirmasi', 'Awaiting Confirmation'),
+      label: bi('Menunggu Persetujuan', 'Pending Approval'),
       count: analytics?.pendingApprovalCount,
     },
-    { id: 'Approved', label: bi('Sudah Dikonfirmasi', 'Confirmed'), count: analytics?.approvedRequestsCount },
+    { id: 'Approved', label: bi('Disetujui — Kode Demo Terbit', 'Approved — Code Issued'), count: analytics?.approvedRequestsCount },
     {
       id: 'Awaiting Redemption',
-      label: bi('Kode Diterbitkan', 'Code Issued'),
+      label: bi('Menunggu Customer Mengakses', 'Awaiting Customer Access'),
       count: activeTab === 'Awaiting Redemption' ? awaitingCount : undefined,
     },
-    { id: 'Active', label: bi('Aktif', 'Active'), count: analytics?.activeDemoAccess },
-    { id: 'Expired', label: bi('Kode Kedaluwarsa', 'Expired'), count: analytics?.expiredDemoAccess },
+    { id: 'Active', label: bi('Demo Sedang Digunakan', 'Demo In Use'), count: analytics?.activeDemoAccess },
+    { id: 'Expired', label: bi('Kedaluwarsa', 'Expired'), count: analytics?.expiredDemoAccess },
     { id: 'Rejected', label: bi('Ditolak', 'Rejected'), count: analytics?.rejectedRequestsCount },
   ];
 
@@ -1671,7 +1696,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
                   {/* Quick Action Buttons */}
                   <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {item.approvalStatus !== 'Rejected' && !quickActive && (
+                    {isSuperAdmin && item.approvalStatus !== 'Rejected' && !quickActive && (
                       <button
                         type="button"
                         disabled={actionBusy}
@@ -1681,13 +1706,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         <span className="material-symbols-outlined text-base">vpn_key</span>
                         <span>
                           {actionBusy
-                            ? bi('Membuat Kode...', 'Generating...')
-                            : bi('KONFIRMASI & BUAT KODE DEMO', 'CONFIRM & GENERATE DEMO CODE')}
+                            ? bi('Menerbitkan Kode...', 'Issuing Code...')
+                            : bi('SETUJUI & TERBITKAN KODE DEMO', 'APPROVE & ISSUE DEMO CODE')}
                         </span>
                       </button>
                     )}
 
-                    {quickActive && (() => {
+                    {isSuperAdmin && quickActive && (() => {
                       const waInfo = buildQuickCodeWhatsAppInfo(item);
                       return waInfo.blocked ? (
                         <button
@@ -1697,7 +1722,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-3.5 py-2 rounded-lg bg-slate-200 text-slate-500 text-xs font-bold inline-flex items-center gap-1.5 cursor-not-allowed"
                         >
                           <span className="material-symbols-outlined text-base">chat_error</span>
-                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                          <span>{bi('KONFIRMASI VIA WHATSAPP', 'CONFIRM VIA WHATSAPP')}</span>
                         </button>
                       ) : (
                         <a
@@ -1707,7 +1732,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center gap-1.5"
                         >
                           <span className="material-symbols-outlined text-base">chat</span>
-                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                          <span>{bi('KONFIRMASI VIA WHATSAPP', 'CONFIRM VIA WHATSAPP')}</span>
                         </a>
                       );
                     })()}
@@ -2442,7 +2467,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-4 py-2 rounded-xl bg-slate-200 text-slate-500 text-xs font-bold inline-flex items-center justify-center gap-2 cursor-not-allowed"
                         >
                           <span className="material-symbols-outlined text-base">chat_error</span>
-                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                          <span>{bi('KONFIRMASI VIA WHATSAPP', 'CONFIRM VIA WHATSAPP')}</span>
                         </button>
                       ) : (
                         <a
@@ -2452,7 +2477,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                           className="min-h-[44px] px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
                         >
                           <span className="material-symbols-outlined text-base">chat</span>
-                          <span>{bi('Konfirmasi via WhatsApp', 'Confirm via WhatsApp')}</span>
+                          <span>{bi('KONFIRMASI VIA WHATSAPP', 'CONFIRM VIA WHATSAPP')}</span>
                         </a>
                       )}
                     </div>
@@ -2479,7 +2504,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
             {/* Primary Governance Actions */}
             <div className="flex flex-wrap items-center gap-2">
-              {selectedRequest.approvalStatus !== 'Rejected' && !hasActiveQuickCode(selectedRequest) && (
+              {isSuperAdmin && selectedRequest.approvalStatus !== 'Rejected' && !hasActiveQuickCode(selectedRequest) && (
                 <button
                   type="button"
                   disabled={actionBusy}
@@ -2489,8 +2514,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                   <span className="material-symbols-outlined text-base">vpn_key</span>
                   <span>
                     {actionBusy
-                      ? bi('Membuat Kode Demo...', 'Generating Demo Code...')
-                      : bi('KONFIRMASI & BUAT KODE DEMO', 'CONFIRM & GENERATE DEMO CODE')}
+                      ? bi('Menerbitkan Kode Demo...', 'Issuing Demo Code...')
+                      : bi('SETUJUI & TERBITKAN KODE DEMO', 'APPROVE & ISSUE DEMO CODE')}
                   </span>
                 </button>
               )}

@@ -7231,13 +7231,20 @@ export class AdminStore {
       }
     }
     const linkedRegistrations = (this.data.demoRegistrations || []).filter(
-      (r) => r.activeCodeId === rec!.id || (rec!.usedRequestId && r.id === rec!.usedRequestId)
+      (r) =>
+        r.activeCodeId === rec!.id ||
+        r.activeQuickCodeId === rec!.id ||
+        (rec!.usedRequestId && r.id === rec!.usedRequestId) ||
+        (rec!.demoRequestId && r.id === rec!.demoRequestId)
     );
     for (const linkedReg of linkedRegistrations) {
       linkedReg.revokedAt = nowIso;
       linkedReg.revokedBy = actorLabel;
       linkedReg.accessStatus = 'Revoked';
       linkedReg.codeStatus = 'Revoked';
+      if (linkedReg.activeQuickCodeId === rec!.id || linkedReg.activeQuickCode === rec!.code) {
+        linkedReg.activeQuickCodeStatus = 'REVOKED';
+      }
       if (linkedReg.activeSessionId) {
         revokeDemoSession(linkedReg.activeSessionId);
         linkedReg.activeSessionId = undefined;
@@ -7586,10 +7593,11 @@ export class AdminStore {
         };
       }
 
-      // Quick access codes (DEMOSDI###) may be redeemed per category within their validity window,
-      // and each category receives a slug-bound session ONLY for targetDemo.
-
-      // 2. Resolve per-category registration for targetDemo ONLY (never reuse another category's registration)
+      // For Request Demo bound codes (demoRequestId set):
+      // 1. Resolve the original DemoRegistrationRecord directly (never create a synthetic DREQ-Q-* duplicate).
+      // 2. Enforce strict category match — reject redemption on any other demo category.
+      // 3. Reject if the original request was rejected or revoked by Admin.
+      // Unbound Quick Demo codes (no demoRequestId) keep their existing 6-hour multi-category rule unchanged.
       let reg = params.registrationId
         ? this.getDemoRegistrationById(params.registrationId)
         : undefined;
@@ -7602,11 +7610,98 @@ export class AdminStore {
         }
       }
 
-      if (reg && reg.demoSlug !== params.canonicalSlug) {
+      if (isRequestDemoBoundCode) {
+        const boundReqId = existingRecord.demoRequestId!;
+        let boundReg = this.getDemoRegistrationById(boundReqId);
+        if (!boundReg && pool) {
+          const pgBoundReg = await fetchDemoRequestByIdFromPostgres(boundReqId);
+          if (pgBoundReg) {
+            this.data.demoRegistrations!.unshift(pgBoundReg);
+            boundReg = pgBoundReg;
+          }
+        }
+
+        const expectedCategoryRaw = String(
+          existingRecord.demoCategory || boundReg?.demoSlug || ''
+        )
+          .trim()
+          .toLowerCase();
+        const targetSlugNorm = String(params.canonicalSlug || '').trim().toLowerCase();
+        const expectedResolved = expectedCategoryRaw
+          ? this.resolveDemoBySlug(expectedCategoryRaw)
+          : undefined;
+        const expectedSlugNorm = String(expectedResolved?.slug || expectedCategoryRaw)
+          .trim()
+          .toLowerCase();
+        const targetResolvedSlugNorm = String(targetDemo?.slug || targetSlugNorm)
+          .trim()
+          .toLowerCase();
+
+        const isCategoryMatch =
+          Boolean(expectedSlugNorm) &&
+          (expectedSlugNorm === targetSlugNorm ||
+            expectedSlugNorm === targetResolvedSlugNorm ||
+            expectedCategoryRaw === targetSlugNorm ||
+            (expectedResolved?.id && targetDemo?.id && expectedResolved.id === targetDemo.id));
+
+        if (!isCategoryMatch) {
+          await persistAuditSafely({
+            codeRef: canonicalCode,
+            accessPath: 'GENERATED',
+            customerName: existingRecord.customerName || boundReg?.fullName || params.customerInfo?.fullName,
+            customerEmail: existingRecord.customerEmail || boundReg?.email || params.customerInfo?.email,
+            leadId: existingRecord.leadId || boundReg?.leadId,
+            requestId: boundReqId,
+            demoId: targetDemo?.id || params.demoId,
+            demoSlug: params.canonicalSlug,
+            verificationStatus: 'DENIED',
+            reason: 'wrong_demo',
+            accessedAt: nowIso,
+          });
+          return {
+            success: false,
+            errorCode: 'wrong_demo',
+            reason: 'wrong_demo',
+            failureReason: 'CATEGORY_MISMATCH',
+            dbLookupFound: true,
+            statusCode: 403,
+            error:
+              'Kode demo ini hanya berlaku untuk kategori produk sesuai permintaan Anda. Silakan buka kategori demo yang benar.',
+          };
+        }
+
+        if (!boundReg) {
+          await persistAuditSafely({
+            codeRef: canonicalCode,
+            accessPath: 'GENERATED',
+            customerName: existingRecord.customerName || params.customerInfo?.fullName,
+            customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+            leadId: existingRecord.leadId,
+            requestId: boundReqId,
+            demoId: targetDemo?.id || params.demoId,
+            demoSlug: params.canonicalSlug,
+            verificationStatus: 'DENIED',
+            reason: 'not_found',
+            accessedAt: nowIso,
+          });
+          return {
+            success: false,
+            errorCode: 'invalid',
+            reason: 'not_found',
+            failureReason: 'NOT_FOUND',
+            dbLookupFound: true,
+            statusCode: 404,
+            error:
+              'Permintaan demo asli yang terhubung dengan kode ini tidak ditemukan. Kode tidak dapat digunakan tanpa data permintaan asli.',
+          };
+        }
+
+        reg = boundReg;
+      } else if (reg && reg.demoSlug !== params.canonicalSlug) {
         reg = undefined;
       }
 
-      if (reg && reg.revokedAt) {
+      if (reg && (reg.revokedAt || reg.approvalStatus === 'Rejected')) {
         await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
@@ -7627,7 +7722,7 @@ export class AdminStore {
           failureReason: 'REVOKED',
           dbLookupFound: true,
           statusCode: 403,
-          error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan oleh administrator.',
+          error: 'Kode tidak valid. Pengajuan demo ini telah dinonaktifkan atau ditolak oleh administrator.',
         };
       }
 
@@ -7827,13 +7922,15 @@ export class AdminStore {
 
       freshReg.approvalStatus = 'Approved';
       freshReg.approvedAt = freshReg.approvedAt || nowIso;
-      freshReg.approvedBy = `Admin Quick Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`;
+      if (!isRequestDemoBoundCode || !freshReg.approvedBy) {
+        freshReg.approvedBy = `Admin Quick Demo Code (${canonicalCode}) — ${existingRecord.createdByName}`;
+      }
       freshReg.codeStatus = 'Redeemed';
       freshReg.activeCodeId = existingRecord.id;
       freshReg.codeIssuedAt = existingRecord.createdAt;
-      freshReg.codeRedeemedAt = nowIso;
-      freshReg.demoAccessStartedAt = nowIso;
-      freshReg.grantedAt = nowIso;
+      freshReg.codeRedeemedAt = freshReg.codeRedeemedAt || nowIso;
+      freshReg.demoAccessStartedAt = freshReg.demoAccessStartedAt || nowIso;
+      freshReg.grantedAt = freshReg.grantedAt || nowIso;
       freshReg.expiresAt = demoExpiresAtIso;
       freshReg.accessStatus = 'Active';
       freshReg.activeSessionId = sessionRecord.id;
