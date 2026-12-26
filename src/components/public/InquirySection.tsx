@@ -930,10 +930,10 @@ export const InquirySection: React.FC<InquirySectionProps> = ({
                     {bi('Email Resmi Perusahaan', 'Official Corporate Email')}
                   </span>
                   <a
-                    href="mailto:halo@smarttech.id"
+                    href="mailto:info@smarttechindo.com"
                     className="font-medium text-navy hover:text-blue transition-colors"
                   >
-                    halo@smarttech.id
+                    info@smarttechindo.com
                   </a>
                 </div>
               </div>

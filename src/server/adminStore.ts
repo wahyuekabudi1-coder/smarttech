@@ -4530,7 +4530,7 @@ export class AdminStore {
       ],
       settings: {
         studioName: 'Smart Tech',
-        studioEmail: 'hello@smarttech.id',
+        studioEmail: 'info@smarttechindo.com',
         studioPhone: '+62 812-3456-7890',
         studioAddress: 'Equity Tower Lt. 22, SCBD, Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan',
         websiteUrl: 'https://smarttech.id',

@@ -19,7 +19,8 @@ export interface WhatsAppDispatchResult {
   error?: string;
 }
 
-const OFFICIAL_EMAIL = process.env.EMAIL_FROM || 'halo@smarttech.id';
+const DEFAULT_OFFICIAL_EMAIL = 'info@smarttechindo.com';
+const OFFICIAL_EMAIL = (process.env.EMAIL_FROM || DEFAULT_OFFICIAL_EMAIL).trim() || DEFAULT_OFFICIAL_EMAIL;
 
 export function buildCustomerConfirmationEmail(lead: Lead): { subject: string; text: string; html: string } {
   const serviceLabel = lead.serviceInterest || 'Solusi Digital Smart Tech';
@@ -38,7 +39,7 @@ export function buildCustomerConfirmationEmail(lead: Lead): { subject: string; t
     '',
     'Tim digital dan konsultan teknis Smart Tech sedang meninjau kebutuhan Anda dan akan menindaklanjuti sesuai preferensi komunikasi yang Anda pilih dalam 1x24 jam kerja.',
     '',
-    'Jika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke halo@smarttech.id.',
+    `Jika Anda ingin menambahkan informasi tambahan, silakan balas email ini ke ${OFFICIAL_EMAIL}.`,
     '',
     'Salam hangat,',
     'Smart Tech Team',
@@ -68,7 +69,7 @@ export function buildCustomerConfirmationEmail(lead: Lead): { subject: string; t
           <div><strong>Preferensi Follow-up:</strong> ${escapeHtml(lead.followUpPreference || 'Email')}</div>
         </div>
         <p>Tim Smart Tech akan segera meninjau kebutuhan Anda dan menindaklanjuti sesuai preferensi komunikasi yang telah Anda setujui.</p>
-        <p style="margin-top: 24px;">Salam,<br/><strong>Smart Tech Team</strong><br/><span style="color: #64748B; font-size: 12px;">halo@smarttech.id</span></p>
+        <p style="margin-top: 24px;">Salam,<br/><strong>Smart Tech Team</strong><br/><span style="color: #64748B; font-size: 12px;">${escapeHtml(OFFICIAL_EMAIL)}</span></p>
       </div>
     </div>
   `;
@@ -90,7 +91,7 @@ export function buildFollowUpEmailTemplate(lead: Lead): { subject: string; body:
     '',
     'Salam,',
     'Smart Tech Team',
-    'halo@smarttech.id',
+    OFFICIAL_EMAIL,
   ].join('\n');
 
   return { subject, body };

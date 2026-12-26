@@ -15,7 +15,7 @@ import {
 
 export const SITE_ORIGIN = 'https://www.smarttechindo.com';
 export const BRAND_NAME = 'Smart Tech Digital Indonesia';
-export const OFFICIAL_EMAIL = 'halo@smarttech.id';
+export const OFFICIAL_EMAIL = 'info@smarttechindo.com';
 export const DEFAULT_OG_IMAGE = `${SITE_ORIGIN}/images/smart-tech-logo.png`;
 
 export interface RouteSeoMetadata {

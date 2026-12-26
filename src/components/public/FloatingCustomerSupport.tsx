@@ -794,10 +794,10 @@ export const FloatingCustomerSupport: React.FC<FloatingCustomerSupportProps> = (
                     <span>{bi('Kanal Bantuan Resmi', 'Official Support Channel')}</span>
                   </span>
                   <a
-                    href="mailto:halo@smarttech.id"
+                    href="mailto:info@smarttechindo.com"
                     className="font-medium text-[#172554] hover:text-[#2563EB] transition-colors"
                   >
-                    halo@smarttech.id
+                    info@smarttechindo.com
                   </a>
                 </div>
               </div>

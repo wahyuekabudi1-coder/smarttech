@@ -90,7 +90,7 @@ assert.ok(
   'Footer forward CTA links must use lucide-react ArrowRight'
 );
 assert.ok(
-  footerCode.includes('halo@smarttech.id') &&
+  footerCode.includes('info@smarttechindo.com') &&
     footerCode.includes('copyrightClicks >= 10 && copyrightClicks <= 13'),
   'Footer official email and hidden portal quick-access trigger must be preserved'
 );

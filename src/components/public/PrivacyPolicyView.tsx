@@ -197,7 +197,7 @@ export const PrivacyPolicyView: React.FC<PrivacyPolicyViewProps> = ({
                   'Anda dapat meminta akses, koreksi, pencabutan persetujuan komunikasi, atau penghapusan menyeluruh atas data CRM Anda kapan saja melalui formulir Permintaan Penghapusan Data di bawah ini atau melalui email ',
                   'You may request access, correction, withdrawal of communication consent, or complete deletion of your CRM record at any time using the Data Deletion Request form below or by emailing '
                 )}
-                <a href="mailto:halo@smarttech.id" className="font-semibold text-[#171E24] hover:text-[#2F70F2] underline">halo@smarttech.id</a>.
+                <a href="mailto:info@smarttechindo.com" className="font-semibold text-[#171E24] hover:text-[#2F70F2] underline">info@smarttechindo.com</a>.
               </p>
             </div>
           </div>

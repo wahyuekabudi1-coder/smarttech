@@ -1978,7 +1978,7 @@ export const SettingsView: React.FC<SettingsViewProps> = ({
                 </label>
                 <input
                   type="email"
-                  value={settings?.studioEmail || settings?.email || 'halo@smarttech.id'}
+                  value={settings?.studioEmail || settings?.email || 'info@smarttechindo.com'}
                   onChange={(e) => setSettings({ ...settings, studioEmail: e.target.value, email: e.target.value })}
                   className="w-full px-3 py-2 text-xs border border-slate-200 rounded-lg outline-none focus:border-[#2F70F2]"
                 />

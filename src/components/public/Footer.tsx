@@ -275,10 +275,10 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                   <div className="flex items-center gap-2">
                     <Mail className="w-4 h-4 text-blue-soft shrink-0" aria-hidden="true" />
                     <a
-                      href="mailto:halo@smarttech.id"
+                      href="mailto:info@smarttechindo.com"
                       className="hover:text-white transition-colors font-mono text-xs sm:text-sm"
                     >
-                      halo@smarttech.id
+                      info@smarttechindo.com
                     </a>
                   </div>
                   <div className="pt-1">

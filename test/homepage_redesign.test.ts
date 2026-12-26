@@ -184,7 +184,7 @@ console.log('✓ Test 9: Merged Process (4 steps) + Verified Testimonials carous
 
 // 10. Footer: 4-column clean layout, official email, hidden portal preserved, zero WhatsApp
 assert.ok(
-  footerSrc.includes('halo@smarttech.id') &&
+  footerSrc.includes('info@smarttechindo.com') &&
     footerSrc.includes('id="copyright-trigger"') &&
     footerSrc.includes("onNavigate('/portal')") &&
     footerSrc.includes("onNavigate('/admin/dashboard')") &&

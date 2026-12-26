@@ -1062,13 +1062,13 @@ export const AboutSection: React.FC<AboutSectionProps> = ({
                     : 'Headquartered in Malang, East Java, supporting remote collaboration and strategic engagements for businesses across Indonesia and beyond.'}
                 </p>
                 <a
-                  href="mailto:halo@smarttech.id"
+                  href="mailto:info@smarttechindo.com"
                   className="inline-flex items-center gap-2 text-[#2F70F2] hover:underline font-medium pt-1"
                 >
                   <span className="material-symbols-outlined text-base" aria-hidden="true">
                     mail
                   </span>
-                  <span>halo@smarttech.id</span>
+                  <span>info@smarttechindo.com</span>
                 </a>
               </div>
             </div>

@@ -59,8 +59,8 @@ async function runLeadCrmTests() {
     // Verify official email is still present in public pages
     const inquirySrc = fs.readFileSync(path.join(publicDir, 'InquirySection.tsx'), 'utf8');
     const footerSrc = fs.readFileSync(path.join(publicDir, 'Footer.tsx'), 'utf8');
-    assert(inquirySrc.includes('halo@smarttech.id'), 'Email resmi harus tetap ditampilkan di halaman konsultasi');
-    assert(footerSrc.includes('halo@smarttech.id'), 'Email resmi harus tampil di footer');
+    assert(inquirySrc.includes('info@smarttechindo.com'), 'Email resmi harus tetap ditampilkan di halaman konsultasi');
+    assert(footerSrc.includes('info@smarttechindo.com'), 'Email resmi harus tampil di footer');
 
     recordPass('1. Tidak ada nomor WhatsApp perusahaan maupun tautan wa.me di seluruh halaman publik');
   } catch (err) {

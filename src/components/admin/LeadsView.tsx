@@ -373,7 +373,7 @@ function buildDefaultEmailBody(lead: Lead, lang: Language = 'id'): string {
       `Thank you for reaching out to Smart Tech regarding ${serviceLabel}${companyLine}.\n\n` +
       `Our team has reviewed the details you submitted and is ready to help prepare architecture recommendations, a dedicated demo session, or a tailored quotation aligned with your business goals.\n\n` +
       `Please reply to this email with a time that works best for a brief 15–30 minute discussion.\n\n` +
-      `Warm regards,\nSmart Tech Team\nhalo@smarttech.id`
+      `Warm regards,\nSmart Tech Team\ninfo@smarttechindo.com`
     );
   }
   const serviceLabel = lead.serviceInterest || 'Solusi Digital Smart Tech';
@@ -383,7 +383,7 @@ function buildDefaultEmailBody(lead: Lead, lang: Language = 'id'): string {
     `Terima kasih telah menghubungi Smart Tech terkait kebutuhan ${serviceLabel}${companyLine}.\n\n` +
     `Tim kami telah meninjau informasi yang Anda kirimkan dan siap membantu menyusun rekomendasi arsitektur, sesi demo khusus, atau estimasi penawaran sesuai target bisnis Anda.\n\n` +
     `Silakan balas email ini dengan jadwal yang paling nyaman bagi Anda untuk diskusi singkat (15–30 menit).\n\n` +
-    `Salam hangat,\nSmart Tech Team\nhalo@smarttech.id`
+    `Salam hangat,\nSmart Tech Team\ninfo@smarttechindo.com`
   );
 }
 
