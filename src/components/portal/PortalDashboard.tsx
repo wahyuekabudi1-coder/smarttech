@@ -28,7 +28,6 @@ interface PortalDashboardProps {
   projectsList?: Project[];
   initialInvoices?: Invoice[];
   initialSupportTickets?: SupportTicketRecord[];
-  accessCode: string;
   mode?: 'client' | 'impersonation';
   impersonation?: PortalImpersonationMeta;
   onExitImpersonation?: () => void;
@@ -45,7 +44,6 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
   projectsList = [],
   initialInvoices = [],
   initialSupportTickets = [],
-  accessCode,
   mode = 'client',
   impersonation,
   onExitImpersonation,
@@ -81,19 +79,27 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
   const [ticketDescription, setTicketDescription] = useState('');
   const [ticketSending, setTicketSending] = useState(false);
 
-  const buildPortalHeaders = (): HeadersInit => {
-    const h: Record<string, string> = {};
-    if (!isImpersonation && accessCode && accessCode !== 'VIEW-AS-CLIENT') {
-      h['x-portal-code'] = accessCode;
+  const buildPortalHeaders = (): HeadersInit => ({
+    'X-Requested-With': 'SmartTechPortalClient',
+  });
+
+  const handlePortalLogout = async () => {
+    try {
+      await fetch('/api/portal/logout', {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: buildPortalHeaders(),
+      });
+    } catch {
+      // Proceed clearing local client view even if network request fails
     }
-    return h;
+    onLogout();
   };
 
   const refreshPortalSession = async () => {
     try {
       const res = await fetch('/api/portal/session', {
         credentials: 'same-origin',
-        headers: buildPortalHeaders(),
       });
       const json = await res.json().catch(() => null);
       if (json?.success && json?.authenticated) {
@@ -138,7 +144,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
     if (initialInvoices.length > 0) setInvoices(initialInvoices);
     if (initialSupportTickets.length > 0) setSupportTickets(initialSupportTickets);
     fetchProjectDetails(initialProject?.id || projectsList[0]?.id);
-  }, [initialProject?.id, accessCode, mode]);
+  }, [initialProject?.id, mode]);
 
   const handleExitViewMode = async () => {
     if (exitingView) return;
@@ -377,7 +383,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
             <span className="block font-mono text-[10px] text-blue-soft">
               {isImpersonation
                 ? bi('Mode Pengawasan Super Admin', 'Super Admin View Mode')
-                : `${bi('Akses', 'Access')}: ${accessCode}`}
+                : client.email}
             </span>
           </div>
           {isImpersonation ? (
@@ -392,7 +398,7 @@ export const PortalDashboard: React.FC<PortalDashboardProps> = ({
           ) : (
             <button
               type="button"
-              onClick={onLogout}
+              onClick={handlePortalLogout}
               className="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-xs font-mono text-slate-200 hover:text-white transition-colors cursor-pointer"
             >
               {bi('Keluar Portal', 'Sign Out')}

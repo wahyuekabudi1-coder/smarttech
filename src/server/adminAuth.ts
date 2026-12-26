@@ -1134,37 +1134,161 @@ export function clearAdminSessionCookie(req: Request, res: Response): void {
   }
 }
 
-export function verifyAdminCsrf(req: Request): boolean {
+const SAFE_HOST_PATTERN = /^(?:\[[0-9a-f:]+\]|[a-z0-9-]+(?:\.[a-z0-9-]+)*)(?::\d{1,5})?$/i;
+
+function normalizeAllowedHost(raw: string | undefined | null): string | null {
+  if (!raw || typeof raw !== 'string') return null;
+  const trimmed = raw.trim();
+  if (!trimmed || trimmed === 'null' || trimmed.includes('*')) return null;
+  if (/[\s@\\]/.test(trimmed)) return null;
+  try {
+    const hasScheme = /^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed);
+    const parsed = new URL(hasScheme ? trimmed : `https://${trimmed}`);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return null;
+    if (parsed.username || parsed.password) return null;
+    const host = parsed.host.toLowerCase();
+    if (!SAFE_HOST_PATTERN.test(host)) return null;
+    return host;
+  } catch {
+    return null;
+  }
+}
+
+function isTrustedProxyEnabled(): boolean {
+  if (process.env.VERCEL === '1') return true;
+  const trustEnv = String(process.env.TRUST_PROXY || '').trim().toLowerCase();
+  return trustEnv === '1' || trustEnv === 'true';
+}
+
+function getConfiguredAllowedHosts(): Set<string> {
+  const hosts = new Set<string>();
+  const addCandidate = (value: string | undefined) => {
+    const normalized = normalizeAllowedHost(value);
+    if (normalized) hosts.add(normalized);
+  };
+
+  const csvOrigins = (process.env.ALLOWED_ORIGINS || '').split(',');
+  for (const item of csvOrigins) {
+    addCandidate(item);
+  }
+  addCandidate(process.env.PUBLIC_SITE_URL);
+  addCandidate(process.env.APP_URL);
+  addCandidate(process.env.VITE_APP_URL);
+  addCandidate(process.env.VERCEL_URL);
+  addCandidate(process.env.VERCEL_BRANCH_URL);
+  addCandidate(process.env.VERCEL_PROJECT_PRODUCTION_URL);
+
+  return hosts;
+}
+
+function resolveAllowedCsrfHosts(req: Request): Set<string> {
+  const allowed = getConfiguredAllowedHosts();
+  const isProd = isProductionAuthEnvironment();
+  const trustedProxy = isTrustedProxyEnabled();
+
+  if (trustedProxy) {
+    const rawXfh = req.headers['x-forwarded-host'];
+    if (typeof rawXfh === 'string' && rawXfh.trim()) {
+      const firstXfh = rawXfh.split(',')[0].trim();
+      const xfhHost = normalizeAllowedHost(firstXfh);
+      // Never blindly trust X-Forwarded-Host in production when explicit domains are configured.
+      if (xfhHost && (!isProd || (process.env.VERCEL === '1' && allowed.size === 0))) {
+        allowed.add(xfhHost);
+      }
+    }
+  }
+
+  // Only fall back to the raw Host header outside production (e.g., localhost/127.0.0.1 dev & tests).
+  // In production, Origin/Referer must match the explicit domain allowlist (or trusted Vercel edge when unset).
+  if (!isProd) {
+    const rawHost = typeof req.headers.host === 'string' ? req.headers.host : '';
+    const reqHost = normalizeAllowedHost(rawHost);
+    if (reqHost) {
+      allowed.add(reqHost);
+    }
+  }
+
+  return allowed;
+}
+
+function isCookieAuthenticatedCsrfRequest(req: Request): boolean {
+  const cookieHeader = req.headers.cookie;
+  if (!cookieHeader || typeof cookieHeader !== 'string') return false;
+  return (
+    /(?:^|;\s*)(?:st_admin_session|st_portal_session|st_impersonation_session|st_demo_access)=[^;\s]+/i.test(
+      cookieHeader
+    )
+  );
+}
+
+function hasNonCookieBearerAuth(req: Request): boolean {
+  const auth = req.headers.authorization;
+  return typeof auth === 'string' && /^Bearer\s+\S+/i.test(auth.trim());
+}
+
+function isAllowedOriginUrl(rawUrl: string, allowedHosts: Set<string>, isProd: boolean): boolean {
+  const trimmed = rawUrl.trim();
+  if (!trimmed || trimmed.toLowerCase() === 'null') return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.host.toLowerCase();
+    if (!SAFE_HOST_PATTERN.test(host)) return false;
+    if (isProd && parsed.protocol !== 'https:') return false;
+    return allowedHosts.has(host);
+  } catch {
+    return false;
+  }
+}
+
+export interface CsrfCheckOptions {
+  /** Force Origin or Referer validation even when no auth cookie is attached. */
+  requireOriginOrReferer?: boolean;
+}
+
+export function verifyAdminCsrf(req: Request, options?: CsrfCheckOptions): boolean {
+  // 1. Always reject browser cross-site fetch metadata immediately.
   const secFetchSite = String(req.headers['sec-fetch-site'] || '').trim().toLowerCase();
   if (secFetchSite === 'cross-site') {
     return false;
   }
 
-  const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-    .split(',')[0]
-    .trim()
-    .toLowerCase();
+  const isProd = isProductionAuthEnvironment();
+  const allowedHosts = resolveAllowedCsrfHosts(req);
 
+  // 2. Validate Origin strictly against the allowed host set when present.
+  //    Never fall back to Referer or X-Requested-With if Origin is invalid or "null".
   const origin = req.headers.origin;
   if (typeof origin === 'string' && origin.trim()) {
-    if (!expectedHost) return false;
-    try {
-      const parsedOrigin = new URL(origin);
-      return parsedOrigin.host.toLowerCase() === expectedHost;
-    } catch {
-      return false;
-    }
+    if (allowedHosts.size === 0) return false;
+    return isAllowedOriginUrl(origin, allowedHosts, isProd);
   }
 
+  // 3. Validate Referer strictly against the allowed host set when Origin is absent.
+  //    Never fall back to X-Requested-With if Referer is invalid.
   const referer = req.headers.referer;
   if (typeof referer === 'string' && referer.trim()) {
-    if (!expectedHost) return false;
-    try {
-      const parsedReferer = new URL(referer);
-      return parsedReferer.host.toLowerCase() === expectedHost;
-    } catch {
-      return false;
-    }
+    if (allowedHosts.size === 0) return false;
+    return isAllowedOriginUrl(referer, allowedHosts, isProd);
+  }
+
+  // 4. Both Origin and Referer are missing:
+  //    - Cookie-authenticated mutations (or explicit requireOriginOrReferer) MUST fail closed.
+  //    - Custom headers like X-Requested-With NEVER bypass missing Origin/Referer.
+  if (options?.requireOriginOrReferer || isCookieAuthenticatedCsrfRequest(req)) {
+    return false;
+  }
+
+  // Non-cookie Bearer token API requests (with no session cookie attached) remain allowed.
+  if (hasNonCookieBearerAuth(req)) {
+    return true;
+  }
+
+  // Non-cookie credential requests without Origin/Referer/cookies (e.g. server-to-server login):
+  // block in production only when a browser Sec-Fetch-Site header is present without Origin/Referer.
+  if (isProd && secFetchSite && secFetchSite !== 'none') {
+    return false;
   }
 
   return true;

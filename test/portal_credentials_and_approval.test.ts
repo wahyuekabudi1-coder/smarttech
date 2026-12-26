@@ -159,7 +159,7 @@ async function runTests() {
       );
     }
 
-    // Real Client Portal Login via email + password MUST succeed and return client + projects + accessCode
+    // Real Client Portal Login via email + password MUST succeed, set HttpOnly session cookie, and NOT return accessCode
     const clientLoginRes = await fetch(`${baseUrl}/api/portal/login`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -168,8 +168,17 @@ async function runTests() {
     assert.equal(clientLoginRes.status, 200, 'Generated client temp credentials must log in to Client Portal');
     const clientLoginJson = await clientLoginRes.json();
     assert.equal(clientLoginJson.success, true);
-    assert.ok(clientLoginJson.accessCode, 'Client login must return portal accessCode for project queries');
+    assert.equal(clientLoginJson.accessCode, undefined, 'Client login MUST NOT expose portalAccessCode in JSON');
     assert.ok(clientLoginJson.client?.id, 'Client login must return client profile');
+
+    const rawSetCookies =
+      typeof (clientLoginRes.headers as any).getSetCookie === 'function'
+        ? (clientLoginRes.headers as any).getSetCookie()
+        : [clientLoginRes.headers.get('set-cookie') || ''];
+    const portalSessionSetCookie = rawSetCookies.find((c: string) => c.startsWith('st_portal_session=')) || '';
+    assert.ok(portalSessionSetCookie, 'Client login must set st_portal_session cookie');
+    assert.ok(/httponly/i.test(portalSessionSetCookie), 'st_portal_session cookie must be HttpOnly');
+    const portalCookieHeader = portalSessionSetCookie.split(';')[0];
 
     // Wrong password MUST fail
     const clientLoginBad = await fetch(`${baseUrl}/api/portal/login`, {
@@ -179,13 +188,28 @@ async function runTests() {
     });
     assert.equal(clientLoginBad.status, 401, 'Invalid client password must return 401');
 
-    // Verify client project endpoint works using returned accessCode
+    // Verify client project endpoint works using HttpOnly session cookie, and rejects ?code= / x-portal-code
     if (Array.isArray(clientLoginJson.projects) && clientLoginJson.projects.length > 0) {
       const projectId = clientLoginJson.projects[0].id;
       const projRes = await fetch(
-        `${baseUrl}/api/portal/project/${encodeURIComponent(projectId)}?code=${encodeURIComponent(clientLoginJson.accessCode)}`
+        `${baseUrl}/api/portal/project/${encodeURIComponent(projectId)}`,
+        { headers: { Cookie: portalCookieHeader } }
       );
-      assert.equal(projRes.status, 200, 'Authenticated client must be able to fetch project detail');
+      assert.equal(projRes.status, 200, 'Authenticated client must be able to fetch project detail via session cookie');
+
+      const storedClientForCode = adminStore.getClientById(clientLoginJson.client.id);
+      if (storedClientForCode?.portalAccessCode) {
+        const queryBypass = await fetch(
+          `${baseUrl}/api/portal/project/${encodeURIComponent(projectId)}?code=${encodeURIComponent(storedClientForCode.portalAccessCode)}`
+        );
+        assert.equal(queryBypass.status, 401, 'Query parameter ?code= auth must be disabled (401)');
+
+        const headerBypass = await fetch(
+          `${baseUrl}/api/portal/project/${encodeURIComponent(projectId)}`,
+          { headers: { 'x-portal-code': storedClientForCode.portalAccessCode } }
+        );
+        assert.equal(headerBypass.status, 401, 'Header x-portal-code auth must be disabled (401)');
+      }
     }
 
     // 4. Production Default-Off Security Enforcement

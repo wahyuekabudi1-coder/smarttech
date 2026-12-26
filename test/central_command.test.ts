@@ -60,6 +60,7 @@ async function run() {
 
   const adminHeaders = (cookie: string, extra?: Record<string, string>) => ({
     'Content-Type': 'application/json',
+    Origin: baseUrl,
     'X-Requested-With': 'SmartTechAdminClient',
     Cookie: cookie,
     ...(extra || {}),
@@ -289,6 +290,7 @@ async function run() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Origin: baseUrl,
         Cookie: impCookie,
       },
       body: JSON.stringify({
@@ -305,6 +307,7 @@ async function run() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
+        Origin: baseUrl,
         Cookie: impCookie,
       },
       body: JSON.stringify({ newPassword: 'TestBlockedPassword123!' }),

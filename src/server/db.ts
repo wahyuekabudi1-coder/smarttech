@@ -282,7 +282,7 @@ export { pool };
  * 9. orders
  * 10. processed_events
  */
-const DB_SCHEMA_VERSION = '2026-12-sales-demosdi-v3';
+const DB_SCHEMA_VERSION = '2026-12-sales-demosdi-v4';
 const FULL_SCHEMA_ADVISORY_LOCK_KEY = 88421031;
 const OWNER_DEMO_ADVISORY_LOCK_KEY = 88421032;
 
@@ -298,6 +298,7 @@ async function checkCoreSchemaUpToDate(client: pg.PoolClient): Promise<boolean> 
         to_regclass('public.owner_demo_codes') AS owner_demo_codes_tbl,
         to_regclass('public.demo_access_audit_logs') AS audit_logs_tbl,
         to_regclass('public.admin_sessions') AS admin_sessions_tbl,
+        to_regclass('public.portal_sessions') AS portal_sessions_tbl,
         to_regclass('public.marketing_commissions') AS mkt_comm_tbl,
         to_regclass('public.admin_users') AS admin_users_tbl,
         to_regclass('public.support_tickets') AS support_tickets_tbl,
@@ -312,6 +313,7 @@ async function checkCoreSchemaUpToDate(client: pg.PoolClient): Promise<boolean> 
         row.owner_demo_codes_tbl &&
         row.audit_logs_tbl &&
         row.admin_sessions_tbl &&
+        row.portal_sessions_tbl &&
         row.mkt_comm_tbl &&
         row.admin_users_tbl &&
         row.support_tickets_tbl &&
@@ -672,6 +674,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         business_category VARCHAR(128),
         business_website TEXT,
         selected_service VARCHAR(128) NOT NULL,
+        customer_notes TEXT,
         demo_id VARCHAR(64) NOT NULL,
         demo_name VARCHAR(255) NOT NULL,
         demo_slug VARCHAR(128) NOT NULL,
@@ -713,8 +716,9 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_approval_reg ON demo_access_requests (approval_status, registered_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_demo_requests_email_slug ON demo_access_requests (LOWER(email), demo_slug);`);
 
-    // Idempotent column additions for Private Demo Access Code lifecycle
+    // Idempotent column additions for Private Demo Access Code lifecycle & customer notes
     const demoReqAlterStatements = [
+      `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS customer_notes TEXT`,
       `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_status VARCHAR(32) NOT NULL DEFAULT 'Not Issued'`,
       `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS active_code_id VARCHAR(64)`,
       `ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS code_issued_at TIMESTAMPTZ`,
@@ -726,6 +730,25 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     ];
     for (const stmt of demoReqAlterStatements) {
       await client.query(stmt);
+    }
+
+    // Safe partial unique index preventing concurrent duplicate pending requests per (lead_id, demo_slug)
+    await client.query(`SAVEPOINT sp_demo_req_unique_pending`);
+    try {
+      await client.query(
+        `CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_requests_unique_pending
+         ON demo_access_requests (lead_id, LOWER(demo_slug))
+         WHERE approval_status IN ('Pending Approval', 'Under Review')`
+      );
+      await client.query(`RELEASE SAVEPOINT sp_demo_req_unique_pending`);
+    } catch (idxErr: any) {
+      await client.query(`ROLLBACK TO SAVEPOINT sp_demo_req_unique_pending`);
+      await client.query(`RELEASE SAVEPOINT sp_demo_req_unique_pending`);
+      console.warn(
+        '[PostgreSQL] Non-fatal warning creating idx_demo_requests_unique_pending (existing duplicates may be present):',
+        idxErr?.code || '',
+        idxErr?.message
+      );
     }
 
     // Normalized Private Demo Access Codes table (Stores salted SHA-256 hash ONLY — never plaintext)
@@ -813,6 +836,13 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         used_lead_id VARCHAR(64),
         used_session_id VARCHAR(64),
         demo_access_status VARCHAR(32),
+        source_type VARCHAR(32),
+        notes TEXT,
+        marketing_id VARCHAR(64),
+        referral_code VARCHAR(32),
+        is_multi_use BOOLEAN NOT NULL DEFAULT false,
+        usage_count INT NOT NULL DEFAULT 0,
+        last_used_at TIMESTAMPTZ,
         updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       );
     `);
@@ -828,6 +858,13 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS is_multi_use BOOLEAN NOT NULL DEFAULT false;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS usage_count INT NOT NULL DEFAULT 0;`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`);
@@ -835,6 +872,9 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);`);
 
     // Structured Audit Log for all Private Demo Access verification, grants, denials, and logouts
     await client.query(`
@@ -880,6 +920,26 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_token_hash ON admin_sessions (token_hash);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_email ON admin_sessions (admin_email);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_admin_sessions_expires_at ON admin_sessions (expires_at);`);
+
+    // Client Portal persistent sessions table (shared across serverless instances, hash-only tokens)
+    await client.query(`
+      CREATE TABLE IF NOT EXISTS portal_sessions (
+        id VARCHAR(64) PRIMARY KEY,
+        client_id VARCHAR(64) NOT NULL,
+        token_hash VARCHAR(128) UNIQUE NOT NULL,
+        auth_method VARCHAR(32) NOT NULL DEFAULT 'portal_code',
+        ip_address VARCHAR(128),
+        user_agent TEXT,
+        created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        expires_at TIMESTAMPTZ NOT NULL,
+        last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+        revoked_at TIMESTAMPTZ,
+        revoke_reason VARCHAR(128)
+      );
+    `);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_token_hash ON portal_sessions (token_hash);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_client_id ON portal_sessions (client_id);`);
+    await client.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_expires_at ON portal_sessions (expires_at);`);
 
     // Permanent Media Assets table (stores Supabase Storage / legacy public URLs & metadata ONLY — never binary blobs)
     await client.query(`
@@ -1185,6 +1245,42 @@ export async function ensureAdminSessionsTable(): Promise<boolean> {
     })();
   }
   return adminSessionsSchemaPromise;
+}
+
+let portalSessionsSchemaPromise: Promise<boolean> | null = null;
+
+export async function ensurePortalSessionsTable(): Promise<boolean> {
+  if (!pool) return false;
+  if (!portalSessionsSchemaPromise) {
+    portalSessionsSchemaPromise = (async () => {
+      try {
+        await pool!.query(`
+          CREATE TABLE IF NOT EXISTS portal_sessions (
+            id VARCHAR(64) PRIMARY KEY,
+            client_id VARCHAR(64) NOT NULL,
+            token_hash VARCHAR(128) UNIQUE NOT NULL,
+            auth_method VARCHAR(32) NOT NULL DEFAULT 'portal_code',
+            ip_address VARCHAR(128),
+            user_agent TEXT,
+            created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            expires_at TIMESTAMPTZ NOT NULL,
+            last_activity_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            revoked_at TIMESTAMPTZ,
+            revoke_reason VARCHAR(128)
+          );
+        `);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_token_hash ON portal_sessions (token_hash);`);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_client_id ON portal_sessions (client_id);`);
+        await pool!.query(`CREATE INDEX IF NOT EXISTS idx_portal_sessions_expires_at ON portal_sessions (expires_at);`);
+        return true;
+      } catch (err: any) {
+        portalSessionsSchemaPromise = null;
+        console.error('[PostgreSQL] Failed ensuring portal_sessions table:', err.message);
+        return false;
+      }
+    })();
+  }
+  return portalSessionsSchemaPromise;
 }
 
 /**
@@ -1510,7 +1606,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
         await client.query(`
           INSERT INTO demo_access_requests (
             id, lead_id, full_name, email, whatsapp, business_name, business_category,
-            business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
+            business_website, selected_service, customer_notes, demo_id, demo_name, demo_slug, demo_url,
             approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
             registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
             rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
@@ -1521,17 +1617,18 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             updated_at
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
-            $8, $9, $10, $11, $12, $13,
-            $14, $15, $16, $17, $18,
-            $19, $20, $21, $22, $23,
-            $24, $25, $26, $27, $28,
-            $29, $30, $31, $32, $33,
-            $34, $35, $36, $37, $38,
-            $39, $40, $41, $42, $43,
-            $44, $45, $46,
+            $8, $9, $10, $11, $12, $13, $14,
+            $15, $16, $17, $18, $19,
+            $20, $21, $22, $23, $24,
+            $25, $26, $27, $28, $29,
+            $30, $31, $32, $33, $34,
+            $35, $36, $37, $38, $39,
+            $40, $41, $42, $43, $44,
+            $45, $46, $47,
             NOW()
           )
           ON CONFLICT (id) DO UPDATE SET
+            customer_notes = COALESCE(EXCLUDED.customer_notes, demo_access_requests.customer_notes),
             approval_status = EXCLUDED.approval_status,
             access_status = EXCLUDED.access_status,
             pipeline_status = EXCLUDED.pipeline_status,
@@ -1575,6 +1672,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           req.businessCategory || null,
           req.businessWebsite || null,
           req.selectedService || 'Website Development',
+          req.customerNotes || null,
           req.demoId,
           req.demoName,
           req.demoSlug,
@@ -1706,7 +1804,9 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             revoked_at, revoked_by, revoked_reason,
             used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
             used_demo_id, used_demo_slug, used_demo_name,
-            used_request_id, used_lead_id, used_session_id, demo_access_status, updated_at
+            used_request_id, used_lead_id, used_session_id, demo_access_status,
+            source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
+            updated_at
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
             $8, $9,
@@ -1714,7 +1814,9 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             $16, $17, $18,
             $19, $20, $21, $22, $23,
             $24, $25, $26,
-            $27, $28, $29, $30, NOW()
+            $27, $28, $29, $30,
+            $31, $32, $33, $34, $35, $36, $37,
+            NOW()
           )
           ON CONFLICT (code) DO UPDATE SET
             status = CASE
@@ -1747,6 +1849,17 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             used_lead_id = COALESCE(owner_demo_codes.used_lead_id, EXCLUDED.used_lead_id),
             used_session_id = COALESCE(owner_demo_codes.used_session_id, EXCLUDED.used_session_id),
             demo_access_status = COALESCE(EXCLUDED.demo_access_status, owner_demo_codes.demo_access_status),
+            source_type = COALESCE(EXCLUDED.source_type, owner_demo_codes.source_type),
+            notes = COALESCE(EXCLUDED.notes, owner_demo_codes.notes),
+            marketing_id = COALESCE(EXCLUDED.marketing_id, owner_demo_codes.marketing_id),
+            referral_code = COALESCE(EXCLUDED.referral_code, owner_demo_codes.referral_code),
+            is_multi_use = COALESCE(EXCLUDED.is_multi_use, owner_demo_codes.is_multi_use),
+            usage_count = GREATEST(COALESCE(owner_demo_codes.usage_count, 0), COALESCE(EXCLUDED.usage_count, 0)),
+            last_used_at = COALESCE(
+              GREATEST(owner_demo_codes.last_used_at, EXCLUDED.last_used_at),
+              owner_demo_codes.last_used_at,
+              EXCLUDED.last_used_at
+            ),
             updated_at = NOW()
         `, [
           odc.id,
@@ -1779,6 +1892,13 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           odc.usedLeadId || null,
           odc.usedSessionId || null,
           odc.demoAccessStatus || null,
+          odc.sourceType || null,
+          odc.notes || null,
+          odc.marketingId || null,
+          odc.referralCode || null,
+          Boolean(odc.isMultiUse),
+          Number(odc.usageCount || 0),
+          odc.lastUsedAt || null,
         ]);
       }
     }
@@ -2259,6 +2379,13 @@ export interface PgOwnerDemoCodeRow {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: string;
+  sourceType?: 'request_demo' | 'manual_admin' | 'quick_meeting';
+  notes?: string;
+  marketingId?: string;
+  referralCode?: string;
+  isMultiUse?: boolean;
+  usageCount?: number;
+  lastUsedAt?: string;
 }
 
 function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
@@ -2269,6 +2396,11 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
   };
   const status: 'ACTIVE' | 'USED' | 'REVOKED' =
     r.status === 'REVOKED' ? 'REVOKED' : r.status === 'USED' ? 'USED' : 'ACTIVE';
+  const rawSource = typeof r.source_type === 'string' ? r.source_type.trim() : '';
+  const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' | undefined =
+    rawSource === 'request_demo' || rawSource === 'manual_admin' || rawSource === 'quick_meeting'
+      ? rawSource
+      : undefined;
   return {
     id: String(r.id),
     code: String(r.code),
@@ -2300,6 +2432,13 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     usedLeadId: r.used_lead_id || undefined,
     usedSessionId: r.used_session_id || undefined,
     demoAccessStatus: r.demo_access_status || undefined,
+    sourceType,
+    notes: r.notes || undefined,
+    marketingId: r.marketing_id || undefined,
+    referralCode: r.referral_code || undefined,
+    isMultiUse: typeof r.is_multi_use === 'boolean' ? r.is_multi_use : undefined,
+    usageCount: Number(r.usage_count || 0),
+    lastUsedAt: toIso(r.last_used_at),
   };
 }
 
@@ -2506,6 +2645,13 @@ const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
   'used_lead_id',
   'used_session_id',
   'demo_access_status',
+  'source_type',
+  'notes',
+  'marketing_id',
+  'referral_code',
+  'is_multi_use',
+  'usage_count',
+  'last_used_at',
   'updated_at',
 ] as const;
 
@@ -2538,6 +2684,13 @@ const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_lead_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_session_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS is_multi_use BOOLEAN NOT NULL DEFAULT false;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS usage_count INT NOT NULL DEFAULT 0;`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`,
 ] as const;
 
@@ -2549,6 +2702,9 @@ const OWNER_DEMO_CODES_INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);`,
+  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);`,
 ] as const;
 
 /**
@@ -2622,6 +2778,13 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
                 used_lead_id VARCHAR(64),
                 used_session_id VARCHAR(64),
                 demo_access_status VARCHAR(32),
+                source_type VARCHAR(32),
+                notes TEXT,
+                marketing_id VARCHAR(64),
+                referral_code VARCHAR(32),
+                is_multi_use BOOLEAN NOT NULL DEFAULT false,
+                usage_count INT NOT NULL DEFAULT 0,
+                last_used_at TIMESTAMPTZ,
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
               );
             `);
@@ -2706,7 +2869,8 @@ const OWNER_DEMO_CODE_SELECT_COLS = `
   revoked_at, revoked_by, revoked_reason,
   used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
   used_demo_id, used_demo_slug, used_demo_name,
-  used_request_id, used_lead_id, used_session_id, demo_access_status
+  used_request_id, used_lead_id, used_session_id, demo_access_status,
+  source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at
 `;
 
 export async function fetchOwnerDemoCodesFromPostgres(options?: {
@@ -2816,8 +2980,9 @@ export async function insertOwnerDemoCodeInPostgres(
          id, code, status, created_by_email, created_by_name, created_at, expires_at,
          demo_category, demo_category_label,
          customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
+         source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
          updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, NOW())
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW())
        RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
       [
         record.id,
@@ -2834,6 +2999,13 @@ export async function insertOwnerDemoCodeInPostgres(
         record.customerBusiness || null,
         record.leadId || null,
         record.demoRequestId || null,
+        record.sourceType || null,
+        record.notes || null,
+        record.marketingId || null,
+        record.referralCode || null,
+        Boolean(record.isMultiUse),
+        Number(record.usageCount || 0),
+        record.lastUsedAt || null,
       ],
       { maxRetries: 0 }
     );
@@ -2966,6 +3138,8 @@ export async function claimOwnerDemoCodeInPostgres(params: {
            used_lead_id = $11,
            used_session_id = $12,
            demo_access_status = $13,
+           usage_count = COALESCE(usage_count, 0) + 1,
+           last_used_at = $2::timestamptz,
            updated_at = NOW()
        WHERE (code = $1 OR UPPER(BTRIM(code)) = $1)
          AND status = 'ACTIVE'
@@ -3040,6 +3214,8 @@ export function __setTestPoolOverride(overridePool: pg.Pool | null): void {
   ensureDemoGeneratorSessionTablePromise = null;
   ensureDemoAuditTablePromise = null;
   ensureDemoAccessCoreTablesPromise = null;
+  adminSessionsSchemaPromise = null;
+  portalSessionsSchemaPromise = null;
 }
 
 // ============================================================================
@@ -3774,13 +3950,25 @@ export async function ensureDemoAccessCoreTables(options?: { force?: boolean }):
       try {
         const chk = await queryWithTransientRetry(
           `SELECT to_regclass('public.demo_access_requests') AS req_tbl,
-                  to_regclass('public.demo_access_sessions') AS sess_tbl`
+                  to_regclass('public.demo_access_sessions') AS sess_tbl,
+                  EXISTS (
+                    SELECT 1 FROM information_schema.columns
+                    WHERE table_schema = 'public'
+                      AND table_name = 'demo_access_requests'
+                      AND column_name = 'customer_notes'
+                  ) AS has_customer_notes`
         );
-        if (chk.rows[0]?.req_tbl && chk.rows[0]?.sess_tbl) {
+        const reqExists = Boolean(chk.rows[0]?.req_tbl);
+        const sessExists = Boolean(chk.rows[0]?.sess_tbl);
+        const hasCustomerNotes = Boolean(chk.rows[0]?.has_customer_notes);
+        if (reqExists && sessExists && hasCustomerNotes) {
           return true;
         }
 
-        const runCoreDdl = async (exec: (sql: string, params?: any[]) => Promise<any>) => {
+        const runCoreDdl = async (
+          exec: (sql: string, params?: any[]) => Promise<any>,
+          useSavepoints: boolean
+        ) => {
           await exec(`
             CREATE TABLE IF NOT EXISTS demo_access_requests (
               id VARCHAR(64) PRIMARY KEY,
@@ -3792,6 +3980,7 @@ export async function ensureDemoAccessCoreTables(options?: { force?: boolean }):
               business_category VARCHAR(128),
               business_website VARCHAR(255),
               selected_service VARCHAR(128) NOT NULL,
+              customer_notes TEXT,
               demo_id VARCHAR(64) NOT NULL,
               demo_name VARCHAR(255) NOT NULL,
               demo_slug VARCHAR(128) NOT NULL,
@@ -3832,6 +4021,30 @@ export async function ensureDemoAccessCoreTables(options?: { force?: boolean }):
               updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             );
           `);
+          await exec(`ALTER TABLE demo_access_requests ADD COLUMN IF NOT EXISTS customer_notes TEXT;`);
+          if (useSavepoints) {
+            await exec(`SAVEPOINT sp_core_demo_req_unique_pending`);
+          }
+          try {
+            await exec(
+              `CREATE UNIQUE INDEX IF NOT EXISTS idx_demo_requests_unique_pending
+               ON demo_access_requests (lead_id, LOWER(demo_slug))
+               WHERE approval_status IN ('Pending Approval', 'Under Review');`
+            );
+            if (useSavepoints) {
+              await exec(`RELEASE SAVEPOINT sp_core_demo_req_unique_pending`);
+            }
+          } catch (idxErr: any) {
+            if (useSavepoints) {
+              await exec(`ROLLBACK TO SAVEPOINT sp_core_demo_req_unique_pending`);
+              await exec(`RELEASE SAVEPOINT sp_core_demo_req_unique_pending`);
+            }
+            console.warn(
+              '[PostgreSQL] Non-fatal warning creating idx_demo_requests_unique_pending:',
+              idxErr?.code || '',
+              idxErr?.message
+            );
+          }
           await exec(`
             CREATE TABLE IF NOT EXISTS demo_access_sessions (
               id VARCHAR(64) PRIMARY KEY,
@@ -3858,7 +4071,7 @@ export async function ensureDemoAccessCoreTables(options?: { force?: boolean }):
             await client.query('BEGIN');
             await client.query(`SET LOCAL lock_timeout = '8000ms'`);
             await client.query(`SELECT pg_advisory_xact_lock(${DEMO_CORE_ADVISORY_LOCK_KEY})`);
-            await runCoreDdl((sql, params) => client.query(sql, params));
+            await runCoreDdl((sql, params) => client.query(sql, params), true);
             await client.query('COMMIT');
           } catch (txErr) {
             try {
@@ -3869,7 +4082,7 @@ export async function ensureDemoAccessCoreTables(options?: { force?: boolean }):
             client.release();
           }
         } else {
-          await runCoreDdl((sql, params) => queryWithTransientRetry(sql, params));
+          await runCoreDdl((sql, params) => queryWithTransientRetry(sql, params), false);
         }
 
         return true;
@@ -3889,19 +4102,83 @@ function toIsoOpt(val: any): string | undefined {
   return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
 }
 
+const DEMO_REQUEST_SELECT_COLS = `
+  id, lead_id, full_name, email, whatsapp, business_name, business_category,
+  business_website, selected_service, customer_notes, demo_id, demo_name, demo_slug, demo_url,
+  approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
+  registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
+  rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
+  revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
+  total_access_count, admin_notes, approval_history, extensions, customer_notification,
+  code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
+  demo_access_started_at, demo_duration_hours, active_session_id
+`;
+
+function mapPgDemoRequestRow(r: any): any {
+  const registeredAtIso = toIsoOpt(r.registered_at) || new Date().toISOString();
+  return {
+    id: r.id,
+    leadId: r.lead_id,
+    fullName: r.full_name,
+    email: r.email,
+    whatsapp: r.whatsapp,
+    businessName: r.business_name,
+    businessCategory: r.business_category || undefined,
+    businessWebsite: r.business_website || undefined,
+    selectedService: r.selected_service,
+    customerNotes: r.customer_notes || undefined,
+    demoId: r.demo_id,
+    demoName: r.demo_name,
+    demoSlug: r.demo_slug,
+    demoUrl: r.demo_url || undefined,
+    approvalStatus: r.approval_status,
+    accessStatus: r.access_status,
+    pipelineStatus: r.pipeline_status,
+    salesPic: r.sales_pic || undefined,
+    accessGrantTokenHash: r.access_grant_token_hash || undefined,
+    registeredAt: registeredAtIso,
+    registrationDate: registeredAtIso.slice(0, 10),
+    registrationTime: registeredAtIso.slice(11, 19),
+    reviewedAt: toIsoOpt(r.reviewed_at),
+    reviewedBy: r.reviewed_by || undefined,
+    approvedAt: toIsoOpt(r.approved_at),
+    approvedBy: r.approved_by || undefined,
+    rejectedAt: toIsoOpt(r.rejected_at),
+    rejectedBy: r.rejected_by || undefined,
+    rejectionReason: r.rejection_reason || undefined,
+    grantedAt: toIsoOpt(r.granted_at),
+    expiresAt: toIsoOpt(r.expires_at),
+    revokedAt: toIsoOpt(r.revoked_at),
+    revokedBy: r.revoked_by || undefined,
+    revokeReason: r.revoke_reason || undefined,
+    firstAccessedAt: toIsoOpt(r.first_accessed_at),
+    lastAccessedAt: toIsoOpt(r.last_accessed_at),
+    totalAccessCount: Number(r.total_access_count || 0),
+    adminNotes: Array.isArray(r.admin_notes) ? r.admin_notes : [],
+    approvalHistory: Array.isArray(r.approval_history) ? r.approval_history : [],
+    extensions: Array.isArray(r.extensions) ? r.extensions : [],
+    customerNotification:
+      r.customer_notification && typeof r.customer_notification === 'object'
+        ? r.customer_notification
+        : undefined,
+    codeStatus: r.code_status || 'Not Issued',
+    activeCodeId: r.active_code_id || undefined,
+    codeIssuedAt: toIsoOpt(r.code_issued_at),
+    codeExpiresAt: toIsoOpt(r.code_expires_at),
+    codeRedeemedAt: toIsoOpt(r.code_redeemed_at),
+    demoAccessStartedAt: toIsoOpt(r.demo_access_started_at),
+    demoDurationHours: Number(r.demo_duration_hours || 168),
+    activeSessionId: r.active_session_id || undefined,
+    sessionId: r.active_session_id || undefined,
+  };
+}
+
 export async function fetchDemoRequestByIdFromPostgres(requestId: string): Promise<any | null> {
   if (!pool || !requestId) return null;
   try {
+    await ensureDemoAccessCoreTables();
     const res = await pool.query(
-      `SELECT id, lead_id, full_name, email, whatsapp, business_name, business_category,
-              business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
-              approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
-              registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
-              rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
-              revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
-              total_access_count, admin_notes, approval_history, extensions, customer_notification,
-              code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
-              demo_access_started_at, demo_duration_hours, active_session_id
+      `SELECT ${DEMO_REQUEST_SELECT_COLS}
        FROM demo_access_requests
        WHERE id = $1
        LIMIT 1`,
@@ -3909,60 +4186,53 @@ export async function fetchDemoRequestByIdFromPostgres(requestId: string): Promi
     );
     const r = res.rows[0];
     if (!r) return null;
-    return {
-      id: r.id,
-      leadId: r.lead_id,
-      fullName: r.full_name,
-      email: r.email,
-      whatsapp: r.whatsapp,
-      businessName: r.business_name,
-      businessCategory: r.business_category || undefined,
-      businessWebsite: r.business_website || undefined,
-      selectedService: r.selected_service,
-      demoId: r.demo_id,
-      demoName: r.demo_name,
-      demoSlug: r.demo_slug,
-      demoUrl: r.demo_url || undefined,
-      approvalStatus: r.approval_status,
-      accessStatus: r.access_status,
-      pipelineStatus: r.pipeline_status,
-      salesPic: r.sales_pic || undefined,
-      accessGrantTokenHash: r.access_grant_token_hash || undefined,
-      registeredAt: toIsoOpt(r.registered_at) || new Date().toISOString(),
-      reviewedAt: toIsoOpt(r.reviewed_at),
-      reviewedBy: r.reviewed_by || undefined,
-      approvedAt: toIsoOpt(r.approved_at),
-      approvedBy: r.approved_by || undefined,
-      rejectedAt: toIsoOpt(r.rejected_at),
-      rejectedBy: r.rejected_by || undefined,
-      rejectionReason: r.rejection_reason || undefined,
-      grantedAt: toIsoOpt(r.granted_at),
-      expiresAt: toIsoOpt(r.expires_at),
-      revokedAt: toIsoOpt(r.revoked_at),
-      revokedBy: r.revoked_by || undefined,
-      revokeReason: r.revoke_reason || undefined,
-      firstAccessedAt: toIsoOpt(r.first_accessed_at),
-      lastAccessedAt: toIsoOpt(r.last_accessed_at),
-      totalAccessCount: Number(r.total_access_count || 0),
-      adminNotes: Array.isArray(r.admin_notes) ? r.admin_notes : [],
-      approvalHistory: Array.isArray(r.approval_history) ? r.approval_history : [],
-      extensions: Array.isArray(r.extensions) ? r.extensions : [],
-      customerNotification:
-        r.customer_notification && typeof r.customer_notification === 'object'
-          ? r.customer_notification
-          : undefined,
-      codeStatus: r.code_status || 'Not Issued',
-      activeCodeId: r.active_code_id || undefined,
-      codeIssuedAt: toIsoOpt(r.code_issued_at),
-      codeExpiresAt: toIsoOpt(r.code_expires_at),
-      codeRedeemedAt: toIsoOpt(r.code_redeemed_at),
-      demoAccessStartedAt: toIsoOpt(r.demo_access_started_at),
-      demoDurationHours: Number(r.demo_duration_hours || 168),
-      activeSessionId: r.active_session_id || undefined,
-      sessionId: r.active_session_id || undefined,
-    };
+    return mapPgDemoRequestRow(r);
   } catch (err: any) {
     console.warn('[PostgreSQL] fetchDemoRequestByIdFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function fetchDemoRequestsFromPostgres(limit = 500): Promise<any[] | null> {
+  if (!pool) return null;
+  const safeLimit = Math.min(2000, Math.max(1, Number(limit) || 500));
+  try {
+    await ensureDemoAccessCoreTables();
+    const res = await queryWithTransientRetry(
+      `SELECT ${DEMO_REQUEST_SELECT_COLS}
+       FROM demo_access_requests
+       ORDER BY registered_at DESC
+       LIMIT $1`,
+      [safeLimit]
+    );
+    return res.rows.map(mapPgDemoRequestRow);
+  } catch (err: any) {
+    console.warn('[PostgreSQL] fetchDemoRequestsFromPostgres warning:', err?.message);
+    return null;
+  }
+}
+
+export async function findActivePendingDemoRequestInPostgres(
+  leadId: string,
+  demoSlug: string
+): Promise<any | null> {
+  if (!pool || !leadId || !demoSlug) return null;
+  try {
+    await ensureDemoAccessCoreTables();
+    const res = await queryWithTransientRetry(
+      `SELECT ${DEMO_REQUEST_SELECT_COLS}
+       FROM demo_access_requests
+       WHERE lead_id = $1
+         AND LOWER(demo_slug) = LOWER($2)
+         AND approval_status IN ('Pending Approval', 'Under Review')
+       ORDER BY registered_at DESC
+       LIMIT 1`,
+      [leadId, demoSlug]
+    );
+    const r = res.rows[0];
+    return r ? mapPgDemoRequestRow(r) : null;
+  } catch (err: any) {
+    console.warn('[PostgreSQL] findActivePendingDemoRequestInPostgres warning:', err?.message);
     return null;
   }
 }
@@ -4090,15 +4360,17 @@ export async function claimDemoAccessCodeInPostgres(
   }
 }
 
-export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
-  if (!pool || !reg?.id) return false;
+export async function upsertDemoRequestInPostgresWithStatus(
+  reg: any
+): Promise<{ ok: boolean; duplicatePending?: boolean; existingRequest?: any }> {
+  if (!pool || !reg?.id) return { ok: false };
   try {
     const coreReady = await ensureDemoAccessCoreTables();
-    if (!coreReady) return false;
+    if (!coreReady) return { ok: false };
     await queryWithTransientRetry(
       `INSERT INTO demo_access_requests (
          id, lead_id, full_name, email, whatsapp, business_name, business_category,
-         business_website, selected_service, demo_id, demo_name, demo_slug, demo_url,
+         business_website, selected_service, customer_notes, demo_id, demo_name, demo_slug, demo_url,
          approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
          registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
          rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
@@ -4107,11 +4379,12 @@ export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
          code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
          demo_access_started_at, demo_duration_hours, active_session_id, updated_at
        ) VALUES (
-         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,
-         $19,$20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,
-         $35::jsonb,$36::jsonb,$37::jsonb,$38::jsonb,$39,$40,$41,$42,$43,$44,$45,$46,NOW()
+         $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,
+         $20,$21,$22,$23,$24,$25,$26,$27,$28,$29,$30,$31,$32,$33,$34,$35,
+         $36::jsonb,$37::jsonb,$38::jsonb,$39::jsonb,$40,$41,$42,$43,$44,$45,$46,$47,NOW()
        )
        ON CONFLICT (id) DO UPDATE SET
+         customer_notes = COALESCE(EXCLUDED.customer_notes, demo_access_requests.customer_notes),
          approval_status = EXCLUDED.approval_status,
          access_status = EXCLUDED.access_status,
          pipeline_status = EXCLUDED.pipeline_status,
@@ -4152,6 +4425,7 @@ export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
         reg.businessCategory || null,
         reg.businessWebsite || null,
         reg.selectedService || 'Website',
+        reg.customerNotes || null,
         reg.demoId || '',
         reg.demoName || '',
         reg.demoSlug || '',
@@ -4189,13 +4463,25 @@ export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
         reg.demoAccessStartedAt || null,
         Number(reg.demoDurationHours || 168),
         reg.activeSessionId || reg.sessionId || null,
-      ]
+      ],
+      { maxRetries: 0 }
     );
-    return true;
+    return { ok: true };
   } catch (err: any) {
+    if (err?.code === '23505' && reg?.leadId && reg?.demoSlug) {
+      const existingRequest = await findActivePendingDemoRequestInPostgres(reg.leadId, reg.demoSlug);
+      if (existingRequest) {
+        return { ok: true, duplicatePending: true, existingRequest };
+      }
+    }
     console.warn('[PostgreSQL] upsertDemoRequestInPostgres warning:', err?.message);
-    return false;
+    return { ok: false };
   }
+}
+
+export async function upsertDemoRequestInPostgres(reg: any): Promise<boolean> {
+  const res = await upsertDemoRequestInPostgresWithStatus(reg);
+  return res.ok;
 }
 
 export async function upsertDemoSessionInPostgres(sess: {

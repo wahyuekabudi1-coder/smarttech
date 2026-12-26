@@ -92,6 +92,7 @@ async function run() {
 
   const adminHeaders = (cookie: string, extra?: Record<string, string>) => ({
     'Content-Type': 'application/json',
+    Origin: baseUrl,
     'X-Requested-With': 'SmartTechAdminClient',
     Cookie: cookie,
     ...(extra || {}),
@@ -545,6 +546,9 @@ async function run() {
     });
     const loginAJson = await loginARes.json();
     assert.equal(loginARes.status, 200);
+    assert.equal(loginAJson.accessCode, undefined, 'Client login must not return portalAccessCode');
+    const clientACookie = extractCookiePair(getSetCookies(loginARes), 'st_portal_session')!;
+    assert.ok(clientACookie, 'Client A login must set st_portal_session cookie');
     assert.equal(loginAJson.client.id, clientA.id);
     assert.ok(loginAJson.projects.every((p: any) => p.clientId === clientA.id));
     assert.ok(loginAJson.invoices.every((i: any) => i.clientId === clientA.id));
@@ -556,7 +560,7 @@ async function run() {
     );
 
     const aCrossProjRes = await fetch(`${baseUrl}/api/portal/project/${encodeURIComponent(projB.id)}`, {
-      headers: { 'x-portal-code': clientA.portalAccessCode },
+      headers: { Cookie: clientACookie },
     });
     assert.equal(aCrossProjRes.status, 403, 'Client A must be blocked (403) from Client B project');
 
@@ -564,7 +568,9 @@ async function run() {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        'x-portal-code': clientA.portalAccessCode,
+        Cookie: clientACookie,
+        Origin: baseUrl,
+        'X-Requested-With': 'SmartTechPortalClient',
       },
       body: JSON.stringify({ projectId: projB.id, title: 'Cross client feedback attack' }),
     });
@@ -674,7 +680,7 @@ async function run() {
     // Sensitive actions blocked during View as Client
     const impFeedbackBlocked = await fetch(`${baseUrl}/api/portal/feedback`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Cookie: impCookie },
+      headers: { 'Content-Type': 'application/json', Origin: baseUrl, Cookie: impCookie },
       body: JSON.stringify({ projectId: projA.id, title: 'Blocked Mutation' }),
     });
     assert.equal(impFeedbackBlocked.status, 403);
@@ -759,13 +765,16 @@ async function run() {
     });
     const loginBJson = await loginBRes.json();
     assert.equal(loginBRes.status, 200);
+    assert.equal(loginBJson.accessCode, undefined, 'Client B login must not return portalAccessCode');
+    const clientBCookie = extractCookiePair(getSetCookies(loginBRes), 'st_portal_session')!;
+    assert.ok(clientBCookie, 'Client B login must set st_portal_session cookie');
     assert.equal(loginBJson.client.id, clientB.id);
     assert.ok(loginBJson.projects.every((p: any) => p.clientId === clientB.id));
     assert.ok(loginBJson.invoices.every((i: any) => i.clientId === clientB.id));
     assert.ok(loginBJson.supportTickets.every((t: any) => t.clientId === clientB.id));
 
     const bCrossProjRes = await fetch(`${baseUrl}/api/portal/project/${encodeURIComponent(projA.id)}`, {
-      headers: { 'x-portal-code': clientB.portalAccessCode },
+      headers: { Cookie: clientBCookie },
     });
     assert.equal(bCrossProjRes.status, 403, 'Client B must be blocked (403) from Client A project');
 

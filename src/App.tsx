@@ -311,7 +311,6 @@ const AppContent: React.FC = () => {
   const [portalProjects, setPortalProjects] = useState<any[]>([]);
   const [portalInvoices, setPortalInvoices] = useState<any[]>([]);
   const [portalTickets, setPortalTickets] = useState<any[]>([]);
-  const [portalAccessCode, setPortalAccessCode] = useState<string>('');
   const [portalMode, setPortalMode] = useState<'client' | 'impersonation'>('client');
   const [portalImpersonation, setPortalImpersonation] = useState<PortalImpersonationMeta | undefined>(
     undefined
@@ -510,7 +509,6 @@ const AppContent: React.FC = () => {
       setPortalProjects([]);
       setPortalInvoices([]);
       setPortalTickets([]);
-      setPortalAccessCode('');
       setPortalMode('client');
       setPortalImpersonation(undefined);
     }
@@ -843,7 +841,6 @@ const AppContent: React.FC = () => {
     setPortalChecking(true);
     fetch('/api/portal/session', {
       credentials: 'same-origin',
-      headers: portalAccessCode && portalMode === 'client' ? { 'x-portal-code': portalAccessCode } : undefined,
     })
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
@@ -854,16 +851,14 @@ const AppContent: React.FC = () => {
           setPortalProjects(Array.isArray(json.projects) ? json.projects : []);
           setPortalInvoices(Array.isArray(json.invoices) ? json.invoices : []);
           setPortalTickets(Array.isArray(json.supportTickets) ? json.supportTickets : []);
-          setPortalAccessCode(json.accessCode || '');
           setPortalMode(json.mode === 'impersonation' ? 'impersonation' : 'client');
           setPortalImpersonation(json.impersonation?.active ? json.impersonation : undefined);
-        } else if (portalMode === 'impersonation') {
+        } else {
           setPortalClient(null);
           setPortalProject(null);
           setPortalProjects([]);
           setPortalInvoices([]);
           setPortalTickets([]);
-          setPortalAccessCode('');
           setPortalMode('client');
           setPortalImpersonation(undefined);
         }
@@ -1028,7 +1023,6 @@ const AppContent: React.FC = () => {
               projectsList={portalProjects}
               initialInvoices={portalInvoices}
               initialSupportTickets={portalTickets}
-              accessCode={portalAccessCode}
               mode={portalMode}
               impersonation={portalImpersonation}
               onExitImpersonation={() => {
@@ -1039,7 +1033,6 @@ const AppContent: React.FC = () => {
                 setPortalProjects([]);
                 setPortalInvoices([]);
                 setPortalTickets([]);
-                setPortalAccessCode('');
                 setPortalMode('client');
                 setPortalImpersonation(undefined);
                 navigate(targetClientId ? `/admin/clients/${targetClientId}` : '/admin/clients');
@@ -1050,7 +1043,6 @@ const AppContent: React.FC = () => {
                 setPortalProjects([]);
                 setPortalInvoices([]);
                 setPortalTickets([]);
-                setPortalAccessCode('');
                 setPortalMode('client');
                 setPortalImpersonation(undefined);
                 navigate('/portal');
@@ -1068,13 +1060,12 @@ const AppContent: React.FC = () => {
       <>
         <Suspense fallback={<RouteLoadingFallback />}>
           <PortalLogin
-            onLoginSuccess={(client, activeProj, code, extra) => {
+            onLoginSuccess={(client, activeProj, extra) => {
               setPortalClient(client);
               setPortalProject(activeProj);
               setPortalProjects(extra?.projects || (activeProj ? [activeProj] : []));
               setPortalInvoices(extra?.invoices || []);
               setPortalTickets(extra?.supportTickets || []);
-              setPortalAccessCode(code);
               setPortalMode('client');
               setPortalImpersonation(undefined);
               addToast(

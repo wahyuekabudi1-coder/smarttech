@@ -245,6 +245,7 @@ async function runTests() {
       method: 'POST',
       headers: {
         Cookie: cookiePair,
+        Origin: baseUrl,
         'X-Requested-With': 'SmartTechAdminClient',
       },
     });
@@ -429,6 +430,7 @@ async function runTests() {
       method: 'POST',
       headers: {
         Cookie: lockCookiePair,
+        Origin: baseUrl,
         'X-Forwarded-Proto': 'https',
         'X-Requested-With': 'SmartTechAdminClient',
       },

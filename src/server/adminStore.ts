@@ -27,6 +27,7 @@ import {
   deleteLeadInPostgres,
   fetchLeadsAndActivitiesFromPostgres,
   fetchDemoRequestByIdFromPostgres,
+  fetchDemoRequestsFromPostgres,
   fetchDemoSessionByIdFromPostgres,
   fetchDemoCodesBySlugFromPostgres,
   claimDemoAccessCodeInPostgres,
@@ -192,6 +193,20 @@ export interface StoredAdminSession {
   permissions?: PermissionKey[];
   tokenHash: string;
   credentialVersion: number;
+  ipAddress?: string;
+  userAgent?: string;
+  createdAt: string;
+  expiresAt: string;
+  lastActivityAt: string;
+  revokedAt?: string | null;
+  revokeReason?: string | null;
+}
+
+export interface StoredPortalSession {
+  id: string;
+  clientId: string;
+  tokenHash: string;
+  authMethod: 'portal_email' | 'portal_code';
   ipAddress?: string;
   userAgent?: string;
   createdAt: string;
@@ -500,6 +515,7 @@ export interface AdminStoreData {
   adminSigningSecret?: string;
   consumedRecoveryTokenHashes?: string[];
   adminSessions?: StoredAdminSession[];
+  portalSessions?: StoredPortalSession[];
   clientTestCredential?: StoredAdminCredential | null;
   consultations: Consultation[];
   clients: Client[];
@@ -624,15 +640,25 @@ export class AdminStore {
     if (pgOwnerCodes && pgOwnerCodes.length > 0) {
       const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
       for (const localOdc of this.data.ownerDemoCodes || []) {
-        mergedOwnerCodes.set(localOdc.code, localOdc);
+        mergedOwnerCodes.set(String(localOdc.code || '').trim().toUpperCase(), localOdc);
       }
       for (const pgOdc of pgOwnerCodes) {
-        const existing = mergedOwnerCodes.get(pgOdc.code);
+        const key = String(pgOdc.code || '').trim().toUpperCase();
+        const existing = mergedOwnerCodes.get(key);
         if (existing && existing.status === 'USED' && pgOdc.status !== 'USED') {
           continue;
         }
-        mergedOwnerCodes.set(pgOdc.code, {
+        mergedOwnerCodes.set(key, {
+          ...existing,
           ...pgOdc,
+          code: key,
+          sourceType: pgOdc.sourceType ?? existing?.sourceType,
+          notes: pgOdc.notes ?? existing?.notes,
+          marketingId: pgOdc.marketingId ?? existing?.marketingId,
+          referralCode: pgOdc.referralCode ?? existing?.referralCode,
+          isMultiUse: pgOdc.isMultiUse ?? existing?.isMultiUse,
+          usageCount: Math.max(Number(pgOdc.usageCount || 0), Number(existing?.usageCount || 0)),
+          lastUsedAt: pgOdc.lastUsedAt ?? existing?.lastUsedAt,
           demoAccessStatus: pgOdc.demoAccessStatus as DemoAccessStatus | undefined,
         });
       }
@@ -640,6 +666,31 @@ export class AdminStore {
         (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
       );
     }
+
+    await this.reconcileDemoRequestsFromPostgres();
+  }
+
+  public async reconcileDemoRequestsFromPostgres(): Promise<void> {
+    if (!pool) return;
+    const pgRequests = await fetchDemoRequestsFromPostgres(1000);
+    if (!pgRequests || pgRequests.length === 0) return;
+    this.ensureDemoCollections();
+    const merged = new Map<string, DemoRegistrationRecord>();
+    for (const localReq of this.data.demoRegistrations || []) {
+      if (localReq?.id) merged.set(localReq.id, localReq);
+    }
+    for (const pgReq of pgRequests) {
+      if (!pgReq?.id) continue;
+      const existing = merged.get(pgReq.id);
+      merged.set(pgReq.id, {
+        ...(existing || {}),
+        ...pgReq,
+        customerNotes: pgReq.customerNotes ?? existing?.customerNotes,
+      } as DemoRegistrationRecord);
+    }
+    this.data.demoRegistrations = Array.from(merged.values()).sort(
+      (a, b) => Date.parse(b.registeredAt || '') - Date.parse(a.registeredAt || '')
+    );
   }
 
   private async initPostgresStore() {
@@ -770,6 +821,7 @@ export class AdminStore {
                 const pgData = res.rows[0].value;
                 if (pgData && Array.isArray(pgData.consultations)) {
                   const preservedSessions = this.data.adminSessions;
+                  const preservedPortalSessions = this.data.portalSessions;
                   const preservedOwnerDemoCodes = Array.isArray(this.data.ownerDemoCodes)
                     ? [...this.data.ownerDemoCodes]
                     : [];
@@ -777,6 +829,9 @@ export class AdminStore {
                   const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
                   if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
                     this.data.adminSessions = preservedSessions;
+                  }
+                  if (!Array.isArray(this.data.portalSessions) && Array.isArray(preservedPortalSessions)) {
+                    this.data.portalSessions = preservedPortalSessions;
                   }
                   if (preservedOwnerDemoCodes.length > 0) {
                     const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
@@ -1352,6 +1407,58 @@ export class AdminStore {
     let changed = false;
     for (const s of list) {
       if (!s.revokedAt) {
+        s.revokedAt = nowIso;
+        s.revokeReason = reason;
+        changed = true;
+      }
+    }
+    if (changed) {
+      this.saveData();
+    }
+  }
+
+  public upsertPortalSession(session: StoredPortalSession): void {
+    const existing = Array.isArray(this.data.portalSessions) ? this.data.portalSessions : [];
+    const now = Date.now();
+    const filtered = existing.filter((s) => {
+      if (s.id === session.id || s.tokenHash === session.tokenHash) return false;
+      const expMs = Date.parse(s.expiresAt);
+      return Number.isFinite(expMs) && expMs > now - 24 * 60 * 60 * 1000;
+    });
+    this.data.portalSessions = [session, ...filtered].slice(0, 500);
+    this.saveData();
+  }
+
+  public findPortalSessionByTokenHash(tokenHash: string): StoredPortalSession | null {
+    const list = Array.isArray(this.data.portalSessions) ? this.data.portalSessions : [];
+    return list.find((s) => s.tokenHash === tokenHash) || null;
+  }
+
+  public touchPortalSession(sessionId: string, lastActivityIso: string): void {
+    const list = Array.isArray(this.data.portalSessions) ? this.data.portalSessions : [];
+    const target = list.find((s) => s.id === sessionId);
+    if (target) {
+      target.lastActivityAt = lastActivityIso;
+      this.saveData();
+    }
+  }
+
+  public revokePortalSessionByTokenHash(tokenHash: string, reason = 'logout'): void {
+    const list = Array.isArray(this.data.portalSessions) ? this.data.portalSessions : [];
+    const target = list.find((s) => s.tokenHash === tokenHash);
+    if (target && !target.revokedAt) {
+      target.revokedAt = new Date().toISOString();
+      target.revokeReason = reason;
+      this.saveData();
+    }
+  }
+
+  public revokeAllPortalSessionsForClient(clientId: string, reason = 'access_revoked'): void {
+    const list = Array.isArray(this.data.portalSessions) ? this.data.portalSessions : [];
+    const nowIso = new Date().toISOString();
+    let changed = false;
+    for (const s of list) {
+      if (s.clientId === clientId && !s.revokedAt) {
         s.revokedAt = nowIso;
         s.revokeReason = reason;
         changed = true;
@@ -4656,7 +4763,7 @@ export class AdminStore {
       settings: {
         studioName: 'Smart Tech',
         studioEmail: 'info@smarttechindo.com',
-        studioPhone: '+62 812-3456-7890',
+        studioPhone: '',
         studioAddress: 'Equity Tower Lt. 22, SCBD, Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan',
         websiteUrl: 'https://smarttech.id',
         bankInfo: {
@@ -6950,6 +7057,13 @@ export class AdminStore {
           demoCategory: boundCategory ?? pgRes.record.demoCategory,
           demoCategoryLabel: pgRes.record.demoCategoryLabel || multiCategoryLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
+          sourceType: pgRes.record.sourceType ?? record.sourceType,
+          notes: pgRes.record.notes ?? record.notes,
+          marketingId: pgRes.record.marketingId ?? record.marketingId,
+          referralCode: pgRes.record.referralCode ?? record.referralCode,
+          isMultiUse: pgRes.record.isMultiUse ?? record.isMultiUse,
+          usageCount: Math.max(Number(pgRes.record.usageCount || 0), Number(record.usageCount || 0)),
+          lastUsedAt: pgRes.record.lastUsedAt ?? record.lastUsedAt,
         };
         this.data.ownerDemoCodes = [
           persistedRecord,
@@ -8128,6 +8242,7 @@ export class AdminStore {
       const sessionId = `DSESS-${nowMs.toString(36).toUpperCase()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
       // 3. Authoritative PostgreSQL check & usage audit update (keeps status = 'ACTIVE' and NEVER extends expires_at)
+      let claimedPgRecord: typeof existingRecord | undefined;
       if (pool) {
         const pgClaim = await claimOwnerDemoCodeInPostgres({
           code: canonicalCode,
@@ -8191,11 +8306,18 @@ export class AdminStore {
             error: 'Kode sudah digunakan.',
           };
         }
+        if (pgClaim.record) {
+          claimedPgRecord = {
+            ...existingRecord,
+            ...pgClaim.record,
+            demoAccessStatus: (pgClaim.record.demoAccessStatus as DemoAccessStatus | undefined) || 'Active',
+          };
+        }
       }
 
       // 4. Keep code ACTIVE (NEVER mark USED on first category redeem, NEVER extend expiresAt)
       existingRecord.status = 'ACTIVE';
-      existingRecord.usedAt = existingRecord.usedAt || nowIso;
+      existingRecord.usedAt = claimedPgRecord?.usedAt || existingRecord.usedAt || nowIso;
       existingRecord.usedByName = freshReg.fullName;
       existingRecord.usedByEmail = freshReg.email;
       existingRecord.usedByWhatsapp = freshReg.whatsapp;
@@ -8207,8 +8329,16 @@ export class AdminStore {
       existingRecord.usedLeadId = freshReg.leadId;
       existingRecord.usedSessionId = sessionId;
       existingRecord.demoAccessStatus = 'Active';
-      existingRecord.usageCount = (existingRecord.usageCount || 0) + 1;
-      existingRecord.lastUsedAt = nowIso;
+      existingRecord.sourceType = claimedPgRecord?.sourceType ?? existingRecord.sourceType;
+      existingRecord.notes = claimedPgRecord?.notes ?? existingRecord.notes;
+      existingRecord.marketingId = claimedPgRecord?.marketingId ?? existingRecord.marketingId;
+      existingRecord.referralCode = claimedPgRecord?.referralCode ?? existingRecord.referralCode;
+      existingRecord.isMultiUse = claimedPgRecord?.isMultiUse ?? existingRecord.isMultiUse;
+      existingRecord.usageCount = Math.max(
+        Number(claimedPgRecord?.usageCount || 0),
+        (existingRecord.usageCount || 0) + 1
+      );
+      existingRecord.lastUsedAt = claimedPgRecord?.lastUsedAt || nowIso;
 
       // 5. Create active category-specific demo session (NEVER wildcard '*') capped strictly at codeExpiresMs
       const sessionRecord: DemoAccessSessionRecord = {
@@ -9466,6 +9596,7 @@ export class AdminStore {
     lead: Lead;
     registration: DemoRegistrationRecord;
     isRepeatContact: boolean;
+    isDuplicatePending?: boolean;
     referralStatus: 'valid' | 'invalid' | 'none';
     referralMarketingName?: string;
   } {
@@ -9493,6 +9624,44 @@ export class AdminStore {
         (canonicalWa && lWa && lWa === canonicalWa)
       );
     });
+
+    // Deduplicate active pending requests for the same (leadId, demoSlug) without deleting history
+    const targetSlugNorm = String(params.demo.slug || '').trim().toLowerCase();
+    const targetDemoIdNorm = String(params.demo.id || '').trim().toUpperCase();
+    if (existingLead) {
+      const existingPending = (this.data.demoRegistrations || []).find((r) => {
+        if (r.leadId !== existingLead.id) return false;
+        if (r.revokedAt) return false;
+        if (r.approvalStatus !== 'Pending Approval' && r.approvalStatus !== 'Under Review') {
+          return false;
+        }
+        const rSlugNorm = String(r.demoSlug || '').trim().toLowerCase();
+        const rDemoIdNorm = String(r.demoId || '').trim().toUpperCase();
+        return rSlugNorm === targetSlugNorm || (Boolean(targetDemoIdNorm) && rDemoIdNorm === targetDemoIdNorm);
+      });
+      if (existingPending) {
+        // Preserve existing pending request consistently; backfill customerNotes only if previously empty
+        const incomingNote = params.customerNotes?.trim();
+        if (incomingNote && !existingPending.customerNotes) {
+          existingPending.customerNotes = incomingNote;
+          this.saveData();
+        }
+        const cleanRefSubmitted = String(params.referralCode || '').trim();
+        const referralStatus: 'valid' | 'invalid' | 'none' = !cleanRefSubmitted
+          ? 'none'
+          : resolvedMkt
+            ? 'valid'
+            : 'invalid';
+        return {
+          lead: existingLead,
+          registration: existingPending,
+          isRepeatContact: true,
+          isDuplicatePending: true,
+          referralStatus,
+          referralMarketingName: resolvedMkt?.name,
+        };
+      }
+    }
 
     const nextRegNum = this.data.demoRegistrations!.length + 1;
     const registrationId = `DREQ-${now.getUTCFullYear()}-${String(nextRegNum).padStart(4, '0')}`;

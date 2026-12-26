@@ -9,7 +9,6 @@ interface PortalLoginProps {
   onLoginSuccess: (
     client: any,
     activeProject: any,
-    accessCode: string,
     extra?: { projects?: any[]; invoices?: any[]; supportTickets?: any[] }
   ) => void;
   onNavigate: (path: string) => void;
@@ -66,7 +65,11 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
     try {
       const res = await fetch('/api/portal/login', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechPortalClient',
+        },
         body: JSON.stringify(payload),
       });
 
@@ -75,7 +78,6 @@ export const PortalLogin: React.FC<PortalLoginProps> = ({
         onLoginSuccess(
           data.client,
           data.activeProject,
-          data.accessCode || accessCode.trim(),
           {
             projects: Array.isArray(data.projects) ? data.projects : undefined,
             invoices: Array.isArray(data.invoices) ? data.invoices : undefined,

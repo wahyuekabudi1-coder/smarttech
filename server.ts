@@ -29,7 +29,9 @@ import {
   isPostgresConfigured,
   isServerlessRuntime,
   pool,
+  findActivePendingDemoRequestInPostgres,
   upsertDemoRequestInPostgres,
+  upsertDemoRequestInPostgresWithStatus,
   upsertLeadAndActivitiesInPostgres,
 } from './src/server/db.ts';
 import {
@@ -51,6 +53,7 @@ import {
   setAdminSessionCookie,
   clearAdminSessionCookie,
   verifyAdminCsrf,
+  isProductionAuthEnvironment,
   validateAuthStartupConfig,
   requireAdminAuth,
   requirePermission,
@@ -64,6 +67,15 @@ import {
   checkLoginRateLimit,
   resetLoginRateLimit,
 } from './src/server/adminAuth.ts';
+import {
+  createPortalSession,
+  verifyPortalSessionToken,
+  revokePortalSessionByToken,
+  extractPortalSessionToken,
+  setPortalSessionCookie,
+  clearPortalSessionCookie,
+  verifyPortalCsrf,
+} from './src/server/portalAuth.ts';
 import {
   ALL_PERMISSIONS,
   VALID_STAFF_ROLES,
@@ -143,6 +155,75 @@ app.set('trust proxy', 1);
 const PORT = process.env.PORT || 3000;
 const HOST = '0.0.0.0';
 validateAuthStartupConfig();
+
+const PLACEHOLDER_COMPANY_WA_DIGITS = new Set(['6281234567890', '081234567890', '81234567890']);
+
+function normalizeCompanyWhatsAppDigits(raw: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('0')) return `62${digits.slice(1)}`;
+  if (digits.startsWith('8')) return `62${digits}`;
+  return digits;
+}
+
+export function resolveCompanyWhatsAppConfig(): {
+  configured: boolean;
+  officialCompanyPhone: string | null;
+  normalizedDigits: string | null;
+  error?: string;
+} {
+  const envRaw = (process.env.COMPANY_WHATSAPP_NUMBER || '').trim();
+  const isProd = isProductionAuthEnvironment();
+  const rawCandidate = isProd
+    ? envRaw
+    : envRaw || (adminStore.getSettings()?.studioPhone || '').trim();
+
+  if (!rawCandidate) {
+    return {
+      configured: false,
+      officialCompanyPhone: null,
+      normalizedDigits: null,
+      error: isProd
+        ? 'Konfigurasi server belum lengkap: COMPANY_WHATSAPP_NUMBER wajib diatur di Environment Variables production.'
+        : 'Nomor WhatsApp resmi perusahaan (COMPANY_WHATSAPP_NUMBER) belum dikonfigurasi.',
+    };
+  }
+
+  const digits = rawCandidate.replace(/\D/g, '');
+  const normalized = normalizeCompanyWhatsAppDigits(rawCandidate);
+  if (
+    PLACEHOLDER_COMPANY_WA_DIGITS.has(digits) ||
+    PLACEHOLDER_COMPANY_WA_DIGITS.has(normalized)
+  ) {
+    return {
+      configured: false,
+      officialCompanyPhone: null,
+      normalizedDigits: null,
+      error: 'Konfigurasi COMPANY_WHATSAPP_NUMBER tidak valid: nomor placeholder tidak diizinkan.',
+    };
+  }
+  if (normalized.length < 8 || normalized.length > 16) {
+    return {
+      configured: false,
+      officialCompanyPhone: null,
+      normalizedDigits: null,
+      error: 'Konfigurasi COMPANY_WHATSAPP_NUMBER tidak valid: gunakan nomor WhatsApp resmi (8–16 digit).',
+    };
+  }
+
+  return {
+    configured: true,
+    officialCompanyPhone: rawCandidate,
+    normalizedDigits: normalized,
+  };
+}
+
+const companyWaStartup = resolveCompanyWhatsAppConfig();
+if (!companyWaStartup.configured && isProductionAuthEnvironment()) {
+  console.error(`[WhatsAppConfig] CRITICAL CONFIGURATION ERROR: ${companyWaStartup.error}`);
+}
+
+const inFlightDemoRegistrations = new Map<string, Promise<any>>();
 
 // ============================================================================
 // RATE LIMITER & INPUT VALIDATION HELPERS (Anti-Spam & Security)
@@ -4051,109 +4132,150 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
         ? body.customerNotes.trim().slice(0, 1000)
         : undefined;
 
-  const { lead, registration, isRepeatContact, referralStatus, referralMarketingName } = adminStore.registerDemoAccess({
-    fullName,
-    email,
-    whatsapp: whatsappClean,
-    businessName,
-    businessCategory: businessCategory || demo.category,
-    businessWebsite: websiteCheck.normalized,
-    selectedService,
-    demo,
-    demoUrl,
-    sourcePage: resolvedDemoSourcePage,
-    referrer: typeof body.referrer === 'string' ? body.referrer.trim().slice(0, 300) : '',
-    visitorKey: cleanVisitorKey,
-    referralCode: cleanDemoReferralCode,
-    referralSource: cleanDemoReferralSource,
-    customerNotes: cleanCustomerNotes,
-  });
+  const canonicalRegWa = whatsappClean.replace(/\D/g, '').replace(/^0/, '62');
+  const regLockKey = `${email.toLowerCase()}|${canonicalRegWa}|${demo.slug.toLowerCase()}`;
 
-  if (pool) {
-    await Promise.all([
-      upsertDemoRequestInPostgres(registration).catch((err) => {
-        console.error('[demo-access/register] Failed to upsert demo request to PostgreSQL:', registration.id, err);
-      }),
-      upsertLeadAndActivitiesInPostgres(lead).catch((err) => {
-        console.error('[demo-access/register] Failed to upsert lead to PostgreSQL:', lead.id, err);
-      }),
-    ]);
-  }
-
-  // Issue a non-privileged request-tracking cookie bound ONLY to registration.id.
-  // /verify and /content/:slug ALWAYS require a redeemed session, so demo content remains strictly locked!
-  const existingToken = extractDemoAccessToken(req);
-  const trackingTtlMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
-  const { token } = issueDemoAccessSession({
-    leadId: lead.id,
-    registrationId: registration.id,
-    demoSlug: demo.slug,
-    existingToken,
-    expiresAtMs: trackingTtlMs,
-    sessionId: registration.sessionId,
-  });
-
-  setDemoAccessCookie(req, res, token);
-
-  let notifStatus: 'sent' | 'recorded_in_system' = 'recorded_in_system';
-  if (registration.email) {
-    try {
-      const emailRes = await sendEmailNotification({
-        to: registration.email,
-        subject: `Pengajuan Akses Demo Diterima (${registration.id}) — Smart Tech Digital Indonesia`,
-        text: `Halo ${registration.fullName},\n\n${PENDING_APPROVAL_PUBLIC_MESSAGE}\n\nID Pengajuan: ${registration.id}\nDemo: ${demo.name}\nStatus: Pending Approval\n\nSalam,\nTim Smart Tech Digital Indonesia`,
-      });
-      if (emailRes.status === 'sent') {
-        notifStatus = 'sent';
-        adminStore.updateDemoCustomerNotification(registration.id, {
-          status: 'sent',
-          channel: 'email',
-          type: 'pending_approval',
-          message: PENDING_APPROVAL_PUBLIC_MESSAGE,
-          updatedAt: new Date().toISOString(),
-          provider: emailRes.provider,
-        });
-        await adminStore.flushToStorage();
-      }
-    } catch {
-      // Keep recorded_in_system status honestly
+  const runRegistration = async () => {
+    // Re-sync existing leads/requests from PostgreSQL on serverless cold-start before deduplication
+    if (pool) {
+      await adminStore.reconcileLeadsFromPostgres().catch(() => undefined);
+      await adminStore.reconcileDemoRequestsFromPostgres().catch(() => undefined);
     }
-  }
 
-  return res.status(201).json({
-    success: true,
-    granted: false,
-    approvalStatus: 'Pending Approval',
-    codeStatus: 'Not Issued',
-    accessStatus: 'Not Granted',
-    message: PENDING_APPROVAL_PUBLIC_MESSAGE,
-    data: {
-      token,
-      requestToken: token,
+    const regResult = adminStore.registerDemoAccess({
+      fullName,
+      email,
+      whatsapp: whatsappClean,
+      businessName,
+      businessCategory: businessCategory || demo.category,
+      businessWebsite: websiteCheck.normalized,
+      selectedService,
+      demo,
+      demoUrl,
+      sourcePage: resolvedDemoSourcePage,
+      referrer: typeof body.referrer === 'string' ? body.referrer.trim().slice(0, 300) : '',
+      visitorKey: cleanVisitorKey,
+      referralCode: cleanDemoReferralCode,
+      referralSource: cleanDemoReferralSource,
+      customerNotes: cleanCustomerNotes,
+    });
+
+    let { lead, registration } = regResult;
+    const { isRepeatContact, referralStatus, referralMarketingName } = regResult;
+    let isDuplicatePending = Boolean(regResult.isDuplicatePending);
+
+    if (pool && !isDuplicatePending) {
+      await upsertLeadAndActivitiesInPostgres(lead).catch((err) => {
+        console.error('[demo-access/register] Failed to upsert lead to PostgreSQL:', lead.id, err);
+      });
+      const existingPgPending = await findActivePendingDemoRequestInPostgres(lead.id, demo.slug);
+      if (existingPgPending) {
+        registration = existingPgPending;
+        isDuplicatePending = true;
+      } else {
+        const upsertRes = await upsertDemoRequestInPostgresWithStatus(registration);
+        if (upsertRes.duplicatePending && upsertRes.existingRequest) {
+          registration = upsertRes.existingRequest;
+          isDuplicatePending = true;
+        } else if (!upsertRes.ok) {
+          console.error('[demo-access/register] Failed to upsert demo request to PostgreSQL:', registration.id);
+        }
+      }
+    } else if (pool && isDuplicatePending) {
+      await upsertDemoRequestInPostgres(registration).catch(() => undefined);
+    }
+
+    // Issue a non-privileged request-tracking cookie bound ONLY to registration.id.
+    // /verify and /content/:slug ALWAYS require a redeemed session, so demo content remains strictly locked!
+    const existingToken = extractDemoAccessToken(req);
+    const trackingTtlMs = Date.now() + 30 * 24 * 60 * 60 * 1000;
+    const { token } = issueDemoAccessSession({
       leadId: lead.id,
       registrationId: registration.id,
-      isRepeatContact,
-      referralStatus,
-      referralMarketingName: referralStatus === 'valid' ? referralMarketingName : undefined,
-      approvalStatus: registration.approvalStatus,
-      codeStatus: 'Not Issued',
-      accessStatus: registration.accessStatus,
-      demo: serializePublicDemoPreview(demo),
-      requestInfo: {
-        requestId: registration.id,
-        demoName: registration.demoName,
-        demoSlug: registration.demoSlug,
+      demoSlug: demo.slug,
+      existingToken,
+      expiresAtMs: trackingTtlMs,
+      sessionId: registration.sessionId,
+    });
+
+    setDemoAccessCookie(req, res, token);
+
+    let notifStatus: 'sent' | 'recorded_in_system' =
+      registration.customerNotification?.status === 'sent' ? 'sent' : 'recorded_in_system';
+    if (!isDuplicatePending && registration.email) {
+      try {
+        const emailRes = await sendEmailNotification({
+          to: registration.email,
+          subject: `Pengajuan Akses Demo Diterima (${registration.id}) — Smart Tech Digital Indonesia`,
+          text: `Halo ${registration.fullName},\n\n${PENDING_APPROVAL_PUBLIC_MESSAGE}\n\nID Pengajuan: ${registration.id}\nDemo: ${demo.name}\nStatus: Pending Approval\n\nSalam,\nTim Smart Tech Digital Indonesia`,
+        });
+        if (emailRes.status === 'sent') {
+          notifStatus = 'sent';
+          adminStore.updateDemoCustomerNotification(registration.id, {
+            status: 'sent',
+            channel: 'email',
+            type: 'pending_approval',
+            message: PENDING_APPROVAL_PUBLIC_MESSAGE,
+            updatedAt: new Date().toISOString(),
+            provider: emailRes.provider,
+          });
+          await adminStore.flushToStorage();
+        }
+      } catch {
+        // Keep recorded_in_system status honestly
+      }
+    }
+
+    return res.status(isDuplicatePending ? 200 : 201).json({
+      success: true,
+      granted: false,
+      isDuplicatePending,
+      approvalStatus: registration.approvalStatus || 'Pending Approval',
+      codeStatus: registration.codeStatus || 'Not Issued',
+      accessStatus: registration.accessStatus || 'Not Granted',
+      message: PENDING_APPROVAL_PUBLIC_MESSAGE,
+      data: {
+        token,
+        requestToken: token,
+        leadId: lead.id,
+        registrationId: registration.id,
+        isRepeatContact,
+        isDuplicatePending,
+        referralStatus,
+        referralMarketingName: referralStatus === 'valid' ? referralMarketingName : undefined,
         approvalStatus: registration.approvalStatus,
-        codeStatus: 'Not Issued',
-        accessStatus: 'Not Granted',
-        submittedAt: registration.registeredAt,
-        fullName: registration.fullName,
-        businessName: registration.businessName,
-        customerNotificationMessage: PENDING_APPROVAL_PUBLIC_MESSAGE,
-        customerNotificationStatus: notifStatus,
+        codeStatus: registration.codeStatus || 'Not Issued',
+        accessStatus: registration.accessStatus,
+        demo: serializePublicDemoPreview(demo),
+        requestInfo: {
+          requestId: registration.id,
+          demoName: registration.demoName,
+          demoSlug: registration.demoSlug,
+          approvalStatus: registration.approvalStatus,
+          codeStatus: registration.codeStatus || 'Not Issued',
+          accessStatus: registration.accessStatus || 'Not Granted',
+          submittedAt: registration.registeredAt,
+          fullName: registration.fullName,
+          businessName: registration.businessName,
+          customerNotificationMessage: PENDING_APPROVAL_PUBLIC_MESSAGE,
+          customerNotificationStatus: notifStatus,
+        },
       },
-    },
+    });
+  };
+
+  // Serialize concurrent requests for the same (email/wa, demoSlug) in this instance
+  const prior = inFlightDemoRegistrations.get(regLockKey);
+  if (prior) {
+    await prior.catch(() => undefined);
+  }
+  const current = runRegistration().finally(() => {
+    if (inFlightDemoRegistrations.get(regLockKey) === current) {
+      inFlightDemoRegistrations.delete(regLockKey);
+    }
   });
+  inFlightDemoRegistrations.set(regLockKey, current);
+  return await current;
   } catch (err: any) {
     console.error('[DemoAccessAPI /register] Error:', err?.message || err);
     return res.status(503).json({
@@ -5740,17 +5862,16 @@ app.get('/api/admin/marketing-demo/config', (_req: Request, res: Response) => {
   const hasCloudApiEnv = Boolean(
     process.env.WHATSAPP_API_TOKEN?.trim() && process.env.WHATSAPP_PHONE_NUMBER_ID?.trim()
   );
-  const officialPhone =
-    process.env.COMPANY_WHATSAPP_NUMBER?.trim() ||
-    adminStore.getSettings()?.studioPhone ||
-    '';
+  const companyWa = resolveCompanyWhatsAppConfig();
   return res.json({
     success: true,
     data: {
       whatsappMode: hasCloudApiEnv ? 'cloud_api_outbound_only' : 'wa_me_manual',
       sharedInboxConfigured: false,
       incomingWebhookConfigured: false,
-      officialCompanyPhone: officialPhone || null,
+      officialCompanyPhone: companyWa.officialCompanyPhone,
+      companyWhatsAppConfigured: companyWa.configured,
+      ...(companyWa.error ? { companyWhatsAppError: companyWa.error } : {}),
       notice:
         'Sistem saat ini menggunakan tautan manual WhatsApp (wa.me). Integrasi multi-agent shared inbox belum aktif karena provider WhatsApp Business Platform/API dan webhook percakapan belum dikonfigurasi.',
     },
@@ -5784,6 +5905,7 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
     await adminStore.syncFromPostgresIfStale(forceRefresh);
   }
   await adminStore.reconcileLeadsFromPostgres(forceRefresh);
+  await adminStore.reconcileDemoRequestsFromPostgres();
   const adminUser = (req as any).adminUser as {
     userId?: string;
     email?: string;
@@ -8247,15 +8369,16 @@ app.post('/api/admin/services/reset', async (req: Request, res: Response) => {
 // ============================================================================
 // 9. CLIENT PORTAL SECURE ENDPOINTS & SUPER ADMIN IMPERSONATION BOUNDARY
 // ============================================================================
-function resolvePortalAuth(req: Request, targetClientId?: string): {
+async function resolvePortalAuth(req: Request, targetClientId?: string): Promise<{
   authorized: boolean;
   mode?: 'impersonation' | 'client';
   clientId?: string;
   impersonation?: NonNullable<ReturnType<typeof verifyImpersonationToken>>;
-  client?: NonNullable<ReturnType<typeof adminStore.getClientByAccessCode>>;
-  status?: 401 | 403;
+  client?: NonNullable<ReturnType<typeof adminStore.getClientById>>;
+  portalSessionToken?: string;
+  status?: 401 | 403 | 503;
   error?: string;
-} {
+}> {
   const impToken = extractImpersonationToken(req);
   if (impToken) {
     const imp = verifyImpersonationToken(impToken);
@@ -8276,16 +8399,34 @@ function resolvePortalAuth(req: Request, targetClientId?: string): {
     }
   }
 
-  const portalCode = String(req.headers['x-portal-code'] || req.query.code || '').trim();
-  if (!portalCode) {
+  // Strictly cookie-based Client Portal session (x-portal-code header and ?code= query param are disabled)
+  const portalToken = extractPortalSessionToken(req);
+  if (!portalToken) {
     return {
       authorized: false,
       status: 401,
-      error: 'Autentikasi Diperlukan: Kode akses portal wajib disertakan.',
+      error: 'Autentikasi Diperlukan: Silakan masuk ke Portal Klien terlebih dahulu.',
     };
   }
-  const authorizedClient = adminStore.getClientByAccessCode(portalCode);
-  if (!authorizedClient || (targetClientId && authorizedClient.id !== targetClientId)) {
+
+  const verified = await verifyPortalSessionToken(portalToken);
+  if (!verified.valid || !verified.session) {
+    return {
+      authorized: false,
+      status: verified.statusCode || 401,
+      error: verified.error || 'Sesi Portal Klien tidak valid atau telah berakhir.',
+    };
+  }
+
+  const authorizedClient = adminStore.getClientById(verified.session.clientId);
+  if (!authorizedClient) {
+    return {
+      authorized: false,
+      status: 401,
+      error: 'Akun klien tidak ditemukan atau sesi tidak lagi valid.',
+    };
+  }
+  if (targetClientId && authorizedClient.id !== targetClientId) {
     return {
       authorized: false,
       status: 403,
@@ -8297,13 +8438,14 @@ function resolvePortalAuth(req: Request, targetClientId?: string): {
     mode: 'client',
     clientId: authorizedClient.id,
     client: authorizedClient,
+    portalSessionToken: portalToken,
   };
 }
 
 app.get('/api/portal/session', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
-  const auth = resolvePortalAuth(req);
-  if (!auth.authorized) {
+  const auth = await resolvePortalAuth(req);
+  if (!auth.authorized || !auth.clientId) {
     if (extractImpersonationToken(req)) {
       await adminStore.flushToStorage();
     }
@@ -8327,7 +8469,7 @@ app.get('/api/portal/session', async (req: Request, res: Response) => {
   const invoices = adminStore.getAllInvoices().filter((i) => i.clientId === client.id);
   const supportTickets = adminStore.getAllSupportTickets({ clientId: client.id });
 
-  if (auth.mode === 'impersonation' && auth.impersonation.payload && auth.impersonation.record) {
+  if (auth.mode === 'impersonation' && auth.impersonation?.payload && auth.impersonation?.record) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'VIEW_CLIENT_PORTAL',
       path: '/portal',
@@ -8340,7 +8482,6 @@ app.get('/api/portal/session', async (req: Request, res: Response) => {
     success: true,
     authenticated: true,
     mode: auth.mode,
-    accessCode: auth.mode === 'impersonation' ? `VIEW-AS-CLIENT` : client.portalAccessCode,
     client: {
       id: client.id,
       name: client.name,
@@ -8355,7 +8496,7 @@ app.get('/api/portal/session', async (req: Request, res: Response) => {
       messages: (t.messages || []).filter((m) => !m.isInternal),
     })),
     impersonation:
-      auth.mode === 'impersonation' && auth.impersonation.record
+      auth.mode === 'impersonation' && auth.impersonation?.record
         ? {
             active: true,
             id: auth.impersonation.record.id,
@@ -8390,6 +8531,26 @@ app.post('/api/portal/impersonation/exit', async (req: Request, res: Response) =
   return res.json({
     success: true,
     message: 'Mode View as Client telah diakhiri.',
+  });
+});
+
+app.post('/api/portal/logout', async (req: Request, res: Response) => {
+  if (!verifyPortalCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'PORTAL_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
+  }
+  const token = extractPortalSessionToken(req);
+  if (token) {
+    await revokePortalSessionByToken(token, 'logout');
+    await adminStore.flushToStorage();
+  }
+  clearPortalSessionCookie(req, res);
+  return res.json({
+    success: true,
+    message: 'Anda telah keluar dari Client Portal.',
   });
 });
 
@@ -8436,6 +8597,22 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
 
   resetLoginRateLimit(req);
 
+  let createdSession: Awaited<ReturnType<typeof createPortalSession>>;
+  try {
+    createdSession = await createPortalSession({
+      clientId: client.id,
+      authMethod,
+      req,
+    });
+  } catch (err: any) {
+    console.error('[PortalAuth] Failed creating portal session:', err?.message || err);
+    return res.status(503).json({
+      success: false,
+      error: 'Layanan penyimpanan sesi Portal Klien sementara tidak tersedia. Silakan coba lagi.',
+    });
+  }
+  setPortalSessionCookie(req, res, createdSession.token);
+
   const projects = adminStore.getAllProjects().filter(p => p.clientId === client!.id);
   const invoices = adminStore.getAllInvoices().filter(i => i.clientId === client!.id);
   const supportTickets = adminStore.getAllSupportTickets({ clientId: client!.id }).map((t) => ({
@@ -8460,7 +8637,7 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
   return res.json({
     success: true,
     message: 'Selamat datang di Client Portal Smart Tech!',
-    accessCode: client.portalAccessCode,
+    expiresAt: createdSession.expiresAt,
     client: {
       id: client.id,
       name: client.name,
@@ -8476,12 +8653,12 @@ app.post('/api/portal/login', async (req: Request, res: Response) => {
 
 app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
-  const auth = resolvePortalAuth(req);
+  const auth = await resolvePortalAuth(req);
   if (!auth.authorized) {
     if (extractImpersonationToken(req)) {
       await adminStore.flushToStorage();
     }
-    return res.status(auth.status).json({
+    return res.status(auth.status || 401).json({
       success: false,
       error: auth.error,
     });
@@ -8500,7 +8677,7 @@ app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
     });
   }
 
-  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+  if (auth.mode === 'impersonation' && auth.impersonation?.payload) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'VIEW_PROJECT_DETAIL',
       path: `/api/portal/project/${project.id}`,
@@ -8537,13 +8714,20 @@ app.get('/api/portal/project/:id', async (req: Request, res: Response) => {
 });
 
 app.post('/api/portal/feedback', async (req: Request, res: Response) => {
+  if (!verifyPortalCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'PORTAL_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
+  }
   await adminStore.syncFromPostgresIfStale();
-  const auth = resolvePortalAuth(req);
+  const auth = await resolvePortalAuth(req);
   if (!auth.authorized) {
     if (extractImpersonationToken(req)) {
       await adminStore.flushToStorage();
     }
-    return res.status(auth.status).json({
+    return res.status(auth.status || 401).json({
       success: false,
       error: auth.error,
     });
@@ -8567,7 +8751,7 @@ app.post('/api/portal/feedback', async (req: Request, res: Response) => {
     });
   }
 
-  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+  if (auth.mode === 'impersonation' && auth.impersonation?.payload) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'BLOCKED_PORTAL_REVISION_MUTATION',
       path: '/api/portal/feedback',
@@ -8582,7 +8766,7 @@ app.post('/api/portal/feedback', async (req: Request, res: Response) => {
     });
   }
 
-  const rev = adminStore.addProjectRevision(projectId, { title, description }, clientName || auth.client.name || 'Klien');
+  const rev = adminStore.addProjectRevision(projectId, { title, description }, clientName || auth.client?.name || 'Klien');
   if (!rev) return res.status(404).json({ success: false, error: 'Proyek tidak ditemukan' });
   await adminStore.flushToStorage();
 
@@ -8590,11 +8774,19 @@ app.post('/api/portal/feedback', async (req: Request, res: Response) => {
 });
 
 app.post('/api/portal/support/tickets', async (req: Request, res: Response) => {
-  const auth = resolvePortalAuth(req);
-  if (!auth.authorized) {
-    return res.status(auth.status).json({ success: false, error: auth.error });
+  if (!verifyPortalCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'PORTAL_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
   }
-  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+  await adminStore.syncFromPostgresIfStale();
+  const auth = await resolvePortalAuth(req);
+  if (!auth.authorized || !auth.clientId) {
+    return res.status(auth.status || 401).json({ success: false, error: auth.error });
+  }
+  if (auth.mode === 'impersonation' && auth.impersonation?.payload) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'BLOCKED_PORTAL_TICKET_CREATE',
       path: '/api/portal/support/tickets',
@@ -8609,6 +8801,31 @@ app.post('/api/portal/support/tickets', async (req: Request, res: Response) => {
     });
   }
 
+  const client = auth.client;
+  if (!client) {
+    return res.status(401).json({ success: false, error: 'Sesi klien tidak valid.' });
+  }
+
+  // Validate project ownership strictly against authenticated server-side clientId
+  let validatedProjectId: string | undefined;
+  const rawProjectId = typeof req.body?.projectId === 'string' ? req.body.projectId.trim() : '';
+  if (rawProjectId.length > 0) {
+    const project = adminStore.getProjectById(rawProjectId);
+    if (!project) {
+      return res.status(404).json({
+        success: false,
+        error: 'Proyek tidak ditemukan.',
+      });
+    }
+    if (project.clientId !== auth.clientId) {
+      return res.status(403).json({
+        success: false,
+        error: 'Akses Ditolak: Anda tidak memiliki wewenang untuk membuat tiket pada proyek klien lain.',
+      });
+    }
+    validatedProjectId = project.id;
+  }
+
   const subject = typeof req.body?.subject === 'string' ? req.body.subject.trim() : '';
   const description = typeof req.body?.description === 'string' ? req.body.description.trim() : '';
   const category = ALLOWED_SUPPORT_CATEGORIES.has(req.body?.category)
@@ -8618,15 +8835,15 @@ app.post('/api/portal/support/tickets', async (req: Request, res: Response) => {
     return res.status(400).json({ success: false, error: 'Subjek dan deskripsi minimal 10 karakter.' });
   }
 
-  const client = auth.client;
+  // Always bind clientId strictly to server-side authenticated client (never trust frontend clientId)
   const ticket = adminStore.createSupportTicket(
     {
       name: client.name,
       email: client.email,
       company: client.company,
       phone: client.phone,
-      clientId: client.id,
-      projectId: typeof req.body?.projectId === 'string' ? req.body.projectId : undefined,
+      clientId: auth.clientId,
+      projectId: validatedProjectId,
       category,
       subject,
       description,
@@ -8639,11 +8856,18 @@ app.post('/api/portal/support/tickets', async (req: Request, res: Response) => {
 });
 
 app.all('/api/portal/security/*', async (req: Request, res: Response) => {
-  const auth = resolvePortalAuth(req);
-  if (!auth.authorized) {
-    return res.status(auth.status).json({ success: false, error: auth.error });
+  if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase()) && !verifyPortalCsrf(req)) {
+    return res.status(403).json({
+      success: false,
+      code: 'PORTAL_CSRF_INVALID',
+      error: 'Permintaan ditolak oleh validasi origin/CSRF.',
+    });
   }
-  if (auth.mode === 'impersonation' && auth.impersonation.payload) {
+  const auth = await resolvePortalAuth(req);
+  if (!auth.authorized) {
+    return res.status(auth.status || 401).json({ success: false, error: auth.error });
+  }
+  if (auth.mode === 'impersonation' && auth.impersonation?.payload) {
     adminStore.logImpersonationActivity(auth.impersonation.payload.impId, {
       action: 'BLOCKED_SECURITY_CREDENTIAL_MUTATION',
       path: req.originalUrl || req.path,
