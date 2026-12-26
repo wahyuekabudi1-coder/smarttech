@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { useLanguage, type Language } from '../../i18n';
 import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
 import {
+  dedupeAdminRequest,
   getAdminCache,
   invalidateAdminCache,
   setAdminCache,
@@ -60,7 +61,17 @@ interface ApprovalListPayload {
     services: string[];
     salesPics: string[];
   };
+  pagination?: {
+    page: number;
+    limit: number;
+    total: number;
+    totalPages: number;
+    hasMore: boolean;
+  };
 }
+
+const APPROVALS_PAGE_SIZE = 25;
+const APPROVALS_FETCH_TIMEOUT_MS = 20_000;
 
 interface IssuedCodeHandoffPayload {
   requestId: string;
@@ -278,9 +289,18 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   onStatusChanged,
 }) => {
   const { lang, bi, translateStatus } = useLanguage();
+  // Keep latest callbacks in refs so inline parent showToast / unmemoized bi
+  // never recreate fetchApprovals and trigger abort/refetch loops on polling re-renders.
+  const showToastRef = useRef(showToast);
+  showToastRef.current = showToast;
+  const biRef = useRef(bi);
+  biRef.current = bi;
+
   const [data, setData] = useState<ApprovalListPayload | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<FilterTabId>('all');
+  const [page, setPage] = useState(1);
   const [search, setSearch] = useState(() => {
     try {
       return new URLSearchParams(window.location.search).get('search') || '';
@@ -296,15 +316,19 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     }
   });
   const approvalsAbortRef = useRef<AbortController | null>(null);
+  const approvalsRequestSeqRef = useRef(0);
+  const marketingOverviewLoadedRef = useRef(false);
   const [justGeneratedCodeReqId, setJustGeneratedCodeReqId] = useState<string | null>(null);
   const [copiedQuickCode, setCopiedQuickCode] = useState(false);
 
   useEffect(() => {
+    if (search === debouncedSearch) return;
     const timer = window.setTimeout(() => {
       setDebouncedSearch(search);
+      setPage(1);
     }, search.trim() ? 300 : 0);
     return () => window.clearTimeout(timer);
-  }, [search]);
+  }, [search, debouncedSearch]);
 
   const isQuickCodeExpired = (item: EnrichedApprovalRequest): boolean => {
     if (!item.activeQuickCode) return false;
@@ -537,7 +561,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const [showRevokeBox, setShowRevokeBox] = useState(false);
   const [actionBusy, setActionBusy] = useState(false);
 
-  const isSuperAdmin = isSuperAdminUser(getAdminUser());
+  const currentAdminUser = getAdminUser();
+  const isSuperAdmin = isSuperAdminUser(currentAdminUser);
+  // Scope every in-memory cache entry by role and user so MARKETING and SUPER_ADMIN never share payloads.
+  const cacheScope = `${currentAdminUser?.role || 'anon'}:${currentAdminUser?.userId || currentAdminUser?.email || 'anon'}`;
+
   const [marketingStatusFilter, setMarketingStatusFilter] = useState<string>('all');
   const [marketingStaffList, setMarketingStaffList] = useState<MarketingStaffOption[]>([]);
   const [marketingWorkload, setMarketingWorkload] = useState<MarketingWorkloadItem[]>([]);
@@ -546,36 +574,84 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   const [assignMarketingNote, setAssignMarketingNote] = useState('');
   const [assignMarketingBusy, setAssignMarketingBusy] = useState(false);
 
-  const fetchMarketingOverview = useCallback(async () => {
-    if (!isSuperAdmin) return;
-    try {
-      const [staffRes, summaryRes, cfgRes] = await Promise.all([
-        adminFetch('/api/admin/marketing-demo/staff'),
-        adminFetch('/api/admin/marketing-demo/summary'),
-        adminFetch('/api/admin/marketing-demo/config'),
-      ]);
-      if (staffRes.ok) {
-        const j = await staffRes.json();
-        if (j?.success && Array.isArray(j.data)) setMarketingStaffList(j.data);
+  const fetchMarketingOverview = useCallback(
+    async (opts?: { forceSummary?: boolean }) => {
+      if (!isSuperAdmin) return;
+      const staffKey = `marketing-demo:${cacheScope}:staff`;
+      const summaryKey = `marketing-demo:${cacheScope}:summary`;
+      const cfgKey = `marketing-demo:${cacheScope}:config`;
+
+      const cachedStaff = getAdminCache<MarketingStaffOption[]>(staffKey);
+      const cachedSummary = getAdminCache<MarketingWorkloadItem[]>(summaryKey);
+      const cachedCfg = getAdminCache<MarketingDemoConfig>(cfgKey);
+
+      if (cachedStaff) setMarketingStaffList(cachedStaff.value);
+      if (cachedSummary && !opts?.forceSummary) setMarketingWorkload(cachedSummary.value);
+      if (cachedCfg) setMarketingConfig(cachedCfg.value);
+
+      const tasks: Promise<void>[] = [];
+
+      if (!cachedStaff || !cachedStaff.isFresh) {
+        tasks.push(
+          dedupeAdminRequest(staffKey, async () => {
+            const staffRes = await adminFetch('/api/admin/marketing-demo/staff');
+            if (staffRes.ok) {
+              const j = await staffRes.json();
+              if (j?.success && Array.isArray(j.data)) {
+                setAdminCache(staffKey, j.data, 60_000);
+                setMarketingStaffList(j.data);
+              }
+            }
+          })
+        );
       }
-      if (summaryRes.ok) {
-        const j = await summaryRes.json();
-        if (j?.success && Array.isArray(j.data?.teamWorkload)) {
-          setMarketingWorkload(j.data.teamWorkload);
-        }
+
+      if (!cachedSummary || !cachedSummary.isFresh || opts?.forceSummary) {
+        tasks.push(
+          dedupeAdminRequest(`${summaryKey}${opts?.forceSummary ? ':force' : ''}`, async () => {
+            const summaryRes = await adminFetch('/api/admin/marketing-demo/summary');
+            if (summaryRes.ok) {
+              const j = await summaryRes.json();
+              if (j?.success && Array.isArray(j.data?.teamWorkload)) {
+                setAdminCache(summaryKey, j.data.teamWorkload, 20_000);
+                setMarketingWorkload(j.data.teamWorkload);
+              }
+            }
+          })
+        );
       }
-      if (cfgRes.ok) {
-        const j = await cfgRes.json();
-        if (j?.success && j.data) setMarketingConfig(j.data);
+
+      if (!cachedCfg || !cachedCfg.isFresh) {
+        tasks.push(
+          dedupeAdminRequest(cfgKey, async () => {
+            const cfgRes = await adminFetch('/api/admin/marketing-demo/config');
+            if (cfgRes.ok) {
+              const j = await cfgRes.json();
+              if (j?.success && j.data) {
+                setAdminCache(cfgKey, j.data, 300_000);
+                setMarketingConfig(j.data);
+              }
+            }
+          })
+        );
       }
-    } catch {
-      // Non-blocking overview fetch
-    }
-  }, [isSuperAdmin]);
+
+      if (tasks.length === 0) return;
+      try {
+        await Promise.all(tasks);
+      } catch {
+        // Non-blocking overview fetch
+      }
+    },
+    [isSuperAdmin, cacheScope]
+  );
 
   const fetchApprovals = useCallback(
-    async (opts?: { force?: boolean }) => {
+    async (opts?: { force?: boolean; refresh?: boolean }) => {
       const params = new URLSearchParams();
+      params.set('page', String(page));
+      params.set('limit', String(APPROVALS_PAGE_SIZE));
+      params.set('compact', '1');
       if (debouncedSearch.trim()) params.set('search', debouncedSearch.trim());
       if (marketingStatusFilter !== 'all') {
         params.set('marketingStatus', marketingStatusFilter);
@@ -596,16 +672,22 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       }
 
       const qs = params.toString();
-      const cacheKey = `demo-approvals:${qs || 'default'}`;
+      const cacheKey = `demo-approvals:${cacheScope}:${qs}`;
       const cached = getAdminCache<ApprovalListPayload>(cacheKey);
       if (cached && !opts?.force) {
         setData(cached.value);
+        setLoadError(null);
         if (cached.isFresh) {
           setLoading(false);
+          if (!marketingOverviewLoadedRef.current) {
+            marketingOverviewLoadedRef.current = true;
+            void fetchMarketingOverview();
+          }
           return;
         }
       } else if (!cached) {
         setLoading(true);
+        setLoadError(null);
       }
 
       if (approvalsAbortRef.current) {
@@ -613,16 +695,30 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       }
       const controller = new AbortController();
       approvalsAbortRef.current = controller;
+      const reqSeq = ++approvalsRequestSeqRef.current;
+      let timedOut = false;
+      const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, APPROVALS_FETCH_TIMEOUT_MS);
+
+      const fetchQs = opts?.refresh ? `${qs}&refresh=1` : qs;
 
       try {
-        const res = await adminFetch(`/api/admin/demo-approvals${qs ? `?${qs}` : ''}`, {
+        const res = await adminFetch(`/api/admin/demo-approvals?${fetchQs}`, {
           signal: controller.signal,
         });
-        const json = await res.json();
-        if (controller.signal.aborted) return;
-        if (res.ok && json.success && json.data) {
+        let json: any = null;
+        try {
+          json = await res.json();
+        } catch {
+          json = null;
+        }
+        if (reqSeq !== approvalsRequestSeqRef.current) return;
+        if (res.ok && json?.success && json?.data) {
           setData(json.data);
-          setAdminCache<ApprovalListPayload>(cacheKey, json.data, 15_000);
+          setLoadError(null);
+          setAdminCache<ApprovalListPayload>(cacheKey, json.data, 20_000);
           setSelectedRequest((prev) => {
             if (!prev) return prev;
             const updatedSel = (json.data.registrations || []).find(
@@ -631,30 +727,42 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             return updatedSel || prev;
           });
         } else {
-          showToast(
-            json.error ||
-              bi('Gagal memuat daftar pengajuan demo.', 'Failed to load demo requests.'),
-            'error'
-          );
+          const errMsg =
+            json?.error ||
+            biRef.current('Gagal memuat daftar pengajuan demo.', 'Failed to load demo requests.');
+          if (!cached) setLoadError(errMsg);
+          showToastRef.current(errMsg, 'error');
         }
       } catch (err: any) {
-        if (err?.name === 'AbortError' || controller.signal.aborted) return;
-        if (!cached) {
-          showToast(
-            bi(
-              'Gagal terhubung ke server untuk memuat pengajuan demo.',
-              'Failed to connect to the server while loading demo requests.'
-            ),
-            'error'
+        if (reqSeq !== approvalsRequestSeqRef.current) return;
+        if (timedOut) {
+          const timeoutMsg = biRef.current(
+            'Waktu muat habis. Server membutuhkan waktu terlalu lama merespons.',
+            'Request timed out. The server took too long to respond.'
           );
+          if (!cached) setLoadError(timeoutMsg);
+          showToastRef.current(timeoutMsg, 'error');
+          return;
         }
+        if (err?.name === 'AbortError' || controller.signal.aborted) return;
+        const netMsg = biRef.current(
+          'Gagal terhubung ke server untuk memuat pengajuan demo.',
+          'Failed to connect to the server while loading demo requests.'
+        );
+        if (!cached) setLoadError(netMsg);
+        showToastRef.current(netMsg, 'error');
       } finally {
-        if (!controller.signal.aborted) {
+        window.clearTimeout(timeoutId);
+        if (reqSeq === approvalsRequestSeqRef.current) {
           setLoading(false);
+          if (!marketingOverviewLoadedRef.current) {
+            marketingOverviewLoadedRef.current = true;
+            void fetchMarketingOverview();
+          }
         }
       }
     },
-    [activeTab, debouncedSearch, marketingStatusFilter, showToast, bi]
+    [activeTab, debouncedSearch, marketingStatusFilter, page, cacheScope, fetchMarketingOverview]
   );
 
   const fetchAccessHistory = useCallback(async (requestId: string) => {
@@ -677,17 +785,13 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
   }, []);
 
   useEffect(() => {
-    fetchApprovals();
+    void fetchApprovals();
     return () => {
       if (approvalsAbortRef.current) {
         approvalsAbortRef.current.abort();
       }
     };
   }, [fetchApprovals]);
-
-  useEffect(() => {
-    fetchMarketingOverview();
-  }, [fetchMarketingOverview]);
 
   useEffect(() => {
     if (selectedRequest?.id) {
@@ -725,10 +829,11 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         );
         setAssignMarketingNote('');
         invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('marketing-demo:');
         invalidateAdminCache('dashboard:summary');
         await Promise.all([
-          fetchApprovals({ force: true }),
-          fetchMarketingOverview(),
+          fetchApprovals({ force: true, refresh: true }),
+          fetchMarketingOverview({ forceSummary: true }),
           fetchAccessHistory(requestId),
         ]);
       } else {
@@ -765,7 +870,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         if (onStatusChanged) onStatusChanged();
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         if (selectedRequest?.id === reqItem.id) await fetchAccessHistory(reqItem.id);
       } else {
         showToast(
@@ -820,10 +925,14 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           'success'
         );
         invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache(`marketing-demo:${cacheScope}:summary`);
         invalidateAdminCache('dashboard:summary');
         if (onStatusChanged) onStatusChanged();
-        await fetchApprovals({ force: true });
-        await fetchAccessHistory(reqItem.id);
+        await Promise.all([
+          fetchApprovals({ force: true, refresh: true }),
+          fetchMarketingOverview({ forceSummary: true }),
+          fetchAccessHistory(reqItem.id),
+        ]);
       } else {
         showToast(
           json.error ||
@@ -898,7 +1007,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         if (onStatusChanged) onStatusChanged();
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
         showToast(
@@ -964,7 +1073,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         if (onStatusChanged) onStatusChanged();
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         if (selectedRequest?.id === target.id) await fetchAccessHistory(target.id);
       } else {
         showToast(
@@ -1018,7 +1127,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         if (onStatusChanged) onStatusChanged();
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         if (selectedRequest?.id === rid) await fetchAccessHistory(rid);
       } else {
         showToast(
@@ -1062,7 +1171,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         setAdminNoteInput('');
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -1095,7 +1204,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         );
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
       } else {
         showToast(
           json.error || bi('Gagal memperbarui PIC Penjualan.', 'Failed to update Sales PIC.'),
@@ -1135,7 +1244,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         );
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
       } else {
         showToast(
           json.error || bi('Gagal mencatat tindak lanjut.', 'Failed to log follow-up.'),
@@ -1185,7 +1294,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         setShowExtendBox(false);
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -1231,7 +1340,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         if (onStatusChanged) onStatusChanged();
         invalidateAdminCache('demo-approvals:');
         invalidateAdminCache('dashboard:summary');
-        await fetchApprovals({ force: true });
+        await fetchApprovals({ force: true, refresh: true });
         await fetchAccessHistory(selectedRequest.id);
       } else {
         showToast(
@@ -1248,6 +1357,12 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
   const analytics = data?.analytics;
   const rows = data?.registrations || [];
+  const pagination = data?.pagination;
+  const totalFiltered = pagination?.total ?? rows.length;
+  const totalPages = Math.max(1, pagination?.totalPages ?? 1);
+  const currentPage = Math.min(totalPages, Math.max(1, pagination?.page ?? page));
+  const pageStart = totalFiltered > 0 ? (currentPage - 1) * (pagination?.limit || APPROVALS_PAGE_SIZE) + 1 : 0;
+  const pageEnd = totalFiltered > 0 ? Math.min(totalFiltered, pageStart + rows.length - 1) : 0;
   const salesPics = data?.filterOptions?.salesPics || [
     'Tim Sales Smart Tech',
     'Raka Pratama (Account Executive)',
@@ -1255,7 +1370,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
     'Aditya Pratama (Technical Lead)',
   ];
 
-  const awaitingCount = rows.filter((r) => r.accessStatus === 'Awaiting Redemption').length;
+  const awaitingCount =
+    activeTab === 'Awaiting Redemption'
+      ? totalFiltered
+      : rows.filter((r) => r.accessStatus === 'Awaiting Redemption').length;
 
   const filterTabs: Array<{ id: FilterTabId; label: string; count?: number }> = [
     { id: 'all', label: bi('Semua Permintaan', 'All Requests'), count: analytics?.totalDemoRequests },
@@ -1313,7 +1431,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
-            onClick={() => fetchApprovals({ force: true })}
+            onClick={() => fetchApprovals({ force: true, refresh: true })}
             className="min-h-[44px] px-3.5 py-2 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-navy text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
           >
             <span className="material-symbols-outlined text-base">refresh</span>
@@ -1409,7 +1527,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
               <button
                 key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
+                onClick={() => {
+                  setActiveTab(tab.id);
+                  setPage(1);
+                }}
                 className={`min-h-[42px] px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                   isActive
                     ? 'bg-navy text-white'
@@ -1449,7 +1570,10 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           </div>
           <select
             value={marketingStatusFilter}
-            onChange={(e) => setMarketingStatusFilter(e.target.value)}
+            onChange={(e) => {
+              setMarketingStatusFilter(e.target.value);
+              setPage(1);
+            }}
             aria-label={bi('Filter status follow-up marketing', 'Filter marketing follow-up status')}
             className="min-h-[44px] px-3 py-2 rounded-xl border border-slate-200 bg-white text-xs sm:text-sm text-navy outline-none focus:border-blue sm:w-64"
           >
@@ -1546,6 +1670,19 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
             <span>
               {bi('Memuat daftar pengajuan akses demo...', 'Loading demo access requests...')}
             </span>
+          </div>
+        ) : loadError && rows.length === 0 ? (
+          <div className="py-16 px-6 text-center space-y-3">
+            <span className="material-symbols-outlined text-4xl text-rose-400">error</span>
+            <p className="text-sm font-semibold text-navy">{loadError}</p>
+            <button
+              type="button"
+              onClick={() => fetchApprovals({ force: true, refresh: true })}
+              className="min-h-[40px] px-4 py-2 rounded-lg bg-navy hover:bg-slate-800 text-white text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <span className="material-symbols-outlined text-base">refresh</span>
+              <span>{bi('Coba Lagi', 'Try Again')}</span>
+            </button>
           </div>
         ) : rows.length === 0 ? (
           <div className="py-16 px-6 text-center space-y-2">
@@ -1805,6 +1942,40 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                 </div>
               );
             })}
+          </div>
+        )}
+
+        {!loading && totalPages > 1 && (
+          <div className="px-4 sm:px-5 py-3.5 border-t border-slate-100 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5">
+            <span className="text-xs text-slate-600 tabular-nums">
+              {bi(
+                `Menampilkan ${pageStart}–${pageEnd} dari ${totalFiltered} pengajuan`,
+                `Showing ${pageStart}–${pageEnd} of ${totalFiltered} requests`
+              )}
+            </span>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={currentPage <= 1}
+                onClick={() => setPage((p) => Math.max(1, p - 1))}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-navy text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span className="material-symbols-outlined text-base">chevron_left</span>
+                <span>{bi('Sebelumnya', 'Previous')}</span>
+              </button>
+              <span className="text-xs font-semibold text-navy px-2 tabular-nums">
+                {bi(`Halaman ${currentPage} / ${totalPages}`, `Page ${currentPage} / ${totalPages}`)}
+              </span>
+              <button
+                type="button"
+                disabled={currentPage >= totalPages}
+                onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+                className="min-h-[38px] px-3 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-100 disabled:opacity-50 disabled:cursor-not-allowed text-navy text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>{bi('Berikutnya', 'Next')}</span>
+                <span className="material-symbols-outlined text-base">chevron_right</span>
+              </button>
+            </div>
           </div>
         )}
       </div>

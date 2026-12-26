@@ -551,6 +551,8 @@ export class AdminStore {
   private pgSyncInFlight: Promise<void> | null = null;
   private lastSyncTime = 0;
   private lastMetaCheckAt = 0;
+  private leadsReconcileInFlight: Promise<void> | null = null;
+  private lastLeadsReconcileAt = 0;
   private inFlightOwnerCodeRedemptions = new Set<string>();
   private inFlightConfirmDemoRequests = new Map<
     string,
@@ -1385,48 +1387,72 @@ export class AdminStore {
     return `LACT-${Date.now().toString(36)}-${crypto.randomBytes(4).toString('hex')}`;
   }
 
-  public async reconcileLeadsFromPostgres(): Promise<void> {
+  public async reconcileLeadsFromPostgres(force = false): Promise<void> {
     if (!pool) return;
-    const pgLeads = await fetchLeadsAndActivitiesFromPostgres();
-    if (!pgLeads || !Array.isArray(pgLeads.leads)) return;
-    if (!this.data.leads) this.data.leads = [];
+    const now = Date.now();
+    // 10s TTL coalesce avoids repeated full-table leads + lead_activities scans
+    // on rapid or concurrent Admin reads against Neon serverless pools (max: 3).
+    if (!force && this.lastLeadsReconcileAt > 0 && now - this.lastLeadsReconcileAt < 10_000) {
+      return;
+    }
+    if (!force && this.leadsReconcileInFlight) {
+      return this.leadsReconcileInFlight;
+    }
 
-    const existingMap = new Map(this.data.leads.map((l) => [l.id, l]));
-    for (const pgLead of pgLeads.leads) {
-      const local = existingMap.get(pgLead.id);
-      if (!local) {
-        this.data.leads.push(pgLead);
-      } else {
-        const pgUpdated = new Date(pgLead.updatedAt || pgLead.createdAt || 0).getTime();
-        const localUpdated = new Date(local.updatedAt || local.createdAt || 0).getTime();
-        if (pgUpdated >= localUpdated) {
-          const preservedDemo = {
-            demoId: local.demoId,
-            demoName: local.demoName,
-            demoSlug: local.demoSlug,
-            demoUrl: local.demoUrl,
-            registrationDate: local.registrationDate,
-            registrationTime: local.registrationTime,
-            accessStatus: local.accessStatus,
-            demoAccessHistory: local.demoAccessHistory,
-          };
-          Object.assign(local, pgLead);
-          for (const [k, v] of Object.entries(preservedDemo)) {
-            if (v !== undefined && (local as any)[k] === undefined) {
-              (local as any)[k] = v;
+    const run = (async () => {
+      try {
+        const pgLeads = await fetchLeadsAndActivitiesFromPostgres();
+        if (!pgLeads || !Array.isArray(pgLeads.leads)) return;
+        if (!this.data.leads) this.data.leads = [];
+
+        const existingMap = new Map(this.data.leads.map((l) => [l.id, l]));
+        for (const pgLead of pgLeads.leads) {
+          const local = existingMap.get(pgLead.id);
+          if (!local) {
+            this.data.leads.push(pgLead);
+          } else {
+            const pgUpdated = new Date(pgLead.updatedAt || pgLead.createdAt || 0).getTime();
+            const localUpdated = new Date(local.updatedAt || local.createdAt || 0).getTime();
+            if (pgUpdated >= localUpdated) {
+              const preservedDemo = {
+                demoId: local.demoId,
+                demoName: local.demoName,
+                demoSlug: local.demoSlug,
+                demoUrl: local.demoUrl,
+                registrationDate: local.registrationDate,
+                registrationTime: local.registrationTime,
+                accessStatus: local.accessStatus,
+                demoAccessHistory: local.demoAccessHistory,
+              };
+              Object.assign(local, pgLead);
+              for (const [k, v] of Object.entries(preservedDemo)) {
+                if (v !== undefined && (local as any)[k] === undefined) {
+                  (local as any)[k] = v;
+                }
+              }
+            } else if (
+              pgLeads.activitiesByLeadId[pgLead.id] &&
+              pgLeads.activitiesByLeadId[pgLead.id].length > (local.activities?.length || 0)
+            ) {
+              local.activities = pgLeads.activitiesByLeadId[pgLead.id];
             }
           }
-        } else if (
-          pgLeads.activitiesByLeadId[pgLead.id] &&
-          pgLeads.activitiesByLeadId[pgLead.id].length > (local.activities?.length || 0)
-        ) {
-          local.activities = pgLeads.activitiesByLeadId[pgLead.id];
+        }
+        this.data.leads.sort(
+          (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
+        );
+        this.lastLeadsReconcileAt = Date.now();
+      } finally {
+        if (this.leadsReconcileInFlight === run) {
+          this.leadsReconcileInFlight = null;
         }
       }
+    })();
+
+    if (!force) {
+      this.leadsReconcileInFlight = run;
     }
-    this.data.leads.sort(
-      (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
-    );
+    await run;
   }
 
   public reloadFromLocalDisk(): void {
@@ -5105,6 +5131,11 @@ export class AdminStore {
       'Demo Viewed',
     ]);
 
+    const leadById = new Map<string, Lead>();
+    for (const l of this.data.leads || []) {
+      leadById.set(l.id, l);
+    }
+
     for (const reg of regs) {
       if (!reg.approvalStatus) {
         reg.approvalStatus = reg.grantedAt ? 'Approved' : 'Pending Approval';
@@ -5136,7 +5167,7 @@ export class AdminStore {
         changed = true;
       }
 
-      const lead = this.getLeadById(reg.leadId);
+      const lead = leadById.get(reg.leadId);
       if (lead && lead.demoSlug === reg.demoSlug && lead.accessStatus !== evalRes.accessStatus) {
         lead.accessStatus = evalRes.accessStatus;
         changed = true;
@@ -9422,6 +9453,9 @@ export class AdminStore {
     assignedMarketingId?: string;
     assignedMarketingEmail?: string;
     search?: string;
+    page?: number;
+    limit?: number;
+    compact?: boolean;
   }, nowMsOverride?: number): {
     registrations: Array<
       DemoRegistrationRecord & {
@@ -9440,16 +9474,76 @@ export class AdminStore {
       services: string[];
       salesPics: string[];
     };
+    pagination: {
+      page: number;
+      limit: number;
+      total: number;
+      totalPages: number;
+      hasMore: boolean;
+    };
   } {
     const nowMs = typeof nowMsOverride === 'number' ? nowMsOverride : Date.now();
     this.syncDemoExpirationNotifications(nowMs);
     const allRegs = this.data.demoRegistrations!;
     const allEvents = this.data.demoAnalyticsEvents!;
+    const ownerCodes = this.data.ownerDemoCodes || [];
 
     const leadById = new Map<string, Lead>();
     for (const l of this.data.leads || []) {
       leadById.set(l.id, l);
     }
+
+    // O(M) pre-index of ownerDemoCodes so per-registration lookup is O(1) instead of O(N*M)
+    const codeById = new Map<string, OwnerDemoCodeRecord>();
+    const codeByUpper = new Map<string, OwnerDemoCodeRecord>();
+    const activeCodeByReqId = new Map<string, OwnerDemoCodeRecord>();
+    const anyCodeByReqId = new Map<string, OwnerDemoCodeRecord>();
+    for (const c of ownerCodes) {
+      if (c.id && !codeById.has(c.id)) codeById.set(c.id, c);
+      const upper = String(c.code || '').trim().toUpperCase();
+      if (upper && !codeByUpper.has(upper)) codeByUpper.set(upper, c);
+      if (c.demoRequestId) {
+        if (!anyCodeByReqId.has(c.demoRequestId)) {
+          anyCodeByReqId.set(c.demoRequestId, c);
+        }
+        if (c.status === 'ACTIVE' && !activeCodeByReqId.has(c.demoRequestId)) {
+          const exp = c.expiresAt ? Date.parse(c.expiresAt) : NaN;
+          if (!Number.isFinite(exp) || nowMs <= exp) {
+            activeCodeByReqId.set(c.demoRequestId, c);
+          }
+        }
+      }
+    }
+
+    const resolveQuickIndexed = (reg: DemoRegistrationRecord) => {
+      const matched =
+        (reg.activeQuickCodeId ? codeById.get(reg.activeQuickCodeId) : undefined) ||
+        (reg.activeQuickCode
+          ? codeByUpper.get(String(reg.activeQuickCode || '').trim().toUpperCase())
+          : undefined) ||
+        activeCodeByReqId.get(reg.id) ||
+        anyCodeByReqId.get(reg.id);
+
+      const code = matched?.code || reg.activeQuickCode;
+      const codeId = matched?.id || reg.activeQuickCodeId;
+      const createdAt = matched?.createdAt || reg.activeQuickCodeCreatedAt;
+      const expiresAt = matched?.expiresAt || reg.activeQuickCodeExpiresAt;
+
+      if (!code) {
+        return { code: undefined, codeId: undefined, createdAt: undefined, expiresAt: undefined, status: undefined };
+      }
+
+      const expMs = expiresAt ? Date.parse(expiresAt) : NaN;
+      const isExpiredByTime = Number.isFinite(expMs) && nowMs > expMs;
+      const rawStatus: QuickDemoCodeDisplayStatus =
+        matched?.status || reg.activeQuickCodeStatus || 'ACTIVE';
+      const status: QuickDemoCodeDisplayStatus =
+        rawStatus === 'ACTIVE' && isExpiredByTime ? 'EXPIRED' : rawStatus;
+
+      return { code, codeId, createdAt, expiresAt, status };
+    };
+
+    const isCompact = Boolean(filters?.compact);
 
     const enriched = allRegs.map((reg) => {
       const lead = leadById.get(reg.leadId);
@@ -9459,7 +9553,7 @@ export class AdminStore {
         (evalRes.approvalStatus === 'Approved'
           ? this.normalizePipelineStatus(lead?.status)
           : 'New Demo Request');
-      const quick = this.getDemoRequestQuickCodeStatus(reg, nowMs);
+      const quick = resolveQuickIndexed(reg);
       return {
         ...reg,
         approvalStatus: evalRes.approvalStatus,
@@ -9481,8 +9575,8 @@ export class AdminStore {
         leadStatus: (lead?.status || pipelineStatus) as LeadStatus,
         notesCount: (lead?.notes?.length || 0) + (reg.adminNotes?.length || 0),
         totalDemosAccessed: lead?.demoAccessHistory?.length || 1,
-        leadNotes: lead?.notes || [],
-        leadActivities: (lead?.activities || []).slice(0, 15),
+        leadNotes: isCompact ? [] : (lead?.notes || []),
+        leadActivities: isCompact ? [] : (lead?.activities || []).slice(0, 15),
       };
     });
 
@@ -9826,8 +9920,23 @@ export class AdminStore {
       ])
     ).sort();
 
+    const total = filtered.length;
+    const hasPagination =
+      (typeof filters?.page === 'number' && Number.isFinite(filters.page)) ||
+      (typeof filters?.limit === 'number' && Number.isFinite(filters.limit));
+    const safeLimit = hasPagination
+      ? Math.min(100, Math.max(1, Math.floor(filters?.limit || 25)))
+      : Math.max(total, 1);
+    const totalPages = hasPagination ? Math.max(1, Math.ceil(total / safeLimit)) : 1;
+    const safePage = hasPagination
+      ? Math.min(totalPages, Math.max(1, Math.floor(filters?.page || 1)))
+      : 1;
+    const pagedRegistrations = hasPagination
+      ? filtered.slice((safePage - 1) * safeLimit, safePage * safeLimit)
+      : filtered;
+
     return {
-      registrations: filtered,
+      registrations: pagedRegistrations,
       analytics: {
         totalDemoVisitors,
         totalRegistrations,
@@ -9862,6 +9971,13 @@ export class AdminStore {
         categories,
         services,
         salesPics,
+      },
+      pagination: {
+        page: safePage,
+        limit: hasPagination ? safeLimit : total,
+        total,
+        totalPages,
+        hasMore: hasPagination ? safePage < totalPages : false,
       },
     };
   }

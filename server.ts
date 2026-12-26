@@ -456,6 +456,7 @@ app.use('/api', async (req: Request, _res: Response, next: NextFunction) => {
       req.path === '/demo-access/check-status' ||
       req.path === '/demo-access/track' ||
       req.path === '/public/media-config' ||
+      req.path === '/admin/marketing-demo/config' ||
       req.path === '/owner-demo-codes' ||
       req.path.startsWith('/owner-demo-codes/');
     if (!skipGlobalSync) {
@@ -5768,10 +5769,12 @@ app.get('/api/admin/marketing-demo/staff', requireSuperAdmin, (_req: Request, re
 });
 
 app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
-  if (!(req as any).__pgSynced) {
-    await adminStore.syncFromPostgresIfStale();
+  const startedAt = Date.now();
+  const forceRefresh = req.query.refresh === '1';
+  if (forceRefresh || !(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale(forceRefresh);
   }
-  await adminStore.reconcileLeadsFromPostgres();
+  await adminStore.reconcileLeadsFromPostgres(forceRefresh);
   const adminUser = (req as any).adminUser as {
     userId?: string;
     email?: string;
@@ -5789,7 +5792,15 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
     dateFrom,
     dateTo,
     search,
+    page,
+    limit,
+    compact,
+    includeDetails,
   } = req.query;
+
+  const parsedPage = typeof page === 'string' && page.trim() ? Number(page) : undefined;
+  const parsedLimit = typeof limit === 'string' && limit.trim() ? Number(limit) : undefined;
+  const useCompact = compact === '1' || includeDetails !== '1';
 
   const result = adminStore.getDemoLeadsData({
     approvalStatus: typeof approvalStatus === 'string' ? approvalStatus : undefined,
@@ -5801,10 +5812,15 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
     dateFrom: typeof dateFrom === 'string' ? dateFrom : undefined,
     dateTo: typeof dateTo === 'string' ? dateTo : undefined,
     search: typeof search === 'string' ? search : undefined,
+    page: typeof parsedPage === 'number' && Number.isFinite(parsedPage) ? parsedPage : undefined,
+    limit: typeof parsedLimit === 'number' && Number.isFinite(parsedLimit) ? parsedLimit : undefined,
+    compact: useCompact,
     // Strict backend data isolation for MARKETING role
     assignedMarketingId: isMarketing ? adminUser?.userId : undefined,
     assignedMarketingEmail: isMarketing ? adminUser?.email : undefined,
   });
+
+  res.setHeader('Server-Timing', `demo-approvals;dur=${Date.now() - startedAt}`);
 
   if (isMarketing) {
     // Strip demo access codes and code management fields from Marketing responses
@@ -5835,8 +5851,11 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
 });
 
 app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Response) => {
-  await adminStore.syncFromPostgresIfStale();
-  await adminStore.reconcileLeadsFromPostgres();
+  const forceRefresh = req.query.refresh === '1';
+  if (forceRefresh || !(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale(forceRefresh);
+  }
+  await adminStore.reconcileLeadsFromPostgres(forceRefresh);
   const adminUser = (req as any).adminUser as {
     userId?: string;
     email?: string;
