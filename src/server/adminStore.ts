@@ -839,7 +839,13 @@ export class AdminStore {
                       const key = String(pgOdc.code || '').trim().toUpperCase();
                       if (key) mergedOwnerCodes.set(key, pgOdc);
                     }
-                    const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
+                    const statusRank = (st?: string) => {
+                      const upper = String(st || '').trim().toUpperCase();
+                      if (upper === 'REVOKED') return 4;
+                      if (upper === 'USED') return 3;
+                      if (upper === 'INACTIVE') return 2;
+                      return 1;
+                    };
                     for (const localOdc of preservedOwnerDemoCodes) {
                       const key = String(localOdc.code || '').trim().toUpperCase();
                       if (!key) continue;
@@ -4962,6 +4968,15 @@ export class AdminStore {
         if (def && Array.isArray(def.aliases) && def.aliases.length > 0) {
           existing.aliases = Array.from(new Set([...(existing.aliases || []), ...def.aliases]));
         }
+        // Keep Online Course demo (kursus-online / DEMO022) metadata synced to CendekiaEdu
+        // while preserving its exact ID and slug for full backward compatibility with issued codes.
+        if (existing.slug === 'kursus-online' && def && existing.name !== def.name) {
+          existing.name = def.name;
+          existing.category = def.category;
+          existing.shortDescription = def.shortDescription;
+          existing.thumbnail = def.thumbnail;
+          existing.accentColor = def.accentColor;
+        }
       }
       this.migrateLegacyDemoAssets(this.data);
     }
@@ -4999,6 +5014,7 @@ export class AdminStore {
     return this.data.demoRegistry!.find(
       (d) =>
         d.slug.toLowerCase() === cleaned ||
+        d.id.toLowerCase() === cleaned ||
         (Array.isArray(d.aliases) &&
           d.aliases.some((a) => a.toLowerCase() === cleaned))
     );
@@ -5955,7 +5971,7 @@ export class AdminStore {
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
 
-    // Hydrate ONLY codes for this slug from PostgreSQL (fast indexed lookup) if pool is active
+    // Hydrate codes & requests from PostgreSQL (or local disk when PostgreSQL is not configured)
     if (pool) {
       const pgCodes = await fetchDemoCodesBySlugFromPostgres(params.canonicalSlug);
       if (Array.isArray(pgCodes) && pgCodes.length > 0) {
@@ -5965,6 +5981,8 @@ export class AdminStore {
         }
         this.data.demoAccessCodes = Array.from(byId.values());
       }
+    } else {
+      this.reloadDemoAccessFromDiskIfLocal();
     }
 
     const normalized = normalizeAccessCodeInput(params.code);
@@ -6742,20 +6760,96 @@ export class AdminStore {
       if (Array.isArray(parsed?.ownerDemoCodes)) {
         const merged = new Map<string, OwnerDemoCodeRecord>();
         for (const item of this.data.ownerDemoCodes || []) {
-          const key = String(item.code || '').trim().toUpperCase();
+          const key = AdminStore.sanitizeInvisibleDemoCodeChars(String(item.code || ''));
           if (key) merged.set(key, item);
         }
-        const statusRank = (st?: string) => (st === 'REVOKED' ? 3 : st === 'USED' ? 2 : 1);
+        const statusRank = (st?: string) => {
+          const upper = String(st || '').trim().toUpperCase();
+          if (upper === 'REVOKED') return 4;
+          if (upper === 'USED') return 3;
+          if (upper === 'INACTIVE') return 2;
+          return 1;
+        };
         for (const diskItem of parsed.ownerDemoCodes as OwnerDemoCodeRecord[]) {
-          const key = String(diskItem.code || '').trim().toUpperCase();
+          const key = AdminStore.sanitizeInvisibleDemoCodeChars(String(diskItem.code || ''));
           if (!key) continue;
           const existing = merged.get(key);
-          if (!existing || statusRank(diskItem.status) >= statusRank(existing.status)) {
-            merged.set(key, diskItem);
+          if (!existing) {
+            merged.set(key, { ...diskItem, code: key });
+            continue;
+          }
+          const diskRank = statusRank(diskItem.status);
+          const memRank = statusRank(existing.status);
+          const diskLastUsed = diskItem.lastUsedAt ? Date.parse(diskItem.lastUsedAt) : 0;
+          const memLastUsed = existing.lastUsedAt ? Date.parse(existing.lastUsedAt) : 0;
+          const diskExp = diskItem.expiresAt ? Date.parse(diskItem.expiresAt) : 0;
+          const memExp = existing.expiresAt ? Date.parse(existing.expiresAt) : 0;
+          const shouldTakeDisk =
+            diskRank > memRank ||
+            (diskRank === memRank &&
+              ((diskItem.usageCount || 0) >= (existing.usageCount || 0) ||
+                diskLastUsed >= memLastUsed ||
+                diskExp !== memExp));
+          if (shouldTakeDisk) {
+            merged.set(key, {
+              ...existing,
+              ...diskItem,
+              code: key,
+              usageCount: Math.max(Number(diskItem.usageCount || 0), Number(existing.usageCount || 0)),
+            });
           }
         }
         this.data.ownerDemoCodes = Array.from(merged.values()).sort(
           (a, b) => Date.parse(b.createdAt || '') - Date.parse(a.createdAt || '')
+        );
+      }
+    } catch {
+      // Non-fatal local cache read
+    }
+  }
+
+  private reloadDemoAccessFromDiskIfLocal(): void {
+    if (pool || isServerlessRuntime()) return;
+    try {
+      if (!fs.existsSync(STORE_FILE)) return;
+      const raw = fs.readFileSync(STORE_FILE, 'utf8');
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed?.demoRegistrations)) {
+        const mergedRegs = new Map<string, DemoRegistrationRecord>();
+        for (const r of this.data.demoRegistrations || []) {
+          if (r?.id) mergedRegs.set(r.id, r);
+        }
+        for (const diskR of parsed.demoRegistrations as DemoRegistrationRecord[]) {
+          if (!diskR?.id) continue;
+          const mem = mergedRegs.get(diskR.id);
+          if (!mem) {
+            mergedRegs.set(diskR.id, diskR);
+          } else {
+            const diskAccess = diskR.lastAccessedAt ? Date.parse(diskR.lastAccessedAt) : 0;
+            const memAccess = mem.lastAccessedAt ? Date.parse(mem.lastAccessedAt) : 0;
+            if (diskAccess >= memAccess || diskR.revokedAt || diskR.activeQuickCode) {
+              mergedRegs.set(diskR.id, { ...mem, ...diskR });
+            }
+          }
+        }
+        this.data.demoRegistrations = Array.from(mergedRegs.values()).sort(
+          (a, b) => Date.parse(b.registeredAt || '') - Date.parse(a.registeredAt || '')
+        );
+      }
+      if (Array.isArray(parsed?.demoAccessCodes)) {
+        const mergedCodes = new Map<string, DemoAccessCodeRecord>();
+        for (const c of this.data.demoAccessCodes || []) {
+          if (c?.id) mergedCodes.set(c.id, c);
+        }
+        for (const diskC of parsed.demoAccessCodes as DemoAccessCodeRecord[]) {
+          if (!diskC?.id) continue;
+          const mem = mergedCodes.get(diskC.id);
+          if (!mem || diskC.status !== 'Active') {
+            mergedCodes.set(diskC.id, diskC);
+          }
+        }
+        this.data.demoAccessCodes = Array.from(mergedCodes.values()).sort(
+          (a, b) => Date.parse(b.issuedAt || '') - Date.parse(a.issuedAt || '')
         );
       }
     } catch {
@@ -7315,7 +7409,18 @@ export class AdminStore {
 
     const run = async () => {
       this.ensureDemoCollections();
-      const reg = this.getDemoRegistrationById(cleanRequestId);
+      if (!pool) {
+        this.reloadDemoAccessFromDiskIfLocal();
+        this.reloadOwnerDemoCodesFromDiskIfLocal();
+      }
+      let reg = this.getDemoRegistrationById(cleanRequestId);
+      if (!reg && pool) {
+        const pgReg = await fetchDemoRequestByIdFromPostgres(cleanRequestId);
+        if (pgReg) {
+          this.data.demoRegistrations!.unshift(pgReg);
+          reg = pgReg;
+        }
+      }
       if (!reg) {
         return {
           success: false,
@@ -7647,15 +7752,77 @@ export class AdminStore {
     this.ensureDemoCollections();
     const canonical = AdminStore.normalizeOwnerDemoCodeInput(code);
     if (!canonical) return undefined;
-    let rec = (this.data.ownerDemoCodes || []).find((c) => c.code.toUpperCase() === canonical);
-    if (!rec && pool) {
-      const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonical);
-      if (pgRow) {
-        rec = pgRow as OwnerDemoCodeRecord;
-        this.data.ownerDemoCodes!.unshift(rec);
-      }
+
+    if (isServerlessRuntime() && !pool) {
+      const dbErr: any = new Error(
+        'PostgreSQL pool is unavailable in serverless runtime for owner_demo_codes.'
+      );
+      dbErr.code = 'ECONNREFUSED';
+      dbErr.ownerDemoStage = 'database_not_configured';
+      dbErr.ownerDemoFailureReason = 'DB_NOT_CONFIGURED';
+      throw dbErr;
     }
-    return rec;
+
+    if (pool) {
+      // Always query authoritative PostgreSQL record first so revocations, category, and expiry stay current.
+      const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonical);
+      if (!pgRow) {
+        this.data.ownerDemoCodes = (this.data.ownerDemoCodes || []).filter(
+          (c) => AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) !== canonical
+        );
+        return undefined;
+      }
+      const typed = {
+        ...pgRow,
+        code: AdminStore.sanitizeInvisibleDemoCodeChars(String(pgRow.code || canonical)),
+        demoAccessStatus: pgRow.demoAccessStatus as DemoAccessStatus | undefined,
+      } as OwnerDemoCodeRecord;
+      this.data.ownerDemoCodes = [
+        typed,
+        ...(this.data.ownerDemoCodes || []).filter(
+          (c) =>
+            c.id !== typed.id &&
+            AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) !== typed.code
+        ),
+      ];
+      return typed;
+    }
+
+    this.reloadOwnerDemoCodesFromDiskIfLocal();
+    return (this.data.ownerDemoCodes || []).find(
+      (c) => AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) === canonical
+    );
+  }
+
+  public async lookupDemoAccessCodeByRawCode(
+    rawCode: string
+  ): Promise<{ demoSlug: string; demoId: string; status: string } | undefined> {
+    this.ensureDemoCollections();
+    const normalized = normalizeAccessCodeInput(rawCode);
+    if (!normalized || normalized.length < 8) return undefined;
+
+    if (pool) {
+      const tables = await fetchDemoAccessTablesFromPostgres();
+      if (tables?.codes) {
+        const byId = new Map((this.data.demoAccessCodes || []).map((c) => [c.id, c]));
+        for (const c of tables.codes) {
+          byId.set(c.id, c as DemoAccessCodeRecord);
+        }
+        this.data.demoAccessCodes = Array.from(byId.values());
+      }
+    } else {
+      this.reloadDemoAccessFromDiskIfLocal();
+    }
+
+    const matched = (this.data.demoAccessCodes || []).find((c) =>
+      verifyDemoAccessCodeHash(normalized, c.codeSalt, c.codeHash)
+    );
+    if (!matched) return undefined;
+    return {
+      demoSlug: matched.demoSlug,
+      demoId: matched.demoId,
+      status: matched.status,
+    };
   }
 
   public async revokeOwnerDemoCode(params: {
@@ -7673,16 +7840,28 @@ export class AdminStore {
     this.ensureDemoCollections();
     const nowMs = typeof params.nowMs === 'number' ? params.nowMs : Date.now();
     const nowIso = new Date(nowMs).toISOString();
-    const cleaned = String(params.code || '').trim().toUpperCase();
+    const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(String(params.code || ''));
     const canonical = AdminStore.normalizeOwnerDemoCodeInput(cleaned) || cleaned;
 
-    let rec = (this.data.ownerDemoCodes || []).find((c) => c.code.toUpperCase() === canonical);
-    if (!rec && pool) {
+    let rec: OwnerDemoCodeRecord | undefined;
+    if (pool) {
       const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonical);
       if (pgRow) {
         rec = pgRow as OwnerDemoCodeRecord;
-        this.data.ownerDemoCodes!.unshift(rec);
+        this.data.ownerDemoCodes = [
+          rec,
+          ...(this.data.ownerDemoCodes || []).filter(
+            (c) =>
+              c.id !== rec!.id &&
+              AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) !== canonical
+          ),
+        ];
       }
+    } else {
+      this.reloadOwnerDemoCodesFromDiskIfLocal();
+      rec = (this.data.ownerDemoCodes || []).find(
+        (c) => AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) === canonical
+      );
     }
     if (!rec) {
       return {
@@ -7823,6 +8002,8 @@ export class AdminStore {
           expiresAtIso || null,
         ])
         .catch(() => undefined);
+    } else {
+      this.saveData(undefined, { skipNormalizedSync: true });
     }
     return true;
   }
@@ -7851,13 +8032,15 @@ export class AdminStore {
     nowMs?: number;
   }): Promise<{
     success: boolean;
-    errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'server_error';
-    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'db_not_configured';
+    errorCode?: 'invalid' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'inactive' | 'demo_unavailable' | 'server_error';
+    reason?: 'invalid_format' | 'not_found' | 'already_used' | 'expired' | 'request_demo_required' | 'wrong_demo' | 'revoked' | 'inactive' | 'demo_unavailable' | 'db_not_configured';
     failureReason?:
       | 'DB_NOT_CONFIGURED'
       | 'NOT_FOUND'
       | 'EXPIRED'
       | 'REVOKED'
+      | 'INACTIVE'
+      | 'DEMO_UNAVAILABLE'
       | 'ALREADY_USED'
       | 'CATEGORY_MISMATCH'
       | 'INVALID_FORMAT'
@@ -7954,27 +8137,26 @@ export class AdminStore {
         if (pgRow) {
           const typedRow = {
             ...pgRow,
-            code: String(pgRow.code || canonicalCode).trim().toUpperCase(),
+            code: AdminStore.sanitizeInvisibleDemoCodeChars(String(pgRow.code || canonicalCode)),
             demoAccessStatus: pgRow.demoAccessStatus as DemoAccessStatus | undefined,
           } as OwnerDemoCodeRecord;
           this.data.ownerDemoCodes = [
             typedRow,
             ...(this.data.ownerDemoCodes || []).filter(
-              (c) => String(c.code || '').trim().toUpperCase() !== typedRow.code && c.id !== typedRow.id
+              (c) =>
+                AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) !== typedRow.code &&
+                c.id !== typedRow.id
             ),
           ];
           existingRecord = typedRow;
         }
       } else {
+        // Always refresh from local JSON store so updates/revocations/new codes from restarts or sibling workers are reflected.
+        this.reloadOwnerDemoCodesFromDiskIfLocal();
+        this.reloadDemoAccessFromDiskIfLocal();
         existingRecord = (this.data.ownerDemoCodes || []).find(
-          (c) => String(c.code || '').trim().toUpperCase() === canonicalCode
+          (c) => AdminStore.sanitizeInvisibleDemoCodeChars(String(c.code || '')) === canonicalCode
         );
-        if (!existingRecord) {
-          this.reloadOwnerDemoCodesFromDiskIfLocal();
-          existingRecord = (this.data.ownerDemoCodes || []).find(
-            (c) => String(c.code || '').trim().toUpperCase() === canonicalCode
-          );
-        }
       }
 
       if (!existingRecord) {
@@ -8000,7 +8182,8 @@ export class AdminStore {
         };
       }
 
-      if (existingRecord.status === 'REVOKED') {
+      const normalizedStatus = String(existingRecord.status || '').trim().toUpperCase();
+      if (normalizedStatus === 'REVOKED') {
         await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
@@ -8020,11 +8203,11 @@ export class AdminStore {
           failureReason: 'REVOKED',
           dbLookupFound: true,
           statusCode: 403,
-          error: 'Kode tidak valid. Kode akses ini telah dicabut oleh administrator.',
+          error: 'Kode akses ini telah dicabut oleh administrator dan tidak lagi berlaku.',
         };
       }
 
-      if (existingRecord.status === 'USED') {
+      if (normalizedStatus === 'USED') {
         await persistAuditSafely({
           codeRef: canonicalCode,
           accessPath: 'GENERATED',
@@ -8044,7 +8227,43 @@ export class AdminStore {
           failureReason: 'ALREADY_USED',
           dbLookupFound: true,
           statusCode: 409,
-          error: 'Kode sudah digunakan. Setiap kode hanya dapat dipakai satu kali.',
+          error: 'Kode akses ini sudah tidak aktif (status USED). Silakan hubungi tim SmartTech untuk mendapatkan kode aktif.',
+        };
+      }
+
+      if (normalizedStatus !== 'ACTIVE') {
+        await persistAuditSafely({
+          codeRef: canonicalCode,
+          accessPath: 'GENERATED',
+          customerName: existingRecord.customerName || params.customerInfo?.fullName,
+          customerEmail: existingRecord.customerEmail || params.customerInfo?.email,
+          leadId: existingRecord.leadId,
+          demoId: targetDemo?.id || params.demoId,
+          demoSlug: params.canonicalSlug,
+          verificationStatus: 'DENIED',
+          reason: 'inactive',
+          accessedAt: nowIso,
+        });
+        return {
+          success: false,
+          errorCode: 'inactive',
+          reason: 'inactive',
+          failureReason: 'INACTIVE',
+          dbLookupFound: true,
+          statusCode: 403,
+          error: 'Kode akses ini sedang tidak aktif. Silakan hubungi tim SmartTech.',
+        };
+      }
+
+      if (!targetDemo || !targetDemo.active) {
+        return {
+          success: false,
+          errorCode: 'demo_unavailable',
+          reason: 'demo_unavailable',
+          failureReason: 'DEMO_UNAVAILABLE',
+          dbLookupFound: true,
+          statusCode: 403,
+          error: 'Produk demo yang terhubung dengan kode ini sedang tidak tersedia.',
         };
       }
 

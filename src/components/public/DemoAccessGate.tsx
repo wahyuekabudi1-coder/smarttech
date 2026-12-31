@@ -283,6 +283,24 @@ function getRedeemErrorPresentation(
           : 'Please wait a moment before trying to enter your access code again.',
         icon: 'hourglass_disabled',
       };
+    case 'inactive':
+      return {
+        title: isId ? 'Kode tidak aktif.' : 'Access Code Inactive',
+        detail: isId
+          ? fallbackMessage ||
+            'Kode akses ini sedang tidak aktif. Silakan hubungi tim SmartTech.'
+          : 'This access code is currently inactive. Please contact the SmartTech team.',
+        icon: 'block',
+      };
+    case 'demo_unavailable':
+      return {
+        title: isId ? 'Produk demo tidak tersedia.' : 'Demo Product Unavailable',
+        detail: isId
+          ? fallbackMessage ||
+            'Produk demo yang terkait dengan kode ini sedang tidak tersedia.'
+          : 'The demo product associated with this code is currently unavailable.',
+        icon: 'cloud_off',
+      };
     default:
       return {
         title: isId ? 'Kode tidak valid.' : 'Invalid Access Code Format',

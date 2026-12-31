@@ -4333,8 +4333,18 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
 
   // Common Demo Access entry point (/demo-access): allow omitting slug and resolve assigned demo product from the central code DB.
   if (!slugRaw && AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
-    await adminStore.syncFromPostgresIfStale();
-    const lookup = await adminStore.lookupOwnerDemoCode(codeRaw);
+    const normalizedOwnerInput = AdminStore.normalizeOwnerDemoCodeInput(codeRaw);
+    if (!normalizedOwnerInput) {
+      return res.status(400).json({
+        success: false,
+        granted: false,
+        errorCode: 'invalid',
+        reason: 'invalid_format',
+        failureReason: 'INVALID_FORMAT',
+        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
+      });
+    }
+    const lookup = await adminStore.lookupOwnerDemoCode(normalizedOwnerInput);
     if (!lookup) {
       return res.status(401).json({
         success: false,
@@ -4342,8 +4352,53 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         errorCode: 'invalid',
         reason: 'not_found',
         failureReason: 'NOT_FOUND',
-        error: 'Kode akses demo tidak ditemukan. Pastikan kode yang Anda masukkan benar.',
+        error: 'Kode tidak valid. Kode akses tidak ditemukan di sistem.',
       });
+    }
+    const lookupStatus = String(lookup.status || '').trim().toUpperCase();
+    if (lookupStatus === 'REVOKED') {
+      return res.status(403).json({
+        success: false,
+        granted: false,
+        errorCode: 'revoked',
+        reason: 'revoked',
+        failureReason: 'REVOKED',
+        error: 'Kode akses ini telah dicabut oleh administrator dan tidak lagi berlaku.',
+      });
+    }
+    if (lookupStatus === 'USED') {
+      return res.status(409).json({
+        success: false,
+        granted: false,
+        errorCode: 'already_used',
+        reason: 'already_used',
+        failureReason: 'ALREADY_USED',
+        error: 'Kode akses ini sudah tidak aktif (status USED). Silakan hubungi tim SmartTech untuk mendapatkan kode aktif.',
+      });
+    }
+    if (lookupStatus !== 'ACTIVE') {
+      return res.status(403).json({
+        success: false,
+        granted: false,
+        errorCode: 'inactive',
+        reason: 'inactive',
+        failureReason: 'INACTIVE',
+        error: 'Kode akses ini sedang tidak aktif. Silakan hubungi tim SmartTech.',
+      });
+    }
+    if (lookup.expiresAt) {
+      const expiresMs = Date.parse(lookup.expiresAt);
+      if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
+        return res.status(410).json({
+          success: false,
+          granted: false,
+          accessState: 'Expired',
+          errorCode: 'expired',
+          reason: 'expired',
+          failureReason: 'EXPIRED',
+          error: 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo melalui formulir yang tersedia.',
+        });
+      }
     }
     const boundCategory = String(lookup.demoCategory || '').trim();
     if (!boundCategory || boundCategory.toLowerCase() === 'all') {
@@ -4361,12 +4416,51 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       return res.status(404).json({
         success: false,
         granted: false,
-        errorCode: 'invalid',
-        reason: 'not_found',
+        errorCode: 'demo_unavailable',
+        reason: 'demo_unavailable',
+        failureReason: 'DEMO_UNAVAILABLE',
         error: 'Produk demo yang terhubung dengan kode ini tidak ditemukan.',
       });
     }
+    if (!demo.active) {
+      return res.status(403).json({
+        success: false,
+        granted: false,
+        errorCode: 'demo_unavailable',
+        reason: 'demo_unavailable',
+        failureReason: 'DEMO_UNAVAILABLE',
+        error: 'Produk demo yang terhubung dengan kode ini sedang tidak tersedia.',
+      });
+    }
     resolvedFromCommonEntry = true;
+  } else if (!slugRaw && !AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
+    const legacyLookup = await adminStore.lookupDemoAccessCodeByRawCode(codeRaw);
+    if (legacyLookup) {
+      demo =
+        adminStore.resolveDemoBySlug(legacyLookup.demoSlug) ||
+        adminStore.resolveDemoBySlug(legacyLookup.demoId);
+      if (!demo) {
+        return res.status(404).json({
+          success: false,
+          granted: false,
+          errorCode: 'demo_unavailable',
+          reason: 'demo_unavailable',
+          failureReason: 'DEMO_UNAVAILABLE',
+          error: 'Produk demo yang terhubung dengan kode ini tidak ditemukan.',
+        });
+      }
+      if (!demo.active) {
+        return res.status(403).json({
+          success: false,
+          granted: false,
+          errorCode: 'demo_unavailable',
+          reason: 'demo_unavailable',
+          failureReason: 'DEMO_UNAVAILABLE',
+          error: 'Produk demo yang terhubung dengan kode ini sedang tidak tersedia.',
+        });
+      }
+      resolvedFromCommonEntry = true;
+    }
   }
 
   if (!slugRaw && !demo) {
@@ -4375,6 +4469,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       granted: false,
       errorCode: 'invalid',
       reason: 'invalid_format',
+      failureReason: 'INVALID_FORMAT',
       error: 'Kode akses demo tidak valid. Masukkan kode akses resmi dari Smart Tech Digital Indonesia.',
     });
   }
@@ -4385,6 +4480,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       granted: false,
       errorCode: 'invalid',
       reason: 'not_found',
+      failureReason: 'NOT_FOUND',
       error: 'Demo tidak ditemukan.',
     });
   }
@@ -4392,8 +4488,10 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     return res.status(403).json({
       success: false,
       granted: false,
-      errorCode: 'inactive',
-      error: 'Demo ini sedang tidak aktif.',
+      errorCode: 'demo_unavailable',
+      reason: 'demo_unavailable',
+      failureReason: 'DEMO_UNAVAILABLE',
+      error: 'Produk demo ini sedang tidak tersedia.',
     });
   }
 
@@ -4458,15 +4556,19 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
             ? 'EXPIRED'
             : reason === 'revoked'
               ? 'REVOKED'
-              : reason === 'already_used'
-                ? 'ALREADY_USED'
-                : reason === 'wrong_demo'
-                  ? 'CATEGORY_MISMATCH'
-                  : reason === 'db_not_configured'
-                    ? 'DB_NOT_CONFIGURED'
-                    : reason === 'invalid_format'
-                      ? 'INVALID_FORMAT'
-                      : 'DB_QUERY_ERROR');
+              : reason === 'inactive'
+                ? 'INACTIVE'
+                : reason === 'demo_unavailable'
+                  ? 'DEMO_UNAVAILABLE'
+                  : reason === 'already_used'
+                    ? 'ALREADY_USED'
+                    : reason === 'wrong_demo'
+                      ? 'CATEGORY_MISMATCH'
+                      : reason === 'db_not_configured'
+                        ? 'DB_NOT_CONFIGURED'
+                        : reason === 'invalid_format'
+                          ? 'INVALID_FORMAT'
+                          : 'DB_QUERY_ERROR');
       const lookupFound =
         typeof ownerRedemption.dbLookupFound === 'boolean'
           ? ownerRedemption.dbLookupFound
@@ -4644,6 +4746,8 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     granted: true,
     mode: 'registered',
     accessPath: 'REQUEST_APPROVED',
+    resolvedFromCommonEntry,
+    redirectRoute: `/demo/${demo.slug}`,
     message:
       'Kode berhasil diverifikasi. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak sekarang.',
     token,
@@ -6642,9 +6746,23 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
       },
     });
   } catch (err: any) {
-    return res.status(500).json({
+    const classified = classifyPostgresError(err);
+    console.error('[OwnerDemoCode GENERATE_DIRECT] Error:', {
+      timestamp: new Date().toISOString(),
+      httpStatus: classified.httpStatus,
+      failureReason: classified.failureReason,
+      errorCode: classified.errorCode,
+      pgCode: classified.pgCode,
+    });
+    return res.status(classified.httpStatus).json({
       success: false,
-      error: err?.message || 'Gagal menerbitkan kode demo langsung.',
+      failureReason: classified.failureReason,
+      error:
+        classified.failureReason === 'DB_CONNECTION_TIMEOUT'
+          ? 'Permintaan pembuatan kode memakan waktu terlalu lama. Silakan coba lagi.'
+          : classified.failureReason === 'SCHEMA_NOT_READY'
+            ? 'Skema database sedang diperbarui. Silakan coba beberapa saat lagi.'
+            : 'Gagal menerbitkan kode demo langsung. Silakan coba lagi.',
     });
   }
 };

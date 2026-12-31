@@ -92,6 +92,9 @@ const DentalClinicDemo = lazy(() =>
 const OnlineCourseDemo = lazy(() =>
   import('./education/EducationDemos').then((m) => ({ default: m.OnlineCourseDemo }))
 );
+const HybridSchoolApp = lazy(() =>
+  import('./education/hybrid/HybridSchoolApp').then((m) => ({ default: m.HybridSchoolApp }))
+);
 const TrainingCenterDemo = lazy(() =>
   import('./education/EducationDemos').then((m) => ({ default: m.TrainingCenterDemo }))
 );
@@ -366,6 +369,17 @@ export const DemoWebsiteView: React.FC<DemoWebsiteViewProps> = ({
             onConsult={handleConsult}
             onNotify={showNotification}
           />
+        </Suspense>
+      ) : config.slug === 'kursus-online' ? (
+        <Suspense
+          fallback={
+            <div className="flex-1 flex flex-col items-center justify-center py-24 px-4 text-center space-y-3">
+              <div className="w-10 h-10 rounded-full border-4 border-slate-200 border-t-blue-700 animate-spin" />
+              <div className="text-sm font-bold">Memuat CendekiaEdu Hybrid Learning Platform...</div>
+            </div>
+          }
+        >
+          <HybridSchoolApp onConsult={handleConsult} onNotify={showNotification} />
         </Suspense>
       ) : !fullProfile ? (
         <div className="flex-1 flex flex-col items-center justify-center py-24 px-4 text-center space-y-3">

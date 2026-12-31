@@ -48,7 +48,10 @@ export const DemoAccessPage: React.FC<DemoAccessPageProps> = ({
     try {
       const res = await fetch('/api/demo-access/redeem', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Requested-With': 'SmartTechDemoGate',
+        },
         credentials: 'same-origin',
         body: JSON.stringify({ code: cleaned }),
       });

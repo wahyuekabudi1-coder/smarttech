@@ -69,6 +69,7 @@ const DATABASE_ENV_CANDIDATES = [
   'POSTGRES_PRISMA_URL',
   'DATABASE_URL_UNPOOLED',
   'POSTGRES_URL_NON_POOLING',
+  'NEON_DATABASE_URL',
   'SUPABASE_DB_URL',
 ] as const;
 
@@ -2394,8 +2395,15 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     const d = val instanceof Date ? val : new Date(val);
     return Number.isNaN(d.getTime()) ? undefined : d.toISOString();
   };
-  const status: 'ACTIVE' | 'USED' | 'REVOKED' =
-    r.status === 'REVOKED' ? 'REVOKED' : r.status === 'USED' ? 'USED' : 'ACTIVE';
+  const normalizedStatus = String(r.status || '').trim().toUpperCase();
+  const status: PgOwnerDemoCodeRow['status'] =
+    normalizedStatus === 'REVOKED'
+      ? 'REVOKED'
+      : normalizedStatus === 'USED'
+        ? 'USED'
+        : normalizedStatus === 'ACTIVE'
+          ? 'ACTIVE'
+          : (normalizedStatus as PgOwnerDemoCodeRow['status']) || 'ACTIVE';
   const rawSource = typeof r.source_type === 'string' ? r.source_type.trim() : '';
   const sourceType: PgOwnerDemoCodeRow['sourceType'] =
     rawSource === 'CUSTOMER_REQUEST' ||
@@ -3179,11 +3187,12 @@ export async function claimOwnerDemoCodeInPostgres(params: {
       return { outcome: 'not_found' as const };
     }
     const row = checkRes.rows[0];
-    if (row.status === 'REVOKED') {
+    const rowStatus = String(row.status || '').trim().toUpperCase();
+    if (rowStatus === 'REVOKED') {
       return { outcome: 'revoked' as const };
     }
     if (
-      row.status === 'ACTIVE' &&
+      rowStatus === 'ACTIVE' &&
       row.expires_at &&
       new Date(row.expires_at).getTime() <= Date.parse(params.usedAt)
     ) {

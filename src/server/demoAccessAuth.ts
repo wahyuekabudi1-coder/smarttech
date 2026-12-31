@@ -41,6 +41,7 @@ function resolveDemoSigningSecret(): string {
   const seedMaterial =
     process.env.DATABASE_URL?.trim() ||
     process.env.POSTGRES_URL?.trim() ||
+    process.env.NEON_DATABASE_URL?.trim() ||
     process.env.ADMIN_PASSWORD_HASH?.trim() ||
     process.env.ADMIN_EMAIL?.trim() ||
     'smart-tech-digital-indonesia-private-demo-gate-v1';
