@@ -49,6 +49,9 @@ import { loadDemoFullProfile } from './data/demoFullProfileLoader';
 const DemoAccessGate = React.lazy(() =>
   import('./components/public/DemoAccessGate').then((m) => ({ default: m.DemoAccessGate }))
 );
+const DemoAccessPage = React.lazy(() =>
+  import('./components/public/DemoAccessPage').then((m) => ({ default: m.DemoAccessPage }))
+);
 const DemoWebsiteView = React.lazy(() =>
   import('./components/demo/DemoWebsiteView').then((m) => ({ default: m.DemoWebsiteView }))
 );
@@ -113,6 +116,9 @@ const DashboardView = React.lazy(() =>
 );
 const LeadsSalesHubView = React.lazy(() =>
   import('./components/admin/LeadsSalesHubView').then((m) => ({ default: m.LeadsSalesHubView }))
+);
+const DemoAccessAdminHub = React.lazy(() =>
+  import('./components/admin/DemoAccessAdminHub').then((m) => ({ default: m.DemoAccessAdminHub }))
 );
 const ProjectsHubView = React.lazy(() =>
   import('./components/admin/ProjectsHubView').then((m) => ({ default: m.ProjectsHubView }))
@@ -887,6 +893,22 @@ const AppContent: React.FC = () => {
     );
   }
 
+  // 0.4b Common Demo Access Code Entry Point (/demo-access)
+  if (cleanPath === '/demo-access') {
+    return (
+      <>
+        <Suspense fallback={<RouteLoadingFallback />}>
+          <DemoAccessPage
+            onTokenIssued={setDemoAccessToken}
+            onNavigate={navigate}
+            logoVersion={logoVersion}
+          />
+        </Suspense>
+        <Toast toasts={toasts} onDismiss={dismissToast} />
+      </>
+    );
+  }
+
   // 0.5 Standalone Custom Fashion Rental & Online Boutique Demo (ÉLANE BOUTIQUE — Gated by Server-Verified Private Demo Access)
   if (cleanPath === '/elane-boutique' || cleanPath.startsWith('/elane-boutique/')) {
     return (
@@ -1532,17 +1554,15 @@ const AppContent: React.FC = () => {
       );
       subContent = <LeadsView mode="detail" id={match[1]} basePath="/admin/leads" onNavigate={navigate} onToast={addToast} />;
     } else if (cleanPath === '/admin/demo-approvals') {
-      // Unified inside CRM & Sales Management hub
       adminView = 'leads-sales';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
         { label: bi('Demo Requests', 'Demo Requests'), path: '/admin/demo-approvals' }
       );
       subContent = (
-        <LeadsSalesHubView
-          activeTab="demo-requests"
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+        <DemoAccessAdminHub
+          initialTab="requests"
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
@@ -1552,13 +1572,42 @@ const AppContent: React.FC = () => {
       adminView = 'leads-sales';
       requiredPerm = 'demo.view';
       breadcrumbs.push(
-        { label: bi('CRM & Sales Management', 'CRM & Sales Management'), path: '/admin/leads' },
+        { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
         { label: bi('Demo Codes', 'Demo Codes'), path: '/admin/demo-codes' }
       );
       subContent = (
-        <LeadsSalesHubView
-          activeTab="demo-codes"
-          pendingDemoApprovalsCount={pendingDemoApprovalsCount}
+        <DemoAccessAdminHub
+          initialTab="codes"
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
+    } else if (cleanPath === '/admin/demo-generate') {
+      adminView = 'leads-sales';
+      requiredPerm = 'demo.view';
+      breadcrumbs.push(
+        { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
+        { label: bi('Admin Generate', 'Admin Generate'), path: '/admin/demo-generate' }
+      );
+      subContent = (
+        <DemoAccessAdminHub
+          initialTab="generate"
+          onNavigate={navigate}
+          onToast={addToast}
+          onStatusChanged={fetchAdminNotifications}
+        />
+      );
+    } else if (cleanPath === '/admin/demo-notifications') {
+      adminView = 'leads-sales';
+      requiredPerm = 'demo.view';
+      breadcrumbs.push(
+        { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
+        { label: bi('Demo Notifications', 'Demo Notifications'), path: '/admin/demo-notifications' }
+      );
+      subContent = (
+        <DemoAccessAdminHub
+          initialTab="notifications"
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}

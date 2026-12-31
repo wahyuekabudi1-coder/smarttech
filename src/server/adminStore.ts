@@ -1474,6 +1474,28 @@ export class AdminStore {
     return this.data.notifications.slice(0, limit);
   }
 
+  public getDemoOnlyNotifications(limit = 50): AdminNotification[] {
+    if (!this.data.notifications) this.data.notifications = [];
+    return this.data.notifications
+      .filter((n) => n.type === 'demo_pending_approval')
+      .slice(0, limit);
+  }
+
+  public markDemoNotificationsRead(id?: string): number {
+    if (!this.data.notifications) return 0;
+    let count = 0;
+    for (const n of this.data.notifications) {
+      if (n.type !== 'demo_pending_approval') continue;
+      if (id && n.id !== id) continue;
+      if (!n.read) {
+        n.read = true;
+        count++;
+      }
+    }
+    if (count > 0) this.saveData();
+    return count;
+  }
+
   public createNotification(payload: Omit<AdminNotification, 'id' | 'read' | 'createdAt'>): AdminNotification {
     if (!this.data.notifications) this.data.notifications = [];
     const notif: AdminNotification = {
@@ -6689,9 +6711,21 @@ export class AdminStore {
    */
   public static normalizeOwnerDemoCodeInput(raw: string): string | null {
     const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
-    const match = cleaned.match(/^DEMOSDI(\d{3})$/);
+    const match = cleaned.match(/^DEMOSDI(\d{3,6})$/);
     if (!match) return null;
     return `DEMOSDI${match[1]}`;
+  }
+
+  public static normalizeGenerationSource(
+    rawSource?: string | null,
+    hasDemoRequestId?: boolean
+  ): 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' {
+    const upper = String(rawSource || '').trim().toUpperCase();
+    if (upper === 'CUSTOMER_REQUEST' || upper === 'REQUEST_DEMO') return 'CUSTOMER_REQUEST';
+    if (upper === 'ADMIN_DIRECT' || upper === 'MANUAL_ADMIN' || upper === 'QUICK_MEETING') {
+      return 'ADMIN_DIRECT';
+    }
+    return hasDemoRequestId ? 'CUSTOMER_REQUEST' : 'ADMIN_DIRECT';
   }
 
   /**
@@ -6839,34 +6873,27 @@ export class AdminStore {
       };
     }
 
-    // Request Demo confirmation codes (demoRequestId) AND SUPER_ADMIN manual demo codes (isManualAdminDemo)
-    // use exact 7-day (168h) validity and store the selected demo category/label.
-    // Unbound quick meeting codes (neither flag set) keep their existing 6-hour validity.
+    // Centralized Demo Code generation supports ONLY two canonical sources:
+    // 1. CUSTOMER_REQUEST (bound to an approved DemoRegistrationRecord)
+    // 2. ADMIN_DIRECT (direct Main Admin generation requiring customer email + specific demo product)
     const isRequestDemoBound = Boolean(params.demoRequestId);
     const isManualAdminDemo = Boolean(params.isManualAdminDemo) && !isRequestDemoBound;
     const isSevenDayDemo = isRequestDemoBound || isManualAdminDemo;
-    const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' = isRequestDemoBound
-      ? 'request_demo'
-      : isManualAdminDemo
-        ? 'manual_admin'
-        : 'quick_meeting';
+    const sourceType: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' = isRequestDemoBound
+      ? 'CUSTOMER_REQUEST'
+      : 'ADMIN_DIRECT';
     const requestedDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
-        ? Math.min(params.expiresInDays, isManualAdminDemo ? 30 : DEMO_ACCESS_DURATION_HOURS / 24)
+        ? Math.min(Math.floor(params.expiresInDays), 90)
         : DEMO_ACCESS_DURATION_HOURS / 24;
     const effectiveDurationHours = isSevenDayDemo
       ? requestedDays * 24
-      : QUICK_DEMO_ACCESS_DURATION_HOURS;
-    const durationSummaryId = isSevenDayDemo
-      ? `${requestedDays} hari`
-      : `${QUICK_DEMO_ACCESS_DURATION_HOURS} jam`;
-    const boundCategory = isSevenDayDemo
-      ? String(params.demoCategory || '').trim() || undefined
-      : undefined;
-    const boundCategoryLabel = isSevenDayDemo
-      ? String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined
-      : undefined;
-    const multiCategoryLabel = boundCategoryLabel || 'Multi-Kategori (6 Jam · Redeem per Kategori)';
+      : requestedDays * 24;
+    const durationSummaryId = `${requestedDays} hari`;
+    const boundCategory = String(params.demoCategory || '').trim() || undefined;
+    const boundCategoryLabel =
+      String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined;
+    const multiCategoryLabel = boundCategoryLabel || boundCategory || 'Demo SmartTech';
     const cleanNotes = String(params.notes || '').trim() || undefined;
     const resolvedMarketing = params.marketingId
       ? (this.data.marketingAccounts || []).find((m) => m.id === params.marketingId)
@@ -6928,31 +6955,41 @@ export class AdminStore {
       }
     }
 
-    const availableDigits: string[] = [];
+    let availableCodes: string[] = [];
     for (let i = 0; i < 1000; i++) {
       const digits = String(i).padStart(3, '0');
       const candidate = `DEMOSDI${digits}`;
       if (!existingCodes.has(candidate)) {
-        availableDigits.push(digits);
+        availableCodes.push(candidate);
       }
     }
 
-    if (availableDigits.length === 0) {
+    // Automatically expand to 4–6 digit unique CSPRNG codes if 000–999 pool fills up
+    if (availableCodes.length === 0) {
+      for (let i = 0; i < 40; i++) {
+        const randNum = crypto.randomInt(1000, 999999);
+        const candidate = `DEMOSDI${randNum}`;
+        if (!existingCodes.has(candidate)) {
+          availableCodes.push(candidate);
+        }
+      }
+    }
+
+    if (availableCodes.length === 0) {
       return {
         success: false,
         statusCode: 409,
         errorCode: 'CODE_POOL_EXHAUSTED',
-        error: 'Seluruh 1.000 kombinasi kode DEMOSDI (000–999) telah digunakan.',
+        error: 'Tidak dapat menghasilkan kode unik saat ini. Silakan coba lagi.',
       };
     }
 
-    const maxAttempts = Math.min(25, availableDigits.length);
+    const maxAttempts = Math.min(25, availableCodes.length);
     const hasOptionalProspect = Boolean(cleanName || cleanEmail || cleanWhatsapp || cleanBusiness);
 
     for (let attempt = 0; attempt < maxAttempts; attempt++) {
-      const pickIdx = crypto.randomInt(0, availableDigits.length);
-      const digits = availableDigits.splice(pickIdx, 1)[0];
-      const code = `DEMOSDI${digits}`;
+      const pickIdx = crypto.randomInt(0, availableCodes.length);
+      const code = availableCodes.splice(pickIdx, 1)[0];
 
       // Only link to an ALREADY existing real CRM Lead if Admin provided matching contact info.
       // NEVER auto-insert synthetic/placeholder leads (e.g. prospect-demosdi###@demo.smarttechindo.com) into CRM.
@@ -7021,10 +7058,11 @@ export class AdminStore {
         demoRequestId: params.demoRequestId || undefined,
         demoAccessStatus: 'Not Granted',
         sourceType,
+        generationSource: sourceType,
         notes: cleanNotes,
         marketingId: resolvedMarketing?.id || params.marketingId,
         referralCode: resolvedMarketing?.referralCode || (params.referralCode ? params.referralCode.trim().toUpperCase() : undefined),
-        isMultiUse: isSevenDayDemo ? true : undefined,
+        isMultiUse: true,
         usageCount: 0,
       };
 
@@ -7322,14 +7360,23 @@ export class AdminStore {
       const nowMs = typeof options?.nowMs === 'number' ? options.nowMs : Date.now();
       const nowIso = new Date(nowMs).toISOString();
 
-      // Reuse existing ACTIVE code instead of generating duplicates on double-click or repeat confirmation
+      // Strict state verification: Rejected requests cannot be approved via normal approval flow
+      if (reg.approvalStatus === 'Rejected') {
+        return {
+          success: false,
+          statusCode: 409,
+          error: 'Permintaan ini sudah berstatus Rejected dan tidak dapat disetujui.',
+        };
+      }
+
+      // Prevent duplicate code generation on repeated clicks or already-approved requests
       const existing = this.getDemoRequestQuickCodeStatus(reg, nowMs);
-      if (existing.isActive && existing.code) {
+      if (existing.code && (existing.isActive || reg.approvalStatus === 'Approved')) {
         reg.activeQuickCode = existing.code;
         reg.activeQuickCodeId = existing.codeId;
         reg.activeQuickCodeCreatedAt = existing.createdAt;
         reg.activeQuickCodeExpiresAt = existing.expiresAt;
-        reg.activeQuickCodeStatus = 'ACTIVE';
+        reg.activeQuickCodeStatus = existing.status || 'ACTIVE';
         return {
           success: true,
           statusCode: 200,
@@ -7337,10 +7384,28 @@ export class AdminStore {
           registration: reg,
           code: existing.code,
           codeId: existing.codeId,
-          codeStatus: 'ACTIVE' as QuickDemoCodeDisplayStatus,
+          codeStatus: (existing.status || 'ACTIVE') as QuickDemoCodeDisplayStatus,
           createdAt: existing.createdAt,
           expiresAt: existing.expiresAt,
         };
+      }
+      if (reg.approvalStatus === 'Approved') {
+        const linked = (this.data.ownerDemoCodes || []).find(
+          (c) => c.demoRequestId === reg.id
+        );
+        if (linked) {
+          return {
+            success: true,
+            statusCode: 200,
+            alreadyActive: true,
+            registration: reg,
+            code: linked.code,
+            codeId: linked.id,
+            codeStatus: (linked.status === 'REVOKED' ? 'REVOKED' : 'ACTIVE') as QuickDemoCodeDisplayStatus,
+            createdAt: linked.createdAt,
+            expiresAt: linked.expiresAt,
+          };
+        }
       }
 
       // Generate strictly using existing DEMOSDI### generator with exact 7-day validity & request category binding
@@ -7457,44 +7522,50 @@ export class AdminStore {
    */
   public getAllDemoCodesNormalized(filters?: {
     search?: string;
+    email?: string;
     status?: string;
     sourceType?: string;
     category?: string;
+    dateFrom?: string;
+    dateTo?: string;
   }, nowMsOverride?: number) {
     this.ensureDemoCollections();
     const nowMs = typeof nowMsOverride === 'number' ? nowMsOverride : Date.now();
     const searchQ = String(filters?.search || '').trim().toLowerCase();
+    const emailQ = String(filters?.email || '').trim().toLowerCase();
     const statusFilter = String(filters?.status || '').trim().toUpperCase();
-    const sourceFilter = String(filters?.sourceType || '').trim().toLowerCase();
+    const sourceFilterRaw = String(filters?.sourceType || '').trim().toUpperCase();
+    const sourceFilter =
+      sourceFilterRaw === 'REQUEST_DEMO' || sourceFilterRaw === 'CUSTOMER_REQUEST'
+        ? 'CUSTOMER_REQUEST'
+        : sourceFilterRaw === 'MANUAL_ADMIN' ||
+            sourceFilterRaw === 'QUICK_MEETING' ||
+            sourceFilterRaw === 'ADMIN_DIRECT'
+          ? 'ADMIN_DIRECT'
+          : '';
     const categoryFilter = String(filters?.category || '').trim().toLowerCase();
+    const dateFromMs = filters?.dateFrom ? Date.parse(`${filters.dateFrom}T00:00:00.000Z`) : NaN;
+    const dateToMs = filters?.dateTo ? Date.parse(`${filters.dateTo}T23:59:59.999Z`) : NaN;
 
     const mapped = (this.data.ownerDemoCodes || []).map((c) => {
-      const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' =
-        c.sourceType || (c.demoRequestId ? 'request_demo' : 'quick_meeting');
-      const maxHours =
-        sourceType === 'request_demo' || sourceType === 'manual_admin'
-          ? DEMO_ACCESS_DURATION_HOURS
-          : QUICK_DEMO_ACCESS_DURATION_HOURS;
+      const generationSource = AdminStore.normalizeGenerationSource(c.sourceType, Boolean(c.demoRequestId));
       const createdMs = c.createdAt ? Date.parse(c.createdAt) : nowMs;
-      const hardMaxExpMs = Number.isFinite(createdMs)
-        ? createdMs + maxHours * 60 * 60 * 1000
-        : nowMs + maxHours * 60 * 60 * 1000;
-      const storedExpMs = c.expiresAt ? Date.parse(c.expiresAt) : hardMaxExpMs;
-      const effectiveExpMs = Number.isFinite(storedExpMs)
-        ? storedExpMs
-        : hardMaxExpMs;
+      const fallbackExpMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+      const storedExpMs = c.expiresAt ? Date.parse(c.expiresAt) : fallbackExpMs;
+      const effectiveExpMs = Number.isFinite(storedExpMs) ? storedExpMs : fallbackExpMs;
       const isExpired = c.status === 'ACTIVE' && nowMs >= effectiveExpMs;
       const displayStatus: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'USED' =
         c.status === 'REVOKED'
           ? 'REVOKED'
-          : c.status === 'USED'
-            ? 'USED'
-            : isExpired
-              ? 'EXPIRED'
+          : isExpired
+            ? 'EXPIRED'
+            : c.status === 'USED'
+              ? 'USED'
               : 'ACTIVE';
       return {
         ...c,
-        sourceType,
+        sourceType: generationSource,
+        generationSource,
         displayStatus,
         effectiveExpiresAt: new Date(effectiveExpMs).toISOString(),
         isExpired,
@@ -7508,18 +7579,30 @@ export class AdminStore {
       expired: mapped.filter((c) => c.displayStatus === 'EXPIRED').length,
       revoked: mapped.filter((c) => c.displayStatus === 'REVOKED').length,
       used: mapped.filter((c) => c.displayStatus === 'USED').length,
+      customerRequest: mapped.filter((c) => c.generationSource === 'CUSTOMER_REQUEST').length,
+      adminDirect: mapped.filter((c) => c.generationSource === 'ADMIN_DIRECT').length,
     };
 
     const filtered = mapped.filter((c) => {
       if (statusFilter && statusFilter !== 'ALL' && c.displayStatus !== statusFilter) return false;
-      if (sourceFilter && sourceFilter !== 'all' && c.sourceType !== sourceFilter) return false;
+      if (sourceFilter && c.generationSource !== sourceFilter) return false;
+      if (emailQ && !String(c.customerEmail || '').toLowerCase().includes(emailQ)) return false;
       if (categoryFilter && categoryFilter !== 'all') {
         const cat = String(c.demoCategory || '').toLowerCase();
         const label = String(c.demoCategoryLabel || '').toLowerCase();
-        if (!cat.includes(categoryFilter) && !label.includes(categoryFilter)) return false;
+        if (cat !== categoryFilter && !cat.includes(categoryFilter) && !label.includes(categoryFilter)) return false;
+      }
+      if (Number.isFinite(dateFromMs)) {
+        const createdTs = Date.parse(c.createdAt || '');
+        if (!Number.isFinite(createdTs) || createdTs < dateFromMs) return false;
+      }
+      if (Number.isFinite(dateToMs)) {
+        const createdTs = Date.parse(c.createdAt || '');
+        if (!Number.isFinite(createdTs) || createdTs > dateToMs) return false;
       }
       if (searchQ) {
         const hay = [
+          c.id,
           c.code,
           c.customerName,
           c.customerEmail,
@@ -7528,9 +7611,11 @@ export class AdminStore {
           c.demoCategoryLabel,
           c.demoCategory,
           c.createdByName,
+          c.createdByEmail,
           c.referralCode,
           c.leadId,
           c.demoRequestId,
+          c.generationSource,
         ]
           .filter(Boolean)
           .join(' ')
@@ -7541,6 +7626,36 @@ export class AdminStore {
     }).sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
 
     return { items: filtered, summary };
+  }
+
+  public getDemoCodeUsageHistory(code: string): {
+    record?: OwnerDemoCodeRecord & { generationSource: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT'; displayStatus: string };
+    history: DemoAccessAuditLogRecord[];
+  } {
+    this.ensureDemoCollections();
+    const canonical = AdminStore.normalizeOwnerDemoCodeInput(code) || String(code || '').trim().toUpperCase();
+    const all = this.getAllDemoCodesNormalized();
+    const found = all.items.find((c) => c.code.toUpperCase() === canonical);
+    if (!found) return { history: [] };
+    const history = (this.data.demoAccessAuditLogs || [])
+      .filter((log) => String(log.codeRef || '').trim().toUpperCase() === canonical)
+      .sort((a, b) => new Date(b.accessedAt).getTime() - new Date(a.accessedAt).getTime());
+    return { record: found, history };
+  }
+
+  public async lookupOwnerDemoCode(code: string): Promise<OwnerDemoCodeRecord | undefined> {
+    this.ensureDemoCollections();
+    const canonical = AdminStore.normalizeOwnerDemoCodeInput(code);
+    if (!canonical) return undefined;
+    let rec = (this.data.ownerDemoCodes || []).find((c) => c.code.toUpperCase() === canonical);
+    if (!rec && pool) {
+      const pgRow = await fetchOwnerDemoCodeByCodeFromPostgres(canonical);
+      if (pgRow) {
+        rec = pgRow as OwnerDemoCodeRecord;
+        this.data.ownerDemoCodes!.unshift(rec);
+      }
+    }
+    return rec;
   }
 
   public async revokeOwnerDemoCode(params: {
@@ -7933,24 +8048,26 @@ export class AdminStore {
         };
       }
 
-      // Strict fixed expiration from Admin code creation — NEVER extended on reuse.
-      // Request Demo bound codes (demoRequestId) AND SUPER_ADMIN manual demo codes (sourceType === 'manual_admin')
-      // are valid for exact 7 days (168h). Unbound quick meeting codes keep their existing 6-hour cap.
-      const isRequestDemoBoundCode = Boolean(existingRecord.demoRequestId);
-      const isManualAdminDemoCode = existingRecord.sourceType === 'manual_admin';
-      const isSevenDayDemoCode = isRequestDemoBoundCode || isManualAdminDemoCode;
-      const maxDurationHours = isSevenDayDemoCode
-        ? DEMO_ACCESS_DURATION_HOURS
-        : QUICK_DEMO_ACCESS_DURATION_HOURS;
-      const expiryLabelId = isSevenDayDemoCode ? '7 hari' : '6 jam';
+      // Enforce the code's configured expiration date from creation (never reset/extended on reuse).
+      // Both CUSTOMER_REQUEST and ADMIN_DIRECT codes are multi-use while ACTIVE and unexpired.
+      const generationSource = AdminStore.normalizeGenerationSource(
+        existingRecord.sourceType,
+        Boolean(existingRecord.demoRequestId)
+      );
+      const isRequestDemoBoundCode = generationSource === 'CUSTOMER_REQUEST' && Boolean(existingRecord.demoRequestId);
+      const isManualAdminDemoCode =
+        generationSource === 'ADMIN_DIRECT' ||
+        existingRecord.sourceType === 'manual_admin' ||
+        existingRecord.sourceType === 'ADMIN_DIRECT';
       const createdMs = existingRecord.createdAt ? Date.parse(existingRecord.createdAt) : nowMs;
-      const hardMaxExpiresMs = Number.isFinite(createdMs)
-        ? createdMs + maxDurationHours * 60 * 60 * 1000
-        : nowMs + maxDurationHours * 60 * 60 * 1000;
-      const storedExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : hardMaxExpiresMs;
-      const codeExpiresMs = Number.isFinite(storedExpiresMs)
-        ? Math.min(storedExpiresMs, hardMaxExpiresMs)
-        : hardMaxExpiresMs;
+      const defaultMaxExpMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+      const storedExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : defaultMaxExpMs;
+      const codeExpiresMs = Number.isFinite(storedExpiresMs) ? storedExpiresMs : defaultMaxExpMs;
+      const maxDurationHours = Math.max(
+        1,
+        Math.round((codeExpiresMs - (Number.isFinite(createdMs) ? createdMs : nowMs)) / (60 * 60 * 1000))
+      );
+      const expiryLabelId = maxDurationHours >= 24 ? `${Math.round(maxDurationHours / 24)} hari` : `${maxDurationHours} jam`;
 
       if (nowMs >= codeExpiresMs) {
         await persistAuditSafely({
@@ -8086,8 +8203,10 @@ export class AdminStore {
         const expectedResolved = this.resolveDemoBySlug(expectedCatNorm);
         const expectedSlugNorm = String(expectedResolved?.slug || expectedCatNorm).trim().toLowerCase();
         const targetResolvedSlugNorm = String(targetDemo?.slug || targetSlugNorm).trim().toLowerCase();
+        const allowLegacyWildcard =
+          existingRecord.sourceType === 'manual_admin' && expectedCatNorm === 'all';
         const isCatMatch =
-          expectedCatNorm === 'all' ||
+          allowLegacyWildcard ||
           expectedSlugNorm === targetSlugNorm ||
           expectedSlugNorm === targetResolvedSlugNorm ||
           expectedCatNorm === targetSlugNorm ||
@@ -8540,11 +8659,18 @@ export class AdminStore {
     const reg = this.getDemoRegistrationById(requestId);
     if (!reg) return { success: false, error: 'Pengajuan demo tidak ditemukan.' };
 
-    const cleanReason = (reason || '').trim();
-    if (cleanReason.length < 5 || cleanReason.length > 500) {
+    if (reg.approvalStatus === 'Approved') {
       return {
         success: false,
-        error: 'Alasan penolakan wajib diisi secara jelas (minimal 5 karakter).',
+        error: 'Permintaan ini sudah disetujui sebelumnya dan tidak dapat ditolak.',
+      };
+    }
+
+    const cleanReason = (reason || '').trim() || 'Permintaan belum dapat disetujui saat ini.';
+    if (cleanReason.length > 500) {
+      return {
+        success: false,
+        error: 'Alasan penolakan maksimal 500 karakter.',
       };
     }
 
@@ -9790,7 +9916,7 @@ export class AdminStore {
       this.createNotification({
         type: 'demo_pending_approval',
         title: `Persetujuan Demo Dibutuhkan: ${lead.name}`,
-        message: `Pengajuan akses demo "${params.demo.name}" (${registrationId}) dari ${params.businessName.trim()} menunggu persetujuan admin.`,
+        message: `Pengajuan akses demo "${params.demo.name}" (${registrationId})${params.businessName.trim() ? ` dari ${params.businessName.trim()}` : ''} menunggu persetujuan admin.`,
         leadId: lead.id,
         leadName: lead.name,
         requestId: registrationId,

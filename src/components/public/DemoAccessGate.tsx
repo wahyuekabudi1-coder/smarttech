@@ -117,9 +117,9 @@ const BUSINESS_CATEGORIES = [
 ];
 
 const PENDING_MESSAGE =
-  'Terima kasih telah mengajukan akses demo Smart Tech Digital Indonesia. Pengajuan Anda sedang ditinjau oleh tim kami. Setelah disetujui, tim kami akan menghubungi Anda melalui WhatsApp untuk memberikan kode akses demo.';
+  'Your demo access request has been successfully submitted.\n\nOur team will review your request. Once approved, your demo access code will be provided through WhatsApp.';
 const PENDING_MESSAGE_EN =
-  'Thank you for requesting Private Demo access from Smart Tech Digital Indonesia. Your request is currently under review by our team. Once approved, we will contact you via WhatsApp with your private access code.';
+  'Your demo access request has been successfully submitted.\n\nOur team will review your request. Once approved, your demo access code will be provided through WhatsApp.';
 
 const AWAITING_REDEMPTION_MESSAGE =
   'Pengajuan akses demo Anda telah disetujui oleh Smart Tech Digital Indonesia. Masukkan kode akses khusus yang dikirimkan melalui WhatsApp untuk mulai menggunakan demo.';
@@ -232,11 +232,11 @@ function getRedeemErrorPresentation(
       };
     case 'already_used':
       return {
-        title: isId ? 'Kode sudah digunakan.' : 'Access Code Already Used',
+        title: isId ? 'Kode tidak lagi aktif.' : 'Access Code Inactive',
         detail: isId
           ? fallbackMessage ||
-            'Kode sudah digunakan. Setiap kode hanya berlaku untuk satu kali aktivasi.'
-          : 'This access code is single-use and has already been redeemed. Please contact our Sales team if you need assistance.',
+            'Kode akses ini tidak lagi aktif atau telah mencapai batas masa berlaku. Silakan hubungi tim SmartTech.'
+          : 'This access code is no longer active or has expired. Please contact SmartTech for assistance.',
         icon: 'task_alt',
       };
     case 'expired':
@@ -812,10 +812,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
         'Please enter an active WhatsApp number (9–16 digits).'
       );
     }
-    if (businessName.trim().length < 2) {
+    if (businessName.trim().length > 140) {
       errors.businessName = bi(
-        'Masukkan nama bisnis atau perusahaan Anda.',
-        'Please enter your business or company name.'
+        'Nama perusahaan terlalu panjang (maksimal 140 karakter).',
+        'Company name is too long (maximum 140 characters).'
       );
     }
     if (businessWebsite.trim()) {
@@ -1341,8 +1341,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
             />
             <p className="text-[11px] text-slate-500 mt-1.5">
               {bi(
-                'Kode cepat DEMOSDI### berlaku 6 jam sejak dibuat dan dapat digunakan ulang untuk membuka kategori demo lain melalui Redeem terpisah pada tiap kategori. Kode persetujuan ST-XXXX-XXXX-XXXX berlaku 7 × 24 jam.',
-                'Quick code DEMOSDI### is valid for 6 hours from creation and can be reused to unlock other demo categories via separate redemption on each category. Approved ST-XXXX-XXXX-XXXX codes are valid for 7 × 24 hours.'
+                'Kode akses terikat pada produk demo ini dan dapat digunakan kembali selama status masih aktif sebelum tanggal kedaluwarsa.',
+                'Your access code is bound to this demo product and can be reused while active until its expiration date.'
               )}
             </p>
           </div>
@@ -1595,10 +1595,8 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
               <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight leading-snug mb-3">
                 {bi('Pengajuan Akses Demo Diterima', 'Demo Access Request Received')}
               </h1>
-              <p className="text-sm text-slate-200 leading-relaxed">
-                {isId
-                  ? requestInfo?.customerNotificationMessage || PENDING_MESSAGE
-                  : PENDING_MESSAGE_EN}
+              <p className="text-sm text-slate-200 leading-relaxed whitespace-pre-line">
+                {requestInfo?.customerNotificationMessage || PENDING_MESSAGE}
               </p>
             </div>
 
@@ -2407,13 +2405,14 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                         htmlFor="demo-reg-business"
                         className="block text-sm font-semibold text-[#171E24] mb-1.5"
                       >
-                        {bi('Nama Bisnis / Perusahaan', 'Business / Company Name')}{' '}
-                        <span className="text-red-500">*</span>
+                        {bi('Nama Perusahaan', 'Company Name')}{' '}
+                        <span className="text-slate-400 font-normal">
+                          ({bi('Opsional', 'Optional')})
+                        </span>
                       </label>
                       <input
                         id="demo-reg-business"
                         type="text"
-                        required
                         value={businessName}
                         onChange={(e) => {
                           setBusinessName(e.target.value);

@@ -611,15 +611,17 @@ export interface DemoAccessSessionRecord {
 export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED' | 'REVOKED';
 export type QuickDemoCodeDisplayStatus = OwnerDemoCodeStatus | 'EXPIRED';
 
+export type DemoCodeGenerationSource = 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT';
+
 export interface OwnerDemoCodeRecord {
   id: string; // e.g. ODC-...
-  code: string; // Strictly "DEMOSDI###" (000-999, no spaces)
+  code: string; // Strictly "DEMOSDI###" (000-999+, no spaces)
   status: OwnerDemoCodeStatus;
   createdByEmail: string;
   createdByName: string;
   createdAt: string; // UTC ISO
   expiresAt?: string; // UTC ISO expiration for generated code
-  demoCategory?: string; // Canonical category key from DEMO_CATEGORY_OPTIONS
+  demoCategory?: string; // Canonical demo slug or category key
   demoCategoryLabel?: string;
   customerName?: string;
   customerEmail?: string;
@@ -642,7 +644,8 @@ export interface OwnerDemoCodeRecord {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: DemoAccessStatus;
-  sourceType?: 'request_demo' | 'manual_admin' | 'quick_meeting';
+  sourceType?: DemoCodeGenerationSource | 'request_demo' | 'manual_admin' | 'quick_meeting';
+  generationSource?: DemoCodeGenerationSource;
   notes?: string;
   marketingId?: string;
   referralCode?: string;

@@ -25,7 +25,7 @@ interface HeaderProps {
   currentPath?: string;
 }
 
-type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'about' | 'consultation';
+type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'demo-access' | 'about' | 'consultation';
 
 type DropdownIconKey =
   | 'code'
@@ -129,6 +129,13 @@ const NAV_ITEMS: NavItemConfig[] = [
     labelEn: 'Website & App Demos',
   },
   {
+    id: 'demo-access',
+    href: '/demo-access',
+    label: 'Demo Access',
+    labelId: 'Demo Access',
+    labelEn: 'Demo Access',
+  },
+  {
     id: 'about',
     href: '/about',
     label: 'About Us',
@@ -168,6 +175,7 @@ function resolvePathNavId(pathname: string): NavId {
   if (clean === '/konsultasi' || clean === '/kontak' || clean === '/consultation') {
     return 'consultation';
   }
+  if (clean === '/demo-access') return 'demo-access';
   if (clean === '/demos' || clean.startsWith('/demo')) return 'demos';
   return 'home';
 }

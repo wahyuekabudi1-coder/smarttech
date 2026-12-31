@@ -2379,7 +2379,7 @@ export interface PgOwnerDemoCodeRow {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: string;
-  sourceType?: 'request_demo' | 'manual_admin' | 'quick_meeting';
+  sourceType?: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' | 'request_demo' | 'manual_admin' | 'quick_meeting';
   notes?: string;
   marketingId?: string;
   referralCode?: string;
@@ -2397,8 +2397,12 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
   const status: 'ACTIVE' | 'USED' | 'REVOKED' =
     r.status === 'REVOKED' ? 'REVOKED' : r.status === 'USED' ? 'USED' : 'ACTIVE';
   const rawSource = typeof r.source_type === 'string' ? r.source_type.trim() : '';
-  const sourceType: 'request_demo' | 'manual_admin' | 'quick_meeting' | undefined =
-    rawSource === 'request_demo' || rawSource === 'manual_admin' || rawSource === 'quick_meeting'
+  const sourceType: PgOwnerDemoCodeRow['sourceType'] =
+    rawSource === 'CUSTOMER_REQUEST' ||
+    rawSource === 'ADMIN_DIRECT' ||
+    rawSource === 'request_demo' ||
+    rawSource === 'manual_admin' ||
+    rawSource === 'quick_meeting'
       ? rawSource
       : undefined;
   return {

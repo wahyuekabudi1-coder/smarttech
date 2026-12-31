@@ -3273,7 +3273,7 @@ app.post('/api/inquiry', async (req: Request, res: Response) => {
 // 7.4 PRIVATE DEMO ACCESS GATE & CODE REDEMPTION ENDPOINTS (Server-Verified)
 // ============================================================================
 const PENDING_APPROVAL_PUBLIC_MESSAGE =
-  'Terima kasih telah mengajukan akses demo Smart Tech Digital Indonesia. Pengajuan Anda sedang ditinjau oleh tim kami. Setelah disetujui, tim kami akan menghubungi Anda melalui WhatsApp untuk memberikan kode akses demo.';
+  'Your demo access request has been successfully submitted.\n\nOur team will review your request. Once approved, your demo access code will be provided through WhatsApp.';
 
 const AWAITING_REDEMPTION_PUBLIC_MESSAGE =
   'Pengajuan akses demo Anda telah disetujui oleh Smart Tech Digital Indonesia. Masukkan kode akses khusus yang dikirimkan melalui WhatsApp untuk mulai menggunakan demo.';
@@ -4074,10 +4074,10 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
       error: 'Nomor WhatsApp tidak valid (minimal 9 digit angka).',
     });
   }
-  if (!businessName || businessName.length < 2 || businessName.length > 140) {
+  if (businessName.length > 140) {
     return res.status(400).json({
       success: false,
-      error: 'Nama bisnis atau perusahaan wajib diisi (2–140 karakter).',
+      error: 'Nama perusahaan terlalu panjang (maksimal 140 karakter).',
     });
   }
   if (businessCategory.length > 100) {
@@ -4126,11 +4126,13 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
       ? body.referralSource
       : undefined;
   const cleanCustomerNotes =
-    typeof body.notes === 'string' && body.notes.trim()
-      ? body.notes.trim().slice(0, 1000)
-      : typeof body.customerNotes === 'string' && body.customerNotes.trim()
-        ? body.customerNotes.trim().slice(0, 1000)
-        : undefined;
+    typeof body.additionalInfo === 'string' && body.additionalInfo.trim()
+      ? body.additionalInfo.trim().slice(0, 1000)
+      : typeof body.notes === 'string' && body.notes.trim()
+        ? body.notes.trim().slice(0, 1000)
+        : typeof body.customerNotes === 'string' && body.customerNotes.trim()
+          ? body.customerNotes.trim().slice(0, 1000)
+          : undefined;
 
   const canonicalRegWa = whatsappClean.replace(/\D/g, '').replace(/^0/, '62');
   const regLockKey = `${email.toLowerCase()}|${canonicalRegWa}|${demo.slug.toLowerCase()}`;
@@ -4316,16 +4318,6 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
   const slugRaw = slugForLog;
   const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
 
-  if (!slugRaw) {
-    return res.status(400).json({
-      success: false,
-      granted: false,
-      errorCode: 'invalid',
-      reason: 'invalid_format',
-      error: 'Parameter demo tidak valid.',
-    });
-  }
-
   if (!codeRaw || codeRaw.length > 160) {
     return res.status(400).json({
       success: false,
@@ -4336,7 +4328,57 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 
-  const demo = adminStore.resolveDemoBySlug(slugRaw);
+  let demo = slugRaw ? adminStore.resolveDemoBySlug(slugRaw) : undefined;
+  let resolvedFromCommonEntry = false;
+
+  // Common Demo Access entry point (/demo-access): allow omitting slug and resolve assigned demo product from the central code DB.
+  if (!slugRaw && AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
+    await adminStore.syncFromPostgresIfStale();
+    const lookup = await adminStore.lookupOwnerDemoCode(codeRaw);
+    if (!lookup) {
+      return res.status(401).json({
+        success: false,
+        granted: false,
+        errorCode: 'invalid',
+        reason: 'not_found',
+        failureReason: 'NOT_FOUND',
+        error: 'Kode akses demo tidak ditemukan. Pastikan kode yang Anda masukkan benar.',
+      });
+    }
+    const boundCategory = String(lookup.demoCategory || '').trim();
+    if (!boundCategory || boundCategory.toLowerCase() === 'all') {
+      return res.status(400).json({
+        success: false,
+        granted: false,
+        errorCode: 'invalid',
+        reason: 'wrong_demo',
+        failureReason: 'CATEGORY_MISMATCH',
+        error: 'Kode demo ini belum terikat pada produk demo tertentu. Silakan hubungi tim Smart Tech.',
+      });
+    }
+    demo = adminStore.resolveDemoBySlug(boundCategory);
+    if (!demo) {
+      return res.status(404).json({
+        success: false,
+        granted: false,
+        errorCode: 'invalid',
+        reason: 'not_found',
+        error: 'Produk demo yang terhubung dengan kode ini tidak ditemukan.',
+      });
+    }
+    resolvedFromCommonEntry = true;
+  }
+
+  if (!slugRaw && !demo) {
+    return res.status(401).json({
+      success: false,
+      granted: false,
+      errorCode: 'invalid',
+      reason: 'invalid_format',
+      error: 'Kode akses demo tidak valid. Masukkan kode akses resmi dari Smart Tech Digital Indonesia.',
+    });
+  }
+
   if (!demo) {
     return res.status(404).json({
       success: false,
@@ -4355,7 +4397,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
     });
   }
 
-  // PATH 1: Generated Quick Demo Code ("DEMOSDI###") — atomic single-use claim from owner_demo_codes
+  // PATH 1: Centralized Demo Access Code ("DEMOSDI###+") — multi-use, product-bound, expiry-enforced
   if (AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
     const normalizedOwnerCode = AdminStore.normalizeOwnerDemoCodeInput(codeRaw);
     const existingToken = extractDemoAccessToken(req);
@@ -4511,20 +4553,34 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       storage: dbIdentity,
     });
 
-    const isRequestDemoQuickCode = Boolean(ownerRedemption.ownerCode?.demoRequestId);
-    const effectiveQuickDurationHours = isRequestDemoQuickCode
-      ? DEMO_ACCESS_DURATION_HOURS
-      : QUICK_DEMO_ACCESS_DURATION_HOURS;
-    const effectiveQuickDurationLabel = isRequestDemoQuickCode ? '7 hari' : '6 jam';
+    const generationSource = AdminStore.normalizeGenerationSource(
+      ownerRedemption.ownerCode?.sourceType,
+      Boolean(ownerRedemption.ownerCode?.demoRequestId)
+    );
+    const createdMs = ownerRedemption.ownerCode?.createdAt
+      ? Date.parse(ownerRedemption.ownerCode.createdAt)
+      : Date.now();
+    const expiresMs = Date.parse(session.expiresAt);
+    const effectiveDurationHours = Math.max(
+      1,
+      Math.round((expiresMs - (Number.isFinite(createdMs) ? createdMs : Date.now())) / (60 * 60 * 1000))
+    );
+    const effectiveDurationLabel =
+      effectiveDurationHours >= 24
+        ? `${Math.round(effectiveDurationHours / 24)} hari`
+        : `${effectiveDurationHours} jam`;
 
     return res.status(200).json({
       success: true,
       granted: true,
       mode: 'registered',
-      accessPath: 'GENERATED',
+      accessPath: generationSource,
+      generationSource,
       ownerQuickDemo: true,
       ownerCode: ownerRedemption.ownerCode?.code,
-      message: `Kode berhasil diverifikasi untuk ${demo.name}. Akses kategori ini aktif hingga batas masa berlaku kode ${effectiveQuickDurationLabel}.`,
+      resolvedFromCommonEntry,
+      redirectRoute: `/demo/${demo.slug}`,
+      message: `Kode berhasil diverifikasi untuk ${demo.name}. Akses produk ini aktif hingga batas masa berlaku kode (${effectiveDurationLabel}).`,
       token,
       demo: serializePublicDemoPreview(demo),
       serverTimeUtc: new Date().toISOString(),
@@ -4532,7 +4588,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         requestId: reg.id,
         sessionId: session.id,
         approvalStatus: 'Approved',
-        codeStatus: 'Redeemed',
+        codeStatus: 'ACTIVE',
         approvedAt: reg.approvedAt,
         codeRedeemedAt: reg.codeRedeemedAt,
         demoAccessStartedAt: session.startedAt,
@@ -4540,9 +4596,10 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         expiresAt: session.expiresAt,
         remainingMs: liveEval.remainingMs,
         accessStatus: liveEval.accessStatus,
-        durationHours: effectiveQuickDurationHours,
+        durationHours: effectiveDurationHours,
+        usageCount: ownerRedemption.ownerCode?.usageCount ?? reg.totalAccessCount,
         totalAccessCount: reg.totalAccessCount,
-        lastAccessedAt: reg.lastAccessedAt,
+        lastAccessedAt: ownerRedemption.ownerCode?.lastUsedAt ?? reg.lastAccessedAt,
       },
     });
   }
@@ -5502,6 +5559,35 @@ app.post('/api/admin/notifications/mark-read', (req: Request, res: Response) => 
   return res.status(400).json({ success: false, error: 'Parameter id atau all diperlukan' });
 });
 
+// Dedicated Demo-Only Notifications Endpoint (strictly new customer demo requests only)
+app.get('/api/admin/demo-notifications', async (req: Request, res: Response) => {
+  if (!(req as any).__pgSynced) {
+    await adminStore.syncFromPostgresIfStale();
+  }
+  const rawLimit = Number(req.query.limit);
+  const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 50;
+  const list = adminStore.getDemoOnlyNotifications(limit);
+  const unreadCount = list.filter((n) => !n.read).length;
+  const pendingCount = adminStore.getPendingDemoApprovalsCount();
+  return res.json({ success: true, unreadCount, pendingCount, data: list });
+});
+
+app.post('/api/admin/demo-notifications/mark-read', (req: Request, res: Response) => {
+  const { id, all } = req.body || {};
+  if (all) {
+    const markedCount = adminStore.markDemoNotificationsRead();
+    return res.json({ success: true, markedCount });
+  }
+  if (id && typeof id === 'string') {
+    const markedCount = adminStore.markDemoNotificationsRead(id);
+    if (markedCount === 0) {
+      return res.status(404).json({ success: false, error: 'Notifikasi demo request tidak ditemukan.' });
+    }
+    return res.json({ success: true, markedCount });
+  }
+  return res.status(400).json({ success: false, error: 'Parameter id atau all diperlukan.' });
+});
+
 // Admin Leads Endpoints (Protected by global requireAdminAuth middleware)
 app.get('/api/admin/leads', async (req: Request, res: Response) => {
   if (!(req as any).__pgSynced) {
@@ -6278,11 +6364,14 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
       : undefined;
   const resolvedCategoryLabel = canonicalFromSlug || rawDemoName;
 
+  const officialAccessUrl = process.env.PUBLIC_SITE_URL?.trim() || 'https://www.smarttech.id/';
+
   try {
     whatsappMessage = buildDemoCodeWhatsAppMessage({
       fullName: reg.fullName,
       demoCategoryLabel: resolvedCategoryLabel,
       accessCode: result.code,
+      websiteUrl: officialAccessUrl,
       demoUrl: reg.demoUrl,
       lang: 'id',
     });
@@ -6309,6 +6398,8 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
   return res.status(result.alreadyActive ? 200 : 201).json({
     success: true,
     alreadyActive: !!result.alreadyActive,
+    alreadyApproved: !!result.alreadyActive,
+    generationSource: 'CUSTOMER_REQUEST',
     message: result.alreadyActive
       ? `Kode demo aktif ${result.code} sudah tersedia dan digunakan kembali (tidak dibuat duplikat).`
       : `Permintaan demo dikonfirmasi dan kode ${result.code} (berlaku 7 hari) berhasil dibuat.`,
@@ -6322,6 +6413,8 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
     demoCategoryLabel: resolvedCategoryLabel,
     demoSlug: latestReg.demoSlug,
     fullName: latestReg.fullName,
+    email: latestReg.email,
+    companyName: latestReg.businessName || '',
     whatsapp: latestReg.whatsapp,
     whatsappMessage,
     whatsappUrl,
@@ -6401,51 +6494,98 @@ app.get('/api/admin/demo-codes', requireAdminAuth, async (req: Request, res: Res
   await adminStore.syncFromPostgresIfStale();
   const data = adminStore.getAllDemoCodesNormalized({
     search: typeof req.query.search === 'string' ? req.query.search : undefined,
+    email: typeof req.query.email === 'string' ? req.query.email : undefined,
     status: typeof req.query.status === 'string' ? req.query.status : undefined,
     sourceType: typeof req.query.sourceType === 'string' ? req.query.sourceType : undefined,
     category: typeof req.query.category === 'string' ? req.query.category : undefined,
+    dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined,
+    dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined,
   });
   return res.json({ success: true, data });
 });
 
-app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuperAdmin, async (req: Request, res: Response) => {
+app.get('/api/admin/demo-codes/:code/history', requireAdminAuth, async (req: Request, res: Response) => {
+  const adminUser = (req as any).adminUser as { role?: string } | undefined;
+  const role = String(adminUser?.role || '').toUpperCase();
+  if (role === 'MARKETING') {
+    return res.status(403).json({
+      success: false,
+      error: 'Akses ditolak: riwayat penggunaan kode demo hanya tersedia untuk Admin/Super Admin.',
+    });
+  }
+  await adminStore.syncFromPostgresIfStale();
+  const codeParam = decodeURIComponent(String(req.params.code || '')).trim();
+  const result = adminStore.getDemoCodeUsageHistory(codeParam);
+  if (!result.record) {
+    return res.status(404).json({
+      success: false,
+      error: 'Kode demo tidak ditemukan.',
+    });
+  }
+  return res.json({ success: true, data: result });
+});
+
+const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
   try {
     const adminUser = (req as any).adminUser as { email?: string; name?: string; role?: string } | undefined;
     if (!adminUser?.email) {
       return res.status(401).json({ success: false, error: 'Sesi Super Admin diperlukan.' });
     }
     const body = req.body || {};
-    const demoSlug = typeof body.demoSlug === 'string' ? body.demoSlug.trim() : '';
-    const resolvedDemo = demoSlug && demoSlug !== 'all' ? adminStore.resolveDemoBySlug(demoSlug) : undefined;
-    const categoryOption = demoSlug && demoSlug !== 'all' ? getDemoCategoryForSlug(demoSlug) : undefined;
-    const demoCategory = resolvedDemo?.slug || (demoSlug && demoSlug !== 'all' ? demoSlug : 'all');
+    const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+    const demoSlugRaw =
+      typeof body.demoSlug === 'string' && body.demoSlug.trim()
+        ? body.demoSlug.trim()
+        : typeof body.demoProduct === 'string'
+          ? body.demoProduct.trim()
+          : '';
+
+    if (!customerEmail || !isValidEmail(customerEmail) || customerEmail.length > 160) {
+      return res.status(400).json({
+        success: false,
+        error: 'Alamat email pelanggan yang valid wajib diisi.',
+      });
+    }
+
+    if (!demoSlugRaw || demoSlugRaw.toLowerCase() === 'all') {
+      return res.status(400).json({
+        success: false,
+        error: 'Pilih satu produk demo spesifik. Kode demo wajib terikat pada produk tertentu.',
+      });
+    }
+
+    const resolvedDemo = adminStore.resolveDemoBySlug(demoSlugRaw);
+    if (!resolvedDemo) {
+      return res.status(400).json({
+        success: false,
+        error: 'Produk demo yang dipilih tidak ditemukan.',
+      });
+    }
+
+    const categoryOption = getDemoCategoryForSlug(resolvedDemo.slug);
+    const demoCategory = resolvedDemo.slug;
     const demoCategoryLabel =
       typeof body.demoCategoryLabel === 'string' && body.demoCategoryLabel.trim()
         ? body.demoCategoryLabel.trim()
-        : resolvedDemo?.name || categoryOption?.labelId || (demoCategory === 'all' ? 'Semua Kategori Demo' : demoCategory);
+        : resolvedDemo.name || categoryOption?.labelId || demoCategory;
 
-    const customerName = typeof body.customerName === 'string' ? body.customerName.trim() : '';
-    const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+    const customerName =
+      typeof body.customerName === 'string' && body.customerName.trim()
+        ? body.customerName.trim().slice(0, 120)
+        : customerEmail.split('@')[0];
     const customerWhatsapp = typeof body.customerWhatsapp === 'string' ? body.customerWhatsapp.trim() : '';
     const customerBusiness = typeof body.customerBusiness === 'string' ? body.customerBusiness.trim() : '';
     const notes = typeof body.notes === 'string' ? body.notes.trim().slice(0, 1000) : '';
     const marketingId = typeof body.marketingId === 'string' ? body.marketingId.trim() : undefined;
     const referralCode = typeof body.referralCode === 'string' ? body.referralCode.trim().toUpperCase() : undefined;
     const rawDays = Number(body.validityDays);
-    const validityDays = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 30 ? Math.floor(rawDays) : 7;
-
-    if (!customerName || customerName.length < 2) {
-      return res.status(400).json({
-        success: false,
-        error: 'Nama calon pelanggan wajib diisi minimal 2 karakter.',
-      });
-    }
+    const validityDays = Number.isFinite(rawDays) && rawDays >= 1 && rawDays <= 90 ? Math.floor(rawDays) : 7;
 
     const genRes = await adminStore.generateOwnerDemoCode({
       ownerEmail: adminUser.email,
       ownerName: adminUser.name || 'Super Admin',
       customerName,
-      customerEmail: customerEmail || undefined,
+      customerEmail,
       customerWhatsapp: customerWhatsapp || undefined,
       customerBusiness: customerBusiness || undefined,
       demoCategory,
@@ -6460,16 +6600,11 @@ app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuper
     if (!genRes.success || !genRes.record) {
       return res.status(genRes.statusCode || 400).json({
         success: false,
-        error: genRes.error || 'Gagal membuat kode demo manual.',
+        error: genRes.error || 'Gagal membuat kode demo langsung.',
       });
     }
 
-    const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
-    const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
-    const demoUrl = demoCategory !== 'all'
-      ? (host ? `${proto}://${host}/demo/${demoCategory}` : `https://www.smarttechindo.com/demo/${demoCategory}`)
-      : (host ? `${proto}://${host}/#inspirasi` : 'https://www.smarttechindo.com/#inspirasi');
-
+    const officialAccessUrl = process.env.PUBLIC_SITE_URL?.trim() || 'https://www.smarttech.id/';
     let whatsappMessage = '';
     let whatsappUrl = '';
     try {
@@ -6477,7 +6612,7 @@ app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuper
         fullName: customerName,
         demoCategoryLabel,
         accessCode: genRes.record.code,
-        demoUrl,
+        websiteUrl: officialAccessUrl,
       });
       if (customerWhatsapp) {
         const waRes = buildValidatedWhatsAppUrl({
@@ -6496,10 +6631,12 @@ app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuper
     await adminStore.flushToStorage();
     return res.status(201).json({
       success: true,
-      message: `Kode demo manual ${genRes.record.code} berhasil diterbitkan (berlaku ${validityDays} hari).`,
+      message: `Kode demo ${genRes.record.code} berhasil diterbitkan langsung untuk ${customerEmail} (berlaku ${validityDays} hari).`,
       data: {
         ...genRes.record,
-        demoUrl,
+        generationSource: 'ADMIN_DIRECT',
+        accessUrl: `${officialAccessUrl.replace(/\/$/, '')}/demo-access`,
+        demoUrl: `/demo/${demoCategory}`,
         whatsappMessage,
         whatsappUrl,
       },
@@ -6507,10 +6644,13 @@ app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuper
   } catch (err: any) {
     return res.status(500).json({
       success: false,
-      error: err?.message || 'Gagal menerbitkan kode demo manual.',
+      error: err?.message || 'Gagal menerbitkan kode demo langsung.',
     });
   }
-});
+};
+
+app.post('/api/admin/demo-codes/generate-manual', requireAdminAuth, requireSuperAdmin, handleAdminDirectGenerateCode);
+app.post('/api/admin/demo-codes/generate-direct', requireAdminAuth, requireSuperAdmin, handleAdminDirectGenerateCode);
 
 app.post('/api/admin/demo-codes/:code/revoke', requireAdminAuth, requireSuperAdmin, async (req: Request, res: Response) => {
   try {

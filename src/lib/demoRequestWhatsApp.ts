@@ -401,14 +401,16 @@ export function buildValidatedWhatsAppUrl(params: {
 }
 
 /**
- * Builds the official Demo Code WhatsApp message using ONLY backend-stored customer & request data.
- * Throws if customer name, demo product name, or access code is missing/placeholder.
+ * Builds the LOCKED official SmartTech Digital Indonesia WhatsApp approval message.
+ * Do NOT modify wording, punctuation, or structure without explicit authorization.
+ * All placeholders ([Nama Customer], [Nama Produk Demo], [Kode Demo], URL) are populated dynamically.
  */
 export function buildDemoCodeWhatsAppMessage(params: {
   fullName?: string | null;
   demoCategoryLabel?: string | null;
   accessCode?: string | null;
   demoUrl?: string | null;
+  websiteUrl?: string | null;
   lang?: SupportedWhatsAppLang;
 }): string {
   const fullName = String(params.fullName || '').trim();
@@ -421,36 +423,55 @@ export function buildDemoCodeWhatsAppMessage(params: {
   if (!isMeaningfulLabel(productLabel)) {
     throw new Error('Kategori produk demo tidak valid. Pesan WhatsApp diblokir.');
   }
-  if (!code || !/^DEMOSDI\d{3}$/.test(code)) {
-    throw new Error('Kode demo DEMOSDI### tidak valid atau belum diterbitkan oleh backend.');
+  if (!code || !/^(DEMOSDI\d{3,6}|ST-[A-Z0-9-]+)$/.test(code)) {
+    throw new Error('Kode demo tidak valid atau belum diterbitkan oleh backend.');
   }
 
-  const demoUrlLine = params.demoUrl && String(params.demoUrl).trim()
-    ? `\nLink Demo: ${String(params.demoUrl).trim()}`
-    : '';
+  const configuredAccessUrl = String(params.websiteUrl || params.demoUrl || 'https://www.smarttech.id/').trim();
+  const accessUrl = /^https?:\/\//i.test(configuredAccessUrl)
+    ? configuredAccessUrl
+    : 'https://www.smarttech.id/';
 
   const message = [
-    `Halo Bapak/Ibu ${fullName},`,
+    '*SMARTTECH DIGITAL INDONESIA*',
     '',
-    'Terima kasih telah mengajukan permintaan demo di Smart Tech Digital Indonesia.',
-    `Permintaan Anda untuk kategori *${productLabel}* telah kami setujui.`,
+    '*PEMBERITAHUAN PERSETUJUAN AKSES DEMO*',
     '',
-    'Berikut akses demo Anda:',
-    `Kode Akses: ${code}`,
-    `Produk: ${productLabel}`,
-    'Masa Berlaku: 7 hari sejak kode diterbitkan.',
-    ...(demoUrlLine ? [demoUrlLine.trim()] : []),
+    `Yth. Bapak/Ibu ${fullName},`,
     '',
-    'Silakan gunakan kode tersebut untuk melihat dan mencoba demo sesuai kategori yang Anda pilih.',
-    'Jika Bapak/Ibu membutuhkan panduan penggunaan atau ingin berkonsultasi lebih lanjut, silakan membalas pesan ini.',
+    'Terima kasih atas ketertarikan Anda terhadap produk dan solusi digital yang kami kembangkan.',
     '',
-    'Salam hangat,',
-    'Sara',
-    'Customer Relations',
-    'PT Smart Tech Digital Indonesia',
+    'Menindaklanjuti permohonan akses demo yang telah Anda ajukan, kami informasikan bahwa permohonan akses Anda telah *DISETUJUI*.',
+    '',
+    'Berikut informasi produk dan akses demo Anda:',
+    '',
+    '*INFORMASI PRODUK*',
+    `Nama Produk: ${productLabel}`,
+    '',
+    '*INFORMASI AKSES DEMO*',
+    `Kode Akses: \`${code}\``,
+    `Halaman Akses: ${accessUrl}`,
+    '',
+    'Untuk menggunakan akses demo, silakan kunjungi halaman website kami dan masukkan kode akses yang telah diberikan pada menu Demo Access.',
+    '',
+    'Kode akses dapat digunakan berulang kali selama masa berlaku masih aktif.',
+    '',
+    'Kami berharap kesempatan ini dapat memberikan gambaran mengenai fitur, kapabilitas, serta potensi penerapan solusi teknologi yang kami tawarkan untuk kebutuhan Anda.',
+    '',
+    'Apabila Anda membutuhkan informasi lebih lanjut atau ingin mendiskusikan kebutuhan pengembangan teknologi dan solusi digital, tim kami siap membantu.',
+    '',
+    'Terima kasih atas kepercayaan dan ketertarikan Anda.',
+    '',
+    'Hormat kami,',
+    '',
+    '*PT. SmartTech Digital Indonesia*',
+    '*THE NEXT INTELLIGENCE*',
   ].join('\n');
 
   if (
+    message.includes('[Nama Customer]') ||
+    message.includes('[Nama Produk Demo]') ||
+    message.includes('[Kode Demo]') ||
     message.includes('[Nama Pelanggan]') ||
     message.includes('[Nama Kategori Demo]') ||
     message.includes('[KODE DEMO]') ||
