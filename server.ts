@@ -22,6 +22,7 @@ import {
 } from './src/lib/demoRequestWhatsApp.ts';
 import { getDemoCategoryForSlug } from './src/lib/demoCategoryMap.ts';
 import {
+  checkDatabaseHealth,
   classifyPostgresError,
   getDatabaseIdentityDiagnostics,
   getOwnerDemoDbHealthState,
@@ -650,16 +651,22 @@ app.get(
 // ============================================================================
 // 1. SYSTEM HEALTH & ARTOPAY GATEWAY STATUS
 // ============================================================================
-app.get('/api/health', (_req: Request, res: Response) => {
-  res.json({
-    status: 'ok',
+app.get('/api/health', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const checkMode = typeof req.query.check === 'string' ? req.query.check.trim().toLowerCase() : '';
+  const dbHealth = await checkDatabaseHealth({
+    includeWriteProbe: false,
+    skipPing: checkMode === 'pool',
+    bypassCache: req.query.fresh === '1',
+  });
+  const isDegraded =
+    dbHealth.configured && dbHealth.status === 'connection_failed';
+  res.status(isDegraded ? 503 : 200).json({
+    status: isDegraded ? 'degraded' : 'ok',
     brand: 'Smart Tech Indonesia',
     model: 'Lead Generation & Consultation',
     uptime: process.uptime(),
-    database: {
-      configured: isPostgresConfigured,
-      status: pool ? 'connected' : 'standalone/in-memory'
-    },
+    database: dbHealth,
     paymentGateway: {
       provider: 'Artopay',
       sandbox: artopayAdapter.isSandboxMode(),
@@ -669,6 +676,27 @@ app.get('/api/health', (_req: Request, res: Response) => {
     timestamp: new Date().toISOString()
   });
 });
+
+app.get(
+  '/api/admin/database/health',
+  requireAdminAuth,
+  requireSuperAdmin,
+  async (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const dbHealth = await checkDatabaseHealth({
+      includeWriteProbe: true,
+      bypassCache: true,
+    });
+    const ok =
+      !dbHealth.configured ||
+      (dbHealth.connected && dbHealth.readable && dbHealth.writable !== false);
+    return res.status(dbHealth.status === 'connection_failed' ? 503 : 200).json({
+      success: ok,
+      database: dbHealth,
+      timestamp: new Date().toISOString(),
+    });
+  }
+);
 
 // ============================================================================
 // 1.5 PUBLIC PRICING & SERVICES CATALOG APIS (Read-only, returns active sorted)

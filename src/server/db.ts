@@ -267,6 +267,287 @@ export function getDatabaseIdentityDiagnostics(): DatabaseIdentityDiagnostics {
   };
 }
 
+export type DatabaseConnectivityStatus =
+  | 'not_configured'
+  | 'pool_initialized'
+  | 'connected'
+  | 'connection_failed';
+
+export interface DatabaseHealthCheckResult {
+  configured: boolean;
+  poolInitialized: boolean;
+  status: DatabaseConnectivityStatus;
+  connected: boolean;
+  readable: boolean;
+  writable: boolean | null;
+  storageMode: 'postgres' | 'local_file';
+  environment: string;
+  isServerless: boolean;
+  ownerDemoCodesTableExists: boolean | null;
+  ownerDemoCodesCount?: number | null;
+  latencyMs: number | null;
+  checkedAt: string;
+  errorCategory: string | null;
+  writeErrorCategory?: string | null;
+}
+
+function classifySafeHealthErrorCategory(err: any): string {
+  const code = typeof err?.code === 'string' ? err.code.toUpperCase() : '';
+  const msg = String(err?.message || '').toLowerCase();
+  if (code === '25006' || msg.includes('read-only')) return 'read_only';
+  if (code === '42501' || msg.includes('permission denied')) return 'permission_denied';
+  if (code === '28P01' || code === '28000' || msg.includes('authentication')) return 'auth_failed';
+  if (code === '57014' || code === 'ETIMEDOUT' || msg.includes('timeout') || msg.includes('timed out')) {
+    return 'timeout';
+  }
+  if (
+    code === 'ECONNREFUSED' ||
+    code === 'ENOTFOUND' ||
+    code === 'EHOSTUNREACH' ||
+    code === 'ECONNRESET' ||
+    msg.includes('connection refused') ||
+    msg.includes('getaddrinfo')
+  ) {
+    return 'network_unreachable';
+  }
+  if (msg.includes('ssl') || msg.includes('certificate') || msg.includes('tls')) {
+    return 'ssl_error';
+  }
+  return 'connection_error';
+}
+
+function withHealthTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timer = setTimeout(() => {
+      const timeoutErr: any = new Error('Database health check timed out');
+      timeoutErr.code = 'ETIMEDOUT';
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
+}
+
+let cachedHealthReadResult: { atMs: number; result: DatabaseHealthCheckResult } | null = null;
+const HEALTH_READ_CACHE_TTL_MS = 5000;
+
+export function getDatabasePoolState(): 'not_configured' | 'pool_initialized' {
+  return isPostgresConfigured && pool ? 'pool_initialized' : 'not_configured';
+}
+
+/**
+ * Runs a safe, non-destructive PostgreSQL health check.
+ * - Never exposes credentials, hostnames, DB names, connection strings, or raw error messages.
+ * - Never modifies `owner_demo_codes` or any application/customer records.
+ * - When `includeWriteProbe` is true, runs an isolated session-local TEMP TABLE inside
+ *   `BEGIN ... ROLLBACK` on a single acquired client to verify write capability safely.
+ */
+export async function checkDatabaseHealth(options?: {
+  includeWriteProbe?: boolean;
+  bypassCache?: boolean;
+  skipPing?: boolean;
+  timeoutMs?: number;
+}): Promise<DatabaseHealthCheckResult> {
+  const checkedAt = new Date().toISOString();
+  const environment = String(
+    process.env.VERCEL_ENV || process.env.APP_ENV || process.env.NODE_ENV || 'development'
+  );
+  const isServerless = isServerlessRuntime();
+  const storageMode: 'postgres' | 'local_file' = pool ? 'postgres' : 'local_file';
+
+  if (!isPostgresConfigured) {
+    return {
+      configured: false,
+      poolInitialized: false,
+      status: 'not_configured',
+      connected: false,
+      readable: false,
+      writable: null,
+      storageMode,
+      environment,
+      isServerless,
+      ownerDemoCodesTableExists: null,
+      latencyMs: null,
+      checkedAt,
+      errorCategory: poolInitWarning ? 'invalid_database_url' : null,
+    };
+  }
+
+  if (!pool) {
+    return {
+      configured: true,
+      poolInitialized: false,
+      status: 'connection_failed',
+      connected: false,
+      readable: false,
+      writable: null,
+      storageMode,
+      environment,
+      isServerless,
+      ownerDemoCodesTableExists: null,
+      latencyMs: null,
+      checkedAt,
+      errorCategory: 'pool_init_failed',
+    };
+  }
+
+  if (options?.skipPing) {
+    return {
+      configured: true,
+      poolInitialized: true,
+      status: 'pool_initialized',
+      connected: false,
+      readable: false,
+      writable: null,
+      storageMode,
+      environment,
+      isServerless,
+      ownerDemoCodesTableExists: null,
+      latencyMs: null,
+      checkedAt,
+      errorCategory: null,
+    };
+  }
+
+  const includeWriteProbe = Boolean(options?.includeWriteProbe);
+  const bypassCache = Boolean(options?.bypassCache);
+  const timeoutMs =
+    typeof options?.timeoutMs === 'number' && options.timeoutMs > 0
+      ? Math.min(options.timeoutMs, 15000)
+      : 5000;
+
+  if (
+    !includeWriteProbe &&
+    !bypassCache &&
+    cachedHealthReadResult &&
+    Date.now() - cachedHealthReadResult.atMs < HEALTH_READ_CACHE_TTL_MS
+  ) {
+    return cachedHealthReadResult.result;
+  }
+
+  const startedAt = Date.now();
+  let connected = false;
+  let readable = false;
+  let ownerDemoCodesTableExists: boolean | null = null;
+  let ownerDemoCodesCount: number | null | undefined;
+  let errorCategory: string | null = null;
+
+  try {
+    const pingRes = await withHealthTimeout(pool.query('SELECT 1 AS ok'), timeoutMs);
+    connected = pingRes.rows?.[0]?.ok === 1 || Number(pingRes.rows?.[0]?.ok) === 1;
+    readable = connected;
+    if (connected) {
+      lastDbConnectedAt = new Date().toISOString();
+    }
+  } catch (err: any) {
+    errorCategory = classifySafeHealthErrorCategory(err);
+    const failedResult: DatabaseHealthCheckResult = {
+      configured: true,
+      poolInitialized: true,
+      status: 'connection_failed',
+      connected: false,
+      readable: false,
+      writable: null,
+      storageMode,
+      environment,
+      isServerless,
+      ownerDemoCodesTableExists: null,
+      latencyMs: Date.now() - startedAt,
+      checkedAt,
+      errorCategory,
+    };
+    if (!includeWriteProbe) {
+      cachedHealthReadResult = { atMs: Date.now(), result: failedResult };
+    }
+    return failedResult;
+  }
+
+  if (connected) {
+    try {
+      const tableRes = await withHealthTimeout(
+        pool.query(`SELECT to_regclass('public.owner_demo_codes') IS NOT NULL AS table_exists`),
+        timeoutMs
+      );
+      ownerDemoCodesTableExists = Boolean(tableRes.rows?.[0]?.table_exists);
+      if (ownerDemoCodesTableExists) {
+        ownerDemoTableVerified = true;
+      }
+      if (includeWriteProbe && ownerDemoCodesTableExists) {
+        const countRes = await withHealthTimeout(
+          pool.query(`SELECT COUNT(*)::int AS cnt FROM owner_demo_codes`),
+          timeoutMs
+        );
+        ownerDemoCodesCount = Number(countRes.rows?.[0]?.cnt ?? 0);
+      }
+    } catch {
+      // Metadata check failure should not mask confirmed SELECT 1 connectivity
+      ownerDemoCodesTableExists = null;
+    }
+  }
+
+  let writable: boolean | null = null;
+  let writeErrorCategory: string | null | undefined;
+
+  if (connected && includeWriteProbe) {
+    let client: pg.PoolClient | undefined;
+    try {
+      client = await withHealthTimeout(pool.connect(), timeoutMs);
+      await withHealthTimeout(client.query('BEGIN'), timeoutMs);
+      await withHealthTimeout(
+        client.query('CREATE TEMP TABLE _st_health_probe (id INT NOT NULL) ON COMMIT DROP'),
+        timeoutMs
+      );
+      await withHealthTimeout(
+        client.query('INSERT INTO _st_health_probe (id) VALUES ($1)', [1]),
+        timeoutMs
+      );
+      const verifyWriteRes = await withHealthTimeout(
+        client.query('SELECT id FROM _st_health_probe WHERE id = $1 LIMIT 1', [1]),
+        timeoutMs
+      );
+      writable = Number(verifyWriteRes.rows?.[0]?.id) === 1;
+      await withHealthTimeout(client.query('ROLLBACK'), timeoutMs);
+      writeErrorCategory = writable ? null : 'write_probe_failed';
+    } catch (writeErr: any) {
+      writable = false;
+      writeErrorCategory = classifySafeHealthErrorCategory(writeErr);
+      if (client) {
+        await client.query('ROLLBACK').catch(() => undefined);
+      }
+    } finally {
+      if (client) {
+        client.release();
+      }
+    }
+  }
+
+  const result: DatabaseHealthCheckResult = {
+    configured: true,
+    poolInitialized: true,
+    status: connected ? 'connected' : 'connection_failed',
+    connected,
+    readable,
+    writable,
+    storageMode,
+    environment,
+    isServerless,
+    ownerDemoCodesTableExists,
+    ...(includeWriteProbe ? { ownerDemoCodesCount: ownerDemoCodesCount ?? null } : {}),
+    latencyMs: Date.now() - startedAt,
+    checkedAt,
+    errorCategory,
+    ...(includeWriteProbe ? { writeErrorCategory: writeErrorCategory ?? null } : {}),
+  };
+
+  if (!includeWriteProbe) {
+    cachedHealthReadResult = { atMs: Date.now(), result };
+  }
+
+  return result;
+}
+
 export { pool };
 
 /**
