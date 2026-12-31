@@ -164,11 +164,6 @@ export const Footer: React.FC<FooterProps> = ({ onNavigate, logoVersion }) => {
                   {bi('Client Portal', 'Client Portal')}
                 </a>
               </li>
-              <li>
-                <a href="/marketing/login" onClick={(e) => handleAnchorLink(e, '/marketing/login')} className="hover:text-white transition-colors">
-                  {bi('Portal Marketing', 'Marketing Portal')}
-                </a>
-              </li>
             </ul>
           </div>
 
