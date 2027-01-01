@@ -1944,6 +1944,17 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             demo_duration_hours = EXCLUDED.demo_duration_hours,
             active_session_id = EXCLUDED.active_session_id,
             updated_at = NOW()
+          WHERE NOT (
+            demo_access_requests.approval_status = 'Pending Approval'
+            AND EXCLUDED.approval_status = 'Approved'
+            AND demo_access_requests.approved_at IS NULL
+            AND COALESCE((
+              SELECT MAX((entry->>'timestamp')::timestamptz)
+              FROM jsonb_array_elements(COALESCE(demo_access_requests.approval_history, '[]'::jsonb)) AS entry
+              WHERE entry->>'action' = 'Reset to Pending'
+                AND (entry->>'timestamp') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+            ), demo_access_requests.updated_at) >= COALESCE(EXCLUDED.approved_at, '-infinity'::timestamptz)
+          )
         `, [
           req.id,
           req.leadId,
@@ -4405,7 +4416,7 @@ const DEMO_REQUEST_SELECT_COLS = `
   revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
   total_access_count, admin_notes, approval_history, extensions, customer_notification,
   code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
-  demo_access_started_at, demo_duration_hours, active_session_id
+  demo_access_started_at, demo_duration_hours, active_session_id, updated_at
 `;
 
 function mapPgDemoRequestRow(r: any): any {
@@ -4464,6 +4475,7 @@ function mapPgDemoRequestRow(r: any): any {
     demoDurationHours: Number(r.demo_duration_hours || 168),
     activeSessionId: r.active_session_id || undefined,
     sessionId: r.active_session_id || undefined,
+    updatedAt: toIsoOpt(r.updated_at),
   };
 }
 
@@ -4683,6 +4695,9 @@ export async function upsertDemoRequestInPostgresWithStatus(
          access_status = EXCLUDED.access_status,
          pipeline_status = EXCLUDED.pipeline_status,
          sales_pic = EXCLUDED.sales_pic,
+         access_grant_token_hash = EXCLUDED.access_grant_token_hash,
+         reviewed_at = EXCLUDED.reviewed_at,
+         reviewed_by = EXCLUDED.reviewed_by,
          approved_at = EXCLUDED.approved_at,
          approved_by = EXCLUDED.approved_by,
          rejected_at = EXCLUDED.rejected_at,
@@ -4708,7 +4723,18 @@ export async function upsertDemoRequestInPostgresWithStatus(
          demo_access_started_at = EXCLUDED.demo_access_started_at,
          demo_duration_hours = EXCLUDED.demo_duration_hours,
          active_session_id = EXCLUDED.active_session_id,
-         updated_at = NOW()`,
+         updated_at = NOW()
+       WHERE NOT (
+         demo_access_requests.approval_status = 'Pending Approval'
+         AND EXCLUDED.approval_status = 'Approved'
+         AND demo_access_requests.approved_at IS NULL
+         AND COALESCE((
+           SELECT MAX((entry->>'timestamp')::timestamptz)
+           FROM jsonb_array_elements(COALESCE(demo_access_requests.approval_history, '[]'::jsonb)) AS entry
+           WHERE entry->>'action' = 'Reset to Pending'
+             AND (entry->>'timestamp') ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}T'
+         ), demo_access_requests.updated_at) >= COALESCE(EXCLUDED.approved_at, '-infinity'::timestamptz)
+       )`,
       [
         reg.id,
         reg.leadId || '',
@@ -4770,6 +4796,472 @@ export async function upsertDemoRequestInPostgresWithStatus(
     }
     console.warn('[PostgreSQL] upsertDemoRequestInPostgres warning:', err?.message);
     return { ok: false };
+  }
+}
+
+/**
+ * Atomically resets a single Demo Access request to Pending Approval inside ONE PostgreSQL transaction:
+ * 1. Revokes all linked owner_demo_codes (ACTIVE/USED -> REVOKED, preserving redemption audit fields).
+ * 2. Revokes all linked demo_access_codes (Active/Redeemed -> Revoked).
+ * 3. Revokes all linked active demo_access_sessions (Active -> Revoked).
+ * 4. Resets demo_access_requests row directly with cleared approval/code/session refs and new audit entry.
+ * 5. Locks and patches live app_state ('admin_store') JSONB snapshot so stale in-memory snapshots cannot revert it.
+ */
+export async function resetDemoRequestToPendingInPostgres(params: {
+  requestId: string;
+  nowIso: string;
+  actorLabel: string;
+  reason: string;
+  fallbackReg: any;
+  previousQuickCodeId?: string;
+  previousQuickCode?: string;
+  previousAccessCodeId?: string;
+  previousSessionId?: string;
+  leadActivityId: string;
+  activityLogEntry: any;
+}): Promise<{
+  committed: boolean;
+  appStateUpdatedAt: number | null;
+  revokedOwnerCodes: string[];
+  revokedAccessCodeIds: string[];
+  revokedSessionIds: string[];
+  approvalHistory: any[];
+  updatedRequest: any;
+}> {
+  if (!pool) {
+    throw new Error('PostgreSQL database pool is not configured.');
+  }
+  await ensureDemoAccessCoreTables();
+  await ensureOwnerDemoCodesTable();
+
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    // Lock the authoritative app_state row first (consistent lock ordering)
+    const stateRes = await client.query(
+      `SELECT value, updated_at FROM app_state WHERE key = $1 FOR UPDATE`,
+      ['admin_store']
+    );
+    const liveState: any =
+      stateRes.rows.length > 0 && stateRes.rows[0].value && typeof stateRes.rows[0].value === 'object'
+        ? stateRes.rows[0].value
+        : null;
+
+    // Lock target demo_access_requests row if present
+    const reqRes = await client.query(
+      `SELECT ${DEMO_REQUEST_SELECT_COLS}
+       FROM demo_access_requests
+       WHERE id = $1
+       FOR UPDATE`,
+      [params.requestId]
+    );
+    const pgReq = reqRes.rows[0] ? mapPgDemoRequestRow(reqRes.rows[0]) : null;
+    const stateReq = liveState && Array.isArray(liveState.demoRegistrations)
+      ? liveState.demoRegistrations.find((r: any) => r?.id === params.requestId)
+      : null;
+
+    const baseReg = pgReq || stateReq || params.fallbackReg;
+    if (!baseReg) {
+      throw new Error('Permohonan demo tidak ditemukan di database.');
+    }
+
+    const previousStatus = baseReg.approvalStatus || 'Approved';
+    const prevQuickCodeId =
+      params.previousQuickCodeId || stateReq?.activeQuickCodeId || undefined;
+    const prevQuickCodeRaw =
+      params.previousQuickCode || stateReq?.activeQuickCode || '';
+    const prevQuickCode = prevQuickCodeRaw
+      ? String(prevQuickCodeRaw).trim().toUpperCase()
+      : '';
+    const prevAccessCodeId =
+      params.previousAccessCodeId || pgReq?.activeCodeId || stateReq?.activeCodeId || undefined;
+    const prevSessionId =
+      params.previousSessionId || pgReq?.activeSessionId || stateReq?.activeSessionId || undefined;
+
+    const revokedOwnerCodesSet = new Set<string>();
+    const revokedAccessCodeIdsSet = new Set<string>();
+    const revokedSessionIdsSet = new Set<string>();
+    if (prevSessionId) revokedSessionIdsSet.add(String(prevSessionId));
+
+    // 1. Revoke linked owner_demo_codes (both ACTIVE and USED)
+    const ownerConds: string[] = ['demo_request_id = $1', 'used_request_id = $1'];
+    const ownerParams: any[] = [params.requestId];
+    if (prevQuickCodeId) {
+      ownerParams.push(prevQuickCodeId);
+      ownerConds.push(`id = $${ownerParams.length}`);
+    }
+    if (prevQuickCode) {
+      ownerParams.push(prevQuickCode);
+      ownerConds.push(`UPPER(BTRIM(code)) = $${ownerParams.length}`);
+    }
+    const ownerLookupRes = await client.query(
+      `SELECT id, code, status, used_session_id
+       FROM owner_demo_codes
+       WHERE ${ownerConds.join(' OR ')}
+       FOR UPDATE`,
+      ownerParams
+    );
+    const ownerIdsToRevoke: string[] = [];
+    for (const row of ownerLookupRes.rows) {
+      if (row.used_session_id) {
+        revokedSessionIdsSet.add(String(row.used_session_id));
+      }
+      const st = String(row.status || '').toUpperCase();
+      if (st === 'ACTIVE' || st === 'USED') {
+        ownerIdsToRevoke.push(String(row.id));
+        revokedOwnerCodesSet.add(String(row.code));
+      }
+    }
+    if (ownerIdsToRevoke.length > 0) {
+      await client.query(
+        `UPDATE owner_demo_codes
+         SET status = 'REVOKED',
+             revoked_at = COALESCE(revoked_at, $2::timestamptz),
+             revoked_by = $3,
+             revoked_reason = $4,
+             demo_access_status = 'Revoked',
+             updated_at = NOW()
+         WHERE id = ANY($1::text[])`,
+        [ownerIdsToRevoke, params.nowIso, params.actorLabel, params.reason]
+      );
+    }
+
+    // 2. Revoke linked demo_access_codes
+    const codeUpdateRes = await client.query(
+      `UPDATE demo_access_codes
+       SET status = 'Revoked',
+           revoked_at = COALESCE(revoked_at, $2::timestamptz),
+           note = CASE WHEN COALESCE(note, '') = '' THEN $3 ELSE note || ' | ' || $3 END,
+           updated_at = NOW()
+       WHERE (request_id = $1 OR ($4::text IS NOT NULL AND id = $4))
+         AND status IN ('Active', 'Redeemed')
+       RETURNING id`,
+      [params.requestId, params.nowIso, params.reason, prevAccessCodeId || null]
+    );
+    for (const row of codeUpdateRes.rows) {
+      revokedAccessCodeIdsSet.add(String(row.id));
+    }
+
+    // 3. Revoke all linked active demo_access_sessions
+    const sessionIdsList = Array.from(revokedSessionIdsSet);
+    const sessUpdateRes = await client.query(
+      `UPDATE demo_access_sessions
+       SET status = 'Revoked',
+           revoked_at = COALESCE(revoked_at, $2::timestamptz),
+           updated_at = NOW()
+       WHERE (request_id = $1 OR ($3::text[] IS NOT NULL AND array_length($3::text[], 1) > 0 AND id = ANY($3::text[])))
+         AND status = 'Active'
+       RETURNING id`,
+      [params.requestId, params.nowIso, sessionIdsList]
+    );
+    for (const row of sessUpdateRes.rows) {
+      revokedSessionIdsSet.add(String(row.id));
+    }
+
+    const revokedOwnerCodes = Array.from(revokedOwnerCodesSet);
+    const revokedAccessCodeIds = Array.from(revokedAccessCodeIdsSet);
+    const revokedSessionIds = Array.from(revokedSessionIdsSet);
+
+    // Build authoritative audit entry preserving prior history
+    const mergedHistory: any[] = [];
+    const seenAuditIds = new Set<string>();
+    const addHistory = (arr: any) => {
+      if (!Array.isArray(arr)) return;
+      for (const item of arr) {
+        if (!item) continue;
+        const key = item.id || `${item.timestamp}-${item.action}`;
+        if (seenAuditIds.has(key)) continue;
+        seenAuditIds.add(key);
+        mergedHistory.push(item);
+      }
+    };
+    addHistory(pgReq?.approvalHistory);
+    addHistory(stateReq?.approvalHistory);
+    addHistory(params.fallbackReg?.approvalHistory);
+    mergedHistory.sort((a, b) => Date.parse(b?.timestamp || '') - Date.parse(a?.timestamp || ''));
+
+    const summaryParts: string[] = [
+      `Status dikembalikan dari "${previousStatus}" ke "Pending Approval"`,
+      `owner_demo_codes dicabut: ${revokedOwnerCodes.length}${revokedOwnerCodes.length ? ` (${revokedOwnerCodes.join(', ')})` : ''}`,
+      `demo_access_codes dicabut: ${revokedAccessCodeIds.length}`,
+      `sesi dicabut: ${revokedSessionIds.length}`,
+    ];
+    const auditEntry = {
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-RST`,
+      timestamp: params.nowIso,
+      actor: params.actorLabel,
+      action: 'Reset to Pending',
+      note: `${summaryParts.join(' · ')}. Alasan: ${params.reason}`,
+    };
+    const nextApprovalHistory = [auditEntry, ...mergedHistory];
+
+    // 4. Directly update demo_access_requests (or insert if missing) with cleared approval/code/session fields
+    if (pgReq) {
+      await client.query(
+        `UPDATE demo_access_requests
+         SET approval_status = 'Pending Approval',
+             access_status = 'Not Granted',
+             code_status = 'Not Issued',
+             pipeline_status = 'New Demo Request',
+             approved_at = NULL,
+             approved_by = NULL,
+             granted_at = NULL,
+             expires_at = NULL,
+             demo_access_started_at = NULL,
+             access_grant_token_hash = NULL,
+             active_code_id = NULL,
+             code_issued_at = NULL,
+             code_expires_at = NULL,
+             code_redeemed_at = NULL,
+             active_session_id = NULL,
+             revoked_at = NULL,
+             revoked_by = NULL,
+             revoke_reason = NULL,
+             approval_history = $2::jsonb,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [params.requestId, JSON.stringify(nextApprovalHistory)]
+      );
+    } else {
+      await client.query(
+        `INSERT INTO demo_access_requests (
+           id, lead_id, full_name, email, whatsapp, business_name, business_category,
+           business_website, selected_service, customer_notes, demo_id, demo_name, demo_slug, demo_url,
+           approval_status, access_status, pipeline_status, sales_pic, access_grant_token_hash,
+           registered_at, reviewed_at, reviewed_by, approved_at, approved_by,
+           rejected_at, rejected_by, rejection_reason, granted_at, expires_at,
+           revoked_at, revoked_by, revoke_reason, first_accessed_at, last_accessed_at,
+           total_access_count, admin_notes, approval_history, extensions, customer_notification,
+           code_status, active_code_id, code_issued_at, code_expires_at, code_redeemed_at,
+           demo_access_started_at, demo_duration_hours, active_session_id, updated_at
+         ) VALUES (
+           $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,
+           'Pending Approval','Not Granted','New Demo Request',$15,NULL,
+           $16,$17,$18,NULL,NULL,
+           $19,$20,$21,NULL,NULL,
+           NULL,NULL,NULL,$22,$23,
+           $24,$25::jsonb,$26::jsonb,$27::jsonb,$28::jsonb,
+           'Not Issued',NULL,NULL,NULL,NULL,
+           NULL,$29,NULL,NOW()
+         )`,
+        [
+          baseReg.id,
+          baseReg.leadId || '',
+          baseReg.fullName || '',
+          baseReg.email || '',
+          baseReg.whatsapp || '',
+          baseReg.businessName || '',
+          baseReg.businessCategory || null,
+          baseReg.businessWebsite || null,
+          baseReg.selectedService || 'Website',
+          baseReg.customerNotes || null,
+          baseReg.demoId || '',
+          baseReg.demoName || '',
+          baseReg.demoSlug || '',
+          baseReg.demoUrl || null,
+          baseReg.salesPic || null,
+          baseReg.registeredAt || params.nowIso,
+          baseReg.reviewedAt || null,
+          baseReg.reviewedBy || null,
+          baseReg.rejectedAt || null,
+          baseReg.rejectedBy || null,
+          baseReg.rejectionReason || null,
+          baseReg.firstAccessedAt || null,
+          baseReg.lastAccessedAt || null,
+          Number(baseReg.totalAccessCount || 0),
+          JSON.stringify(baseReg.adminNotes || []),
+          JSON.stringify(nextApprovalHistory),
+          JSON.stringify(baseReg.extensions || []),
+          JSON.stringify(baseReg.customerNotification || {}),
+          Number(baseReg.demoDurationHours || 168),
+        ]
+      );
+    }
+
+    // 5. Patch live app_state ('admin_store') inside the exact same transaction
+    const resetPatch = (r: any) => {
+      const copy = { ...(r || {}) };
+      copy.approvalStatus = 'Pending Approval';
+      copy.accessStatus = 'Not Granted';
+      copy.codeStatus = 'Not Issued';
+      copy.pipelineStatus = 'New Demo Request';
+      copy.resetAt = params.nowIso;
+      copy.updatedAt = params.nowIso;
+      delete copy.approvedAt;
+      delete copy.approvedBy;
+      delete copy.grantedAt;
+      delete copy.expiresAt;
+      delete copy.demoAccessStartedAt;
+      delete copy.accessGrantTokenHash;
+      delete copy.activeCodeId;
+      delete copy.codeIssuedAt;
+      delete copy.codeIssuedBy;
+      delete copy.codeExpiresAt;
+      delete copy.codeRedeemedAt;
+      delete copy.activeSessionId;
+      delete copy.activeQuickCode;
+      delete copy.activeQuickCodeId;
+      delete copy.activeQuickCodeCreatedAt;
+      delete copy.activeQuickCodeExpiresAt;
+      delete copy.activeQuickCodeStatus;
+      delete copy.revokedAt;
+      delete copy.revokedBy;
+      delete copy.revokeReason;
+      if (copy.marketingStatus === 'Demo Disetujui') {
+        delete copy.marketingStatus;
+      }
+      copy.approvalHistory = nextApprovalHistory;
+      return copy;
+    };
+
+    const updatedRequest = resetPatch(baseReg);
+    let appStateUpdatedAt: number | null = null;
+
+    if (liveState) {
+      if (Array.isArray(liveState.demoRegistrations)) {
+        let foundInState = false;
+        liveState.demoRegistrations = liveState.demoRegistrations.map((r: any) => {
+          if (r?.id === params.requestId) {
+            foundInState = true;
+            return resetPatch(r);
+          }
+          return r;
+        });
+        if (!foundInState) {
+          liveState.demoRegistrations.unshift(updatedRequest);
+        }
+      }
+      if (Array.isArray(liveState.ownerDemoCodes)) {
+        const revokedUpper = new Set(revokedOwnerCodes.map((c) => c.trim().toUpperCase()));
+        liveState.ownerDemoCodes = liveState.ownerDemoCodes.map((oc: any) => {
+          const codeUpper = String(oc?.code || '').trim().toUpperCase();
+          if (
+            revokedUpper.has(codeUpper) ||
+            oc?.demoRequestId === params.requestId ||
+            oc?.usedRequestId === params.requestId
+          ) {
+            const st = String(oc?.status || '').toUpperCase();
+            if (st === 'ACTIVE' || st === 'USED') {
+              return {
+                ...oc,
+                status: 'REVOKED',
+                revokedAt: oc.revokedAt || params.nowIso,
+                revokedBy: params.actorLabel,
+                revokedReason: params.reason,
+                demoAccessStatus: 'Revoked',
+              };
+            }
+          }
+          return oc;
+        });
+      }
+      if (Array.isArray(liveState.demoAccessCodes)) {
+        const revokedCodeSet = new Set(revokedAccessCodeIds);
+        liveState.demoAccessCodes = liveState.demoAccessCodes.map((c: any) => {
+          if (
+            revokedCodeSet.has(String(c?.id || '')) ||
+            (c?.requestId === params.requestId && (c?.status === 'Active' || c?.status === 'Redeemed'))
+          ) {
+            return {
+              ...c,
+              status: 'Revoked',
+              revokedAt: c.revokedAt || params.nowIso,
+              note: c.note ? `${c.note} | ${params.reason}` : params.reason,
+            };
+          }
+          return c;
+        });
+      }
+      if (Array.isArray(liveState.demoAccessSessions)) {
+        const revokedSessSet = new Set(revokedSessionIds);
+        liveState.demoAccessSessions = liveState.demoAccessSessions.map((s: any) => {
+          if (
+            revokedSessSet.has(String(s?.id || '')) ||
+            (s?.requestId === params.requestId && s?.status === 'Active')
+          ) {
+            return {
+              ...s,
+              status: 'Revoked',
+              revokedAt: s.revokedAt || params.nowIso,
+            };
+          }
+          return s;
+        });
+      }
+      if (Array.isArray(liveState.leads) && baseReg.leadId) {
+        liveState.leads = liveState.leads.map((l: any) => {
+          if (l?.id !== baseReg.leadId) return l;
+          const acts = Array.isArray(l.activities) ? [...l.activities] : [];
+          acts.unshift({
+            id: params.leadActivityId,
+            leadId: l.id,
+            activityType: 'demo',
+            channel: 'Admin Permintaan Demo',
+            date: params.nowIso,
+            user: params.actorLabel,
+            action: 'Reset Approval ke Pending Approval',
+            note: `Permohonan ${params.requestId} (${baseReg.demoName}) dikembalikan ke Pending Approval. Kode dicabut: ${revokedOwnerCodes.length + revokedAccessCodeIds.length}, sesi dicabut: ${revokedSessionIds.length}. Alasan: ${params.reason}`,
+          });
+          return {
+            ...l,
+            accessStatus: 'Not Granted',
+            status: l.status === 'Demo Access Granted' ? 'New Demo Request' : l.status,
+            updatedAt: params.nowIso,
+            activities: acts,
+          };
+        });
+      }
+      if (Array.isArray(liveState.activityLogs) && params.activityLogEntry) {
+        liveState.activityLogs.unshift(params.activityLogEntry);
+        if (liveState.activityLogs.length > 200) {
+          liveState.activityLogs = liveState.activityLogs.slice(0, 200);
+        }
+      }
+
+      const updStateRes = await client.query(
+        `UPDATE app_state
+         SET value = $1::jsonb, updated_at = NOW()
+         WHERE key = $2
+         RETURNING updated_at`,
+        [JSON.stringify(liveState), 'admin_store']
+      );
+      appStateUpdatedAt = updStateRes.rows[0]?.updated_at
+        ? new Date(updStateRes.rows[0].updated_at).getTime()
+        : null;
+    }
+
+    // Update lead row in normalized leads table if present
+    if (baseReg.leadId) {
+      await client.query(
+        `UPDATE leads
+         SET access_status = 'Not Granted',
+             status = CASE WHEN status = 'Demo Access Granted' THEN 'New Demo Request' ELSE status END,
+             updated_at = NOW()
+         WHERE id = $1`,
+        [baseReg.leadId]
+      ).catch(() => undefined);
+    }
+
+    await client.query('COMMIT');
+
+    return {
+      committed: true,
+      appStateUpdatedAt,
+      revokedOwnerCodes,
+      revokedAccessCodeIds,
+      revokedSessionIds,
+      approvalHistory: nextApprovalHistory,
+      updatedRequest,
+    };
+  } catch (err: any) {
+    try {
+      await client.query('ROLLBACK');
+    } catch (_) {}
+    console.error('[PostgreSQL] resetDemoRequestToPendingInPostgres error:', err?.message || err);
+    throw err;
+  } finally {
+    client.release();
   }
 }
 

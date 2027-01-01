@@ -290,21 +290,26 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     }
   }, []);
 
-  const fetchRequests = useCallback(async () => {
+  const fetchRequests = useCallback(async (): Promise<DemoRequestItem[] | null> => {
     setReqLoading(true);
     try {
-      const params = new URLSearchParams({ includeDetails: '1', limit: '200' });
-      const res = await adminFetch(`/api/admin/demo-approvals?${params.toString()}`);
+      const params = new URLSearchParams({ includeDetails: '1', limit: '200', refresh: '1' });
+      const res = await adminFetch(`/api/admin/demo-approvals?${params.toString()}`, {
+        cache: 'no-store',
+      });
       const json = await res.json();
       if (res.ok && json?.success) {
         const list: DemoRequestItem[] = json.data?.registrations || [];
         setRequests(list);
         setPendingCount(Number(json.pendingCount ?? list.filter((r) => toPrimaryStatus(r.approvalStatus) === 'Pending').length));
+        return list;
       } else {
         onToast('Gagal Memuat Request', json?.error || 'Tidak dapat memuat daftar permintaan demo.', 'error');
+        return null;
       }
     } catch {
       onToast('Koneksi Gagal', 'Gagal memuat data permintaan demo.', 'error');
+      return null;
     } finally {
       setReqLoading(false);
     }
@@ -525,27 +530,19 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       if (approvalResult && approvalResult.requestId === target.id) {
         setApprovalResult(null);
       }
+
+      // Always re-read fresh data from backend database (never trust local fallback state)
+      const [freshList] = await Promise.all([fetchRequests(), fetchCodes()]);
       if (selectedRequest && selectedRequest.id === target.id) {
-        setSelectedRequest(
-          json.data || {
-            ...selectedRequest,
-            approvalStatus: 'Pending Approval',
-            accessStatus: 'Not Granted',
-            codeStatus: 'Not Issued',
-            activeQuickCode: undefined,
-            activeQuickCodeExpiresAt: undefined,
-            activeQuickCodeStatus: undefined,
-            approvedAt: undefined,
-            approvedBy: undefined,
-          }
-        );
+        const freshItem = freshList?.find((r) => r.id === target.id) || json.data || null;
+        setSelectedRequest(freshItem);
       }
+
       onToast(
         'Status Dikembalikan ke Pending',
-        `Permohonan ${target.fullName} kembali ke Pending Approval (${revokedCodesCount} kode & ${revokedSessionsCount} sesi dicabut). Tidak ada notifikasi yang dikirim.`,
+        `Permohonan ${target.fullName} kembali ke Pending Approval di database (${revokedCodesCount} kode & ${revokedSessionsCount} sesi dicabut). Tidak ada notifikasi yang dikirim.`,
         'success'
       );
-      await Promise.all([fetchRequests(), fetchCodes()]);
       onStatusChanged?.();
     } catch {
       onToast('Koneksi Gagal', 'Gagal menghubungi server saat mereset status permohonan.', 'error');

@@ -6128,6 +6128,8 @@ app.get('/api/admin/marketing-demo/staff', requireSuperAdmin, (_req: Request, re
 
 app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
   const startedAt = Date.now();
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   const forceRefresh = req.query.refresh === '1';
   if (forceRefresh || !(req as any).__pgSynced) {
     await adminStore.syncFromPostgresIfStale(forceRefresh);
@@ -6210,11 +6212,14 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
 });
 
 app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   const forceRefresh = req.query.refresh === '1';
   if (forceRefresh || !(req as any).__pgSynced) {
     await adminStore.syncFromPostgresIfStale(forceRefresh);
   }
   await adminStore.reconcileLeadsFromPostgres(forceRefresh);
+  await adminStore.reconcileDemoRequestsFromPostgres();
   const adminUser = (req as any).adminUser as {
     userId?: string;
     email?: string;
@@ -6887,6 +6892,8 @@ app.post('/api/admin/demo-approvals/:requestId/reject', requireSuperAdmin, async
 });
 
 app.post('/api/admin/demo-approvals/:requestId/reset-to-pending', requireSuperAdmin, async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'private, no-store, no-cache, must-revalidate, max-age=0');
+  res.setHeader('Pragma', 'no-cache');
   try {
     await adminStore.syncFromPostgresIfStale(true);
     const requestId = String(req.params.requestId || '').trim();
@@ -6908,16 +6915,23 @@ app.post('/api/admin/demo-approvals/:requestId/reset-to-pending', requireSuperAd
       });
     }
 
-    await adminStore.flushToStorage();
+    // Re-read authoritative committed status before responding
+    const verifiedReg = adminStore.getDemoRegistrationById(result.registration.id) || result.registration;
+    if (verifiedReg.approvalStatus !== 'Pending Approval') {
+      return res.status(500).json({
+        success: false,
+        error: 'Status di database belum berubah menjadi Pending Approval setelah reset.',
+      });
+    }
 
     return res.json({
       success: true,
       message:
-        'Permohonan berhasil dikembalikan ke Pending Approval. Kode lama dan sesi aktif terkait telah dicabut. Tidak ada notifikasi atau pesan WhatsApp yang dikirim.',
+        'Permohonan berhasil dikembalikan ke Pending Approval secara permanen di database. Kode lama dan sesi aktif terkait telah dicabut. Tidak ada notifikasi atau pesan WhatsApp yang dikirim.',
       revokedOwnerCodes: result.revokedOwnerCodes,
       revokedAccessCodeIds: result.revokedAccessCodeIds,
       revokedSessionIds: result.revokedSessionIds,
-      data: adminStore.getDemoRegistrationById(result.registration.id) || result.registration,
+      data: verifiedReg,
     });
   } catch (err: any) {
     console.error('[API /api/admin/demo-approvals/reset-to-pending] Error:', err?.message || err);

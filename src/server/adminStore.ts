@@ -37,6 +37,7 @@ import {
   revokeDemoSessionInPostgres,
   insertDemoAccessAuditLogInPostgres,
   fetchDemoAccessAuditLogsFromPostgres,
+  resetDemoRequestToPendingInPostgres,
 } from './db.ts';
 import {
   createCanonicalContohLead,
@@ -645,7 +646,10 @@ export class AdminStore {
       for (const pgOdc of pgOwnerCodes) {
         const key = String(pgOdc.code || '').trim().toUpperCase();
         const existing = mergedOwnerCodes.get(key);
-        if (existing && existing.status === 'USED' && pgOdc.status !== 'USED') {
+        if (existing && existing.status === 'REVOKED' && pgOdc.status !== 'REVOKED') {
+          continue;
+        }
+        if (existing && existing.status === 'USED' && pgOdc.status === 'ACTIVE') {
           continue;
         }
         mergedOwnerCodes.set(key, {
@@ -670,6 +674,103 @@ export class AdminStore {
     await this.reconcileDemoRequestsFromPostgres();
   }
 
+  private static getLatestResetTimestampMs(reg?: Partial<DemoRegistrationRecord> | null): number {
+    if (!reg) return 0;
+    let maxMs = 0;
+    const directReset = (reg as any).resetAt;
+    if (typeof directReset === 'string' && directReset) {
+      const ms = Date.parse(directReset);
+      if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+    }
+    if (Array.isArray(reg.approvalHistory)) {
+      for (const entry of reg.approvalHistory) {
+        if (entry?.action === 'Reset to Pending' && entry?.timestamp) {
+          const ms = Date.parse(entry.timestamp);
+          if (Number.isFinite(ms) && ms > maxMs) maxMs = ms;
+        }
+      }
+    }
+    return maxMs;
+  }
+
+  private static stripResetPendingFields(reg: DemoRegistrationRecord): DemoRegistrationRecord {
+    const clean: any = { ...reg };
+    clean.approvalStatus = 'Pending Approval';
+    clean.accessStatus = 'Not Granted';
+    clean.codeStatus = 'Not Issued';
+    if (!clean.pipelineStatus || clean.pipelineStatus === 'Demo Access Granted') {
+      clean.pipelineStatus = 'New Demo Request';
+    }
+    delete clean.approvedAt;
+    delete clean.approvedBy;
+    delete clean.grantedAt;
+    delete clean.expiresAt;
+    delete clean.demoAccessStartedAt;
+    delete clean.accessGrantTokenHash;
+    delete clean.activeCodeId;
+    delete clean.codeIssuedAt;
+    delete clean.codeIssuedBy;
+    delete clean.codeExpiresAt;
+    delete clean.codeRedeemedAt;
+    delete clean.activeSessionId;
+    delete clean.activeQuickCode;
+    delete clean.activeQuickCodeId;
+    delete clean.activeQuickCodeCreatedAt;
+    delete clean.activeQuickCodeExpiresAt;
+    delete clean.activeQuickCodeStatus;
+    delete clean.revokedAt;
+    delete clean.revokedBy;
+    delete clean.revokeReason;
+    if (clean.marketingStatus === 'Demo Disetujui') {
+      delete clean.marketingStatus;
+    }
+    return clean as DemoRegistrationRecord;
+  }
+
+  private static mergeDemoRequestRecord(
+    localReq: DemoRegistrationRecord | undefined,
+    pgReq: DemoRegistrationRecord
+  ): DemoRegistrationRecord {
+    if (!localReq) {
+      return pgReq.approvalStatus === 'Pending Approval'
+        ? AdminStore.stripResetPendingFields(pgReq)
+        : pgReq;
+    }
+    const localResetMs = AdminStore.getLatestResetTimestampMs(localReq);
+    const pgResetMs = AdminStore.getLatestResetTimestampMs(pgReq);
+    const localApprovedMs = localReq.approvedAt ? Date.parse(localReq.approvedAt) || 0 : 0;
+    const pgApprovedMs = pgReq.approvedAt ? Date.parse(pgReq.approvedAt) || 0 : 0;
+
+    // Never allow a stale Approved record to overwrite a newer Reset to Pending
+    if (
+      localReq.approvalStatus === 'Pending Approval' &&
+      pgReq.approvalStatus === 'Approved' &&
+      localResetMs > 0 &&
+      localResetMs >= pgApprovedMs
+    ) {
+      return AdminStore.stripResetPendingFields(localReq);
+    }
+    if (
+      pgReq.approvalStatus === 'Pending Approval' &&
+      localReq.approvalStatus === 'Approved' &&
+      pgResetMs > 0 &&
+      pgResetMs >= localApprovedMs
+    ) {
+      return AdminStore.stripResetPendingFields(pgReq);
+    }
+
+    const merged: DemoRegistrationRecord = {
+      ...localReq,
+      ...pgReq,
+      customerNotes: pgReq.customerNotes ?? localReq.customerNotes,
+    };
+
+    if (merged.approvalStatus === 'Pending Approval') {
+      return AdminStore.stripResetPendingFields(merged);
+    }
+    return merged;
+  }
+
   public async reconcileDemoRequestsFromPostgres(): Promise<void> {
     if (!pool) return;
     const pgRequests = await fetchDemoRequestsFromPostgres(1000);
@@ -682,11 +783,7 @@ export class AdminStore {
     for (const pgReq of pgRequests) {
       if (!pgReq?.id) continue;
       const existing = merged.get(pgReq.id);
-      merged.set(pgReq.id, {
-        ...(existing || {}),
-        ...pgReq,
-        customerNotes: pgReq.customerNotes ?? existing?.customerNotes,
-      } as DemoRegistrationRecord);
+      merged.set(pgReq.id, AdminStore.mergeDemoRequestRecord(existing, pgReq as DemoRegistrationRecord));
     }
     this.data.demoRegistrations = Array.from(merged.values()).sort(
       (a, b) => Date.parse(b.registeredAt || '') - Date.parse(a.registeredAt || '')
@@ -825,6 +922,9 @@ export class AdminStore {
                   const preservedOwnerDemoCodes = Array.isArray(this.data.ownerDemoCodes)
                     ? [...this.data.ownerDemoCodes]
                     : [];
+                  const preservedDemoRegistrations = Array.isArray(this.data.demoRegistrations)
+                    ? [...this.data.demoRegistrations]
+                    : [];
                   this.data = pgData;
                   const migratedOnSync = this.migrateLegacyDemoAssets(this.data);
                   if (!Array.isArray(this.data.adminSessions) && Array.isArray(preservedSessions)) {
@@ -832,6 +932,12 @@ export class AdminStore {
                   }
                   if (!Array.isArray(this.data.portalSessions) && Array.isArray(preservedPortalSessions)) {
                     this.data.portalSessions = preservedPortalSessions;
+                  }
+                  if (preservedDemoRegistrations.length > 0 && Array.isArray(this.data.demoRegistrations)) {
+                    const localById = new Map(preservedDemoRegistrations.map((r) => [r.id, r]));
+                    this.data.demoRegistrations = this.data.demoRegistrations.map((pgReg) =>
+                      AdminStore.mergeDemoRequestRecord(localById.get(pgReg.id), pgReg)
+                    );
                   }
                   if (preservedOwnerDemoCodes.length > 0) {
                     const mergedOwnerCodes = new Map<string, OwnerDemoCodeRecord>();
@@ -9016,13 +9122,140 @@ export class AdminStore {
       : '';
     const previousAccessCodeId = reg.activeCodeId;
     const previousSessionId = reg.activeSessionId;
+    const leadActivityId = this.generateLeadActivityId();
 
+    // Production PostgreSQL path: commit ALL tables + live app_state inside ONE atomic transaction!
+    // Never return success if PostgreSQL did not commit cleanly.
+    if (pool) {
+      const prelimActivityLog: ActivityLog = {
+        id: `LOG-${Date.now().toString(36)}-${Math.random().toString(36).substr(2, 4)}`,
+        timestamp: nowIso,
+        user: actorLabel,
+        module: 'Demo',
+        action: 'Reset Approval to Pending',
+        details: `${reg.id} (${reg.fullName} — ${reg.demoName}) dikembalikan ke Pending Approval. Alasan: ${safeReason}`,
+      };
+
+      const txResult = await resetDemoRequestToPendingInPostgres({
+        requestId: reg.id,
+        nowIso,
+        actorLabel,
+        reason: safeReason,
+        fallbackReg: reg,
+        previousQuickCodeId,
+        previousQuickCode,
+        previousAccessCodeId,
+        previousSessionId,
+        leadActivityId,
+        activityLogEntry: prelimActivityLog,
+      });
+
+      if (!txResult.committed) {
+        throw new Error('Transaksi reset approval ke PostgreSQL gagal dikomit.');
+      }
+
+      // Revoke in-memory demo session tokens immediately
+      for (const sid of txResult.revokedSessionIds) {
+        revokeDemoSession(sid);
+      }
+
+      // Synchronize local in-memory state from the authoritative committed PostgreSQL transaction
+      const revokedOwnerUpper = new Set(txResult.revokedOwnerCodes.map((c) => c.trim().toUpperCase()));
+      for (const oc of this.data.ownerDemoCodes || []) {
+        const key = String(oc.code || '').trim().toUpperCase();
+        if (
+          revokedOwnerUpper.has(key) ||
+          oc.demoRequestId === reg.id ||
+          oc.usedRequestId === reg.id
+        ) {
+          const st = String(oc.status || '').toUpperCase();
+          if (st === 'ACTIVE' || st === 'USED') {
+            oc.status = 'REVOKED';
+            oc.revokedAt = oc.revokedAt || nowIso;
+            oc.revokedBy = actorLabel;
+            oc.revokedReason = safeReason;
+            oc.demoAccessStatus = 'Revoked';
+          }
+        }
+      }
+      const revokedCodeSet = new Set(txResult.revokedAccessCodeIds);
+      for (const c of this.data.demoAccessCodes || []) {
+        if (revokedCodeSet.has(c.id) || (c.requestId === reg.id && (c.status === 'Active' || c.status === 'Redeemed'))) {
+          c.status = 'Revoked';
+          c.revokedAt = c.revokedAt || nowIso;
+          c.note = c.note ? `${c.note} | ${safeReason}` : safeReason;
+        }
+      }
+      const revokedSessSet = new Set(txResult.revokedSessionIds);
+      for (const s of this.data.demoAccessSessions || []) {
+        if (revokedSessSet.has(s.id) || (s.requestId === reg.id && s.status === 'Active')) {
+          s.status = 'Revoked';
+          s.revokedAt = s.revokedAt || nowIso;
+        }
+      }
+
+      const idx = this.data.demoRegistrations!.findIndex((r) => r.id === reg!.id);
+      const authoritativeReg = txResult.updatedRequest as DemoRegistrationRecord;
+      if (idx >= 0) {
+        this.data.demoRegistrations![idx] = authoritativeReg;
+      } else {
+        this.data.demoRegistrations!.unshift(authoritativeReg);
+      }
+
+      const lead = this.getLeadById(reg.leadId);
+      if (lead) {
+        lead.accessStatus = 'Not Granted';
+        if (lead.status === 'Demo Access Granted') {
+          lead.status = 'New Demo Request';
+        }
+        lead.updatedAt = nowIso;
+        if (!Array.isArray(lead.activities)) lead.activities = [];
+        lead.activities.unshift({
+          id: leadActivityId,
+          leadId: lead.id,
+          activityType: 'demo',
+          channel: 'Admin Permintaan Demo',
+          date: nowIso,
+          user: actorLabel,
+          action: 'Reset Approval ke Pending Approval',
+          note: `Permohonan ${reg.id} (${reg.demoName}) dikembalikan ke Pending Approval. Kode dicabut: ${txResult.revokedOwnerCodes.length + txResult.revokedAccessCodeIds.length}, sesi dicabut: ${txResult.revokedSessionIds.length}. Alasan: ${safeReason}`,
+        });
+      }
+
+      if (!Array.isArray(this.data.activityLogs)) this.data.activityLogs = [];
+      this.data.activityLogs.unshift(prelimActivityLog);
+      if (this.data.activityLogs.length > 200) {
+        this.data.activityLogs = this.data.activityLogs.slice(0, 200);
+      }
+
+      if (txResult.appStateUpdatedAt) {
+        this.lastSyncTime = txResult.appStateUpdatedAt;
+      }
+      this.lastMetaCheckAt = Date.now();
+      this.pgSaveDirty = false;
+      this.pgSaveNeedsNormalized = false;
+
+      if (!isServerlessRuntime()) {
+        try {
+          fs.writeFileSync(STORE_FILE, JSON.stringify(this.data, null, 2), 'utf8');
+        } catch (_) {}
+      }
+
+      return {
+        success: true,
+        registration: authoritativeReg,
+        revokedOwnerCodes: txResult.revokedOwnerCodes,
+        revokedAccessCodeIds: txResult.revokedAccessCodeIds,
+        revokedSessionIds: txResult.revokedSessionIds,
+      };
+    }
+
+    // Local file fallback (non-PostgreSQL Preview environment)
     const revokedOwnerCodesSet = new Set<string>();
     const revokedAccessCodeIdsSet = new Set<string>();
     const revokedSessionIdsSet = new Set<string>();
 
-    // 1. Revoke linked owner_demo_codes strictly by unique request/code IDs
-    const ownerCodesToRevoke = new Set<string>();
+    // 1. Revoke linked owner_demo_codes (ACTIVE & USED)
     for (const oc of this.data.ownerDemoCodes || []) {
       const matchesRequest =
         oc.demoRequestId === reg.id ||
@@ -9033,51 +9266,14 @@ export class AdminStore {
             previousQuickCode);
       if (!matchesRequest) continue;
       if (oc.usedSessionId) revokedSessionIdsSet.add(oc.usedSessionId);
-      if (String(oc.status || '').toUpperCase() === 'ACTIVE') {
+      const st = String(oc.status || '').toUpperCase();
+      if (st === 'ACTIVE' || st === 'USED') {
         oc.status = 'REVOKED';
-        oc.revokedAt = nowIso;
+        oc.revokedAt = oc.revokedAt || nowIso;
         oc.revokedBy = actorLabel;
         oc.revokedReason = safeReason;
         oc.demoAccessStatus = 'Revoked';
-        ownerCodesToRevoke.add(oc.code);
         revokedOwnerCodesSet.add(oc.code);
-      }
-    }
-
-    if (pool) {
-      const lookupParams: any[] = [reg.id];
-      const conds = ['demo_request_id = $1', 'used_request_id = $1'];
-      if (previousQuickCodeId) {
-        lookupParams.push(previousQuickCodeId);
-        conds.push(`id = $${lookupParams.length}`);
-      }
-      if (previousQuickCode) {
-        lookupParams.push(previousQuickCode.toUpperCase());
-        conds.push(`UPPER(BTRIM(code)) = $${lookupParams.length}`);
-      }
-      const pgOwnerRes = await pool.query(
-        `SELECT id, code, status, used_session_id FROM owner_demo_codes WHERE ${conds.join(' OR ')}`,
-        lookupParams
-      );
-      for (const row of pgOwnerRes.rows) {
-        if (row.used_session_id) {
-          revokedSessionIdsSet.add(String(row.used_session_id));
-        }
-        if (String(row.status || '').toUpperCase() === 'ACTIVE') {
-          ownerCodesToRevoke.add(String(row.code));
-          revokedOwnerCodesSet.add(String(row.code));
-        }
-      }
-    }
-
-    for (const code of ownerCodesToRevoke) {
-      if (pool) {
-        await revokeOwnerDemoCodeInPostgres({
-          code,
-          revokedAt: nowIso,
-          revokedBy: actorLabel,
-          revokedReason: safeReason,
-        });
       }
     }
 
@@ -9092,23 +9288,6 @@ export class AdminStore {
         c.revokedAt = c.revokedAt || nowIso;
         c.note = c.note ? `${c.note} | ${safeReason}` : safeReason;
         revokedAccessCodeIdsSet.add(c.id);
-      }
-    }
-
-    if (pool) {
-      const pgCodesRes = await pool.query(
-        `UPDATE demo_access_codes
-         SET status = 'Revoked',
-             revoked_at = COALESCE(revoked_at, $2::timestamptz),
-             note = CASE WHEN COALESCE(note, '') = '' THEN $3 ELSE note || ' | ' || $3 END,
-             updated_at = NOW()
-         WHERE (request_id = $1 OR ($4::text IS NOT NULL AND id = $4))
-           AND status IN ('Active', 'Redeemed')
-         RETURNING id`,
-        [reg.id, nowIso, safeReason, previousAccessCodeId || null]
-      );
-      for (const row of pgCodesRes.rows) {
-        revokedAccessCodeIdsSet.add(String(row.id));
       }
     }
 
@@ -9127,27 +9306,8 @@ export class AdminStore {
       }
     }
 
-    if (pool) {
-      const pgSessRes = await pool.query(
-        `UPDATE demo_access_sessions
-         SET status = 'Revoked',
-             revoked_at = COALESCE(revoked_at, $2::timestamptz),
-             updated_at = NOW()
-         WHERE (request_id = $1 OR ($3::text IS NOT NULL AND id = $3))
-           AND status = 'Active'
-         RETURNING id`,
-        [reg.id, nowIso, previousSessionId || null]
-      );
-      for (const row of pgSessRes.rows) {
-        revokedSessionIdsSet.add(String(row.id));
-      }
-    }
-
     for (const sid of revokedSessionIdsSet) {
       revokeDemoSession(sid);
-      if (pool) {
-        await revokeDemoSessionInPostgres(sid, nowIso).catch(() => undefined);
-      }
     }
 
     // 4. Reset approval/code/duration fields cleanly while preserving customer data & audit trail
@@ -9155,6 +9315,8 @@ export class AdminStore {
     reg.accessStatus = 'Not Granted';
     reg.codeStatus = 'Not Issued';
     reg.pipelineStatus = 'New Demo Request';
+    (reg as any).resetAt = nowIso;
+    (reg as any).updatedAt = nowIso;
     reg.approvedAt = undefined;
     reg.approvedBy = undefined;
     reg.grantedAt = undefined;
@@ -9207,7 +9369,7 @@ export class AdminStore {
       lead.updatedAt = nowIso;
       if (!Array.isArray(lead.activities)) lead.activities = [];
       lead.activities.unshift({
-        id: this.generateLeadActivityId(),
+        id: leadActivityId,
         leadId: lead.id,
         activityType: 'demo',
         channel: 'Admin Permintaan Demo',
@@ -10557,14 +10719,18 @@ export class AdminStore {
       }
     }
 
-    const resolveQuickIndexed = (reg: DemoRegistrationRecord) => {
+    const resolveQuickIndexed = (reg: DemoRegistrationRecord, approvalStatus?: DemoApprovalStatus) => {
+      if (approvalStatus === 'Pending Approval' && !reg.activeQuickCode) {
+        return { code: undefined, codeId: undefined, createdAt: undefined, expiresAt: undefined, status: undefined };
+      }
       const matched =
         (reg.activeQuickCodeId ? codeById.get(reg.activeQuickCodeId) : undefined) ||
         (reg.activeQuickCode
           ? codeByUpper.get(String(reg.activeQuickCode || '').trim().toUpperCase())
           : undefined) ||
-        activeCodeByReqId.get(reg.id) ||
-        anyCodeByReqId.get(reg.id);
+        (approvalStatus === 'Pending Approval'
+          ? undefined
+          : activeCodeByReqId.get(reg.id) || anyCodeByReqId.get(reg.id));
 
       const code = matched?.code || reg.activeQuickCode;
       const codeId = matched?.id || reg.activeQuickCodeId;
@@ -10595,7 +10761,7 @@ export class AdminStore {
         (evalRes.approvalStatus === 'Approved'
           ? this.normalizePipelineStatus(lead?.status)
           : 'New Demo Request');
-      const quick = resolveQuickIndexed(reg);
+      const quick = resolveQuickIndexed(reg, evalRes.approvalStatus);
       return {
         ...reg,
         approvalStatus: evalRes.approvalStatus,
