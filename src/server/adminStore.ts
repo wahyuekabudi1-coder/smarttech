@@ -8985,6 +8985,304 @@ export class AdminStore {
     return { success: true, registration: reg, lead };
   }
 
+  /**
+   * Super Admin recovery action: reverts an approved/issued demo request back to
+   * 'Pending Approval', revokes all linked codes (including owner_demo_codes) and
+   * active sessions so none can pass /api/demo-access/redeem, preserves all customer
+   * data and audit history, and sends NO email or WhatsApp notification.
+   */
+  public async resetDemoRequestToPending(
+    requestId: string,
+    actor: { email: string; name?: string },
+    options?: { reason?: string }
+  ): Promise<{
+    success: boolean;
+    statusCode?: number;
+    error?: string;
+    registration?: DemoRegistrationRecord;
+    revokedOwnerCodes: string[];
+    revokedAccessCodeIds: string[];
+    revokedSessionIds: string[];
+  }> {
+    const cleanRequestId = String(requestId || '').trim();
+    if (!cleanRequestId) {
+      return {
+        success: false,
+        statusCode: 400,
+        error: 'ID permintaan demo tidak valid.',
+        revokedOwnerCodes: [],
+        revokedAccessCodeIds: [],
+        revokedSessionIds: [],
+      };
+    }
+
+    const rawReason = String(options?.reason || '').trim();
+    if (rawReason.length > 500) {
+      return {
+        success: false,
+        statusCode: 400,
+        error: 'Alasan reset maksimal 500 karakter.',
+        revokedOwnerCodes: [],
+        revokedAccessCodeIds: [],
+        revokedSessionIds: [],
+      };
+    }
+
+    this.ensureDemoCollections();
+    if (!pool) {
+      this.reloadDemoAccessFromDiskIfLocal();
+      this.reloadOwnerDemoCodesFromDiskIfLocal();
+    }
+
+    let reg = this.getDemoRegistrationById(cleanRequestId);
+    if (!reg && pool) {
+      const pgReg = await fetchDemoRequestByIdFromPostgres(cleanRequestId);
+      if (pgReg) {
+        this.data.demoRegistrations!.unshift(pgReg);
+        reg = pgReg;
+      }
+    }
+    if (!reg) {
+      return {
+        success: false,
+        statusCode: 404,
+        error: 'Permohonan demo tidak ditemukan.',
+        revokedOwnerCodes: [],
+        revokedAccessCodeIds: [],
+        revokedSessionIds: [],
+      };
+    }
+
+    const nowIso = new Date().toISOString();
+    const actorLabel = actor.name ? `${actor.name} (${actor.email})` : actor.email;
+    const safeReason =
+      rawReason || `Reset approval ke Pending Approval oleh ${actorLabel}`;
+
+    const previousStatus = reg.approvalStatus;
+    const previousQuickCodeId = reg.activeQuickCodeId;
+    const previousQuickCode = reg.activeQuickCode
+      ? AdminStore.sanitizeInvisibleDemoCodeChars(String(reg.activeQuickCode))
+      : '';
+    const previousAccessCodeId = reg.activeCodeId;
+    const previousSessionId = reg.activeSessionId;
+
+    const revokedOwnerCodesSet = new Set<string>();
+    const revokedAccessCodeIdsSet = new Set<string>();
+    const revokedSessionIdsSet = new Set<string>();
+
+    // 1. Revoke linked owner_demo_codes strictly by unique request/code IDs
+    const ownerCodesToRevoke = new Set<string>();
+    for (const oc of this.data.ownerDemoCodes || []) {
+      const matchesRequest =
+        oc.demoRequestId === reg.id ||
+        oc.usedRequestId === reg.id ||
+        (previousQuickCodeId && oc.id === previousQuickCodeId) ||
+        (previousQuickCode &&
+          AdminStore.sanitizeInvisibleDemoCodeChars(String(oc.code || '')) ===
+            previousQuickCode);
+      if (!matchesRequest) continue;
+      if (oc.usedSessionId) revokedSessionIdsSet.add(oc.usedSessionId);
+      if (String(oc.status || '').toUpperCase() === 'ACTIVE') {
+        oc.status = 'REVOKED';
+        oc.revokedAt = nowIso;
+        oc.revokedBy = actorLabel;
+        oc.revokedReason = safeReason;
+        oc.demoAccessStatus = 'Revoked';
+        ownerCodesToRevoke.add(oc.code);
+        revokedOwnerCodesSet.add(oc.code);
+      }
+    }
+
+    if (pool) {
+      const lookupParams: any[] = [reg.id];
+      const conds = ['demo_request_id = $1', 'used_request_id = $1'];
+      if (previousQuickCodeId) {
+        lookupParams.push(previousQuickCodeId);
+        conds.push(`id = $${lookupParams.length}`);
+      }
+      if (previousQuickCode) {
+        lookupParams.push(previousQuickCode.toUpperCase());
+        conds.push(`UPPER(BTRIM(code)) = $${lookupParams.length}`);
+      }
+      const pgOwnerRes = await pool.query(
+        `SELECT id, code, status, used_session_id FROM owner_demo_codes WHERE ${conds.join(' OR ')}`,
+        lookupParams
+      );
+      for (const row of pgOwnerRes.rows) {
+        if (row.used_session_id) {
+          revokedSessionIdsSet.add(String(row.used_session_id));
+        }
+        if (String(row.status || '').toUpperCase() === 'ACTIVE') {
+          ownerCodesToRevoke.add(String(row.code));
+          revokedOwnerCodesSet.add(String(row.code));
+        }
+      }
+    }
+
+    for (const code of ownerCodesToRevoke) {
+      if (pool) {
+        await revokeOwnerDemoCodeInPostgres({
+          code,
+          revokedAt: nowIso,
+          revokedBy: actorLabel,
+          revokedReason: safeReason,
+        });
+      }
+    }
+
+    // 2. Revoke linked hashed/legacy demo_access_codes
+    for (const c of this.data.demoAccessCodes || []) {
+      const matches =
+        c.requestId === reg.id ||
+        (previousAccessCodeId && c.id === previousAccessCodeId);
+      if (!matches) continue;
+      if (c.status === 'Active' || c.status === 'Redeemed') {
+        c.status = 'Revoked';
+        c.revokedAt = c.revokedAt || nowIso;
+        c.note = c.note ? `${c.note} | ${safeReason}` : safeReason;
+        revokedAccessCodeIdsSet.add(c.id);
+      }
+    }
+
+    if (pool) {
+      const pgCodesRes = await pool.query(
+        `UPDATE demo_access_codes
+         SET status = 'Revoked',
+             revoked_at = COALESCE(revoked_at, $2::timestamptz),
+             note = CASE WHEN COALESCE(note, '') = '' THEN $3 ELSE note || ' | ' || $3 END,
+             updated_at = NOW()
+         WHERE (request_id = $1 OR ($4::text IS NOT NULL AND id = $4))
+           AND status IN ('Active', 'Redeemed')
+         RETURNING id`,
+        [reg.id, nowIso, safeReason, previousAccessCodeId || null]
+      );
+      for (const row of pgCodesRes.rows) {
+        revokedAccessCodeIdsSet.add(String(row.id));
+      }
+    }
+
+    // 3. Revoke all active demo_access_sessions linked to this request or revoked codes
+    if (previousSessionId) revokedSessionIdsSet.add(previousSessionId);
+    for (const s of this.data.demoAccessSessions || []) {
+      const matches =
+        s.requestId === reg.id ||
+        revokedSessionIdsSet.has(s.id) ||
+        revokedAccessCodeIdsSet.has(s.codeId);
+      if (!matches) continue;
+      if (s.status === 'Active') {
+        s.status = 'Revoked';
+        s.revokedAt = s.revokedAt || nowIso;
+        revokedSessionIdsSet.add(s.id);
+      }
+    }
+
+    if (pool) {
+      const pgSessRes = await pool.query(
+        `UPDATE demo_access_sessions
+         SET status = 'Revoked',
+             revoked_at = COALESCE(revoked_at, $2::timestamptz),
+             updated_at = NOW()
+         WHERE (request_id = $1 OR ($3::text IS NOT NULL AND id = $3))
+           AND status = 'Active'
+         RETURNING id`,
+        [reg.id, nowIso, previousSessionId || null]
+      );
+      for (const row of pgSessRes.rows) {
+        revokedSessionIdsSet.add(String(row.id));
+      }
+    }
+
+    for (const sid of revokedSessionIdsSet) {
+      revokeDemoSession(sid);
+      if (pool) {
+        await revokeDemoSessionInPostgres(sid, nowIso).catch(() => undefined);
+      }
+    }
+
+    // 4. Reset approval/code/duration fields cleanly while preserving customer data & audit trail
+    reg.approvalStatus = 'Pending Approval';
+    reg.accessStatus = 'Not Granted';
+    reg.codeStatus = 'Not Issued';
+    reg.pipelineStatus = 'New Demo Request';
+    reg.approvedAt = undefined;
+    reg.approvedBy = undefined;
+    reg.grantedAt = undefined;
+    reg.expiresAt = undefined;
+    reg.demoAccessStartedAt = undefined;
+    reg.accessGrantTokenHash = undefined;
+    reg.activeCodeId = undefined;
+    reg.codeIssuedAt = undefined;
+    reg.codeIssuedBy = undefined;
+    reg.codeExpiresAt = undefined;
+    reg.codeRedeemedAt = undefined;
+    reg.activeSessionId = undefined;
+    reg.activeQuickCode = undefined;
+    reg.activeQuickCodeId = undefined;
+    reg.activeQuickCodeCreatedAt = undefined;
+    reg.activeQuickCodeExpiresAt = undefined;
+    reg.activeQuickCodeStatus = undefined;
+    reg.revokedAt = undefined;
+    reg.revokedBy = undefined;
+    reg.revokeReason = undefined;
+    if (reg.marketingStatus === 'Demo Disetujui') {
+      reg.marketingStatus = undefined;
+    }
+
+    const revokedOwnerCodes = Array.from(revokedOwnerCodesSet);
+    const revokedAccessCodeIds = Array.from(revokedAccessCodeIdsSet);
+    const revokedSessionIds = Array.from(revokedSessionIdsSet);
+
+    if (!Array.isArray(reg.approvalHistory)) reg.approvalHistory = [];
+    const summaryParts: string[] = [
+      `Status dikembalikan dari "${previousStatus}" ke "Pending Approval"`,
+      `owner_demo_codes dicabut: ${revokedOwnerCodes.length}${revokedOwnerCodes.length ? ` (${revokedOwnerCodes.join(', ')})` : ''}`,
+      `demo_access_codes dicabut: ${revokedAccessCodeIds.length}`,
+      `sesi dicabut: ${revokedSessionIds.length}`,
+    ];
+    reg.approvalHistory.unshift({
+      id: `AUD-${Date.now().toString(36).toUpperCase()}-RST`,
+      timestamp: nowIso,
+      actor: actorLabel,
+      action: 'Reset to Pending',
+      note: `${summaryParts.join(' · ')}. Alasan: ${safeReason}`,
+    });
+
+    const lead = this.getLeadById(reg.leadId);
+    if (lead) {
+      lead.accessStatus = 'Not Granted';
+      if (lead.status === 'Demo Access Granted') {
+        lead.status = 'New Demo Request';
+      }
+      lead.updatedAt = nowIso;
+      if (!Array.isArray(lead.activities)) lead.activities = [];
+      lead.activities.unshift({
+        id: this.generateLeadActivityId(),
+        leadId: lead.id,
+        activityType: 'demo',
+        channel: 'Admin Permintaan Demo',
+        date: nowIso,
+        user: actorLabel,
+        action: 'Reset Approval ke Pending Approval',
+        note: `Permohonan ${reg.id} (${reg.demoName}) dikembalikan ke Pending Approval. Kode dicabut: ${revokedOwnerCodes.length + revokedAccessCodeIds.length}, sesi dicabut: ${revokedSessionIds.length}. Alasan: ${safeReason}`,
+      });
+    }
+
+    this.logActivity(
+      actorLabel,
+      'Demo',
+      'Reset Approval to Pending',
+      `${reg.id} (${reg.fullName} — ${reg.demoName}) dikembalikan ke Pending Approval. Kode dicabut: ${revokedOwnerCodes.length + revokedAccessCodeIds.length}, sesi dicabut: ${revokedSessionIds.length}.`
+    );
+    this.saveData();
+    return {
+      success: true,
+      registration: reg,
+      revokedOwnerCodes,
+      revokedAccessCodeIds,
+      revokedSessionIds,
+    };
+  }
+
   public addDemoRequestAdminNote(
     requestId: string,
     content: string,

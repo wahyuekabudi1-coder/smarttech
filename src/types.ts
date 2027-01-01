@@ -566,6 +566,7 @@ export interface DemoApprovalAuditEntry {
     | 'Code Expired'
     | 'Extended'
     | 'Revoked'
+    | 'Reset to Pending'
     | 'Admin Note Added'
     | 'Sales Assigned'
     | 'Marketing Assigned'

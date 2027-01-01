@@ -6876,6 +6876,48 @@ app.post('/api/admin/demo-approvals/:requestId/reject', requireSuperAdmin, async
   });
 });
 
+app.post('/api/admin/demo-approvals/:requestId/reset-to-pending', requireSuperAdmin, async (req: Request, res: Response) => {
+  try {
+    await adminStore.syncFromPostgresIfStale(true);
+    const requestId = String(req.params.requestId || '').trim();
+    if (!requestId) {
+      return res.status(400).json({ success: false, error: 'ID permintaan demo tidak valid.' });
+    }
+    const reason = typeof req.body?.reason === 'string' ? req.body.reason.trim() : undefined;
+    const adminUser = (req as any).adminUser as { email?: string; name?: string } | undefined;
+    const actor = {
+      email: String(adminUser?.email || 'admin@smarttechindo.com').trim(),
+      name: String(adminUser?.name || adminUser?.email || 'Super Admin').trim(),
+    };
+
+    const result = await adminStore.resetDemoRequestToPending(requestId, actor, { reason });
+    if (!result.success || !result.registration) {
+      return res.status(result.statusCode || 400).json({
+        success: false,
+        error: result.error || 'Gagal mengembalikan status permohonan ke Pending Approval.',
+      });
+    }
+
+    await adminStore.flushToStorage();
+
+    return res.json({
+      success: true,
+      message:
+        'Permohonan berhasil dikembalikan ke Pending Approval. Kode lama dan sesi aktif terkait telah dicabut. Tidak ada notifikasi atau pesan WhatsApp yang dikirim.',
+      revokedOwnerCodes: result.revokedOwnerCodes,
+      revokedAccessCodeIds: result.revokedAccessCodeIds,
+      revokedSessionIds: result.revokedSessionIds,
+      data: adminStore.getDemoRegistrationById(result.registration.id) || result.registration,
+    });
+  } catch (err: any) {
+    console.error('[API /api/admin/demo-approvals/reset-to-pending] Error:', err?.message || err);
+    return res.status(500).json({
+      success: false,
+      error: err?.message || 'Gagal mengembalikan status permohonan ke Pending Approval.',
+    });
+  }
+});
+
 app.post('/api/admin/demo-approvals/:requestId/notes', async (req: Request, res: Response) => {
   await adminStore.syncFromPostgresIfStale();
   const requestId = String(req.params.requestId || '');

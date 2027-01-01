@@ -345,7 +345,22 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
   const hasActiveQuickCode = (item: EnrichedApprovalRequest): boolean => {
     if (!item.activeQuickCode) return false;
-    return !isQuickCodeExpired(item) && item.activeQuickCodeStatus !== 'REVOKED';
+    return (
+      !isQuickCodeExpired(item) &&
+      item.activeQuickCodeStatus !== 'REVOKED' &&
+      item.activeQuickCodeStatus !== 'USED'
+    );
+  };
+
+  const canResetToPending = (item: EnrichedApprovalRequest): boolean => {
+    if (!isSuperAdmin) return false;
+    return (
+      item.approvalStatus === 'Approved' ||
+      item.accessStatus !== 'Not Granted' ||
+      item.activeQuickCodeStatus === 'ACTIVE' ||
+      item.codeStatus === 'Active' ||
+      item.codeStatus === 'Redeemed'
+    );
   };
 
   const hasActualCustomerAccess = (item: EnrichedApprovalRequest): boolean =>
@@ -554,6 +569,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
 
   const [rejectTarget, setRejectTarget] = useState<EnrichedApprovalRequest | null>(null);
   const [rejectReason, setRejectReason] = useState('');
+  const [resetPendingTarget, setResetPendingTarget] = useState<EnrichedApprovalRequest | null>(null);
+  const [resetPendingReason, setResetPendingReason] = useState('');
   const [adminNoteInput, setAdminNoteInput] = useState('');
   const [extendHours, setExtendHours] = useState(168);
   const [extendReason, setExtendReason] = useState('');
@@ -1133,6 +1150,59 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       } else {
         showToast(
           json.error || bi('Gagal menolak pengajuan demo.', 'Failed to reject demo request.'),
+          'error'
+        );
+      }
+    } catch {
+      showToast(bi('Gagal menghubungi server.', 'Failed to reach the server.'), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleResetToPendingSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!resetPendingTarget || actionBusy) return;
+    setActionBusy(true);
+    try {
+      const res = await adminFetch(
+        `/api/admin/demo-approvals/${encodeURIComponent(resetPendingTarget.id)}/reset-to-pending`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: resetPendingReason.trim() || undefined }),
+        }
+      );
+      const json = await res.json();
+      if (res.ok && json.success) {
+        const revokedCodeCount =
+          (Array.isArray(json.revokedOwnerCodes) ? json.revokedOwnerCodes.length : 0) +
+          (Array.isArray(json.revokedAccessCodeIds) ? json.revokedAccessCodeIds.length : 0);
+        const revokedSessCount = Array.isArray(json.revokedSessionIds)
+          ? json.revokedSessionIds.length
+          : 0;
+        showToast(
+          bi(
+            `Permohonan ${resetPendingTarget.fullName} dikembalikan ke Pending Approval (${revokedCodeCount} kode & ${revokedSessCount} sesi dicabut). Tidak ada notifikasi dikirim.`,
+            `Request for ${resetPendingTarget.fullName} reverted to Pending Approval (${revokedCodeCount} codes & ${revokedSessCount} sessions revoked). No notification sent.`
+          ),
+          'success'
+        );
+        const rid = resetPendingTarget.id;
+        setResetPendingTarget(null);
+        setResetPendingReason('');
+        if (onStatusChanged) onStatusChanged();
+        invalidateAdminCache('demo-approvals:');
+        invalidateAdminCache('dashboard:summary');
+        await fetchApprovals({ force: true, refresh: true });
+        if (selectedRequest?.id === rid) await fetchAccessHistory(rid);
+      } else {
+        showToast(
+          json.error ||
+            bi(
+              'Gagal mengembalikan permohonan ke Pending Approval.',
+              'Failed to reset request to Pending Approval.'
+            ),
           'error'
         );
       }
@@ -1875,6 +1945,21 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                       );
                     })()}
 
+                    {canResetToPending(item) && (
+                      <button
+                        type="button"
+                        disabled={actionBusy}
+                        onClick={() => {
+                          setResetPendingTarget(item);
+                          setResetPendingReason('');
+                        }}
+                        className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-60 text-amber-900 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <span className="material-symbols-outlined text-base">restart_alt</span>
+                        <span>{bi('Reset Approval to Pending', 'Reset Approval to Pending')}</span>
+                      </button>
+                    )}
+
                     {isActionable && (
                       <button
                         type="button"
@@ -2445,6 +2530,119 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         </div>
       )}
 
+      {/* RESET APPROVAL TO PENDING CONFIRMATION MODAL (SUPER ADMIN ONLY) */}
+      {resetPendingTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-slate-950/60 flex items-start sm:items-center justify-center p-4 pt-8 sm:pt-4 overflow-y-auto"
+          onClick={(e) => {
+            if (e.target === e.currentTarget && !actionBusy) setResetPendingTarget(null);
+          }}
+        >
+          <form
+            onSubmit={handleResetToPendingSubmit}
+            className="w-full max-w-[calc(100vw-2rem)] sm:max-w-md bg-white rounded-2xl border border-amber-200 shadow-2xl p-5 sm:p-6 space-y-4"
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="font-mono text-[10px] uppercase font-bold text-amber-700">
+                  {bi('Khusus Super Admin', 'Super Admin Only')}
+                </span>
+                <h3 className="font-heading font-bold text-lg text-navy mt-0.5">
+                  {bi('Reset Approval to Pending', 'Reset Approval to Pending')}
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => setResetPendingTarget(null)}
+                className="min-w-[40px] min-h-[40px] inline-flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 cursor-pointer"
+              >
+                <span className="material-symbols-outlined">close</span>
+              </button>
+            </div>
+
+            <div className="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-slate-800 space-y-1.5">
+              <p className="font-bold text-navy">
+                {resetPendingTarget.fullName} — {resetPendingTarget.businessName}
+              </p>
+              <p className="font-mono text-[11px] text-slate-600">
+                ID: {resetPendingTarget.id} · {resetPendingTarget.demoName}
+              </p>
+              {resetPendingTarget.activeQuickCode && (
+                <p className="font-mono text-[11px] text-amber-900">
+                  {bi('Kode terkait', 'Linked code')}: <strong>{resetPendingTarget.activeQuickCode}</strong>
+                </p>
+              )}
+              <ul className="list-disc pl-4 space-y-1 pt-1 text-[11px] text-slate-700">
+                <li>
+                  {bi(
+                    'Status dikembalikan ke Pending Approval, Akses: Not Granted, Kode: Not Issued.',
+                    'Status reverts to Pending Approval, Access: Not Granted, Code: Not Issued.'
+                  )}
+                </li>
+                <li>
+                  {bi(
+                    'Kode lama (termasuk owner_demo_codes) dan sesi aktif dicabut agar tidak dapat digunakan.',
+                    'Old codes (including owner_demo_codes) and active sessions are revoked so they cannot be redeemed.'
+                  )}
+                </li>
+                <li>
+                  {bi(
+                    'Data customer & riwayat audit tetap utuh. Tidak ada email atau WhatsApp yang dikirim.',
+                    'Customer data & audit history stay intact. No email or WhatsApp notification is sent.'
+                  )}
+                </li>
+                <li>
+                  {bi(
+                    'Approval baru nanti akan menerbitkan kode baru dan menghitung durasi dari aktivasi baru.',
+                    'Re-approving later will generate a brand-new code and start duration from the new activation.'
+                  )}
+                </li>
+              </ul>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-navy mb-1">
+                {bi('Alasan Reset (Opsional)', 'Reset Reason (Optional)')}
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={resetPendingReason}
+                onChange={(e) => setResetPendingReason(e.target.value)}
+                placeholder={bi(
+                  'Contoh: Mengembalikan permohonan ke Pending agar dapat disetujui ulang besok.',
+                  'Example: Reverting request to Pending for fresh re-approval tomorrow.'
+                )}
+                className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs text-navy outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => setResetPendingTarget(null)}
+                className="min-h-[44px] px-4 py-2 rounded-lg border border-slate-300 text-slate-700 text-xs font-semibold cursor-pointer"
+              >
+                {bi('Batal', 'Cancel')}
+              </button>
+              <button
+                type="submit"
+                disabled={actionBusy}
+                className="min-h-[44px] px-5 py-2 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold cursor-pointer disabled:opacity-60"
+              >
+                {actionBusy
+                  ? bi('Memproses Reset...', 'Resetting...')
+                  : bi('Konfirmasi Reset ke Pending', 'Confirm Reset to Pending')}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       {/* DETAIL DRAWER / MODAL */}
       {selectedRequest && (
         <div
@@ -2718,6 +2916,21 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                     </button>
                   )}
                 </>
+              )}
+
+              {canResetToPending(selectedRequest) && (
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={() => {
+                    setResetPendingTarget(selectedRequest);
+                    setResetPendingReason('');
+                  }}
+                  className="min-h-[44px] px-3.5 py-2 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-60 text-amber-900 border border-amber-300 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                >
+                  <span className="material-symbols-outlined text-base">restart_alt</span>
+                  <span>{bi('Reset Approval to Pending', 'Reset Approval to Pending')}</span>
+                </button>
               )}
 
               {canRegenerateCode(selectedRequest) && (
