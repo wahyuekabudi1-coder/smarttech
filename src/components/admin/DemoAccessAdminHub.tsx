@@ -13,11 +13,12 @@ import {
   MessageCircle,
   PlusCircle,
   RefreshCw,
+  RotateCcw,
   Search,
   ShieldAlert,
   X,
 } from 'lucide-react';
-import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
+import { adminFetch, getAdminUser, isSuperAdminUser, type AdminUserInfo } from '../../lib/adminAuthClient';
 import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
@@ -29,6 +30,7 @@ export type DemoAccessHubTab = 'requests' | 'codes' | 'generate' | 'notification
 
 interface DemoAccessAdminHubProps {
   initialTab?: DemoAccessHubTab;
+  adminUser?: AdminUserInfo | null;
   onNavigate?: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
   onStatusChanged?: () => void;
@@ -46,6 +48,8 @@ interface DemoRequestItem {
   demoUrl?: string;
   registeredAt: string;
   approvalStatus: string;
+  accessStatus?: string;
+  codeStatus?: string;
   customerNotes?: string;
   rejectionReason?: string;
   approvedAt?: string;
@@ -156,11 +160,12 @@ function buildSafeWaBundle(params: {
 
 export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
   initialTab = 'requests',
+  adminUser,
   onNavigate,
   onToast,
   onStatusChanged,
 }) => {
-  const currentUser = getAdminUser();
+  const currentUser = adminUser || getAdminUser();
   const canDirectGenerate = isSuperAdminUser(currentUser);
 
   const [activeTab, setActiveTab] = useState<DemoAccessHubTab>(initialTab);
@@ -183,6 +188,8 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
   const [actionBusy, setActionBusy] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
   const [showRejectInput, setShowRejectInput] = useState(false);
+  const [resetPendingTarget, setResetPendingTarget] = useState<DemoRequestItem | null>(null);
+  const [resetPendingReason, setResetPendingReason] = useState('');
   const [approvalResult, setApprovalResult] = useState<{
     requestId: string;
     code: string;
@@ -381,11 +388,25 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     });
   }, [requests, reqSearch, reqStatusFilter]);
 
+  const canResetRequest = (item: DemoRequestItem): boolean => {
+    if (!canDirectGenerate) return false;
+    const primary = toPrimaryStatus(item.approvalStatus);
+    const codeStat = String(item.activeQuickCodeStatus || '').toUpperCase();
+    return (
+      primary === 'Approved' ||
+      (Boolean(item.accessStatus) && item.accessStatus !== 'Not Granted') ||
+      codeStat === 'ACTIVE' ||
+      item.codeStatus === 'Active' ||
+      item.codeStatus === 'Redeemed'
+    );
+  };
+
   const handleOpenRequest = (item: DemoRequestItem) => {
     setSelectedRequest(item);
     setShowRejectInput(false);
     setRejectReason('');
-    if (item.activeQuickCode) {
+    const codeStat = String(item.activeQuickCodeStatus || '').toUpperCase();
+    if (item.activeQuickCode && codeStat !== 'REVOKED' && codeStat !== 'USED') {
       const wa = buildSafeWaBundle({
         fullName: item.fullName,
         whatsapp: item.whatsapp,
@@ -472,6 +493,70 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       onStatusChanged?.();
     } catch {
       onToast('Koneksi Gagal', 'Gagal menolak permintaan demo.', 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleConfirmResetToPending = async () => {
+    if (!resetPendingTarget || actionBusy) return;
+    const target = resetPendingTarget;
+    setActionBusy(true);
+    try {
+      const res = await adminFetch(
+        `/api/admin/demo-approvals/${encodeURIComponent(target.id)}/reset-to-pending`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: resetPendingReason.trim() || undefined }),
+        }
+      );
+      const json = await res.json().catch(() => null);
+      if (!res.ok || !json?.success) {
+        onToast(
+          'Gagal Reset Status',
+          json?.error || 'Tidak dapat mengembalikan permohonan ke Pending Approval.',
+          'error'
+        );
+        return;
+      }
+
+      const revokedCodesCount =
+        (Array.isArray(json.revokedOwnerCodes) ? json.revokedOwnerCodes.length : 0) +
+        (Array.isArray(json.revokedAccessCodeIds) ? json.revokedAccessCodeIds.length : 0);
+      const revokedSessionsCount = Array.isArray(json.revokedSessionIds)
+        ? json.revokedSessionIds.length
+        : 0;
+
+      setResetPendingTarget(null);
+      setResetPendingReason('');
+      if (approvalResult && approvalResult.requestId === target.id) {
+        setApprovalResult(null);
+      }
+      if (selectedRequest && selectedRequest.id === target.id) {
+        setSelectedRequest(
+          json.data || {
+            ...selectedRequest,
+            approvalStatus: 'Pending Approval',
+            accessStatus: 'Not Granted',
+            codeStatus: 'Not Issued',
+            activeQuickCode: undefined,
+            activeQuickCodeExpiresAt: undefined,
+            activeQuickCodeStatus: undefined,
+            approvedAt: undefined,
+            approvedBy: undefined,
+          }
+        );
+      }
+      onToast(
+        'Status Dikembalikan ke Pending',
+        `Permohonan ${target.fullName} kembali ke Pending Approval (${revokedCodesCount} kode & ${revokedSessionsCount} sesi dicabut). Tidak ada notifikasi yang dikirim.`,
+        'success'
+      );
+      await Promise.all([fetchRequests(), fetchNotifications(), fetchCodes()]);
+      onStatusChanged?.();
+    } catch {
+      onToast('Koneksi Gagal', 'Gagal menghubungi server saat mereset status permohonan.', 'error');
     } finally {
       setActionBusy(false);
     }
@@ -793,17 +878,34 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                             {primary}
                           </span>
                         </td>
-                        <td className="px-4 py-3.5 text-right">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleOpenRequest(item);
-                            }}
-                            className="px-3 py-1.5 rounded-lg bg-[#2F70F2]/10 hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold transition cursor-pointer"
-                          >
-                            {isPending ? 'Review' : 'Detail'}
-                          </button>
+                        <td className="px-4 py-3.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center justify-end gap-1.5">
+                            {canResetRequest(item) && (
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  setResetPendingTarget(item);
+                                  setResetPendingReason('');
+                                }}
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-50 hover:bg-amber-100 disabled:opacity-60 text-amber-900 border border-amber-300 font-semibold transition cursor-pointer"
+                              >
+                                <RotateCcw className="w-3.5 h-3.5" />
+                                <span>Reset Approval to Pending</span>
+                              </button>
+                            )}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                handleOpenRequest(item);
+                              }}
+                              className="px-3 py-1.5 rounded-lg bg-[#2F70F2]/10 hover:bg-[#2F70F2] text-[#2F70F2] hover:text-white font-semibold transition cursor-pointer"
+                            >
+                              {isPending ? 'Review' : 'Detail'}
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1383,6 +1485,29 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                 </div>
               )}
 
+              {canResetRequest(selectedRequest) && (
+                <div className="rounded-xl border border-amber-200 bg-amber-50/70 p-3.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+                  <div className="text-[11px] text-amber-950 leading-relaxed">
+                    <div className="font-bold">Kembalikan ke Pending Approval (Super Admin)</div>
+                    <div>
+                      Mencabut kode lama & sesi aktif tanpa menghapus data customer atau riwayat audit.
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={() => {
+                      setResetPendingTarget(selectedRequest);
+                      setResetPendingReason('');
+                    }}
+                    className="min-h-[40px] px-3.5 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-white font-bold inline-flex items-center justify-center gap-1.5 shrink-0 cursor-pointer transition"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Reset Approval to Pending</span>
+                  </button>
+                </div>
+              )}
+
               {approvalResult && approvalResult.requestId === selectedRequest.id && (
                 <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1540,6 +1665,95 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                 className="px-3.5 py-2 rounded-lg bg-rose-600 hover:bg-rose-700 text-xs font-bold text-white cursor-pointer"
               >
                 Cabut Kode
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* RESET APPROVAL TO PENDING CONFIRM MODAL (SUPER ADMIN ONLY) */}
+      {resetPendingTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[60] bg-slate-900/60 backdrop-blur-[2px] flex items-center justify-center p-4"
+          onClick={() => {
+            if (!actionBusy) setResetPendingTarget(null);
+          }}
+        >
+          <div
+            className="w-full max-w-md bg-white rounded-2xl shadow-2xl border border-amber-200 p-5 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <div className="text-[11px] font-bold uppercase tracking-wider text-amber-700">
+                  Khusus Super Admin
+                </div>
+                <h3 className="text-base font-extrabold text-[#171E24] mt-0.5">
+                  Reset Approval to Pending
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => setResetPendingTarget(null)}
+                className="p-1.5 rounded-lg hover:bg-slate-100 text-slate-500 cursor-pointer"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="rounded-xl bg-amber-50 border border-amber-200 p-3.5 text-xs text-slate-800 space-y-1.5">
+              <div className="font-bold text-[#0F2A56]">
+                {resetPendingTarget.fullName} — {resetPendingTarget.businessName || '—'}
+              </div>
+              <div className="font-mono text-[11px] text-slate-600">
+                ID: {resetPendingTarget.id} · {resetPendingTarget.demoName}
+              </div>
+              {resetPendingTarget.activeQuickCode && (
+                <div className="font-mono text-[11px] text-amber-900">
+                  Kode terkait: <strong>{resetPendingTarget.activeQuickCode}</strong>
+                </div>
+              )}
+              <ul className="list-disc pl-4 space-y-1 pt-1 text-[11px] text-slate-700">
+                <li>Status kembali ke Pending Approval, Akses: Not Granted, Kode: Not Issued.</li>
+                <li>Kode lama (termasuk owner_demo_codes) dan sesi aktif dicabut agar tidak dapat digunakan lagi.</li>
+                <li>Data customer & riwayat audit tetap utuh. Tidak ada email atau pesan WhatsApp yang dikirim.</li>
+                <li>Approval baru nanti akan membuat kode baru dan menghitung durasi sejak aktivasi baru.</li>
+              </ul>
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-slate-700 mb-1">
+                Alasan Reset (opsional)
+              </label>
+              <textarea
+                rows={2}
+                maxLength={500}
+                value={resetPendingReason}
+                onChange={(e) => setResetPendingReason(e.target.value)}
+                placeholder="Contoh: Mengembalikan permohonan ke Pending agar dapat disetujui ulang besok."
+                className="w-full px-3 py-2 text-xs rounded-xl border border-slate-300 outline-none focus:border-amber-500"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={() => setResetPendingTarget(null)}
+                className="px-4 py-2 rounded-xl border border-slate-200 text-xs font-semibold text-slate-600 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={actionBusy}
+                onClick={handleConfirmResetToPending}
+                className="px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 disabled:opacity-60 text-xs font-bold text-white cursor-pointer"
+              >
+                {actionBusy ? 'Memproses Reset...' : 'Konfirmasi Reset ke Pending'}
               </button>
             </div>
           </div>

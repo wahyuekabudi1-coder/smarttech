@@ -1563,6 +1563,7 @@ const AppContent: React.FC = () => {
       subContent = (
         <DemoAccessAdminHub
           initialTab="requests"
+          adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
@@ -1578,6 +1579,7 @@ const AppContent: React.FC = () => {
       subContent = (
         <DemoAccessAdminHub
           initialTab="codes"
+          adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
@@ -1593,6 +1595,7 @@ const AppContent: React.FC = () => {
       subContent = (
         <DemoAccessAdminHub
           initialTab="generate"
+          adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
@@ -1608,6 +1611,7 @@ const AppContent: React.FC = () => {
       subContent = (
         <DemoAccessAdminHub
           initialTab="notifications"
+          adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
           onStatusChanged={fetchAdminNotifications}
