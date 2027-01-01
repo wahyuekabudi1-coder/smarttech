@@ -5699,23 +5699,33 @@ app.get('/api/admin/demo-notifications', async (req: Request, res: Response) => 
   const rawLimit = Number(req.query.limit);
   const limit = Number.isFinite(rawLimit) && rawLimit > 0 ? Math.min(100, Math.floor(rawLimit)) : 50;
   const list = adminStore.getDemoOnlyNotifications(limit);
-  const unreadCount = list.filter((n) => !n.read).length;
+  const unreadCount = adminStore.getDemoOnlyUnreadCount();
   const pendingCount = adminStore.getPendingDemoApprovalsCount();
   return res.json({ success: true, unreadCount, pendingCount, data: list });
 });
 
-app.post('/api/admin/demo-notifications/mark-read', (req: Request, res: Response) => {
+app.post('/api/admin/demo-notifications/mark-read', async (req: Request, res: Response) => {
   const { id, all } = req.body || {};
   if (all) {
     const markedCount = adminStore.markDemoNotificationsRead();
-    return res.json({ success: true, markedCount });
+    await adminStore.flushToStorage();
+    return res.json({
+      success: true,
+      markedCount,
+      unreadCount: adminStore.getDemoOnlyUnreadCount(),
+    });
   }
   if (id && typeof id === 'string') {
-    const markedCount = adminStore.markDemoNotificationsRead(id);
-    if (markedCount === 0) {
+    if (!adminStore.hasDemoNotification(id)) {
       return res.status(404).json({ success: false, error: 'Notifikasi demo request tidak ditemukan.' });
     }
-    return res.json({ success: true, markedCount });
+    const markedCount = adminStore.markDemoNotificationsRead(id);
+    await adminStore.flushToStorage();
+    return res.json({
+      success: true,
+      markedCount,
+      unreadCount: adminStore.getDemoOnlyUnreadCount(),
+    });
   }
   return res.status(400).json({ success: false, error: 'Parameter id atau all diperlukan.' });
 });

@@ -1480,19 +1480,46 @@ export class AdminStore {
     return this.data.notifications.slice(0, limit);
   }
 
-  public getDemoOnlyNotifications(limit = 50): AdminNotification[] {
+  private getUniqueDemoPendingNotifications(): AdminNotification[] {
     if (!this.data.notifications) this.data.notifications = [];
-    return this.data.notifications
-      .filter((n) => n.type === 'demo_pending_approval')
-      .slice(0, limit);
+    const seen = new Set<string>();
+    const result: AdminNotification[] = [];
+    for (const n of this.data.notifications) {
+      if (n.type !== 'demo_pending_approval') continue;
+      const key = n.requestId ? `req:${n.requestId}` : `id:${n.id}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      result.push(n);
+    }
+    return result;
+  }
+
+  public getDemoOnlyNotifications(limit = 50): AdminNotification[] {
+    return this.getUniqueDemoPendingNotifications().slice(0, limit);
+  }
+
+  public getDemoOnlyUnreadCount(): number {
+    return this.getUniqueDemoPendingNotifications().filter((n) => !n.read).length;
+  }
+
+  public hasDemoNotification(id: string): boolean {
+    if (!this.data.notifications) return false;
+    return this.data.notifications.some(
+      (n) => n.type === 'demo_pending_approval' && n.id === id
+    );
   }
 
   public markDemoNotificationsRead(id?: string): number {
     if (!this.data.notifications) return 0;
+    const targetRequestId = id
+      ? this.data.notifications.find(
+          (n) => n.type === 'demo_pending_approval' && n.id === id
+        )?.requestId
+      : undefined;
     let count = 0;
     for (const n of this.data.notifications) {
       if (n.type !== 'demo_pending_approval') continue;
-      if (id && n.id !== id) continue;
+      if (id && n.id !== id && !(targetRequestId && n.requestId === targetRequestId)) continue;
       if (!n.read) {
         n.read = true;
         count++;
@@ -1504,6 +1531,14 @@ export class AdminStore {
 
   public createNotification(payload: Omit<AdminNotification, 'id' | 'read' | 'createdAt'>): AdminNotification {
     if (!this.data.notifications) this.data.notifications = [];
+    if (payload.type === 'demo_pending_approval' && payload.requestId) {
+      const existing = this.data.notifications.find(
+        (n) => n.type === 'demo_pending_approval' && n.requestId === payload.requestId
+      );
+      if (existing) {
+        return existing;
+      }
+    }
     const notif: AdminNotification = {
       id: `NTF-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
       ...payload,
@@ -1965,16 +2000,19 @@ export class AdminStore {
       });
     }
 
-    // Create internal admin notification
-    const notif = this.createNotification({
-      type: 'new_lead',
-      title: `New Lead: ${lead.name}${lead.company ? ` (${lead.company})` : ''}`,
-      message: `${lead.requestType || 'Permintaan baru'} untuk ${lead.serviceInterest || 'Solusi Digital'} via ${lead.source}.`,
-      leadId: lead.id,
-      leadName: lead.name,
-      serviceInterest: lead.serviceInterest || 'Umum',
-      leadSource: lead.source,
-    });
+    // Create internal admin notification (skip for private demo registrations, which emit a single demo_pending_approval alert)
+    const notif =
+      payload.formType === 'private_demo_registration'
+        ? undefined
+        : this.createNotification({
+            type: 'new_lead',
+            title: `New Lead: ${lead.name}${lead.company ? ` (${lead.company})` : ''}`,
+            message: `${lead.requestType || 'Permintaan baru'} untuk ${lead.serviceInterest || 'Solusi Digital'} via ${lead.source}.`,
+            leadId: lead.id,
+            leadName: lead.name,
+            serviceInterest: lead.serviceInterest || 'Umum',
+            leadSource: lead.source,
+          });
 
     const actLog: ActivityLog = {
       id: `LOG-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
@@ -5451,21 +5489,6 @@ export class AdminStore {
       // Condition A: Expiring Soon (<= 24 hours left)
       if (evalRes.accessStatus === 'Expiring Soon' && !reg.notifiedExpiringSoonAt) {
         reg.notifiedExpiringSoonAt = nowIso;
-        const expWib = formatJakartaDateTime(evalRes.expiresAt);
-        this.createNotification({
-          type: 'demo_expiring',
-          title: `Demo Akan Berakhir: ${reg.fullName}`,
-          message: `Akses demo "${reg.demoName}" (${reg.whatsapp}) berakhir pada ${expWib}. Segera lakukan follow-up Sales.`,
-          leadId: reg.leadId,
-          leadName: reg.fullName,
-          requestId: reg.id,
-          demoId: reg.demoId,
-          demoName: reg.demoName,
-          whatsapp: reg.whatsapp,
-          expiresAt: evalRes.expiresAt,
-          serviceInterest: reg.selectedService,
-          leadSource: 'Website Demo Registration',
-        });
         if (earlyPipelineStages.has(reg.pipelineStatus)) {
           reg.pipelineStatus = 'Follow-up Required';
           if (lead && earlyPipelineStages.has(this.normalizePipelineStatus(lead.status))) {
@@ -5480,21 +5503,6 @@ export class AdminStore {
       // Note: Expiration NEVER marks the sales pipeline as Lost!
       if (evalRes.accessStatus === 'Expired' && !reg.notifiedExpiredAt) {
         reg.notifiedExpiredAt = nowIso;
-        const expWib = formatJakartaDateTime(evalRes.expiresAt);
-        this.createNotification({
-          type: 'demo_expired',
-          title: `Demo Sudah Berakhir: ${reg.fullName}`,
-          message: `Masa akses 7 hari demo "${reg.demoName}" (${reg.whatsapp}) telah berakhir pada ${expWib}. Hubungi calon klien untuk penawaran lanjutan.`,
-          leadId: reg.leadId,
-          leadName: reg.fullName,
-          requestId: reg.id,
-          demoId: reg.demoId,
-          demoName: reg.demoName,
-          whatsapp: reg.whatsapp,
-          expiresAt: evalRes.expiresAt,
-          serviceInterest: reg.selectedService,
-          leadSource: 'Website Demo Registration',
-        });
         if (earlyPipelineStages.has(reg.pipelineStatus)) {
           reg.pipelineStatus = 'Follow-up Required';
           if (lead && earlyPipelineStages.has(this.normalizePipelineStatus(lead.status))) {
@@ -6298,21 +6306,6 @@ export class AdminStore {
       });
     }
 
-    this.createNotification({
-      type: 'demo_approved',
-      title: `Demo Disetujui: ${reg.fullName}`,
-      message: `Pengajuan demo "${reg.demoName}" telah disetujui oleh ${actor}. Kode akses telah diterbitkan — silakan kirim melalui WhatsApp.`,
-      leadId: reg.leadId,
-      leadName: reg.fullName,
-      requestId: reg.id,
-      demoId: reg.demoId,
-      demoName: reg.demoName,
-      whatsapp: reg.whatsapp,
-      expiresAt: issued.codeRecord.expiresAt || undefined,
-      serviceInterest: reg.selectedService,
-      leadSource: 'Website Demo Registration',
-    });
-
     this.logActivity(
       actor,
       'Demo',
@@ -6664,20 +6657,6 @@ export class AdminStore {
 
     if (!reg.notifiedFirstAccessAt) {
       reg.notifiedFirstAccessAt = nowIso;
-      this.createNotification({
-        type: 'demo_accessed',
-        title: `Demo Diaktifkan: ${reg.fullName}`,
-        message: `${reg.fullName} (${reg.businessName}) menukarkan kode akses dan mulai menggunakan demo "${reg.demoName}". Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
-        leadId: reg.leadId,
-        leadName: reg.fullName,
-        requestId: reg.id,
-        demoId: reg.demoId,
-        demoName: reg.demoName,
-        whatsapp: reg.whatsapp,
-        expiresAt: demoExpiresAtIso,
-        serviceInterest: reg.selectedService,
-        leadSource: 'Website Demo Registration',
-      });
     }
 
     this.recordDemoAnalyticsEvent({
@@ -8765,20 +8744,6 @@ export class AdminStore {
 
       if (!freshReg.notifiedFirstAccessAt) {
         freshReg.notifiedFirstAccessAt = nowIso;
-        this.createNotification({
-          type: 'demo_accessed',
-          title: `Demo Sales Diaktifkan (${canonicalCode}): ${freshReg.fullName}`,
-          message: `${freshReg.fullName} (${freshReg.businessName}) mengaktifkan demo "${freshReg.demoName}" dengan kode sales ${canonicalCode} dari ${existingRecord.createdByName}. Berlaku hingga ${formatJakartaDateTime(demoExpiresAtIso)}.`,
-          leadId: lead?.id,
-          leadName: freshReg.fullName,
-          requestId: freshReg.id,
-          demoId: freshReg.demoId,
-          demoName: freshReg.demoName,
-          whatsapp: freshReg.whatsapp,
-          expiresAt: demoExpiresAtIso,
-          serviceInterest: freshReg.selectedService,
-          leadSource: 'Sales Direct Demo',
-        });
       }
 
       this.recordDemoAnalyticsEvent({
@@ -8952,20 +8917,6 @@ export class AdminStore {
         note: `Pengajuan ${reg.id} (${reg.demoName}) ditolak oleh ${actor}. Alasan: ${cleanReason}`,
       });
     }
-
-    this.createNotification({
-      type: 'demo_rejected',
-      title: `Pengajuan Demo Ditolak: ${reg.fullName}`,
-      message: `Pengajuan demo "${reg.demoName}" ditolak oleh ${actor}. Alasan: ${cleanReason}`,
-      leadId: reg.leadId,
-      leadName: reg.fullName,
-      requestId: reg.id,
-      demoId: reg.demoId,
-      demoName: reg.demoName,
-      whatsapp: reg.whatsapp,
-      serviceInterest: reg.selectedService,
-      leadSource: 'Website Demo Registration',
-    });
 
     this.recordDemoAnalyticsEvent({
       eventType: 'demo_access_rejected',
@@ -9388,20 +9339,6 @@ export class AdminStore {
 
       if (!reg.notifiedFirstAccessAt) {
         reg.notifiedFirstAccessAt = nowIso;
-        this.createNotification({
-          type: 'demo_accessed',
-          title: `Demo Berhasil Diakses: ${reg.fullName}`,
-          message: `${reg.fullName} (${reg.businessName}) baru saja membuka demo "${reg.demoName}".`,
-          leadId: reg.leadId,
-          leadName: reg.fullName,
-          requestId: reg.id,
-          demoId: reg.demoId,
-          demoName: reg.demoName,
-          whatsapp: reg.whatsapp,
-          expiresAt: reg.expiresAt,
-          serviceInterest: reg.selectedService,
-          leadSource: 'Website Demo Registration',
-        });
       }
     }
 
@@ -10391,6 +10328,7 @@ export class AdminStore {
         whatsapp: lead.whatsapp || params.whatsapp.trim(),
         serviceInterest: params.selectedService,
         leadSource: 'Website Demo Registration',
+        linkUrl: `/admin/demo-approvals?requestId=${encodeURIComponent(registrationId)}`,
       });
     } else {
       lead = this.createLead(
@@ -10442,6 +10380,7 @@ export class AdminStore {
         whatsapp: params.whatsapp.trim(),
         serviceInterest: params.selectedService,
         leadSource: 'Website Demo Registration',
+        linkUrl: `/admin/demo-approvals?requestId=${encodeURIComponent(registrationId)}`,
       });
     }
 

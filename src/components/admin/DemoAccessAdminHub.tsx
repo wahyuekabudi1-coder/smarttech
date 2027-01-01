@@ -1,11 +1,9 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Ban,
-  Bell,
   Check,
   CheckCircle2,
   ClipboardList,
-  Clock,
   Copy,
   ExternalLink,
   History,
@@ -24,12 +22,13 @@ import {
   buildValidatedWhatsAppUrl,
 } from '../../lib/demoRequestWhatsApp';
 import { DEMO_LIST } from '../../data/demoWebsites';
-import type { AdminNotification, DemoAccessAuditLogRecord } from '../../types';
+import type { DemoAccessAuditLogRecord } from '../../types';
 
 export type DemoAccessHubTab = 'requests' | 'codes' | 'generate' | 'notifications';
 
 interface DemoAccessAdminHubProps {
   initialTab?: DemoAccessHubTab;
+  focusRequestId?: string;
   adminUser?: AdminUserInfo | null;
   onNavigate?: (path: string) => void;
   onToast: (title: string, msg: string, type?: 'success' | 'info' | 'error') => void;
@@ -160,6 +159,7 @@ function buildSafeWaBundle(params: {
 
 export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
   initialTab = 'requests',
+  focusRequestId,
   adminUser,
   onNavigate,
   onToast,
@@ -167,10 +167,13 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
 }) => {
   const currentUser = adminUser || getAdminUser();
   const canDirectGenerate = isSuperAdminUser(currentUser);
+  const resolvedInitialTab: Exclude<DemoAccessHubTab, 'notifications'> =
+    initialTab === 'notifications' ? 'requests' : initialTab;
 
-  const [activeTab, setActiveTab] = useState<DemoAccessHubTab>(initialTab);
+  const [activeTab, setActiveTab] = useState<Exclude<DemoAccessHubTab, 'notifications'>>(resolvedInitialTab);
+  const lastOpenedFocusIdRef = useRef<string | null>(null);
   useEffect(() => {
-    setActiveTab(initialTab);
+    setActiveTab(initialTab === 'notifications' ? 'requests' : initialTab);
   }, [initialTab]);
 
   // --- Shared Product Catalog ---
@@ -245,11 +248,6 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     whatsappUrl?: string;
   } | null>(null);
 
-  // --- Tab 4: Demo Notifications (strictly demo_pending_approval only) ---
-  const [notifications, setNotifications] = useState<AdminNotification[]>([]);
-  const [unreadNotifCount, setUnreadNotifCount] = useState(0);
-  const [notifLoading, setNotifLoading] = useState(false);
-
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const handleCopy = async (text: string, key: string, label = 'Disalin') => {
@@ -263,13 +261,12 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     }
   };
 
-  const switchTab = (tab: DemoAccessHubTab) => {
+  const switchTab = (tab: Exclude<DemoAccessHubTab, 'notifications'>) => {
     setActiveTab(tab);
-    const routeMap: Record<DemoAccessHubTab, string> = {
+    const routeMap: Record<Exclude<DemoAccessHubTab, 'notifications'>, string> = {
       requests: '/admin/demo-approvals',
       codes: '/admin/demo-codes',
       generate: '/admin/demo-generate',
-      notifications: '/admin/demo-notifications',
     };
     if (onNavigate) onNavigate(routeMap[tab]);
   };
@@ -347,33 +344,14 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     }
   }, [codeDateFrom, codeDateTo, codeProductFilter, codeSearch, codeSourceFilter, codeStatusFilter, onToast]);
 
-  const fetchNotifications = useCallback(async () => {
-    setNotifLoading(true);
-    try {
-      const res = await adminFetch('/api/admin/demo-notifications?limit=50');
-      const json = await res.json();
-      if (res.ok && json?.success) {
-        setNotifications(json.data || []);
-        setUnreadNotifCount(Number(json.unreadCount || 0));
-        if (typeof json.pendingCount === 'number') setPendingCount(json.pendingCount);
-      }
-    } catch {
-      // silent
-    } finally {
-      setNotifLoading(false);
-    }
-  }, []);
-
   useEffect(() => {
     fetchDemoProducts();
-    fetchNotifications();
-  }, [fetchDemoProducts, fetchNotifications]);
+  }, [fetchDemoProducts]);
 
   useEffect(() => {
     if (activeTab === 'requests') fetchRequests();
     else if (activeTab === 'codes') fetchCodes();
-    else if (activeTab === 'notifications') fetchNotifications();
-  }, [activeTab, fetchCodes, fetchNotifications, fetchRequests]);
+  }, [activeTab, fetchCodes, fetchRequests]);
 
   const filteredRequests = useMemo(() => {
     const q = reqSearch.trim().toLowerCase();
@@ -401,7 +379,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     );
   };
 
-  const handleOpenRequest = (item: DemoRequestItem) => {
+  const handleOpenRequest = useCallback((item: DemoRequestItem) => {
     setSelectedRequest(item);
     setShowRejectInput(false);
     setRejectReason('');
@@ -425,7 +403,21 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     } else {
       setApprovalResult(null);
     }
-  };
+  }, []);
+
+  useEffect(() => {
+    if (!focusRequestId) {
+      lastOpenedFocusIdRef.current = null;
+      return;
+    }
+    if (activeTab !== 'requests' || requests.length === 0) return;
+    if (lastOpenedFocusIdRef.current === focusRequestId) return;
+    const found = requests.find((r) => r.id === focusRequestId);
+    if (found) {
+      lastOpenedFocusIdRef.current = focusRequestId;
+      handleOpenRequest(found);
+    }
+  }, [activeTab, focusRequestId, handleOpenRequest, requests]);
 
   const handleApproveAndGenerate = async (item: DemoRequestItem) => {
     if (actionBusy) return;
@@ -460,7 +452,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
         json.message || `Kode demo ${json.code} berhasil dibuat.`,
         'success'
       );
-      await Promise.all([fetchRequests(), fetchNotifications()]);
+      await fetchRequests();
       onStatusChanged?.();
     } catch {
       onToast('Koneksi Gagal', 'Gagal memproses persetujuan request.', 'error');
@@ -489,7 +481,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       setSelectedRequest((prev) =>
         prev && prev.id === item.id ? { ...prev, approvalStatus: 'Rejected', rejectionReason: rejectReason.trim() } : prev
       );
-      await Promise.all([fetchRequests(), fetchNotifications()]);
+      await fetchRequests();
       onStatusChanged?.();
     } catch {
       onToast('Koneksi Gagal', 'Gagal menolak permintaan demo.', 'error');
@@ -553,7 +545,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
         `Permohonan ${target.fullName} kembali ke Pending Approval (${revokedCodesCount} kode & ${revokedSessionsCount} sesi dicabut). Tidak ada notifikasi yang dikirim.`,
         'success'
       );
-      await Promise.all([fetchRequests(), fetchNotifications(), fetchCodes()]);
+      await Promise.all([fetchRequests(), fetchCodes()]);
       onStatusChanged?.();
     } catch {
       onToast('Koneksi Gagal', 'Gagal menghubungi server saat mereset status permohonan.', 'error');
@@ -651,44 +643,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     }
   };
 
-  const handleMarkNotifRead = async (id?: string) => {
-    try {
-      await adminFetch('/api/admin/demo-notifications/mark-read', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(id ? { id } : { all: true }),
-      });
-      await fetchNotifications();
-      onStatusChanged?.();
-    } catch {
-      // ignore
-    }
-  };
-
-  const handleReviewFromNotif = async (notif: AdminNotification) => {
-    if (!notif.read) {
-      await handleMarkNotifRead(notif.id);
-    }
-    switchTab('requests');
-    if (requests.length === 0) {
-      await fetchRequests();
-    }
-    const target = requests.find((r) => r.id === notif.requestId);
-    if (target) {
-      handleOpenRequest(target);
-    } else if (notif.requestId) {
-      const res = await adminFetch('/api/admin/demo-approvals?includeDetails=1&limit=200');
-      const json = await res.json().catch(() => null);
-      if (json?.success && Array.isArray(json.data?.registrations)) {
-        const list: DemoRequestItem[] = json.data.registrations;
-        setRequests(list);
-        const found = list.find((r) => r.id === notif.requestId);
-        if (found) handleOpenRequest(found);
-      }
-    }
-  };
-
-  const tabs: Array<{ id: DemoAccessHubTab; label: string; icon: React.ReactNode; badge?: number }> = [
+  const tabs: Array<{ id: Exclude<DemoAccessHubTab, 'notifications'>; label: string; icon: React.ReactNode; badge?: number }> = [
     {
       id: 'requests',
       label: 'Demo Requests',
@@ -704,12 +659,6 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       id: 'generate',
       label: 'Admin Generate',
       icon: <PlusCircle className="w-4 h-4" />,
-    },
-    {
-      id: 'notifications',
-      label: 'Demo Notifications',
-      icon: <Bell className="w-4 h-4" />,
-      badge: unreadNotifCount > 0 ? unreadNotifCount : undefined,
     },
   ];
 
@@ -734,7 +683,6 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
           onClick={() => {
             if (activeTab === 'requests') fetchRequests();
             else if (activeTab === 'codes') fetchCodes();
-            else if (activeTab === 'notifications') fetchNotifications();
           }}
           className="inline-flex items-center gap-2 self-start sm:self-auto px-3.5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition cursor-pointer"
         >
@@ -1306,81 +1254,6 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
               )}
             </>
           )}
-        </div>
-      )}
-
-      {/* TAB 4: DEMO NOTIFICATIONS (STRICTLY demo_pending_approval ONLY) */}
-      {activeTab === 'notifications' && (
-        <div className="bg-white rounded-2xl border border-slate-200 overflow-hidden">
-          <div className="p-4 sm:p-5 border-b border-slate-200 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-sm font-extrabold text-[#171E24]">New Demo Request Notifications</h2>
-              <p className="text-xs text-slate-500 mt-0.5">
-                Hanya menampilkan notifikasi permintaan demo baru dari pelanggan ({pendingCount} menunggu persetujuan).
-              </p>
-            </div>
-            {unreadNotifCount > 0 && (
-              <button
-                type="button"
-                onClick={() => handleMarkNotifRead()}
-                className="px-3.5 py-2 rounded-xl border border-slate-200 hover:bg-slate-50 text-xs font-semibold text-slate-700 cursor-pointer"
-              >
-                Tandai Semua Dibaca
-              </button>
-            )}
-          </div>
-
-          <div className="divide-y divide-slate-100">
-            {notifLoading ? (
-              <div className="p-8 text-center text-xs text-slate-500">Memuat notifikasi demo...</div>
-            ) : notifications.length === 0 ? (
-              <div className="p-10 text-center text-xs text-slate-500">
-                Belum ada notifikasi permintaan demo baru.
-              </div>
-            ) : (
-              notifications.map((n) => (
-                <div
-                  key={n.id}
-                  className={`p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition ${
-                    !n.read ? 'bg-amber-50/50' : 'bg-white'
-                  }`}
-                >
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      {!n.read && <span className="w-2 h-2 rounded-full bg-rose-500 shrink-0" />}
-                      <span className="text-sm font-bold text-[#171E24]">{n.title}</span>
-                    </div>
-                    <p className="text-xs text-slate-600 leading-relaxed">{n.message}</p>
-                    <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-400">
-                      <span className="inline-flex items-center gap-1">
-                        <Clock className="w-3 h-3" />
-                        {formatDateTime(n.createdAt)}
-                      </span>
-                      {n.demoName && <span className="font-semibold text-[#0F2A56]">{n.demoName}</span>}
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-2 shrink-0">
-                    {!n.read && (
-                      <button
-                        type="button"
-                        onClick={() => handleMarkNotifRead(n.id)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 hover:bg-slate-100 text-xs font-semibold text-slate-600 cursor-pointer"
-                      >
-                        Tandai Dibaca
-                      </button>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => handleReviewFromNotif(n)}
-                      className="px-3.5 py-1.5 rounded-lg bg-[#2F70F2] hover:bg-[#1D55CC] text-white text-xs font-bold cursor-pointer"
-                    >
-                      Review Request
-                    </button>
-                  </div>
-                </div>
-              ))
-            )}
-          </div>
         </div>
       )}
 

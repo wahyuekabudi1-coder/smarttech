@@ -179,7 +179,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
       label: 'CRM & Sales',
       icon: 'groups',
       path: '/admin/leads',
-      counter: (unreadCount + pendingDemoApprovalsCount) > 0 ? unreadCount + pendingDemoApprovalsCount : undefined,
+      counter: Math.max(unreadCount, pendingDemoApprovalsCount) > 0 ? Math.max(unreadCount, pendingDemoApprovalsCount) : undefined,
       permission: 'crm.view',
     },
     {
@@ -548,7 +548,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <div className="px-4 py-3 border-b border-slate-100 flex items-center justify-between bg-[#F0F7FF]/60">
                       <div>
                         <h4 className="font-heading font-bold text-xs text-[#171E24]">
-                          {bi('Pusat Notifikasi', 'Notification Center')}
+                          {bi('Permintaan Demo Baru', 'New Demo Requests')}
                         </h4>
                         <span className="text-[11px] text-slate-500 tabular-nums">
                           {unreadCount} {bi('belum dibaca', 'unread')}
@@ -568,7 +568,7 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                           type="button"
                           onClick={() => {
                             setNotifDropdownOpen(false);
-                            onNavigate('/admin/notifications');
+                            onNavigate('/admin/demo-approvals');
                           }}
                           className="text-[11px] font-semibold text-[#172554] hover:underline cursor-pointer whitespace-nowrap"
                         >
@@ -580,122 +580,90 @@ export const AdminLayout: React.FC<AdminLayoutProps> = ({
                     <div className="max-h-80 overflow-y-auto divide-y divide-slate-100">
                       {notifications.length === 0 ? (
                         <div className="p-6 text-center text-xs text-slate-500">
-                          {bi('Tidak ada notifikasi baru.', 'No new notifications.')}
+                          {bi('Tidak ada notifikasi permintaan demo baru.', 'No new demo request notifications.')}
                         </div>
                       ) : (
                         notifications.slice(0, 15).map((n) => {
-                          const isPendingApproval = n.type === 'demo_pending_approval';
-                          const isDemoApproved = n.type === 'demo_approved';
-                          const isDemoRejected = n.type === 'demo_rejected';
-                          const isApprovalAlert =
-                            isPendingApproval || isDemoApproved || isDemoRejected;
-                          const isExpiring = n.type === 'demo_expiring';
-                          const isExpired = n.type === 'demo_expired';
-                          const isDemoAccessed = n.type === 'demo_accessed';
-                          const isDemoAlert =
-                            isExpiring || isExpired || isDemoAccessed || isApprovalAlert;
-                          const expLabel = n.expiresAt
-                            ? new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-US', {
-                                timeZone: 'Asia/Jakarta',
-                                day: '2-digit',
-                                month: 'short',
-                                hour: '2-digit',
-                                minute: '2-digit',
-                                hour12: false,
-                              }).format(new Date(n.expiresAt)) + ' WIB'
-                            : '';
+                          const customerName =
+                            n.leadName ||
+                            n.title.replace(/^Persetujuan Demo Dibutuhkan:\s*/i, '').trim() ||
+                            bi('Pelanggan', 'Customer');
+                          const timeLabel = new Intl.DateTimeFormat(lang === 'id' ? 'id-ID' : 'en-US', {
+                            timeZone: 'Asia/Jakarta',
+                            day: '2-digit',
+                            month: 'short',
+                            hour: '2-digit',
+                            minute: '2-digit',
+                            hour12: false,
+                          }).format(new Date(n.createdAt)) + ' WIB';
+                          const targetUrl = n.requestId
+                            ? `/admin/demo-approvals?requestId=${encodeURIComponent(n.requestId)}`
+                            : n.linkUrl || '/admin/demo-approvals';
 
                           return (
                             <div
                               key={n.id}
-                              className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors ${
-                                !n.read ? 'bg-[#F0F7FF]/70' : ''
+                              role="button"
+                              tabIndex={0}
+                              onClick={() => {
+                                setNotifDropdownOpen(false);
+                                if (onNotificationClick) {
+                                  onNotificationClick(n);
+                                } else {
+                                  onNavigate(targetUrl);
+                                }
+                              }}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter' || e.key === ' ') {
+                                  e.preventDefault();
+                                  setNotifDropdownOpen(false);
+                                  if (onNotificationClick) {
+                                    onNotificationClick(n);
+                                  } else {
+                                    onNavigate(targetUrl);
+                                  }
+                                }
+                              }}
+                              className={`w-full text-left px-4 py-3 hover:bg-slate-50 transition-colors cursor-pointer ${
+                                !n.read ? 'bg-[#F0F7FF]/80' : ''
                               }`}
                             >
-                              <div className="flex items-center justify-between gap-2">
-                                <span className="font-semibold text-xs text-[#171E24] truncate">
-                                  {n.title}
-                                </span>
-                                <span className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0">
-                                  {new Date(n.createdAt).toLocaleTimeString(
-                                    lang === 'id' ? 'id-ID' : 'en-US',
-                                    {
-                                      timeZone: 'Asia/Jakarta',
-                                      hour: '2-digit',
-                                      minute: '2-digit',
-                                    }
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-center gap-2 min-w-0">
+                                  {!n.read && (
+                                    <span
+                                      className="w-2 h-2 rounded-full bg-[#2F70F2] shrink-0"
+                                      aria-label={bi('Belum dibaca', 'Unread')}
+                                    />
                                   )}
+                                  <span className="font-semibold text-xs text-[#171E24] truncate">
+                                    {customerName}
+                                  </span>
+                                </div>
+                                <span className="font-mono tabular-nums text-[10px] text-slate-400 shrink-0 whitespace-nowrap">
+                                  {timeLabel}
                                 </span>
                               </div>
-                              <p className="text-[11px] text-slate-600 mt-0.5 line-clamp-2">
-                                {n.message}
+                              <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+                                <span className="font-medium text-[#172554]">
+                                  {n.demoName || bi('Demo Access', 'Demo Access')}
+                                </span>
+                                {n.requestId ? (
+                                  <span className="font-mono text-[10px] text-slate-400 ml-1.5">
+                                    {n.requestId}
+                                  </span>
+                                ) : null}
                               </p>
-                              {isDemoAlert && (
-                                <div className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500">
-                                  {n.demoName && (
-                                    <span className="font-medium text-[#171E24]">{n.demoName}</span>
-                                  )}
-                                  {n.whatsapp && <span className="font-mono">{n.whatsapp}</span>}
-                                  {expLabel && (
-                                    <span
-                                      className={
-                                        isExpired
-                                          ? 'text-red-600 font-semibold'
-                                          : 'text-amber-700 font-semibold'
-                                      }
-                                    >
-                                      {bi('Berakhir:', 'Exp:')} {expLabel}
-                                    </span>
-                                  )}
-                                </div>
-                              )}
                               <div className="mt-2 flex items-center gap-2">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setNotifDropdownOpen(false);
-                                    if (n.linkUrl) {
-                                      if (onNotificationClick)
-                                        onNotificationClick({ ...n, leadId: undefined });
-                                      onNavigate(n.linkUrl);
-                                    } else if (isApprovalAlert) {
-                                      if (onNotificationClick)
-                                        onNotificationClick({ ...n, leadId: undefined });
-                                      onNavigate('/admin/demo-approvals');
-                                    } else if (isDemoAlert) {
-                                      if (onNotificationClick)
-                                        onNotificationClick({ ...n, leadId: undefined });
-                                      onNavigate('/admin/demo-leads');
-                                    } else if (onNotificationClick) {
-                                      onNotificationClick(n);
-                                    } else if (n.leadId) {
-                                      onNavigate(`/admin/leads/${n.leadId}`);
-                                    }
-                                  }}
-                                  className={`px-2.5 py-1.5 rounded-md text-[11px] font-semibold cursor-pointer ${
-                                    isPendingApproval || isExpiring || isExpired || n.priority === 'critical' || n.priority === 'high'
-                                      ? 'bg-[#2F70F2] text-white hover:bg-[#255ED4]'
-                                      : 'bg-slate-100 text-[#171E24] hover:bg-slate-200'
+                                <span
+                                  className={`px-2.5 py-1 rounded-md text-[11px] font-semibold ${
+                                    !n.read
+                                      ? 'bg-[#2F70F2] text-white'
+                                      : 'bg-slate-100 text-[#171E24]'
                                   }`}
                                 >
-                                  {isPendingApproval
-                                    ? bi('Tinjau Pengajuan Demo', 'Review Demo Request')
-                                    : isExpiring || isExpired
-                                    ? bi('Tindak Lanjuti', 'Follow Up')
-                                    : bi('Lihat Detail', 'View Details')}
-                                </button>
-                                {isDemoAlert && n.whatsapp && (
-                                  <a
-                                    href={`https://wa.me/${(n.whatsapp || '')
-                                      .replace(/\D/g, '')
-                                      .replace(/^0/, '62')}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="px-2.5 py-1.5 rounded-md text-[11px] font-semibold bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                                  >
-                                    WhatsApp
-                                  </a>
-                                )}
+                                  {bi('Tinjau Pengajuan Demo', 'Review Demo Request')}
+                                </span>
                               </div>
                             </div>
                           );

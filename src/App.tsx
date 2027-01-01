@@ -467,13 +467,13 @@ const AppContent: React.FC = () => {
     if (!adminAuthenticatedRef.current || !adminUser || isFetchingNotifsRef.current) return;
     isFetchingNotifsRef.current = true;
     try {
-      const res = await adminFetch('/api/admin/notifications');
+      const res = await adminFetch('/api/admin/demo-notifications?limit=50');
       if (!res.ok || !adminAuthenticatedRef.current) return;
       const data = await res.json();
       if (data.success && adminAuthenticatedRef.current) {
         setAdminNotifications(data.data || []);
         setAdminUnreadCount(data.unreadCount || 0);
-        setPendingDemoApprovalsCount(data.pendingDemoApprovalsCount || 0);
+        setPendingDemoApprovalsCount(data.pendingCount || 0);
       }
     } catch {
       // Network/transient errors must never trigger logout
@@ -552,11 +552,13 @@ const AppContent: React.FC = () => {
 
   const handleMarkAllNotificationsRead = async () => {
     try {
-      await adminFetch('/api/admin/notifications/mark-read', {
+      await adminFetch('/api/admin/demo-notifications/mark-read', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ all: true }),
       });
+      setAdminNotifications((prev) => prev.map((item) => ({ ...item, read: true })));
+      setAdminUnreadCount(0);
       fetchAdminNotifications();
     } catch {
       // ignore
@@ -566,7 +568,11 @@ const AppContent: React.FC = () => {
   const handleNotificationClick = async (notif: AdminNotification) => {
     try {
       if (!notif.read) {
-        await adminFetch('/api/admin/notifications/mark-read', {
+        setAdminNotifications((prev) =>
+          prev.map((item) => (item.id === notif.id ? { ...item, read: true } : item))
+        );
+        setAdminUnreadCount((prev) => Math.max(0, prev - 1));
+        await adminFetch('/api/admin/demo-notifications/mark-read', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ id: notif.id }),
@@ -576,10 +582,12 @@ const AppContent: React.FC = () => {
     } catch {
       // ignore
     }
-    if (notif.linkUrl) {
+    if (notif.requestId) {
+      navigate(`/admin/demo-approvals?requestId=${encodeURIComponent(notif.requestId)}`);
+    } else if (notif.linkUrl) {
       navigate(notif.linkUrl);
-    } else if (notif.leadId) {
-      navigate(`/admin/leads/${notif.leadId}`);
+    } else {
+      navigate('/admin/demo-approvals');
     }
   };
 
@@ -1556,6 +1564,8 @@ const AppContent: React.FC = () => {
     } else if (cleanPath === '/admin/demo-approvals') {
       adminView = 'leads-sales';
       requiredPerm = 'demo.view';
+      const queryPart = currentPath.includes('?') ? currentPath.split('?')[1] : '';
+      const focusRequestId = new URLSearchParams(queryPart).get('requestId') || undefined;
       breadcrumbs.push(
         { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
         { label: bi('Demo Requests', 'Demo Requests'), path: '/admin/demo-approvals' }
@@ -1563,6 +1573,7 @@ const AppContent: React.FC = () => {
       subContent = (
         <DemoAccessAdminHub
           initialTab="requests"
+          focusRequestId={focusRequestId}
           adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
@@ -1606,11 +1617,11 @@ const AppContent: React.FC = () => {
       requiredPerm = 'demo.view';
       breadcrumbs.push(
         { label: bi('Demo Access', 'Demo Access'), path: '/admin/demo-approvals' },
-        { label: bi('Demo Notifications', 'Demo Notifications'), path: '/admin/demo-notifications' }
+        { label: bi('Demo Requests', 'Demo Requests'), path: '/admin/demo-approvals' }
       );
       subContent = (
         <DemoAccessAdminHub
-          initialTab="notifications"
+          initialTab="requests"
           adminUser={adminUser}
           onNavigate={navigate}
           onToast={addToast}
