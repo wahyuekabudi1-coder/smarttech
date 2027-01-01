@@ -12,11 +12,11 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../../i18n';
 import { adminFetch, getAdminUser, isSuperAdminUser } from '../../lib/adminAuthClient';
-import { DEMO_CATEGORY_OPTIONS } from '../../lib/demoCategoryMap';
 import {
   buildDemoCodeWhatsAppMessage,
   buildDemoFollowUpWhatsAppMessage,
   buildValidatedWhatsAppUrl,
+  validateDemoProductAccessUrl,
 } from '../../lib/demoRequestWhatsApp';
 
 interface DemoCodeRow {
@@ -45,6 +45,9 @@ interface DemoCodeRow {
   notes?: string;
   usageCount?: number;
   lastUsedAt?: string;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
 }
 
 interface MarketingOption {
@@ -106,6 +109,9 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
   const [showManualModal, setShowManualModal] = useState(false);
   const [submittingManual, setSubmittingManual] = useState(false);
   const [marketingOptions, setMarketingOptions] = useState<MarketingOption[]>([]);
+  const [demoProducts, setDemoProducts] = useState<
+    Array<{ id: string; slug: string; name: string; demoUrlConfigured?: boolean }>
+  >([]);
   const [manualForm, setManualForm] = useState({
     demoSlug: 'all',
     customerName: '',
@@ -124,6 +130,7 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
     expiresAt?: string;
     whatsappUrl?: string;
     whatsappMessage?: string;
+    whatsappError?: string;
   } | null>(null);
 
   const loadCodes = useCallback(async () => {
@@ -169,6 +176,25 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
     }
   }, [canGenerateManual]);
 
+  const loadDemoProducts = useCallback(async () => {
+    try {
+      const res = await adminFetch('/api/admin/demos');
+      const json = await res.json().catch(() => null);
+      if (res.ok && json?.success && Array.isArray(json.data)) {
+        setDemoProducts(
+          json.data.map((d: any) => ({
+            id: String(d.id || ''),
+            slug: String(d.slug || ''),
+            name: String(d.name || d.slug || ''),
+            demoUrlConfigured: d.demoUrlConfigured !== false,
+          }))
+        );
+      }
+    } catch {
+      // Non-fatal
+    }
+  }, []);
+
   const handleOpenManualModal = () => {
     setGeneratedResult(null);
     setManualForm({
@@ -183,6 +209,7 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
     });
     setShowManualModal(true);
     loadMarketingOptions();
+    loadDemoProducts();
   };
 
   const handleCopy = async (text: string) => {
@@ -205,17 +232,18 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
     }
     setSubmittingManual(true);
     try {
-      const selectedCat = DEMO_CATEGORY_OPTIONS.find((c) => c.key === manualForm.demoSlug);
+      const selectedProduct = demoProducts.find((p) => p.slug === manualForm.demoSlug);
       const selectedMkt = marketingOptions.find((m) => m.id === manualForm.marketingId);
       const res = await adminFetch('/api/admin/demo-codes/generate-manual', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          demoId: selectedProduct?.id || undefined,
           demoSlug: manualForm.demoSlug,
           demoCategoryLabel:
             manualForm.demoSlug === 'all'
               ? 'Semua Kategori Demo'
-              : selectedCat?.labelId || manualForm.demoSlug,
+              : selectedProduct?.name || manualForm.demoSlug,
           customerName: manualForm.customerName.trim(),
           customerBusiness: manualForm.customerBusiness.trim() || undefined,
           customerEmail: manualForm.customerEmail.trim() || undefined,
@@ -243,6 +271,7 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
         expiresAt: json.data.expiresAt,
         whatsappUrl: json.data.whatsappUrl,
         whatsappMessage: json.data.whatsappMessage,
+        whatsappError: json.data.whatsappError || json.data.demoUrlWarning,
       });
       onToast(
         bi('Kode Demo Diterbitkan', 'Demo Code Generated'),
@@ -292,15 +321,18 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
             status: row.displayStatus === 'EXPIRED' ? 'expired' : 'expiring_soon',
             expiresAtLabel: formatDateTimeId(row.effectiveExpiresAt || row.expiresAt),
           })
-        : buildDemoCodeWhatsAppMessage({
-            fullName: row.customerName,
-            demoCategoryLabel: categoryLabel,
-            accessCode: row.code,
-            demoUrl:
-              row.demoCategory && row.demoCategory !== 'all'
-                ? `${window.location.origin}/demo/${row.demoCategory}`
-                : `${window.location.origin}/#inspirasi`,
-          });
+        : (() => {
+            const urlCheck = validateDemoProductAccessUrl(row.resolvedDemoUrl);
+            if (!urlCheck.valid) {
+              throw new Error(urlCheck.error || 'URL demo produk belum tersedia di database.');
+            }
+            return buildDemoCodeWhatsAppMessage({
+              fullName: row.customerName,
+              demoCategoryLabel: categoryLabel,
+              accessCode: row.code,
+              demoUrl: urlCheck.url,
+            });
+          })();
       const validated = buildValidatedWhatsAppUrl({
         whatsapp: row.customerWhatsapp,
         fullName: row.customerName,
@@ -608,10 +640,22 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
                   )}
                 </div>
 
-                {generatedResult.whatsappMessage && (
+                {generatedResult.whatsappMessage ? (
                   <pre className="p-3 rounded-lg bg-slate-50 border border-slate-200 text-[11px] text-slate-700 whitespace-pre-wrap max-h-40 overflow-y-auto font-sans">
                     {generatedResult.whatsappMessage}
                   </pre>
+                ) : (
+                  generatedResult.whatsappError && (
+                    <div
+                      role="alert"
+                      className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-[11px] text-amber-900"
+                    >
+                      <strong className="block mb-0.5">
+                        {bi('Pesan WhatsApp Tidak Dibuat', 'WhatsApp Message Blocked')}
+                      </strong>
+                      <span>{generatedResult.whatsappError}</span>
+                    </div>
+                  )
                 )}
 
                 <button
@@ -633,10 +677,11 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
                     onChange={(e) => setManualForm((f) => ({ ...f, demoSlug: e.target.value }))}
                     className="w-full min-h-[42px] px-3 py-2 rounded-lg border border-slate-300 text-xs text-[#171E24] bg-white"
                   >
-                    <option value="all">{bi('Semua Kategori Demo', 'All Demo Categories')}</option>
-                    {DEMO_CATEGORY_OPTIONS.map((opt) => (
-                      <option key={opt.key} value={opt.key}>
-                        {opt.labelId}
+                    <option value="all">{bi('Semua Produk Demo', 'All Demo Products')}</option>
+                    {demoProducts.map((opt) => (
+                      <option key={opt.id || opt.slug} value={opt.slug}>
+                        {opt.name}
+                        {opt.demoUrlConfigured === false ? bi(' (URL belum diatur)', ' (URL not set)') : ''}
                       </option>
                     ))}
                   </select>

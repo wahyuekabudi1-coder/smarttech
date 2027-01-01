@@ -13,6 +13,9 @@ type EnrichedManagedDemo = ManagedDemo & {
   visitorsCount: number;
   registrationsCount: number;
   conversionRate: number;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
 };
 
 export function buildDemoShareWhatsAppMessage(demoUrl: string, lang: 'id' | 'en' = 'id'): string {
@@ -54,6 +57,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   const [name, setName] = useState('');
   const [category, setCategory] = useState('');
   const [slug, setSlug] = useState('');
+  const [demoUrl, setDemoUrl] = useState('');
   const [shortDescription, setShortDescription] = useState('');
   const [thumbnail, setThumbnail] = useState('');
   const [thumbnailVariants, setThumbnailVariants] = useState<Record<string, string> | undefined>(undefined);
@@ -101,6 +105,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setName('');
     setCategory('');
     setSlug('');
+    setDemoUrl('');
     setShortDescription('');
     setThumbnail('');
     setThumbnailVariants(undefined);
@@ -115,6 +120,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setName(demo.name);
     setCategory(demo.category);
     setSlug(demo.slug);
+    setDemoUrl(demo.demoUrl || '');
     setShortDescription(demo.shortDescription);
     setThumbnail(demo.thumbnail);
     setThumbnailVariants(demo.thumbnailVariants);
@@ -223,6 +229,7 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           name: name.trim(),
           category: category.trim(),
           slug: slug.trim(),
+          demoUrl: demoUrl.trim(),
           shortDescription: shortDescription.trim(),
           thumbnail: thumbnail.trim() || undefined,
           thumbnailVariants: thumbnailVariants || undefined,
@@ -231,12 +238,23 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       });
       const json = await res.json();
       if (res.ok && json.success) {
-        showToast(
-          isEdit
-            ? bi('Konfigurasi demo berhasil diperbarui.', 'Demo configuration updated successfully.')
-            : bi('Demo baru berhasil ditambahkan.', 'New demo added successfully.'),
-          'success'
-        );
+        if (json.demoUrlConfigured === false) {
+          showToast(
+            json.demoUrlWarning ||
+              bi(
+                'Produk disimpan, tetapi URL website demo belum dikonfigurasi. Lengkapi URL sebelum pesan WhatsApp konfirmasi dapat dibuat.',
+                'Product saved, but the demo website URL is not configured yet. Configure the URL before WhatsApp confirmation messages can be generated.'
+              ),
+            'info'
+          );
+        } else {
+          showToast(
+            isEdit
+              ? bi('Konfigurasi demo berhasil diperbarui.', 'Demo configuration updated successfully.')
+              : bi('Demo baru berhasil ditambahkan.', 'New demo added successfully.'),
+            'success'
+          );
+        }
         setFormMode('closed');
         fetchDemos();
       } else {
@@ -284,7 +302,18 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   };
 
   const handleCopyLink = async (demo: EnrichedManagedDemo) => {
-    const fullUrl = `${origin}/demo/${demo.slug}`;
+    if (demo.demoUrlConfigured === false || !demo.resolvedDemoUrl) {
+      showToast(
+        demo.demoUrlWarning ||
+          bi(
+            'URL demo produk belum dikonfigurasi. Ubah produk ini dan isi URL website demo terlebih dahulu.',
+            'Product demo URL is not configured. Edit this product and enter its demo website URL first.'
+          ),
+        'error'
+      );
+      return;
+    }
+    const fullUrl = demo.resolvedDemoUrl;
     try {
       if (navigator.clipboard && navigator.clipboard.writeText) {
         await navigator.clipboard.writeText(fullUrl);
@@ -464,6 +493,31 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             </div>
           </div>
 
+          <div>
+            <label className="block text-xs font-bold text-slate-700 mb-1">
+              {bi(
+                'URL Website Demo Khusus (Opsional — untuk WhatsApp Konfirmasi)',
+                'Custom Demo Website URL (Optional — for WhatsApp Confirmation)'
+              )}
+            </label>
+            <input
+              type="text"
+              value={demoUrl}
+              onChange={(e) => setDemoUrl(e.target.value)}
+              placeholder={bi(
+                'Kosongkan untuk memakai rute produk bawaan, atau isi URL penuh cth. https://www.smarttechindo.com/demo/kursus-online',
+                'Leave blank to use the product route, or enter a full URL e.g. https://www.smarttechindo.com/demo/kursus-online'
+              )}
+              className="w-full rounded-xl border border-slate-300 px-3.5 py-2 text-sm font-mono text-[#171E24]"
+            />
+            <p className="text-[11px] text-slate-500 mt-1">
+              {bi(
+                'Tidak boleh mengarah ke homepage utama SmartTech. URL ini dipakai langsung pada field "Halaman Akses" pesan WhatsApp konfirmasi.',
+                'Cannot point to the SmartTech main homepage. This URL is used directly in the "Halaman Akses" field of WhatsApp confirmations.'
+              )}
+            </p>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -575,19 +629,29 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
       ) : (
         <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
           {filteredDemos.map((demo) => {
-            const fullShareUrl = `${origin}/demo/${demo.slug}`;
-            const waShareHref = `https://wa.me/?text=${encodeURIComponent(
-              buildDemoShareWhatsAppMessage(fullShareUrl, lang)
-            )}`;
+            const fullShareUrl =
+              demo.demoUrlConfigured === false
+                ? ''
+                : demo.resolvedDemoUrl || (demo.targetRoute ? `${origin}${demo.targetRoute}` : '');
+            const waShareHref = fullShareUrl
+              ? `https://wa.me/?text=${encodeURIComponent(
+                  buildDemoShareWhatsAppMessage(fullShareUrl, lang)
+                )}`
+              : '';
             const emailSubject = bi(
               `Demo Website ${demo.name} — Smart Tech Digital Indonesia`,
               `Website Demo: ${demo.name} — Smart Tech Digital Indonesia`
             );
-            const emailBody = buildDemoShareWhatsAppMessage(fullShareUrl, lang);
-            const emailShareHref = `mailto:?subject=${encodeURIComponent(
-              emailSubject
-            )}&body=${encodeURIComponent(emailBody)}`;
+            const emailBody = fullShareUrl
+              ? buildDemoShareWhatsAppMessage(fullShareUrl, lang)
+              : '';
+            const emailShareHref = fullShareUrl
+              ? `mailto:?subject=${encodeURIComponent(
+                  emailSubject
+                )}&body=${encodeURIComponent(emailBody)}`
+              : '';
             const isShareOpen = shareDemoId === demo.id;
+            const isUrlMissing = demo.demoUrlConfigured === false || !fullShareUrl;
 
             return (
               <div
@@ -643,8 +707,17 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                     </p>
 
                     <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11px] text-slate-500">
-                      <span className="font-mono bg-slate-100 text-[#171E24] px-2 py-0.5 rounded">
-                        /demo/{demo.slug}
+                      <span
+                        className={`font-mono px-2 py-0.5 rounded ${
+                          isUrlMissing
+                            ? 'bg-amber-100 text-amber-900 border border-amber-300'
+                            : 'bg-slate-100 text-[#171E24]'
+                        }`}
+                        title={demo.demoUrlWarning || fullShareUrl}
+                      >
+                        {isUrlMissing
+                          ? bi('URL Demo Belum Dikonfigurasi', 'Demo URL Not Configured')
+                          : demo.demoUrl || demo.targetRoute}
                       </span>
                       <span>
                         {bi('Pengunjung:', 'Visitors:')}{' '}
@@ -672,14 +745,28 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         <span className="material-symbols-outlined text-sm">share</span>
                         {bi('Bagikan Tautan Demo', 'Share Demo Link')}
                       </button>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2] text-xs font-semibold cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-sm">visibility</span>
-                        {bi('Buka Pratinjau', 'Open Preview')}
-                      </button>
+                      {!isUrlMissing && (
+                        demo.demoUrl && /^https?:\/\//i.test(demo.demoUrl) ? (
+                          <a
+                            href={demo.demoUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2] text-xs font-semibold"
+                          >
+                            <span className="material-symbols-outlined text-sm">visibility</span>
+                            {bi('Buka Pratinjau', 'Open Preview')}
+                          </a>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => onNavigate(demo.targetRoute || `/demo/${demo.slug}`)}
+                            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#F0F7FF] hover:bg-blue-100 text-[#2F70F2] text-xs font-semibold cursor-pointer"
+                          >
+                            <span className="material-symbols-outlined text-sm">visibility</span>
+                            {bi('Buka Pratinjau', 'Open Preview')}
+                          </button>
+                        )
+                      )}
                       <button
                         type="button"
                         onClick={() => openEditForm(demo)}
@@ -694,56 +781,96 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
 
                 {/* Expandable Share Demo Link Drawer */}
                 {isShareOpen && (
-                  <div className="bg-[#F0F7FF] border-t border-blue-100 px-5 py-4 space-y-3">
-                    <div className="text-xs font-bold text-[#171E24]">
-                      {bi('URL Demo Publik untuk Registrasi Prospek', 'Shareable Lead-Capture Demo URL')}
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <input
-                        type="text"
-                        readOnly
-                        value={fullShareUrl}
-                        className="flex-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-mono text-[#171E24]"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => handleCopyLink(demo)}
-                        className="px-3.5 py-1.5 rounded-lg bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
-                      >
-                        {copiedId === demo.id
-                          ? bi('Tersalin!', 'Copied!')
-                          : bi('Salin Tautan', 'Copy Link')}
-                      </button>
-                    </div>
+                  <div className={`border-t px-5 py-4 space-y-3 ${isUrlMissing ? 'bg-amber-50 border-amber-200' : 'bg-[#F0F7FF] border-blue-100'}`}>
+                    {isUrlMissing ? (
+                      <div className="space-y-2.5">
+                        <div className="text-xs font-bold text-amber-900">
+                          {bi(
+                            'URL Website Demo Belum Dikonfigurasi',
+                            'Demo Website URL Not Configured'
+                          )}
+                        </div>
+                        <p className="text-xs text-amber-800 leading-relaxed">
+                          {demo.demoUrlWarning ||
+                            bi(
+                              'Silakan atur URL website demo terlebih dahulu di menu Ubah sebelum membagikan tautan atau membuat pesan konfirmasi WhatsApp.',
+                              'Please configure the demo website URL in Edit before sharing the link or generating WhatsApp confirmation messages.'
+                            )}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={() => openEditForm(demo)}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-700 text-white text-xs font-semibold cursor-pointer"
+                        >
+                          <span className="material-symbols-outlined text-sm">edit</span>
+                          {bi('Atur URL Demo Sekarang', 'Configure Demo URL')}
+                        </button>
+                      </div>
+                    ) : (
+                      <>
+                        <div className="text-xs font-bold text-[#171E24]">
+                          {bi('URL Demo Publik untuk Registrasi Prospek', 'Shareable Lead-Capture Demo URL')}
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <input
+                            type="text"
+                            readOnly
+                            value={fullShareUrl}
+                            className="flex-1 rounded-lg border border-blue-200 bg-white px-3 py-1.5 text-xs font-mono text-[#171E24]"
+                          />
+                          <button
+                            type="button"
+                            onClick={() => handleCopyLink(demo)}
+                            className="px-3.5 py-1.5 rounded-lg bg-[#171E24] hover:bg-slate-800 text-white text-xs font-bold shrink-0 cursor-pointer"
+                          >
+                            {copiedId === demo.id
+                              ? bi('Tersalin!', 'Copied!')
+                              : bi('Salin Tautan', 'Copy Link')}
+                          </button>
+                        </div>
 
-                    <div className="flex flex-wrap items-center gap-2">
-                      <a
-                        href={waShareHref}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
-                      >
-                        <span className="material-symbols-outlined text-sm">chat</span>
-                        {bi('Bagikan via WhatsApp', 'Share via WhatsApp')}
-                      </a>
-                      <a
-                        href={emailShareHref}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#171E24] text-xs font-semibold"
-                      >
-                        <span className="material-symbols-outlined text-sm text-[#2F70F2]">
-                          mail
-                        </span>
-                        {bi('Bagikan via Email', 'Share via Email')}
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => onNavigate(`/demo/${demo.slug}`)}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#2F70F2] text-xs font-semibold cursor-pointer"
-                      >
-                        <span className="material-symbols-outlined text-sm">open_in_new</span>
-                        {bi('Buka Pratinjau', 'Open Preview')}
-                      </button>
-                    </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={waShareHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold"
+                          >
+                            <span className="material-symbols-outlined text-sm">chat</span>
+                            {bi('Bagikan via WhatsApp', 'Share via WhatsApp')}
+                          </a>
+                          <a
+                            href={emailShareHref}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#171E24] text-xs font-semibold"
+                          >
+                            <span className="material-symbols-outlined text-sm text-[#2F70F2]">
+                              mail
+                            </span>
+                            {bi('Bagikan via Email', 'Share via Email')}
+                          </a>
+                          {demo.demoUrl && /^https?:\/\//i.test(demo.demoUrl) ? (
+                            <a
+                              href={demo.demoUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#2F70F2] text-xs font-semibold"
+                            >
+                              <span className="material-symbols-outlined text-sm">open_in_new</span>
+                              {bi('Buka Pratinjau', 'Open Preview')}
+                            </a>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => onNavigate(demo.targetRoute || `/demo/${demo.slug}`)}
+                              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white border border-slate-200 hover:bg-slate-50 text-[#2F70F2] text-xs font-semibold cursor-pointer"
+                            >
+                              <span className="material-symbols-outlined text-sm">open_in_new</span>
+                              {bi('Buka Pratinjau', 'Open Preview')}
+                            </button>
+                          )}
+                        </div>
+                      </>
+                    )}
                   </div>
                 )}
               </div>

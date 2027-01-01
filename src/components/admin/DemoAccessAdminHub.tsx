@@ -20,6 +20,7 @@ import { adminFetch, getAdminUser, isSuperAdminUser, type AdminUserInfo } from '
 import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
+  validateDemoProductAccessUrl,
 } from '../../lib/demoRequestWhatsApp';
 import { DEMO_LIST } from '../../data/demoWebsites';
 import type { DemoAccessAuditLogRecord } from '../../types';
@@ -45,6 +46,9 @@ interface DemoRequestItem {
   demoName: string;
   demoSlug: string;
   demoUrl?: string;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
   registeredAt: string;
   approvalStatus: string;
   accessStatus?: string;
@@ -81,6 +85,9 @@ interface DemoCodeItem {
   createdByEmail?: string;
   revokedAt?: string;
   revokedReason?: string;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
 }
 
 interface DemoCodeSummary {
@@ -93,9 +100,13 @@ interface DemoCodeSummary {
 }
 
 interface DemoProductOption {
+  id?: string;
   slug: string;
   name: string;
   category: string;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
 }
 
 type PrimaryRequestStatus = 'Pending' | 'Approved' | 'Rejected';
@@ -125,6 +136,8 @@ function buildSafeWaBundle(params: {
   whatsapp?: string;
   demoLabel?: string;
   code?: string;
+  demoUrl?: string | null;
+  demoUrlWarning?: string;
 }): { message: string; url: string; error?: string } {
   const fullName = String(params.fullName || '').trim();
   const demoLabel = String(params.demoLabel || '').trim();
@@ -132,12 +145,23 @@ function buildSafeWaBundle(params: {
   if (!fullName || !demoLabel || !code) {
     return { message: '', url: '', error: 'Data pelanggan atau produk demo belum lengkap.' };
   }
+  const urlCheck = validateDemoProductAccessUrl(params.demoUrl);
+  if (!urlCheck.valid) {
+    return {
+      message: '',
+      url: '',
+      error:
+        params.demoUrlWarning ||
+        urlCheck.error ||
+        'URL demo produk belum dikonfigurasi di database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.',
+    };
+  }
   try {
     const message = buildDemoCodeWhatsAppMessage({
       fullName,
       demoCategoryLabel: demoLabel,
       accessCode: code,
-      websiteUrl: 'https://www.smarttech.id/',
+      demoUrl: urlCheck.url,
     });
     if (!params.whatsapp) {
       return { message, url: '', error: 'Nomor WhatsApp pelanggan belum tersedia.' };
@@ -246,6 +270,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     accessUrl: string;
     whatsappMessage?: string;
     whatsappUrl?: string;
+    whatsappError?: string;
   } | null>(null);
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
@@ -279,9 +304,13 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       if (json?.success && Array.isArray(json.data) && json.data.length > 0) {
         setDemoProducts(
           json.data.map((d: any) => ({
+            id: String(d.id || ''),
             slug: String(d.slug),
             name: String(d.name || d.slug),
             category: String(d.category || 'Demo'),
+            resolvedDemoUrl: typeof d.resolvedDemoUrl === 'string' ? d.resolvedDemoUrl : '',
+            demoUrlConfigured: Boolean(d.demoUrlConfigured),
+            demoUrlWarning: typeof d.demoUrlWarning === 'string' ? d.demoUrlWarning : undefined,
           }))
         );
       }
@@ -384,17 +413,48 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     );
   };
 
+  const findConfiguredDemoUrl = useCallback(
+    (demoId?: string, demoSlug?: string): { url: string; warning?: string } => {
+      const cleanId = String(demoId || '').trim().toLowerCase();
+      const cleanSlug = String(demoSlug || '').trim().toLowerCase();
+      const byId = cleanId
+        ? demoProducts.find((p) => String(p.id || '').toLowerCase() === cleanId)
+        : undefined;
+      const bySlug = cleanSlug
+        ? demoProducts.find((p) => p.slug.toLowerCase() === cleanSlug)
+        : undefined;
+      if (byId && bySlug && (byId.id || byId.slug) !== (bySlug.id || bySlug.slug)) {
+        return {
+          url: '',
+          warning: `Konflik produk demo: demoId (${demoId}) dan demoSlug (${demoSlug}) mengarah ke produk berbeda. Pesan WhatsApp diblokir.`,
+        };
+      }
+      const matched = byId || bySlug;
+      if (matched) {
+        return {
+          url: matched.resolvedDemoUrl || '',
+          warning: matched.demoUrlWarning,
+        };
+      }
+      return { url: '' };
+    },
+    [demoProducts]
+  );
+
   const handleOpenRequest = useCallback((item: DemoRequestItem) => {
     setSelectedRequest(item);
     setShowRejectInput(false);
     setRejectReason('');
     const codeStat = String(item.activeQuickCodeStatus || '').toUpperCase();
     if (item.activeQuickCode && codeStat !== 'REVOKED' && codeStat !== 'USED') {
+      const fallbackCfg = findConfiguredDemoUrl(item.demoId, item.demoSlug);
       const wa = buildSafeWaBundle({
         fullName: item.fullName,
         whatsapp: item.whatsapp,
         demoLabel: item.demoName,
         code: item.activeQuickCode,
+        demoUrl: item.resolvedDemoUrl || fallbackCfg.url,
+        demoUrlWarning: item.demoUrlWarning || fallbackCfg.warning,
       });
       setApprovalResult({
         requestId: item.id,
@@ -408,7 +468,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
     } else {
       setApprovalResult(null);
     }
-  }, []);
+  }, [findConfiguredDemoUrl]);
 
   useEffect(() => {
     if (!focusRequestId) {
@@ -584,9 +644,10 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
         customerEmail: json.data.customerEmail || genEmail.trim(),
         demoCategoryLabel: json.data.demoCategoryLabel || genSlug,
         expiresAt: json.data.expiresAt,
-        accessUrl: json.data.accessUrl || 'https://www.smarttech.id/demo-access',
+        accessUrl: json.data.accessUrl || json.data.resolvedDemoUrl || '',
         whatsappMessage: json.data.whatsappMessage,
         whatsappUrl: json.data.whatsappUrl,
+        whatsappError: json.data.whatsappError || json.data.demoUrlWarning,
       });
       onToast('Kode Demo Dibuat', `Kode ${json.data.code} siap digunakan di halaman Demo Access.`, 'success');
       fetchCodes();
@@ -972,11 +1033,14 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                   ) : (
                     codes.map((c) => {
                       const isActive = c.displayStatus === 'ACTIVE';
+                      const fallbackCfg = findConfiguredDemoUrl(undefined, c.demoCategory);
                       const wa = buildSafeWaBundle({
                         fullName: c.customerName,
                         whatsapp: c.customerWhatsapp,
                         demoLabel: c.demoCategoryLabel || c.demoCategory,
                         code: c.code,
+                        demoUrl: c.resolvedDemoUrl || fallbackCfg.url,
+                        demoUrlWarning: c.demoUrlWarning || fallbackCfg.warning,
                       });
                       return (
                         <tr key={c.id || c.code} className="hover:bg-slate-50">
@@ -1128,8 +1192,9 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                     >
                       <option value="">-- Pilih Produk Demo --</option>
                       {demoProducts.map((p) => (
-                        <option key={p.slug} value={p.slug}>
+                        <option key={p.id || p.slug} value={p.slug}>
                           {p.name}
+                          {p.demoUrlConfigured === false ? ' (URL belum diatur)' : ''}
                         </option>
                       ))}
                     </select>
@@ -1233,9 +1298,22 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                     <div><strong>Email:</strong> {genResult.customerEmail}</div>
                     <div><strong>Produk:</strong> {genResult.demoCategoryLabel}</div>
                     <div><strong>Berlaku Hingga:</strong> {formatDateTime(genResult.expiresAt)}</div>
-                    <div><strong>Halaman Akses:</strong> {genResult.accessUrl}</div>
+                    <div>
+                      <strong>Halaman Akses:</strong>{' '}
+                      {genResult.accessUrl || (
+                        <span className="text-amber-800 font-semibold">
+                          Belum dikonfigurasi di database
+                        </span>
+                      )}
+                    </div>
                   </div>
-                  {genResult.whatsappUrl && (
+                  {genResult.whatsappError && (
+                    <div className="rounded-xl border border-amber-300 bg-amber-50 px-3.5 py-2.5 text-xs text-amber-900 flex items-start gap-2">
+                      <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                      <span>{genResult.whatsappError}</span>
+                    </div>
+                  )}
+                  {genResult.whatsappUrl && genResult.whatsappMessage && (
                     <a
                       href={genResult.whatsappUrl}
                       target="_blank"
@@ -1399,7 +1477,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                     </button>
                   </div>
 
-                  {approvalResult.whatsappMessage && (
+                  {approvalResult.whatsappMessage ? (
                     <div className="space-y-2">
                       <div className="text-[11px] font-bold text-emerald-900">
                         Official WhatsApp Confirmation Preview:
@@ -1436,6 +1514,21 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                         )}
                       </div>
                     </div>
+                  ) : (
+                    approvalResult.whatsappError && (
+                      <div
+                        role="alert"
+                        className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 flex items-start gap-2.5"
+                      >
+                        <ShieldAlert className="w-4 h-4 text-amber-700 shrink-0 mt-0.5" />
+                        <div className="space-y-1">
+                          <div className="font-bold">
+                            Pesan WhatsApp Konfirmasi Tidak Dibuat
+                          </div>
+                          <div>{approvalResult.whatsappError}</div>
+                        </div>
+                      </div>
+                    )
                   )}
                 </div>
               )}

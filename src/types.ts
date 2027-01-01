@@ -533,6 +533,7 @@ export interface ManagedDemo {
   slug: string; // canonical unique slug, e.g., fashion-boutique
   aliases?: string[]; // short shareable aliases, e.g., ['restaurant'] -> restoran
   targetRoute: string; // internal SPA render key or '/elane-boutique'
+  demoUrl?: string; // optional explicit full URL configured in DB for WhatsApp confirmations
   thumbnail: string;
   thumbnailVariants?: Record<string, string>;
   accentColor?: string;

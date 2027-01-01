@@ -119,6 +119,25 @@ import {
   sanitizePermissionsList,
 } from './commandPermissions.ts';
 import { DEMO_LIST } from '../data/demoWebsites.ts';
+
+const BUILT_IN_DEMO_SLUGS = new Set(DEMO_LIST.map((d) => d.slug.toLowerCase()));
+const BUILTIN_SPECIAL_ROUTES = new Set([
+  '/elane-boutique',
+  '/app-demo/tumpanggo',
+  '/app-demo/marketplace',
+]);
+
+function isBuiltinWorkingDemoRoute(rawRoute?: string | null): boolean {
+  const cleaned = String(rawRoute || '').trim().replace(/\/+$/, '').toLowerCase();
+  if (!cleaned) return false;
+  if (BUILTIN_SPECIAL_ROUTES.has(cleaned)) return true;
+  if (cleaned.startsWith('/demo/')) {
+    const slug = cleaned.slice('/demo/'.length);
+    if (!slug || slug.includes('/')) return false;
+    return BUILT_IN_DEMO_SLUGS.has(slug);
+  }
+  return false;
+}
 import {
   DEMO_ACCESS_DURATION_HOURS,
   DEMO_SESSION_TTL_MS,
@@ -135,6 +154,7 @@ import {
   isDemoSessionRevoked,
 } from './demoAccessAuth.ts';
 import { getDemoCategoryForSlug } from '../lib/demoCategoryMap.ts';
+import { validateDemoProductAccessUrl } from '../lib/demoRequestWhatsApp.ts';
 import {
   PRICING_PACKAGES,
   MOBILE_APP_PACKAGES,
@@ -5164,6 +5184,162 @@ export class AdminStore {
     );
   }
 
+  public getDemoProductOrigin(preferredOrigin?: string | null): string {
+    const envOrigin = String(process.env.PUBLIC_SITE_URL || '').trim().replace(/\/+$/, '');
+    if (envOrigin && /^https?:\/\//i.test(envOrigin)) {
+      return envOrigin;
+    }
+    const pref = String(preferredOrigin || '').trim().replace(/\/+$/, '');
+    if (pref && /^https?:\/\//i.test(pref)) {
+      return pref;
+    }
+    return this.getPublicReferralBaseUrl();
+  }
+
+  /**
+   * Resolves the authoritative demo product access URL strictly from the database
+   * (`demoRegistry`) by exact `demoId` or `demoSlug`.
+   * - Detects conflicts if both `demoId` and `demoSlug` are provided and point to different products.
+   * - NEVER guesses URLs from product name or category group label.
+   * - NEVER falls back to SmartTech homepage.
+   * - Newly created custom products require an explicit valid `demoUrl` before WhatsApp confirmation can be built.
+   */
+  public resolveDemoProductAccessUrl(params: {
+    demoId?: string | null;
+    demoSlug?: string | null;
+    preferredOrigin?: string | null;
+  }): {
+    valid: boolean;
+    demo?: ManagedDemo;
+    url: string;
+    source: 'demoUrl' | 'targetRoute' | 'missing';
+    error?: string;
+  } {
+    this.ensureDemoCollections();
+    const cleanId = String(params.demoId || '').trim().toLowerCase();
+    const cleanSlug = String(params.demoSlug || '').trim().toLowerCase();
+
+    if (!cleanId && !cleanSlug) {
+      return {
+        valid: false,
+        url: '',
+        source: 'missing',
+        error:
+          'Produk demo tidak memiliki ID atau slug valid pada database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.',
+      };
+    }
+
+    const demoById = cleanId
+      ? this.data.demoRegistry!.find((d) => d.id.toLowerCase() === cleanId)
+      : undefined;
+    const demoBySlug =
+      cleanSlug && cleanSlug !== 'all'
+        ? this.resolveDemoBySlug(cleanSlug)
+        : undefined;
+
+    if (demoById && demoBySlug && demoById.id !== demoBySlug.id) {
+      return {
+        valid: false,
+        url: '',
+        source: 'missing',
+        error: `Konflik data produk demo: demoId (${params.demoId}) mengarah ke "${demoById.name}", tetapi demoSlug (${params.demoSlug}) mengarah ke "${demoBySlug.name}". Pesan WhatsApp diblokir agar tidak salah tautan.`,
+      };
+    }
+
+    const demo = demoById || demoBySlug;
+
+    if (!demo) {
+      return {
+        valid: false,
+        url: '',
+        source: 'missing',
+        error:
+          'Konfigurasi produk demo tidak ditemukan di database. Pesan WhatsApp tidak dibuat agar tidak mengirim URL tebakan.',
+      };
+    }
+
+    const origin = this.getDemoProductOrigin(params.preferredOrigin);
+
+    const resolveCandidate = (
+      raw: string,
+      source: 'demoUrl' | 'targetRoute'
+    ): { valid: boolean; demo: ManagedDemo; url: string; source: 'demoUrl' | 'targetRoute'; error?: string } => {
+      const trimmed = raw.trim();
+      if (!trimmed) {
+        return {
+          valid: false,
+          demo,
+          url: '',
+          source,
+          error: `URL demo untuk produk "${demo.name}" belum dikonfigurasi di database. Lengkapi URL di menu Manajemen Demo sebelum mengirim konfirmasi WhatsApp.`,
+        };
+      }
+      if (/^https?:\/\//i.test(trimmed)) {
+        const checked = validateDemoProductAccessUrl(trimmed, { appOrigin: origin });
+        return checked.valid
+          ? { valid: true, demo, url: checked.url, source }
+          : {
+              valid: false,
+              demo,
+              url: '',
+              source,
+              error:
+                checked.error ||
+                `URL demo untuk produk "${demo.name}" tidak valid. Pesan WhatsApp diblokir.`,
+            };
+      }
+      if (trimmed.startsWith('/') && !trimmed.startsWith('//') && !trimmed.includes('..')) {
+        const fullUrl = `${origin}${trimmed}`;
+        const checked = validateDemoProductAccessUrl(fullUrl, { appOrigin: origin });
+        return checked.valid
+          ? { valid: true, demo, url: checked.url, source }
+          : {
+              valid: false,
+              demo,
+              url: '',
+              source,
+              error:
+                checked.error ||
+                `Rute demo untuk produk "${demo.name}" mengarah ke halaman umum, bukan website demo produk.`,
+            };
+      }
+      return {
+        valid: false,
+        demo,
+        url: '',
+        source,
+        error: `Format URL demo untuk produk "${demo.name}" tidak valid (harus diawali https://, http://, atau /).`,
+      };
+    };
+
+    if (typeof demo.demoUrl === 'string' && demo.demoUrl.trim()) {
+      return resolveCandidate(demo.demoUrl, 'demoUrl');
+    }
+
+    if (typeof demo.targetRoute === 'string' && demo.targetRoute.trim()) {
+      // Only treat targetRoute as a valid live URL if it maps to a real built-in product page.
+      // Newly added custom products MUST have an explicit demoUrl configured in Manajemen Demo.
+      if (!isBuiltinWorkingDemoRoute(demo.targetRoute)) {
+        return {
+          valid: false,
+          demo,
+          url: '',
+          source: 'missing',
+          error: `URL demo untuk produk baru "${demo.name}" (${demo.id}) belum dikonfigurasi. Buka menu Manajemen Demo dan isi URL website demo produk sebelum membuat pesan WhatsApp konfirmasi.`,
+        };
+      }
+      return resolveCandidate(demo.targetRoute, 'targetRoute');
+    }
+
+    return {
+      valid: false,
+      demo,
+      url: '',
+      source: 'missing',
+      error: `URL demo untuk produk "${demo.name}" (${demo.id}) belum tersedia di database. Konfigurasikan URL demo produk di menu Manajemen Demo sebelum membuat pesan WhatsApp konfirmasi.`,
+    };
+  }
+
   public getManagedDemos(includeInactive = true): Array<
     ManagedDemo & {
       registrationsCount: number;
@@ -5208,6 +5384,69 @@ export class AdminStore {
     });
   }
 
+  private findDuplicateDemoUrlOwner(
+    candidateUrl: string,
+    origin: string,
+    excludeId?: string
+  ): ManagedDemo | undefined {
+    const normalizeUrl = (value: string): string => {
+      try {
+        const u = new URL(value);
+        const path = u.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+        return `${u.protocol.toLowerCase()}//${u.host.toLowerCase()}${path}${u.search}`;
+      } catch {
+        return value.trim().replace(/\/+$/, '').toLowerCase();
+      }
+    };
+    const isSameAppHost = (host: string): boolean => {
+      const h = host.toLowerCase().replace(/^www\./, '');
+      if (h === 'smarttech.id' || h === 'localhost' || h === '127.0.0.1' || h.startsWith('localhost:') || h.startsWith('127.0.0.1:')) {
+        return true;
+      }
+      try {
+        return h === new URL(origin).host.toLowerCase().replace(/^www\./, '');
+      } catch {
+        return false;
+      }
+    };
+
+    const normCandidate = normalizeUrl(candidateUrl);
+    let candidatePath = '';
+    let candidateIsAppHost = false;
+    try {
+      const parsed = new URL(candidateUrl);
+      candidatePath = parsed.pathname.replace(/\/+$/, '').toLowerCase();
+      candidateIsAppHost = isSameAppHost(parsed.host);
+    } catch {
+      // leave empty
+    }
+
+    return this.data.demoRegistry!.find((existing) => {
+      if (excludeId && existing.id === excludeId) return false;
+      const exUrl = this.resolveDemoProductAccessUrl({
+        demoId: existing.id,
+        demoSlug: existing.slug,
+        preferredOrigin: origin,
+      });
+      if (exUrl.valid && normalizeUrl(exUrl.url) === normCandidate) {
+        return true;
+      }
+      if (existing.demoUrl && /^https?:\/\//i.test(existing.demoUrl.trim())) {
+        if (normalizeUrl(existing.demoUrl.trim()) === normCandidate) {
+          return true;
+        }
+      }
+      // Block cross-origin collisions against built-in SmartTech routes (e.g. Preview localhost vs www.smarttech.id)
+      if (candidateIsAppHost && candidatePath && existing.targetRoute) {
+        const exPath = existing.targetRoute.trim().replace(/\/+$/, '').toLowerCase();
+        if (exPath && exPath === candidatePath) {
+          return true;
+        }
+      }
+      return false;
+    });
+  }
+
   public createManagedDemo(
     payload: {
       name: string;
@@ -5216,6 +5455,7 @@ export class AdminStore {
       slug: string;
       thumbnail?: string;
       targetRoute?: string;
+      demoUrl?: string;
       accentColor?: string;
       active?: boolean;
     },
@@ -5235,21 +5475,62 @@ export class AdminStore {
       return { success: false, error: `Slug "${cleanSlug}" sudah digunakan oleh demo lain.` };
     }
 
+    let validatedDemoUrl: string | undefined;
+    if (typeof payload.demoUrl === 'string' && payload.demoUrl.trim()) {
+      const origin = this.getDemoProductOrigin();
+      const rawUrl = payload.demoUrl.trim();
+      const candidate = /^https?:\/\//i.test(rawUrl)
+        ? rawUrl
+        : rawUrl.startsWith('/') && !rawUrl.startsWith('//') && !rawUrl.includes('..')
+          ? `${origin}${rawUrl}`
+          : '';
+      const check = validateDemoProductAccessUrl(candidate, { appOrigin: origin });
+      if (!check.valid) {
+        return {
+          success: false,
+          error: check.error || 'URL demo produk tidak valid atau mengarah ke homepage utama.',
+        };
+      }
+      const dupUrlOwner = this.findDuplicateDemoUrlOwner(check.url, origin);
+      if (dupUrlOwner) {
+        return {
+          success: false,
+          error: `URL demo tersebut sudah digunakan oleh produk ${dupUrlOwner.name} (${dupUrlOwner.id}). Setiap produk wajib memiliki URL demo unik.`,
+        };
+      }
+      validatedDemoUrl = /^https?:\/\//i.test(rawUrl) ? check.url : rawUrl;
+    }
+
+    const existingIds = new Set(this.data.demoRegistry!.map((d) => d.id.toUpperCase()));
     const existingNums = this.data.demoRegistry!.map((d) => {
       const m = d.id.match(/(\d+)$/);
       return m ? parseInt(m[1], 10) : 0;
     });
-    const nextNum = Math.max(this.data.demoRegistry!.length, ...existingNums) + 1;
+    let nextNum = Math.max(this.data.demoRegistry!.length, ...existingNums) + 1;
+    let candidateId = `DEMO${String(nextNum).padStart(3, '0')}`;
+    while (existingIds.has(candidateId.toUpperCase())) {
+      nextNum += 1;
+      candidateId = `DEMO${String(nextNum).padStart(3, '0')}`;
+    }
+
+    const rawTargetRoute = (payload.targetRoute || '').trim();
+    const resolvedTargetRoute = isBuiltinWorkingDemoRoute(rawTargetRoute)
+      ? rawTargetRoute
+      : isBuiltinWorkingDemoRoute(`/demo/${cleanSlug}`)
+        ? `/demo/${cleanSlug}`
+        : '';
+
     const now = new Date().toISOString();
 
     const demo: ManagedDemo = {
-      id: `DEMO${String(nextNum).padStart(3, '0')}`,
+      id: candidateId,
       name: payload.name.trim(),
       category: payload.category.trim(),
       shortDescription: payload.shortDescription.trim(),
       slug: cleanSlug,
       aliases: [],
-      targetRoute: (payload.targetRoute || `/demo/${cleanSlug}`).trim(),
+      targetRoute: resolvedTargetRoute,
+      demoUrl: validatedDemoUrl,
       thumbnail:
         this.normalizeDemoAssetUrl(payload.thumbnail) ||
         '/images/demo/boutique/elane_hero_editorial_1797127873114.jpg',
@@ -5311,6 +5592,37 @@ export class AdminStore {
     }
     if (payload.thumbnailVariants && typeof payload.thumbnailVariants === 'object') {
       demo.thumbnailVariants = payload.thumbnailVariants;
+    }
+    if (typeof payload.demoUrl === 'string') {
+      const rawUrl = payload.demoUrl.trim();
+      if (!rawUrl) {
+        demo.demoUrl = undefined;
+      } else {
+        const origin = this.getDemoProductOrigin();
+        const candidate = /^https?:\/\//i.test(rawUrl)
+          ? rawUrl
+          : rawUrl.startsWith('/') && !rawUrl.startsWith('//') && !rawUrl.includes('..')
+            ? `${origin}${rawUrl}`
+            : '';
+        const check = validateDemoProductAccessUrl(candidate, { appOrigin: origin });
+        if (!check.valid) {
+          return {
+            success: false,
+            error: check.error || 'URL demo produk tidak valid atau mengarah ke homepage utama.',
+          };
+        }
+        const dupUrlOwner = this.findDuplicateDemoUrlOwner(check.url, origin, demo.id);
+        if (dupUrlOwner) {
+          return {
+            success: false,
+            error: `URL demo tersebut sudah digunakan oleh produk ${dupUrlOwner.name} (${dupUrlOwner.id}). Setiap produk wajib memiliki URL demo unik.`,
+          };
+        }
+        demo.demoUrl = /^https?:\/\//i.test(rawUrl) ? check.url : rawUrl;
+      }
+    }
+    if (demo.targetRoute && !isBuiltinWorkingDemoRoute(demo.targetRoute)) {
+      demo.targetRoute = '';
     }
     if (typeof payload.active === 'boolean') {
       demo.active = payload.active;
@@ -6223,12 +6535,15 @@ export class AdminStore {
     actor: string,
     nowMs: number,
     codeExpirationHours?: number | null,
-    note?: string
+    note?: string,
+    preferredOrigin?: string
   ): {
     plaintextCode: string;
     codeRecord: DemoAccessCodeRecord;
     whatsappMessage: string;
     whatsappUrl: string;
+    whatsappError?: string;
+    demoAccessUrl: string;
     replacedCount: number;
   } {
     this.ensureDemoCollections();
@@ -6282,19 +6597,41 @@ export class AdminStore {
     reg.codeExpiresAt = codeExpiresAtIso;
     reg.accessGrantTokenHash = codeHash;
 
-    const whatsappMessage = buildWhatsAppAccessCodeTemplate({
-      fullName: reg.fullName,
-      demoName: reg.demoName,
-      accessCode: plaintextCode,
-      demoUrl: reg.demoUrl,
+    const resolvedDemoUrl = this.resolveDemoProductAccessUrl({
+      demoId: reg.demoId,
+      demoSlug: reg.demoSlug,
+      preferredOrigin,
     });
-    const whatsappUrl = buildWhatsAppDeepLink(reg.whatsapp, whatsappMessage);
+    let whatsappMessage = '';
+    let whatsappUrl = '';
+    let whatsappError: string | undefined;
+
+    if (resolvedDemoUrl.valid) {
+      try {
+        whatsappMessage = buildWhatsAppAccessCodeTemplate({
+          fullName: reg.fullName,
+          demoName: reg.demoName,
+          accessCode: plaintextCode,
+          demoUrl: resolvedDemoUrl.url,
+        });
+        whatsappUrl = buildWhatsAppDeepLink(reg.whatsapp, whatsappMessage);
+      } catch (err: any) {
+        whatsappError =
+          err?.message || 'Gagal menyiapkan pesan WhatsApp dengan URL demo produk.';
+      }
+    } else {
+      whatsappError =
+        resolvedDemoUrl.error ||
+        'URL demo produk belum dikonfigurasi di database. Pesan WhatsApp tidak dibuat.';
+    }
 
     return {
       plaintextCode,
       codeRecord,
       whatsappMessage,
       whatsappUrl,
+      whatsappError,
+      demoAccessUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
       replacedCount,
     };
   }
@@ -6304,7 +6641,7 @@ export class AdminStore {
     actor = 'Admin',
     note?: string,
     approvedAtMs?: number,
-    options?: { codeExpirationHours?: number; demoDurationHours?: number }
+    options?: { codeExpirationHours?: number; demoDurationHours?: number; preferredOrigin?: string }
   ): {
     success: boolean;
     registration?: DemoRegistrationRecord;
@@ -6313,6 +6650,8 @@ export class AdminStore {
     codeRecord?: Omit<DemoAccessCodeRecord, 'codeHash' | 'codeSalt'>;
     whatsappMessage?: string;
     whatsappUrl?: string;
+    whatsappError?: string;
+    demoAccessUrl?: string;
     error?: string;
   } {
     this.ensureDemoCollections();
@@ -6349,7 +6688,14 @@ export class AdminStore {
     reg.notifiedExpiredAt = undefined;
     reg.notifiedExpiringSoonAt = undefined;
 
-    const issued = this.issueCodeForRequest(reg, actor, nowMs, codeExpHours, note);
+    const issued = this.issueCodeForRequest(
+      reg,
+      actor,
+      nowMs,
+      codeExpHours,
+      note,
+      options?.preferredOrigin
+    );
 
     const approvalCustomerMsg =
       'Pengajuan akses demo Anda telah disetujui. Tim Smart Tech akan mengirimkan kode akses khusus melalui WhatsApp untuk mengaktifkan masa penggunaan demo 7 × 24 jam.';
@@ -6429,13 +6775,15 @@ export class AdminStore {
       codeRecord: safeCodeRecord,
       whatsappMessage: issued.whatsappMessage,
       whatsappUrl: issued.whatsappUrl,
+      whatsappError: issued.whatsappError,
+      demoAccessUrl: issued.demoAccessUrl,
     };
   }
 
   public regenerateDemoAccessCode(
     requestId: string,
     actor = 'Admin',
-    options?: { codeExpirationHours?: number; note?: string; issuedAtMs?: number }
+    options?: { codeExpirationHours?: number; note?: string; issuedAtMs?: number; preferredOrigin?: string }
   ): {
     success: boolean;
     registration?: DemoRegistrationRecord;
@@ -6443,6 +6791,8 @@ export class AdminStore {
     codeRecord?: Omit<DemoAccessCodeRecord, 'codeHash' | 'codeSalt'>;
     whatsappMessage?: string;
     whatsappUrl?: string;
+    whatsappError?: string;
+    demoAccessUrl?: string;
     error?: string;
   } {
     this.ensureDemoCollections();
@@ -6481,7 +6831,14 @@ export class AdminStore {
       };
     }
 
-    const issued = this.issueCodeForRequest(reg, actor, nowMs, codeExpHours, options?.note);
+    const issued = this.issueCodeForRequest(
+      reg,
+      actor,
+      nowMs,
+      codeExpHours,
+      options?.note,
+      options?.preferredOrigin
+    );
     const regenExpLabel = issued.codeRecord.expiresAt
       ? `Batas penukaran: ${formatJakartaDateTime(issued.codeRecord.expiresAt)}.`
       : 'Aktif hingga digunakan (tidak kedaluwarsa sebelum diaktifkan).';
@@ -6523,6 +6880,8 @@ export class AdminStore {
       codeRecord: safeCodeRecord,
       whatsappMessage: issued.whatsappMessage,
       whatsappUrl: issued.whatsappUrl,
+      whatsappError: issued.whatsappError,
+      demoAccessUrl: issued.demoAccessUrl,
     };
   }
 
@@ -7718,6 +8077,7 @@ export class AdminStore {
     category?: string;
     dateFrom?: string;
     dateTo?: string;
+    preferredOrigin?: string;
   }, nowMsOverride?: number) {
     this.ensureDemoCollections();
     const nowMs = typeof nowMsOverride === 'number' ? nowMsOverride : Date.now();
@@ -7752,6 +8112,10 @@ export class AdminStore {
             : c.status === 'USED'
               ? 'USED'
               : 'ACTIVE';
+      const resolvedDemoUrl = this.resolveDemoProductAccessUrl({
+        demoSlug: c.demoCategory,
+        preferredOrigin: filters?.preferredOrigin,
+      });
       return {
         ...c,
         sourceType: generationSource,
@@ -7760,6 +8124,9 @@ export class AdminStore {
         effectiveExpiresAt: new Date(effectiveExpMs).toISOString(),
         isExpired,
         isExpiringSoon: displayStatus === 'ACTIVE' && effectiveExpMs - nowMs <= 24 * 60 * 60 * 1000,
+        resolvedDemoUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
+        demoUrlConfigured: resolvedDemoUrl.valid,
+        demoUrlWarning: resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
       };
     });
 
@@ -10660,6 +11027,7 @@ export class AdminStore {
     page?: number;
     limit?: number;
     compact?: boolean;
+    preferredOrigin?: string;
   }, nowMsOverride?: number): {
     registrations: Array<
       DemoRegistrationRecord & {
@@ -10762,8 +11130,16 @@ export class AdminStore {
           ? this.normalizePipelineStatus(lead?.status)
           : 'New Demo Request');
       const quick = resolveQuickIndexed(reg, evalRes.approvalStatus);
+      const resolvedDemoUrl = this.resolveDemoProductAccessUrl({
+        demoId: reg.demoId,
+        demoSlug: reg.demoSlug,
+        preferredOrigin: filters?.preferredOrigin,
+      });
       return {
         ...reg,
+        resolvedDemoUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
+        demoUrlConfigured: resolvedDemoUrl.valid,
+        demoUrlWarning: resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
         approvalStatus: evalRes.approvalStatus,
         codeStatus: evalRes.codeStatus,
         codeRemainingMs: evalRes.codeRemainingMs,

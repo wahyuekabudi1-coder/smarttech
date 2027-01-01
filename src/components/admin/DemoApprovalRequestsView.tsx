@@ -11,8 +11,8 @@ import {
 import {
   buildDemoCodeWhatsAppMessage,
   buildValidatedWhatsAppUrl,
+  validateDemoProductAccessUrl,
 } from '../../lib/demoRequestWhatsApp';
-import { getDemoCategoryForSlug } from '../../lib/demoCategoryMap';
 import type {
   DemoAccessCodeRecord,
   DemoAccessCodeStatus,
@@ -51,6 +51,9 @@ type EnrichedApprovalRequest = DemoRegistrationRecord & {
   activeQuickCodeCreatedAt?: string;
   activeQuickCodeExpiresAt?: string;
   activeQuickCodeStatus?: QuickDemoCodeDisplayStatus;
+  resolvedDemoUrl?: string;
+  demoUrlConfigured?: boolean;
+  demoUrlWarning?: string;
 };
 
 interface ApprovalListPayload {
@@ -85,6 +88,8 @@ interface IssuedCodeHandoffPayload {
   codeExpiresAt?: string;
   whatsappMessage: string;
   whatsappUrl: string;
+  whatsappError?: string;
+  demoAccessUrl?: string;
   manualWhatsAppNotice: string;
   isRegenerated: boolean;
 }
@@ -456,18 +461,27 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
       };
     }
     try {
-      const rawLabel = String(item.demoName || '').trim();
-      const rawSlug = String(item.demoSlug || '').trim().toLowerCase();
-      const canonicalFromSlug =
-        rawSlug && rawLabel.toLowerCase() === rawSlug
-          ? getDemoCategoryForSlug(rawSlug)?.labelId
-          : undefined;
-      const categoryLabel = canonicalFromSlug || rawLabel;
+      const categoryLabel = String(item.demoName || '').trim();
+      const urlCheck = validateDemoProductAccessUrl(item.resolvedDemoUrl);
+      if (!urlCheck.valid) {
+        return {
+          message: '',
+          waUrl: '',
+          error:
+            item.demoUrlWarning ||
+            urlCheck.error ||
+            bi(
+              'URL demo produk belum dikonfigurasi di database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.',
+              'The product demo URL is not configured in the database. WhatsApp message was blocked to avoid sending a wrong link.'
+            ),
+          blocked: true,
+        };
+      }
       const message = buildDemoCodeWhatsAppMessage({
         fullName: item.fullName,
         demoCategoryLabel: categoryLabel,
         accessCode: item.activeQuickCode,
-        demoUrl: item.demoUrl,
+        demoUrl: urlCheck.url,
         lang,
       });
       const waRes = buildValidatedWhatsAppUrl({
@@ -1007,6 +1021,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           codeExpiresAt: json.codeRecord?.expiresAt,
           whatsappMessage: json.whatsappMessage || '',
           whatsappUrl: json.whatsappUrl || '',
+          whatsappError: json.whatsappError,
+          demoAccessUrl: json.demoAccessUrl || '',
           manualWhatsAppNotice:
             json.manualWhatsAppNotice ||
             bi(
@@ -1073,6 +1089,8 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
           codeExpiresAt: json.codeRecord?.expiresAt,
           whatsappMessage: json.whatsappMessage || '',
           whatsappUrl: json.whatsappUrl || '',
+          whatsappError: json.whatsappError,
+          demoAccessUrl: json.demoAccessUrl || '',
           manualWhatsAppNotice:
             json.manualWhatsAppNotice ||
             bi(
@@ -2165,67 +2183,93 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
                         : bi('Salin Kode Akses', 'Copy Access Code')}
                     </span>
                   </button>
-                  <a
-                    href={issuedCodeModal.whatsappUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
-                  >
-                    <span className="material-symbols-outlined text-base">chat</span>
-                    <span>
-                      {bi('Buka WhatsApp', 'Open WhatsApp')} ({issuedCodeModal.whatsapp})
-                    </span>
-                  </a>
+                  {issuedCodeModal.whatsappUrl && issuedCodeModal.whatsappMessage && (
+                    <a
+                      href={issuedCodeModal.whatsappUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="min-h-[46px] px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-sm"
+                    >
+                      <span className="material-symbols-outlined text-base">chat</span>
+                      <span>
+                        {bi('Buka WhatsApp', 'Open WhatsApp')} ({issuedCodeModal.whatsapp})
+                      </span>
+                    </a>
+                  )}
                 </div>
               </div>
 
-              {/* Prefilled WhatsApp Message Preview */}
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-xs font-bold text-navy">
+              {/* Prefilled WhatsApp Message Preview or Warning */}
+              {issuedCodeModal.whatsappMessage ? (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-navy">
+                      {bi(
+                        'Template Pesan WhatsApp (Siap Kirim)',
+                        'WhatsApp Message Template (Ready to Send)'
+                      )}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        const ok = await copyTextToClipboard(issuedCodeModal.whatsappMessage);
+                        if (ok) {
+                          setCopiedWaMsg(true);
+                          showToast(
+                            bi(
+                              'Template pesan WhatsApp disalin!',
+                              'WhatsApp message template copied!'
+                            ),
+                            'success'
+                          );
+                          window.setTimeout(() => setCopiedWaMsg(false), 3000);
+                        }
+                      }}
+                      className="text-xs font-semibold text-[#2F70F2] hover:underline inline-flex items-center gap-1 cursor-pointer min-h-[32px]"
+                    >
+                      <span className="material-symbols-outlined text-sm">
+                        {copiedWaMsg ? 'check' : 'content_copy'}
+                      </span>
+                      <span>
+                        {copiedWaMsg
+                          ? bi('Pesan Tersalin', 'Message Copied')
+                          : bi('Salin Pesan', 'Copy Message')}
+                      </span>
+                    </button>
+                  </div>
+                  <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5 max-h-48 overflow-y-auto leading-relaxed">
+                    {issuedCodeModal.whatsappMessage}
+                  </pre>
+                  <p className="text-[11px] text-slate-500">
                     {bi(
-                      'Template Pesan WhatsApp (Siap Kirim)',
-                      'WhatsApp Message Template (Ready to Send)'
+                      'Catatan: Sistem tidak mengirim pesan WhatsApp otomatis di latar belakang. Klik Buka WhatsApp untuk mengirim kode langsung kepada calon klien.',
+                      'Note: The system does not send automated WhatsApp messages in the background. Click Open WhatsApp to send the code directly to the prospect.'
                     )}
-                  </span>
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      const ok = await copyTextToClipboard(issuedCodeModal.whatsappMessage);
-                      if (ok) {
-                        setCopiedWaMsg(true);
-                        showToast(
-                          bi(
-                            'Template pesan WhatsApp disalin!',
-                            'WhatsApp message template copied!'
-                          ),
-                          'success'
-                        );
-                        window.setTimeout(() => setCopiedWaMsg(false), 3000);
-                      }
-                    }}
-                    className="text-xs font-semibold text-[#2F70F2] hover:underline inline-flex items-center gap-1 cursor-pointer min-h-[32px]"
-                  >
-                    <span className="material-symbols-outlined text-sm">
-                      {copiedWaMsg ? 'check' : 'content_copy'}
-                    </span>
-                    <span>
-                      {copiedWaMsg
-                        ? bi('Pesan Tersalin', 'Message Copied')
-                        : bi('Salin Pesan', 'Copy Message')}
-                    </span>
-                  </button>
+                  </p>
                 </div>
-                <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 bg-slate-50 border border-slate-200 rounded-xl p-3.5 max-h-48 overflow-y-auto leading-relaxed">
-                  {issuedCodeModal.whatsappMessage}
-                </pre>
-                <p className="text-[11px] text-slate-500">
-                  {bi(
-                    'Catatan: Sistem tidak mengirim pesan WhatsApp otomatis di latar belakang. Klik Buka WhatsApp untuk mengirim kode langsung kepada calon klien.',
-                    'Note: The system does not send automated WhatsApp messages in the background. Click Open WhatsApp to send the code directly to the prospect.'
-                  )}
-                </p>
-              </div>
+              ) : (
+                <div
+                  role="alert"
+                  className="rounded-xl border border-amber-300 bg-amber-50 p-3.5 text-xs text-amber-950 space-y-1"
+                >
+                  <div className="font-bold flex items-center gap-1.5">
+                    <span className="material-symbols-outlined text-base text-amber-700">warning</span>
+                    <span>
+                      {bi(
+                        'Pesan WhatsApp Konfirmasi Tidak Dibuat',
+                        'WhatsApp Confirmation Message Was Not Generated'
+                      )}
+                    </span>
+                  </div>
+                  <p className="leading-relaxed">
+                    {issuedCodeModal.whatsappError ||
+                      bi(
+                        'URL demo produk belum dikonfigurasi di database. Lengkapi URL di menu Manajemen Demo sebelum mengirim pesan WhatsApp kepada customer.',
+                        'The product demo URL is not configured in the database. Configure it in Demo Management before sending a WhatsApp message.'
+                      )}
+                  </p>
+                </div>
+              )}
 
               <div className="flex justify-end pt-1">
                 <button

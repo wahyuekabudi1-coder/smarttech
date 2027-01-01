@@ -1,5 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response } from 'express';
+import { validateDemoProductAccessUrl } from '../lib/demoRequestWhatsApp.ts';
 
 /**
  * Server-Side Cryptographically Signed Demo Access Session Manager
@@ -172,13 +173,21 @@ export function buildWhatsAppAccessCodeTemplate(params: {
   const fullName = String(params.fullName || '').trim();
   const demoName = String(params.demoName || '').trim();
   const accessCode = String(params.accessCode || '').trim();
-  const demoUrl = String(params.demoUrl || '').trim();
+  const rawDemoUrl = String(params.demoUrl || '').trim();
   if (!fullName) {
     throw new Error('Nama customer wajib diisi untuk membuat template WhatsApp.');
   }
   if (!demoName || demoName === '-' || demoName.toLowerCase() === 'unknown') {
     throw new Error('Kategori demo tidak valid atau kosong — template WhatsApp dibatalkan untuk mencegah salah kategori.');
   }
+  const urlCheck = validateDemoProductAccessUrl(rawDemoUrl);
+  if (!urlCheck.valid) {
+    throw new Error(
+      urlCheck.error ||
+        'URL demo produk belum dikonfigurasi di database — template WhatsApp dibatalkan agar tidak mengirim tautan yang salah.'
+    );
+  }
+  const verifiedDemoUrl = urlCheck.url;
   return `Halo ${fullName},
 
 Pengajuan akses demo Anda untuk produk *${demoName}* telah disetujui oleh Smart Tech Digital Indonesia.
@@ -188,7 +197,7 @@ Berikut kode akses khusus Anda:
 ${accessCode}
 
 Silakan buka link demo berikut:
-${demoUrl}
+${verifiedDemoUrl}
 
 Masukkan kode tersebut pada halaman akses untuk mulai menggunakan demo.
 

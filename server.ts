@@ -493,6 +493,19 @@ function escapeCsvCell(value: unknown): string {
   return `"${safe.replace(/"/g, '""')}"`;
 }
 
+function getRequestSiteOrigin(req: Request): string {
+  const protoRaw = String(req.headers['x-forwarded-proto'] || req.protocol || 'https')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  const proto = protoRaw === 'http' || protoRaw === 'https' ? protoRaw : 'https';
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '')
+    .split(',')[0]
+    .trim();
+  if (!host || /[\s/\\]/.test(host)) return '';
+  return `${proto}://${host}`;
+}
+
 function serializePublicDemoPreview(demo: ReturnType<typeof adminStore.resolveDemoBySlug>) {
   if (!demo) return null;
   return {
@@ -503,6 +516,7 @@ function serializePublicDemoPreview(demo: ReturnType<typeof adminStore.resolveDe
     slug: demo.slug,
     aliases: demo.aliases || [],
     targetRoute: demo.targetRoute,
+    demoUrl: demo.demoUrl,
     thumbnail: demo.thumbnail,
     thumbnailVariants: demo.thumbnailVariants,
     accentColor: demo.accentColor,
@@ -4134,9 +4148,13 @@ app.post('/api/demo-access/register', async (req: Request, res: Response) => {
     });
   }
 
-  const proto = String(req.headers['x-forwarded-proto'] || req.protocol || 'http').split(',')[0].trim();
-  const host = String(req.headers['x-forwarded-host'] || req.get('host') || '').split(',')[0].trim();
-  const demoUrl = host ? `${proto}://${host}/demo/${demo.slug}` : `/demo/${demo.slug}`;
+  const preferredOrigin = getRequestSiteOrigin(req);
+  const resolvedRegisterUrl = adminStore.resolveDemoProductAccessUrl({
+    demoId: demo.id,
+    demoSlug: demo.slug,
+    preferredOrigin,
+  });
+  const demoUrl = resolvedRegisterUrl.valid ? resolvedRegisterUrl.url : '';
 
   const cleanVisitorKey =
     typeof body.visitorKey === 'string' && body.visitorKey.trim().length >= 4 && body.visitorKey.trim().length <= 80
@@ -6176,6 +6194,7 @@ app.get('/api/admin/demo-approvals', async (req: Request, res: Response) => {
     page: typeof parsedPage === 'number' && Number.isFinite(parsedPage) ? parsedPage : undefined,
     limit: typeof parsedLimit === 'number' && Number.isFinite(parsedLimit) ? parsedLimit : undefined,
     compact: useCompact,
+    preferredOrigin: getRequestSiteOrigin(req),
     // Strict backend data isolation for MARKETING role
     assignedMarketingId: isMarketing ? adminUser?.userId : undefined,
     assignedMarketingEmail: isMarketing ? adminUser?.email : undefined,
@@ -6244,6 +6263,11 @@ app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Respon
   const quick = adminStore.getDemoRequestQuickCodeStatus(reg);
   const lead = adminStore.getLeadById(reg.leadId);
   const demo = adminStore.resolveDemoBySlug(reg.demoSlug);
+  const resolvedProductUrl = adminStore.resolveDemoProductAccessUrl({
+    demoId: reg.demoId,
+    demoSlug: reg.demoSlug,
+    preferredOrigin: getRequestSiteOrigin(req),
+  });
   const accessHistory = adminStore.getDemoAccessHistoryForRequest(requestId);
   const isMarketing = adminUser?.role === 'MARKETING';
   return res.json({
@@ -6251,6 +6275,9 @@ app.get('/api/admin/demo-approvals/:requestId', async (req: Request, res: Respon
     data: {
       request: {
         ...reg,
+        resolvedDemoUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+        demoUrlConfigured: resolvedProductUrl.valid,
+        demoUrlWarning: resolvedProductUrl.valid ? undefined : resolvedProductUrl.error,
         marketingStatus: adminStore.resolveDemoMarketingStatus(reg),
         approvalStatus: evalRes.approvalStatus,
         codeStatus: evalRes.codeStatus,
@@ -6415,6 +6442,7 @@ app.post('/api/admin/demo-approvals/:requestId/approve', requireSuperAdmin, asyn
       ? Number(req.body.demoDurationHours)
       : DEMO_ACCESS_DURATION_HOURS;
 
+  const preferredOrigin = getRequestSiteOrigin(req);
   const actor = (req as any).adminUser?.name || (req as any).adminUser?.email || 'Admin';
   const result = adminStore.approveDemoRequest(requestId, actor, note, undefined, {
     codeExpirationHours: Number.isFinite(codeExpirationHours)
@@ -6423,6 +6451,7 @@ app.post('/api/admin/demo-approvals/:requestId/approve', requireSuperAdmin, asyn
     demoDurationHours: Number.isFinite(demoDurationHours)
       ? demoDurationHours
       : DEMO_ACCESS_DURATION_HOURS,
+    preferredOrigin,
   });
   if (!result.success || !result.registration || !result.plaintextCode) {
     return res.status(400).json({ success: false, error: result.error });
@@ -6438,10 +6467,13 @@ app.post('/api/admin/demo-approvals/:requestId/approve', requireSuperAdmin, asyn
   // Security: NEVER send plaintext access code via unencrypted fallback logs; only notify approval status if real SMTP is configured.
   if (reg.email) {
     try {
+      const linkLine = result.demoAccessUrl
+        ? `Link Demo: ${result.demoAccessUrl}`
+        : 'Link Demo: (URL demo produk belum dikonfigurasi)';
       const emailRes = await sendEmailNotification({
         to: reg.email,
         subject: `Pengajuan Akses Demo Disetujui (${reg.id}) — Smart Tech Digital Indonesia`,
-        text: `Halo ${reg.fullName},\n\n${approvedMsg}\n\nDemo: ${reg.demoName}\nLink Demo: ${reg.demoUrl}\nID Pengajuan: ${reg.id}\n\nTim kami akan mengirimkan kode akses khusus Anda melalui WhatsApp.\n\nSalam,\nTim Smart Tech Digital Indonesia`,
+        text: `Halo ${reg.fullName},\n\n${approvedMsg}\n\nDemo: ${reg.demoName}\n${linkLine}\nID Pengajuan: ${reg.id}\n\nTim kami akan mengirimkan kode akses khusus Anda melalui WhatsApp.\n\nSalam,\nTim Smart Tech Digital Indonesia`,
       });
       if (emailRes.status === 'sent') {
         adminStore.updateDemoCustomerNotification(reg.id, {
@@ -6467,8 +6499,11 @@ app.post('/api/admin/demo-approvals/:requestId/approve', requireSuperAdmin, asyn
     // One-time plaintext reveal for Admin to copy & send via WhatsApp (NOT persisted in database)
     accessCode: result.plaintextCode,
     codeRecord: result.codeRecord,
-    whatsappMessage: result.whatsappMessage,
-    whatsappUrl: result.whatsappUrl,
+    demoAccessUrl: result.demoAccessUrl || '',
+    demoUrlConfigured: Boolean(result.demoAccessUrl),
+    whatsappMessage: result.whatsappMessage || '',
+    whatsappUrl: result.whatsappUrl || '',
+    whatsappError: result.whatsappError,
     manualWhatsAppNotice:
       'Kode akses hanya ditampilkan satu kali demi keamanan. Salin kode atau klik Open WhatsApp untuk mengirimkannya langsung kepada calon klien.',
     data: adminStore.getDemoRegistrationById(reg.id) || reg,
@@ -6503,39 +6538,47 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
   let whatsappUrl = '';
   let whatsappError: string | undefined;
 
+  const preferredOrigin = getRequestSiteOrigin(req);
+  const resolvedProductUrl = adminStore.resolveDemoProductAccessUrl({
+    demoId: reg.demoId,
+    demoSlug: reg.demoSlug,
+    preferredOrigin,
+  });
+
   const rawDemoName = String(reg.demoName || '').trim();
-  const rawDemoSlug = String(reg.demoSlug || '').trim().toLowerCase();
-  const canonicalFromSlug =
-    rawDemoSlug && rawDemoName.toLowerCase() === rawDemoSlug
-      ? getDemoCategoryForSlug(rawDemoSlug)?.labelId
-      : undefined;
-  const resolvedCategoryLabel = canonicalFromSlug || rawDemoName;
+  const resolvedCategoryLabel = resolvedProductUrl.demo?.name || rawDemoName;
 
-  const officialAccessUrl = process.env.PUBLIC_SITE_URL?.trim() || 'https://www.smarttech.id/';
-
-  try {
-    whatsappMessage = buildDemoCodeWhatsAppMessage({
-      fullName: reg.fullName,
-      demoCategoryLabel: resolvedCategoryLabel,
-      accessCode: result.code,
-      websiteUrl: officialAccessUrl,
-      demoUrl: reg.demoUrl,
-      lang: 'id',
-    });
-    const waRes = buildValidatedWhatsAppUrl({
-      whatsapp: reg.whatsapp,
-      fullName: reg.fullName,
-      demoCategoryLabel: resolvedCategoryLabel,
-      message: whatsappMessage,
-      requireCategory: true,
-    });
-    if (waRes.valid) {
-      whatsappUrl = waRes.waUrl;
-    } else {
-      whatsappError = waRes.error;
+  if (!resolvedProductUrl.valid) {
+    whatsappError =
+      resolvedProductUrl.error ||
+      'URL demo produk belum tersedia di database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.';
+  } else {
+    try {
+      whatsappMessage = buildDemoCodeWhatsAppMessage({
+        fullName: reg.fullName,
+        demoCategoryLabel: resolvedCategoryLabel,
+        accessCode: result.code,
+        demoUrl: resolvedProductUrl.url,
+        appOrigin: adminStore.getDemoProductOrigin(preferredOrigin),
+        lang: 'id',
+      });
+      const waRes = buildValidatedWhatsAppUrl({
+        whatsapp: reg.whatsapp,
+        fullName: reg.fullName,
+        demoCategoryLabel: resolvedCategoryLabel,
+        message: whatsappMessage,
+        requireCategory: true,
+      });
+      if (waRes.valid) {
+        whatsappUrl = waRes.waUrl;
+      } else {
+        whatsappError = waRes.error;
+      }
+    } catch (err: any) {
+      whatsappMessage = '';
+      whatsappUrl = '';
+      whatsappError = err?.message || 'Gagal menyiapkan pesan WhatsApp untuk kode demo ini.';
     }
-  } catch (err: any) {
-    whatsappError = err?.message || 'Gagal menyiapkan pesan WhatsApp untuk kode demo ini.';
   }
 
   const latestReg = adminStore.getDemoRegistrationById(reg.id) || reg;
@@ -6559,6 +6602,9 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
     demoName: latestReg.demoName,
     demoCategoryLabel: resolvedCategoryLabel,
     demoSlug: latestReg.demoSlug,
+    demoAccessUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+    demoUrlConfigured: resolvedProductUrl.valid,
+    demoUrlWarning: resolvedProductUrl.valid ? undefined : resolvedProductUrl.error,
     fullName: latestReg.fullName,
     email: latestReg.email,
     companyName: latestReg.businessName || '',
@@ -6570,6 +6616,9 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
       'Membuka WhatsApp tidak berarti pesan sudah terkirim otomatis. Admin wajib menekan tombol Kirim di aplikasi WhatsApp.',
     data: {
       ...latestReg,
+      resolvedDemoUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+      demoUrlConfigured: resolvedProductUrl.valid,
+      demoUrlWarning: resolvedProductUrl.valid ? undefined : resolvedProductUrl.error,
       approvalStatus: evalRes.approvalStatus,
       codeStatus: evalRes.codeStatus,
       accessStatus: evalRes.accessStatus,
@@ -6601,6 +6650,7 @@ app.post('/api/admin/demo-approvals/:requestId/regenerate-code', requireSuperAdm
       ? codeExpirationHours
       : DEMO_CODE_EXPIRATION_HOURS_DEFAULT,
     note,
+    preferredOrigin: getRequestSiteOrigin(req),
   });
 
   if (!result.success || !result.registration || !result.plaintextCode) {
@@ -6615,8 +6665,11 @@ app.post('/api/admin/demo-approvals/:requestId/regenerate-code', requireSuperAdm
     message: 'Kode akses baru berhasil diterbitkan. Kode lama yang belum digunakan telah dibatalkan otomatis.',
     accessCode: result.plaintextCode,
     codeRecord: result.codeRecord,
-    whatsappMessage: result.whatsappMessage,
-    whatsappUrl: result.whatsappUrl,
+    demoAccessUrl: result.demoAccessUrl || '',
+    demoUrlConfigured: Boolean(result.demoAccessUrl),
+    whatsappMessage: result.whatsappMessage || '',
+    whatsappUrl: result.whatsappUrl || '',
+    whatsappError: result.whatsappError,
     manualWhatsAppNotice:
       'Kode akses baru hanya ditampilkan satu kali demi keamanan. Salin kode atau klik Open WhatsApp untuk mengirimkannya langsung kepada calon klien.',
     data: adminStore.getDemoRegistrationById(result.registration.id) || result.registration,
@@ -6647,6 +6700,7 @@ app.get('/api/admin/demo-codes', requireAdminAuth, async (req: Request, res: Res
     category: typeof req.query.category === 'string' ? req.query.category : undefined,
     dateFrom: typeof req.query.dateFrom === 'string' ? req.query.dateFrom : undefined,
     dateTo: typeof req.query.dateTo === 'string' ? req.query.dateTo : undefined,
+    preferredOrigin: getRequestSiteOrigin(req),
   });
   return res.json({ success: true, data });
 });
@@ -6680,6 +6734,7 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
     }
     const body = req.body || {};
     const customerEmail = typeof body.customerEmail === 'string' ? body.customerEmail.trim().toLowerCase() : '';
+    const demoIdRaw = typeof body.demoId === 'string' ? body.demoId.trim() : '';
     const demoSlugRaw =
       typeof body.demoSlug === 'string' && body.demoSlug.trim()
         ? body.demoSlug.trim()
@@ -6694,14 +6749,26 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
       });
     }
 
-    if (!demoSlugRaw || demoSlugRaw.toLowerCase() === 'all') {
+    if ((!demoSlugRaw && !demoIdRaw) || demoSlugRaw.toLowerCase() === 'all') {
       return res.status(400).json({
         success: false,
         error: 'Pilih satu produk demo spesifik. Kode demo wajib terikat pada produk tertentu.',
       });
     }
 
-    const resolvedDemo = adminStore.resolveDemoBySlug(demoSlugRaw);
+    const allDemos = adminStore.getManagedDemos(true);
+    const byId = demoIdRaw
+      ? allDemos.find((d) => d.id.toLowerCase() === demoIdRaw.toLowerCase())
+      : undefined;
+    const bySlug = demoSlugRaw ? adminStore.resolveDemoBySlug(demoSlugRaw) : undefined;
+    if (byId && bySlug && byId.id !== bySlug.id) {
+      return res.status(400).json({
+        success: false,
+        error: `Konflik produk demo: demoId (${demoIdRaw}) dan demoSlug (${demoSlugRaw}) mengarah ke produk berbeda.`,
+      });
+    }
+
+    const resolvedDemo = byId || bySlug;
     if (!resolvedDemo) {
       return res.status(400).json({
         success: false,
@@ -6709,12 +6776,8 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
       });
     }
 
-    const categoryOption = getDemoCategoryForSlug(resolvedDemo.slug);
     const demoCategory = resolvedDemo.slug;
-    const demoCategoryLabel =
-      typeof body.demoCategoryLabel === 'string' && body.demoCategoryLabel.trim()
-        ? body.demoCategoryLabel.trim()
-        : resolvedDemo.name || categoryOption?.labelId || demoCategory;
+    const demoCategoryLabel = resolvedDemo.name;
 
     const customerName =
       typeof body.customerName === 'string' && body.customerName.trim()
@@ -6751,28 +6814,45 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
       });
     }
 
-    const officialAccessUrl = process.env.PUBLIC_SITE_URL?.trim() || 'https://www.smarttech.id/';
+    const preferredOrigin = getRequestSiteOrigin(req);
+    const resolvedProductUrl = adminStore.resolveDemoProductAccessUrl({
+      demoId: resolvedDemo.id,
+      demoSlug: resolvedDemo.slug,
+      preferredOrigin,
+    });
     let whatsappMessage = '';
     let whatsappUrl = '';
-    try {
-      whatsappMessage = buildDemoCodeWhatsAppMessage({
-        fullName: customerName,
-        demoCategoryLabel,
-        accessCode: genRes.record.code,
-        websiteUrl: officialAccessUrl,
-      });
-      if (customerWhatsapp) {
-        const waRes = buildValidatedWhatsAppUrl({
-          whatsapp: customerWhatsapp,
+    let whatsappError: string | undefined;
+
+    if (!resolvedProductUrl.valid) {
+      whatsappError =
+        resolvedProductUrl.error ||
+        'URL demo produk belum tersedia di database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.';
+    } else {
+      try {
+        whatsappMessage = buildDemoCodeWhatsAppMessage({
           fullName: customerName,
           demoCategoryLabel,
-          message: whatsappMessage,
-          requireCategory: true,
+          accessCode: genRes.record.code,
+          demoUrl: resolvedProductUrl.url,
+          appOrigin: adminStore.getDemoProductOrigin(preferredOrigin),
         });
-        if (waRes.valid) whatsappUrl = waRes.waUrl;
+        if (customerWhatsapp) {
+          const waRes = buildValidatedWhatsAppUrl({
+            whatsapp: customerWhatsapp,
+            fullName: customerName,
+            demoCategoryLabel,
+            message: whatsappMessage,
+            requireCategory: true,
+          });
+          if (waRes.valid) whatsappUrl = waRes.waUrl;
+          else whatsappError = waRes.error;
+        }
+      } catch (err: any) {
+        whatsappMessage = '';
+        whatsappUrl = '';
+        whatsappError = err?.message || 'Gagal menyiapkan pesan WhatsApp untuk kode demo ini.';
       }
-    } catch {
-      whatsappMessage = '';
     }
 
     await adminStore.flushToStorage();
@@ -6782,10 +6862,14 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
       data: {
         ...genRes.record,
         generationSource: 'ADMIN_DIRECT',
-        accessUrl: `${officialAccessUrl.replace(/\/$/, '')}/demo-access`,
-        demoUrl: `/demo/${demoCategory}`,
+        accessUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+        demoUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+        resolvedDemoUrl: resolvedProductUrl.valid ? resolvedProductUrl.url : '',
+        demoUrlConfigured: resolvedProductUrl.valid,
+        demoUrlWarning: resolvedProductUrl.valid ? undefined : resolvedProductUrl.error,
         whatsappMessage,
         whatsappUrl,
+        whatsappError,
       },
     });
   } catch (err: any) {
@@ -7259,7 +7343,8 @@ if (process.env.NODE_ENV !== 'test') {
   }, 5 * 60 * 1000).unref();
 }
 
-app.get('/api/admin/demos', (_req: Request, res: Response) => {
+app.get('/api/admin/demos', (req: Request, res: Response) => {
+  const preferredOrigin = getRequestSiteOrigin(req);
   const demos = adminStore.getManagedDemos(true);
   const demoLeads = adminStore.getDemoLeadsData();
   const statsByDemo = new Map(
@@ -7267,8 +7352,16 @@ app.get('/api/admin/demos', (_req: Request, res: Response) => {
   );
   const enriched = demos.map((d) => {
     const stat = statsByDemo.get(d.id);
+    const resolved = adminStore.resolveDemoProductAccessUrl({
+      demoId: d.id,
+      demoSlug: d.slug,
+      preferredOrigin,
+    });
     return {
       ...d,
+      resolvedDemoUrl: resolved.valid ? resolved.url : '',
+      demoUrlConfigured: resolved.valid,
+      demoUrlWarning: resolved.valid ? undefined : resolved.error,
       visitorsCount: stat?.visitors || 0,
       registrationsCount: stat?.registrations || 0,
       conversionRate: stat?.conversionRate || 0,
@@ -7278,7 +7371,7 @@ app.get('/api/admin/demos', (_req: Request, res: Response) => {
 });
 
 app.post('/api/admin/demos', async (req: Request, res: Response) => {
-  const { name, category, shortDescription, slug, thumbnail, targetRoute, accentColor, active } = req.body || {};
+  const { name, category, shortDescription, slug, thumbnail, targetRoute, demoUrl, accentColor, active } = req.body || {};
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     return res.status(400).json({ success: false, error: 'Nama demo wajib diisi.' });
   }
@@ -7307,22 +7400,41 @@ app.post('/api/admin/demos', async (req: Request, res: Response) => {
       slug: slug.trim(),
       thumbnail: cleanThumbnail,
       targetRoute: typeof targetRoute === 'string' && targetRoute.startsWith('/') ? targetRoute.trim() : undefined,
+      demoUrl: typeof demoUrl === 'string' ? demoUrl.trim() : undefined,
       accentColor: typeof accentColor === 'string' ? accentColor.trim() : undefined,
       active: typeof active === 'boolean' ? active : true,
     },
     actor
   );
 
-  if (!result.success) {
+  if (!result.success || !result.demo) {
     return res.status(400).json({ success: false, error: result.error });
   }
   await adminStore.flushToStorage();
-  return res.status(201).json({ success: true, message: 'Demo baru berhasil ditambahkan.', data: result.demo });
+  const resolved = adminStore.resolveDemoProductAccessUrl({
+    demoId: result.demo.id,
+    demoSlug: result.demo.slug,
+    preferredOrigin: getRequestSiteOrigin(req),
+  });
+  return res.status(201).json({
+    success: true,
+    message: resolved.valid
+      ? 'Demo baru berhasil ditambahkan.'
+      : 'Demo baru berhasil ditambahkan, tetapi URL website demo belum dikonfigurasi.',
+    demoUrlConfigured: resolved.valid,
+    demoUrlWarning: resolved.valid ? undefined : resolved.error,
+    data: {
+      ...result.demo,
+      resolvedDemoUrl: resolved.valid ? resolved.url : '',
+      demoUrlConfigured: resolved.valid,
+      demoUrlWarning: resolved.valid ? undefined : resolved.error,
+    },
+  });
 });
 
 app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
-  const { name, category, shortDescription, slug, thumbnail, active } = req.body || {};
+  const { name, category, shortDescription, slug, thumbnail, demoUrl, active } = req.body || {};
 
   let cleanThumbnail: string | undefined;
   if (thumbnail !== undefined && String(thumbnail).trim()) {
@@ -7342,16 +7454,35 @@ app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
       shortDescription: typeof shortDescription === 'string' ? shortDescription : undefined,
       slug: typeof slug === 'string' ? slug : undefined,
       thumbnail: cleanThumbnail,
+      demoUrl: typeof demoUrl === 'string' ? demoUrl : undefined,
       active: typeof active === 'boolean' ? active : undefined,
     },
     actor
   );
 
-  if (!result.success) {
+  if (!result.success || !result.demo) {
     return res.status(400).json({ success: false, error: result.error });
   }
   await adminStore.flushToStorage();
-  return res.json({ success: true, message: 'Detail demo berhasil diperbarui.', data: result.demo });
+  const resolved = adminStore.resolveDemoProductAccessUrl({
+    demoId: result.demo.id,
+    demoSlug: result.demo.slug,
+    preferredOrigin: getRequestSiteOrigin(req),
+  });
+  return res.json({
+    success: true,
+    message: resolved.valid
+      ? 'Detail demo berhasil diperbarui.'
+      : 'Detail demo diperbarui, tetapi URL website demo belum dikonfigurasi.',
+    demoUrlConfigured: resolved.valid,
+    demoUrlWarning: resolved.valid ? undefined : resolved.error,
+    data: {
+      ...result.demo,
+      resolvedDemoUrl: resolved.valid ? resolved.url : '',
+      demoUrlConfigured: resolved.valid,
+      demoUrlWarning: resolved.valid ? undefined : resolved.error,
+    },
+  });
 });
 
 app.patch('/api/admin/demos/:id/toggle', async (req: Request, res: Response) => {

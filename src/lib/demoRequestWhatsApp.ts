@@ -400,10 +400,111 @@ export function buildValidatedWhatsAppUrl(params: {
   };
 }
 
+const SMARTTECH_MAIN_HOST_REGEX = /(^|\.)(smarttech\.id|smarttechindo\.com)$/i;
+const PLATFORM_HOST_REGEX = /(^localhost$|^127\.0\.0\.1$|\.(run\.app|vercel\.app|localhost)$)/i;
+const NON_PRODUCT_PATHS = new Set(['', '/', '/index.html', '/home', '/demos', '/demo-access']);
+
+export interface DemoProductUrlValidationResult {
+  valid: boolean;
+  url: string;
+  error?: string;
+}
+
+/**
+ * Validates that a WhatsApp confirmation "Halaman Akses" URL points to a real,
+ * configured demo product page — NEVER the SmartTech main homepage, catalog, or generic portal.
+ */
+export function validateDemoProductAccessUrl(
+  rawUrl?: string | null,
+  options?: { appOrigin?: string | null }
+): DemoProductUrlValidationResult {
+  const trimmed = String(rawUrl || '').trim();
+  if (!trimmed) {
+    return {
+      valid: false,
+      url: '',
+      error:
+        'URL demo produk belum dikonfigurasi di database. Pesan WhatsApp tidak dibuat agar tidak mengirim tautan yang salah.',
+    };
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return {
+      valid: false,
+      url: '',
+      error:
+        'URL demo produk tidak valid (harus berupa URL lengkap http/https). Pesan WhatsApp diblokir.',
+    };
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return {
+      valid: false,
+      url: '',
+      error:
+        'Protokol URL demo produk tidak diizinkan (hanya http/https). Pesan WhatsApp diblokir.',
+    };
+  }
+
+  const normalizedPath = parsed.pathname.replace(/\/+$/, '').toLowerCase() || '/';
+  const hostname = parsed.hostname.toLowerCase();
+  let matchesAppOrigin = false;
+  if (options?.appOrigin) {
+    try {
+      const appUrl = new URL(String(options.appOrigin).trim());
+      matchesAppOrigin = parsed.host.toLowerCase() === appUrl.host.toLowerCase();
+    } catch {
+      matchesAppOrigin = false;
+    }
+  }
+
+  const isMainOrAppHost =
+    SMARTTECH_MAIN_HOST_REGEX.test(hostname) ||
+    PLATFORM_HOST_REGEX.test(hostname) ||
+    matchesAppOrigin;
+
+  if (isMainOrAppHost && NON_PRODUCT_PATHS.has(normalizedPath)) {
+    return {
+      valid: false,
+      url: '',
+      error:
+        'URL demo produk tidak boleh mengarah ke homepage utama SmartTech atau halaman umum. Konfigurasikan URL demo spesifik produk di Manajemen Demo.',
+    };
+  }
+
+  if (
+    isMainOrAppHost &&
+    /^#(inspirasi|katalog|home|top)?$/i.test(parsed.hash || '') &&
+    normalizedPath === '/'
+  ) {
+    return {
+      valid: false,
+      url: '',
+      error:
+        'URL demo produk tidak boleh mengarah ke homepage utama SmartTech. Konfigurasikan URL demo spesifik produk di Manajemen Demo.',
+    };
+  }
+
+  // Strip accidental trailing slash only on non-root paths to keep links clean
+  const cleanUrl =
+    normalizedPath !== '/' && parsed.pathname.endsWith('/') && !parsed.search && !parsed.hash
+      ? parsed.toString().replace(/\/+$/, '')
+      : parsed.toString();
+
+  return {
+    valid: true,
+    url: cleanUrl,
+  };
+}
+
 /**
  * Builds the LOCKED official SmartTech Digital Indonesia WhatsApp approval message.
  * Do NOT modify wording, punctuation, or structure without explicit authorization.
  * All placeholders ([Nama Customer], [Nama Produk Demo], [Kode Demo], URL) are populated dynamically.
+ * NEVER falls back to the SmartTech main homepage if the product demo URL is missing or invalid.
  */
 export function buildDemoCodeWhatsAppMessage(params: {
   fullName?: string | null;
@@ -411,6 +512,7 @@ export function buildDemoCodeWhatsAppMessage(params: {
   accessCode?: string | null;
   demoUrl?: string | null;
   websiteUrl?: string | null;
+  appOrigin?: string | null;
   lang?: SupportedWhatsAppLang;
 }): string {
   const fullName = String(params.fullName || '').trim();
@@ -427,10 +529,18 @@ export function buildDemoCodeWhatsAppMessage(params: {
     throw new Error('Kode demo tidak valid atau belum diterbitkan oleh backend.');
   }
 
-  const configuredAccessUrl = String(params.websiteUrl || params.demoUrl || 'https://www.smarttech.id/').trim();
-  const accessUrl = /^https?:\/\//i.test(configuredAccessUrl)
-    ? configuredAccessUrl
-    : 'https://www.smarttech.id/';
+  // Product-specific demo URL takes strict priority; NEVER fall back to SmartTech homepage.
+  const candidateUrl = String(params.demoUrl || params.websiteUrl || '').trim();
+  const validatedUrl = validateDemoProductAccessUrl(candidateUrl, {
+    appOrigin: params.appOrigin,
+  });
+  if (!validatedUrl.valid) {
+    throw new Error(
+      validatedUrl.error ||
+        'URL demo produk belum tersedia atau tidak valid di database. Pesan WhatsApp diblokir.'
+    );
+  }
+  const accessUrl = validatedUrl.url;
 
   const message = [
     '*SMARTTECH DIGITAL INDONESIA*',
