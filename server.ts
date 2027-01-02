@@ -4432,51 +4432,88 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         error: 'Kode akses ini sedang tidak aktif. Silakan hubungi tim SmartTech.',
       });
     }
-    if (lookup.expiresAt) {
-      const expiresMs = Date.parse(lookup.expiresAt);
-      if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
-        return res.status(410).json({
-          success: false,
-          granted: false,
-          accessState: 'Expired',
-          errorCode: 'expired',
-          reason: 'expired',
-          failureReason: 'EXPIRED',
-          error: 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo melalui formulir yang tersedia.',
-        });
-      }
+    const lookupSource = AdminStore.normalizeGenerationSource(
+      lookup.sourceType,
+      Boolean(lookup.demoRequestId),
+      lookup.code
+    );
+    const isOwnerGlobalLookup =
+      lookupSource === 'OWNER_GENERATED' ||
+      lookup.scope === 'GLOBAL' ||
+      AdminStore.isOwnerPresentationCodeFormat(lookup.code);
+
+    const lookupCreatedMs = lookup.createdAt ? Date.parse(lookup.createdAt) : NaN;
+    const rawExpiresMs = lookup.expiresAt ? Date.parse(lookup.expiresAt) : NaN;
+    const ownerCapMs = Number.isFinite(lookupCreatedMs)
+      ? lookupCreatedMs + QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000
+      : NaN;
+    const effectiveExpiresMs = isOwnerGlobalLookup
+      ? Number.isFinite(rawExpiresMs) && Number.isFinite(ownerCapMs)
+        ? Math.min(rawExpiresMs, ownerCapMs)
+        : Number.isFinite(ownerCapMs)
+          ? ownerCapMs
+          : rawExpiresMs
+      : rawExpiresMs;
+    if (Number.isFinite(effectiveExpiresMs) && Date.now() >= effectiveExpiresMs) {
+      return res.status(410).json({
+        success: false,
+        granted: false,
+        accessState: 'Expired',
+        errorCode: 'expired',
+        reason: 'expired',
+        failureReason: 'EXPIRED',
+        error: isOwnerGlobalLookup
+          ? 'Kode presentasi Owner telah kedaluwarsa (batas waktu 3 jam).'
+          : 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo melalui formulir yang tersedia.',
+      });
     }
     const boundCategory = String(lookup.demoCategory || '').trim();
     if (!boundCategory || boundCategory.toLowerCase() === 'all') {
-      return res.status(400).json({
-        success: false,
-        granted: false,
-        errorCode: 'invalid',
-        reason: 'wrong_demo',
-        failureReason: 'CATEGORY_MISMATCH',
-        error: 'Kode demo ini belum terikat pada produk demo tertentu. Silakan hubungi tim Smart Tech.',
-      });
-    }
-    demo = adminStore.resolveDemoBySlug(boundCategory);
-    if (!demo) {
-      return res.status(404).json({
-        success: false,
-        granted: false,
-        errorCode: 'demo_unavailable',
-        reason: 'demo_unavailable',
-        failureReason: 'DEMO_UNAVAILABLE',
-        error: 'Produk demo yang terhubung dengan kode ini tidak ditemukan.',
-      });
-    }
-    if (!demo.active) {
-      return res.status(403).json({
-        success: false,
-        granted: false,
-        errorCode: 'demo_unavailable',
-        reason: 'demo_unavailable',
-        failureReason: 'DEMO_UNAVAILABLE',
-        error: 'Produk demo yang terhubung dengan kode ini sedang tidak tersedia.',
-      });
+      if (isOwnerGlobalLookup) {
+        const firstActiveDemo = adminStore.getManagedDemos(false)[0];
+        if (!firstActiveDemo) {
+          return res.status(404).json({
+            success: false,
+            granted: false,
+            errorCode: 'demo_unavailable',
+            reason: 'demo_unavailable',
+            failureReason: 'DEMO_UNAVAILABLE',
+            error: 'Tidak ada produk demo aktif yang tersedia saat ini.',
+          });
+        }
+        demo = firstActiveDemo;
+      } else {
+        return res.status(400).json({
+          success: false,
+          granted: false,
+          errorCode: 'invalid',
+          reason: 'wrong_demo',
+          failureReason: 'CATEGORY_MISMATCH',
+          error: 'Kode demo ini belum terikat pada produk demo tertentu. Silakan hubungi tim Smart Tech.',
+        });
+      }
+    } else {
+      demo = adminStore.resolveDemoBySlug(boundCategory);
+      if (!demo) {
+        return res.status(404).json({
+          success: false,
+          granted: false,
+          errorCode: 'demo_unavailable',
+          reason: 'demo_unavailable',
+          failureReason: 'DEMO_UNAVAILABLE',
+          error: 'Produk demo yang terhubung dengan kode ini tidak ditemukan.',
+        });
+      }
+      if (!demo.active) {
+        return res.status(403).json({
+          success: false,
+          granted: false,
+          errorCode: 'demo_unavailable',
+          reason: 'demo_unavailable',
+          failureReason: 'DEMO_UNAVAILABLE',
+          error: 'Produk demo yang terhubung dengan kode ini sedang tidak tersedia.',
+        });
+      }
     }
     resolvedFromCommonEntry = true;
   } else if (!slugRaw && !AdminStore.isOwnerDemoCodeCandidate(codeRaw)) {
@@ -4703,8 +4740,14 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
 
     const generationSource = AdminStore.normalizeGenerationSource(
       ownerRedemption.ownerCode?.sourceType,
-      Boolean(ownerRedemption.ownerCode?.demoRequestId)
+      Boolean(ownerRedemption.ownerCode?.demoRequestId),
+      ownerRedemption.ownerCode?.code
     );
+    const isOwnerGlobalGrant =
+      generationSource === 'OWNER_GENERATED' ||
+      ownerRedemption.ownerCode?.scope === 'GLOBAL' ||
+      AdminStore.isOwnerPresentationCodeFormat(ownerRedemption.ownerCode?.code);
+    const responseScope: 'GLOBAL' | 'SINGLE_PRODUCT' = isOwnerGlobalGrant ? 'GLOBAL' : 'SINGLE_PRODUCT';
     const createdMs = ownerRedemption.ownerCode?.createdAt
       ? Date.parse(ownerRedemption.ownerCode.createdAt)
       : Date.now();
@@ -4724,6 +4767,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
       mode: 'registered',
       accessPath: generationSource,
       generationSource,
+      scope: responseScope,
       ownerQuickDemo: true,
       ownerCode: ownerRedemption.ownerCode?.code,
       resolvedFromCommonEntry,

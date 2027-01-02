@@ -7217,7 +7217,7 @@ export class AdminStore {
 
   public static isOwnerDemoCodeCandidate(raw: string): boolean {
     const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
-    return /^DEMO[\s\-_]*SDI/.test(cleaned);
+    return /^(?:DEMO[\s\-_]*SDI|SDI(?:[\s\-_]*\d){3,7}$)/.test(cleaned);
   }
 
   /**
@@ -8708,7 +8708,7 @@ export class AdminStore {
 
     if (!canonicalCode) {
       await persistAuditSafely({
-        codeRef: 'DEMOSDI-INVALID',
+        codeRef: 'DEMO-CODE-INVALID',
         accessPath: 'GENERATED',
         demoId: params.demoId,
         demoSlug: params.canonicalSlug,
@@ -8723,7 +8723,7 @@ export class AdminStore {
         failureReason: 'INVALID_FORMAT',
         dbLookupFound: false,
         statusCode: 400,
-        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
+        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti SDI482731 atau DEMOSDI482.',
       };
     }
 
