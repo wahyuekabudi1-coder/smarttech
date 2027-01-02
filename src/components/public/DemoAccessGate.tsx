@@ -2201,10 +2201,10 @@ export const DemoAccessGate: React.FC<DemoAccessGateProps> = ({
                 </span>
                 <div className="min-w-0 space-y-1 text-xs sm:text-sm">
                   <div className="font-extrabold text-amber-950">
-                    {expiredInfo.durationHours === 6 || expiredInfo.allCategories
+                    {expiredInfo.durationHours === 3 || expiredInfo.allCategories
                       ? bi(
-                          'Sesi Demo 6 Jam Anda Telah Berakhir',
-                          'Your 6-Hour Demo Session Has Expired'
+                          'Sesi Demo 3 Jam Anda Telah Berakhir',
+                          'Your 3-Hour Demo Session Has Expired'
                         )
                       : bi(
                           'Masa Akses Demo Anda Telah Berakhir',

@@ -39,8 +39,8 @@ interface VerifiedSessionInfo {
   expiresAt: string;
 }
 
-const REQUEST_TIMEOUT_MS = 12000;
-const LIST_TIMEOUT_MS = 10000;
+const REQUEST_TIMEOUT_MS = 25000;
+const LIST_TIMEOUT_MS = 15000;
 
 let clientReqSeq = 0;
 
@@ -115,6 +115,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
   const isMountedRef = useRef(true);
   const inFlightGenerateRef = useRef(false);
   const inFlightLoadRef = useRef(false);
+  const pendingIdempotencyKeyRef = useRef<string | null>(null);
   const activeControllerRef = useRef<AbortController | null>(null);
 
   useEffect(() => {
@@ -243,13 +244,16 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       setErrorRequestId(null);
       setLastFailedAction(null);
 
-      const clientRequestId = createClientRequestId('ODC-G');
+      const idempotencyKey =
+        pendingIdempotencyKeyRef.current || createClientRequestId('ODC-G');
+      pendingIdempotencyKeyRef.current = idempotencyKey;
+      const clientRequestId = idempotencyKey;
       const controller = new AbortController();
       activeControllerRef.current = controller;
       const timeoutId = window.setTimeout(() => controller.abort(), REQUEST_TIMEOUT_MS);
 
       try {
-        const bodyPayload: Record<string, any> = {};
+        const bodyPayload: Record<string, any> = { idempotencyKey };
         if (!opts?.skipOptionalFields) {
           if (customerName.trim()) bodyPayload.customerName = customerName.trim();
           if (customerBusiness.trim()) bodyPayload.customerBusiness = customerBusiness.trim();
@@ -265,6 +269,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
             Accept: 'application/json',
             'X-Requested-With': 'SmartTechDemoGenerator',
             'X-Request-Id': clientRequestId,
+            'X-Idempotency-Key': idempotencyKey,
           },
           body: JSON.stringify(bodyPayload),
         });
@@ -295,6 +300,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
         }
 
         const created: OwnerDemoCodeRecord = json.data;
+        pendingIdempotencyKeyRef.current = null;
         setLatestCode(created);
         setRecentCodes((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
         setCustomerName('');
@@ -609,8 +615,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               </h2>
               <p className="text-xs text-slate-300 truncate">
                 {bi(
-                  'Berlaku 6 jam sejak dibuat · redeem terpisah per kategori demo',
-                  'Valid 6 hours from creation · separate redeem per demo category'
+                  'Berlaku maksimal 3 jam sejak dibuat · akses global seluruh kategori demo',
+                  'Valid up to 3 hours from creation · global access across all demo categories'
                 )}
               </p>
             </div>
@@ -806,16 +812,33 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               )}
 
               {/* Latest generated code spotlight */}
-              {latestCode && latestCode.status === 'ACTIVE' && (
+              {latestCode && (
                 <div className="rounded-2xl bg-[#F0F7FF] border-2 border-[#2F70F2]/30 p-5 space-y-3">
-                  <div className="flex items-center justify-between gap-2 text-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                     <span className="inline-flex items-center gap-1.5 font-bold text-[#2F70F2]">
                       <Layers className="w-3.5 h-3.5" />
-                      {bi('Kode Aktif — Berlaku 6 Jam (Multi-Kategori)', 'Active Code — Valid 6 Hours (Multi-Category)')}
+                      {bi('Akses Global — Maksimal 3 Jam', 'Global Access — Max 3 Hours')}
                     </span>
-                    <span className="text-[11px] text-slate-500">
-                      {bi('Redeem per Kategori', 'Redeem per Category')}
-                    </span>
+                    {(() => {
+                      const isExpired =
+                        latestCode.status === 'ACTIVE' &&
+                        Boolean(latestCode.expiresAt) &&
+                        new Date(latestCode.expiresAt!).getTime() <= Date.now();
+                      const displayStatus = isExpired ? 'EXPIRED' : latestCode.status;
+                      return (
+                        <span
+                          className={`px-2 py-0.5 rounded-md font-bold text-[11px] ${
+                            displayStatus === 'ACTIVE'
+                              ? 'bg-emerald-100 text-emerald-800'
+                              : displayStatus === 'REVOKED'
+                                ? 'bg-rose-100 text-rose-800'
+                                : 'bg-amber-100 text-amber-800'
+                          }`}
+                        >
+                          {displayStatus}
+                        </span>
+                      );
+                    })()}
                   </div>
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
@@ -847,10 +870,25 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     </button>
                   </div>
 
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-[11px] text-slate-600 bg-white/80 rounded-xl px-3.5 py-2.5 border border-blue-100">
+                    <div>
+                      <span className="text-slate-400 block">{bi('Dibuat', 'Created')}</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        {formatWibDateTime(latestCode.createdAt, isId)}
+                      </span>
+                    </div>
+                    <div>
+                      <span className="text-slate-400 block">{bi('Kedaluwarsa', 'Expires')}</span>
+                      <span className="font-mono font-semibold text-slate-800">
+                        {formatWibDateTime(latestCode.expiresAt, isId)}
+                      </span>
+                    </div>
+                  </div>
+
                   <p className="text-xs text-slate-600 leading-relaxed">
                     {bi(
-                      `Berikan kode presentasi ini kepada calon klien. Berlaku maksimal 3 jam sejak dibuat${latestCode.expiresAt ? ` (hingga ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. Satu kode membuka seluruh produk Demo Website & Demo Application (termasuk SmartPOS), dan durasi tidak direset saat berpindah produk atau perangkat.`,
-                      `Share this presentation code with prospects. Valid for up to 3 hours from creation${latestCode.expiresAt ? ` (until ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. One code unlocks every Website & App Demo (including SmartPOS), and duration never resets across products or devices.`
+                      'Berlaku maksimal 3 jam sejak dibuat · akses global seluruh kategori demo (Demo Website, Demo Application, SmartPOS Website, dan SmartPOS Android APK). Durasi tidak direset saat berpindah produk atau perangkat.',
+                      'Valid up to 3 hours from creation · global access across all demo categories (Website Demos, App Demos, SmartPOS Web, and SmartPOS Android APK). Duration never resets across products or devices.'
                     )}
                   </p>
                 </div>
@@ -945,7 +983,11 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                 ) : (
                   <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                     {recentCodes.slice(0, 12).map((item) => {
-                      const isActive = item.status === 'ACTIVE';
+                      const isExpired =
+                        item.status === 'ACTIVE' &&
+                        Boolean(item.expiresAt) &&
+                        new Date(item.expiresAt!).getTime() <= Date.now();
+                      const isActive = item.status === 'ACTIVE' && !isExpired;
                       const isUsed = item.status === 'USED';
                       return (
                         <div
@@ -961,16 +1003,20 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                                 className={`text-[10px] font-bold uppercase px-2 py-0.5 rounded-md ${
                                   isActive
                                     ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                                    : isUsed
-                                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                                      : 'bg-slate-100 text-slate-600 border border-slate-200'
+                                    : isExpired
+                                      ? 'bg-amber-50 text-amber-700 border border-amber-200'
+                                      : isUsed
+                                        ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                                        : 'bg-slate-100 text-slate-600 border border-slate-200'
                                 }`}
                               >
                                 {isActive
                                   ? bi('Aktif', 'Active')
-                                  : isUsed
-                                    ? bi('Terpakai', 'Used')
-                                    : bi('Dicabut', 'Revoked')}
+                                  : isExpired
+                                    ? bi('Kedaluwarsa', 'Expired')
+                                    : isUsed
+                                      ? bi('Terpakai', 'Used')
+                                      : bi('Dicabut', 'Revoked')}
                               </span>
                             </div>
                             <div className="text-[11px] text-slate-500 flex items-center gap-2 flex-wrap">
@@ -978,6 +1024,11 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                                 <Clock className="w-3 h-3" />
                                 {formatWibDateTime(item.createdAt, isId)}
                               </span>
+                              {item.expiresAt && (
+                                <span className="text-slate-400">
+                                  → {formatWibDateTime(item.expiresAt, isId)}
+                                </span>
+                              )}
                               {(item.customerName || item.customerBusiness) && (
                                 <span className="truncate">
                                   · {[item.customerName, item.customerBusiness].filter(Boolean).join(' — ')}

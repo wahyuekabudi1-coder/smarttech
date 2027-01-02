@@ -3550,7 +3550,7 @@ app.get('/api/demo-access/verify', async (req: Request, res: Response) => {
           registrationId: updatedGrant.id,
           expiresAt: authoritativeExpiresAt ? Date.parse(authoritativeExpiresAt) : undefined,
           approvedMessage: isQuickDemo
-            ? `Akses demo kategori ${demo.name} aktif hingga batas masa berlaku kode 6 jam.`
+            ? `Akses presentasi global aktif (termasuk ${demo.name}) hingga batas masa berlaku kode 3 jam.`
             : 'Akses demo aktif. Masa penggunaan demo berlaku selama maksimal 7 × 24 jam sejak kode akses diaktifkan.',
           grant: {
             requestId: updatedGrant.id,
@@ -3805,7 +3805,7 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
       return res.status(401).json({
         success: false,
         accessState: 'Expired',
-        error: 'Masa akses demo 6 jam Anda telah berakhir. Silakan ajukan Request Demo untuk melanjutkan.',
+        error: 'Masa akses presentasi demo 3 jam Anda telah berakhir. Silakan hubungi tim kami atau ajukan Request Demo.',
       });
     }
 
@@ -3878,7 +3878,7 @@ async function requireDemoAccessSession(req: Request, res: Response, next: NextF
             : isRejected
               ? 'Pengajuan akses demo Anda belum dapat disetujui oleh tim Smart Tech Digital Indonesia.'
               : isQuickDemoExpired
-                ? 'Masa akses demo 6 jam Anda telah berakhir. Silakan ajukan Request Demo untuk melanjutkan.'
+                ? 'Masa akses presentasi demo 3 jam Anda telah berakhir. Silakan hubungi tim kami atau ajukan Request Demo.'
                 : check.accessStatus === 'Expired'
                   ? 'Masa penggunaan demo 7 × 24 jam (168 jam) telah berakhir.'
                   : check.accessStatus === 'Revoked'
@@ -5471,6 +5471,14 @@ app.post(
             ? Number(req.body.expiresInDays)
             : undefined;
 
+      const rawIdempotencyKey =
+        (typeof req.headers['x-idempotency-key'] === 'string' && req.headers['x-idempotency-key'].trim()) ||
+        (typeof req.body?.idempotencyKey === 'string' && req.body.idempotencyKey.trim()) ||
+        '';
+      const idempotencyKey = rawIdempotencyKey
+        ? rawIdempotencyKey.replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128)
+        : undefined;
+
       // STRICT MASTER RULE: Hidden trigger only opens the modal. Only authenticated Super Admin/Owner reaches here.
       // Generates a global OWNER_GENERATED presentation code: format SDI + 6 digits, valid max 3 hours, all demo products.
       const result = await adminStore.generateOwnerDemoCode({
@@ -5481,6 +5489,7 @@ app.post(
         customerWhatsapp: customerWhatsapp || undefined,
         customerBusiness: customerBusiness || undefined,
         isOwnerPresentation: true,
+        idempotencyKey,
       });
 
       if (!result.success || !result.record) {
@@ -5530,7 +5539,8 @@ app.post(
         storageMode: dbIdentity.storageMode,
         environment: dbIdentity.environment,
         targetDemoSlug: null,
-        httpStatus: 201,
+        httpStatus: result.idempotentReplay ? 200 : 201,
+        idempotentReplay: Boolean(result.idempotentReplay),
         failureReason: null,
         durationMs,
         codeStatus: result.record.status,
@@ -5545,9 +5555,13 @@ app.post(
         });
       }
 
-      return res.status(201).json({
+      if (result.idempotentReplay) {
+        res.setHeader('X-Idempotent-Replay', 'true');
+      }
+      return res.status(result.idempotentReplay ? 200 : 201).json({
         success: true,
         requestId,
+        idempotentReplay: Boolean(result.idempotentReplay),
         data: result.record,
       });
     } catch (err: any) {

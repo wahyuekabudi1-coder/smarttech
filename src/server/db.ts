@@ -2674,6 +2674,7 @@ export interface PgOwnerDemoCodeRow {
   demoAccessStatus?: string;
   sourceType?: 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' | 'request_demo' | 'manual_admin' | 'quick_meeting';
   scope?: 'GLOBAL' | 'SINGLE_PRODUCT';
+  idempotencyKey?: string;
   notes?: string;
   marketingId?: string;
   referralCode?: string;
@@ -2743,6 +2744,7 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     demoAccessStatus: r.demo_access_status || undefined,
     sourceType,
     scope,
+    idempotencyKey: r.idempotency_key || undefined,
     notes: r.notes || undefined,
     marketingId: r.marketing_id || undefined,
     referralCode: r.referral_code || undefined,
@@ -2957,6 +2959,7 @@ const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
   'demo_access_status',
   'source_type',
   'scope',
+  'idempotency_key',
   'notes',
   'marketing_id',
   'referral_code',
@@ -2997,6 +3000,7 @@ const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS scope VARCHAR(24);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`,
@@ -3017,6 +3021,7 @@ const OWNER_DEMO_CODES_INDEX_STATEMENTS = [
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);`,
   `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_demo_codes_idempotency_key ON owner_demo_codes (idempotency_key) WHERE idempotency_key IS NOT NULL;`,
 ] as const;
 
 /**
@@ -3281,88 +3286,133 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
 
 export async function insertOwnerDemoCodeInPostgres(
   record: PgOwnerDemoCodeRow
-): Promise<{ inserted: boolean; duplicate: boolean; verifiedReadBack?: boolean; record?: PgOwnerDemoCodeRow }> {
+): Promise<{
+  inserted: boolean;
+  duplicate: boolean;
+  idempotentReplay?: boolean;
+  verifiedReadBack?: boolean;
+  record?: PgOwnerDemoCodeRow;
+}> {
   if (!pool) return { inserted: false, duplicate: false };
   const canonicalCode = String(record.code || '').trim().toUpperCase();
+  const cleanIdempotencyKey =
+    typeof record.idempotencyKey === 'string' && record.idempotencyKey.trim()
+      ? record.idempotencyKey.trim().slice(0, 128)
+      : null;
 
-  const runInsertAndVerify = async () => {
-    // Step 1: Authoritative INSERT with RETURNING
-    const res = await queryWithTransientRetry(
-      `INSERT INTO owner_demo_codes (
-         id, code, status, created_by_email, created_by_name, created_at, expires_at,
-         demo_category, demo_category_label,
-         customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
-         source_type, scope, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
-         updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW())
-       RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
-      [
-        record.id,
-        canonicalCode,
-        record.createdByEmail,
-        record.createdByName,
-        record.createdAt,
-        record.expiresAt || null,
-        record.demoCategory || null,
-        record.demoCategoryLabel || null,
-        record.customerName || null,
-        record.customerEmail || null,
-        record.customerWhatsapp || null,
-        record.customerBusiness || null,
-        record.leadId || null,
-        record.demoRequestId || null,
-        record.sourceType || null,
-        record.scope || null,
-        record.notes || null,
-        record.marketingId || null,
-        record.referralCode || null,
-        Boolean(record.isMultiUse),
-        Number(record.usageCount || 0),
-        record.lastUsedAt || null,
-      ],
-      { maxRetries: 0 }
-    );
-    if (!res.rows[0] || String(res.rows[0].code || '').trim().toUpperCase() !== canonicalCode) {
-      const err: any = new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
-      err.ownerDemoStage = 'verify_insert_owner_demo_code';
-      err.ownerDemoFailureReason = 'INSERT_FAILED';
-      throw err;
-    }
+  const runTransactionalInsert = async () => {
+    const client = await pool!.connect();
+    try {
+      await client.query('BEGIN');
 
-    // Step 2: Mandatory post-INSERT read-back verification proving committed visibility
-    // across pooled connections BEFORE returning HTTP 201 to Sales.
-    const verifyRes = await queryWithTransientRetry(
-      `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
-       FROM owner_demo_codes
-       WHERE code = $1
-       LIMIT 1`,
-      [canonicalCode]
-    );
-    const verifiedRow = verifyRes.rows[0];
-    if (
-      !verifiedRow ||
-      String(verifiedRow.code || '').trim().toUpperCase() !== canonicalCode ||
-      String(verifiedRow.id || '') !== String(res.rows[0].id || record.id)
-    ) {
-      const err: any = new Error(
-        'PostgreSQL read-back verification failed: newly inserted owner_demo_codes row is not visible.'
+      // 1. Safe retry guard: if this idempotency key already committed, return the exact existing row
+      if (cleanIdempotencyKey) {
+        const existingByKey = await client.query(
+          `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+           FROM owner_demo_codes
+           WHERE idempotency_key = $1
+           LIMIT 1`,
+          [cleanIdempotencyKey]
+        );
+        if (existingByKey.rows[0]) {
+          await client.query('COMMIT');
+          return {
+            inserted: true,
+            duplicate: false,
+            idempotentReplay: true,
+            verifiedReadBack: true,
+            record: mapPgOwnerDemoCodeRow(existingByKey.rows[0]),
+          };
+        }
+      }
+
+      // 2. Atomic parameterized INSERT inside transaction with RETURNING
+      const res = await client.query(
+        `INSERT INTO owner_demo_codes (
+           id, code, status, created_by_email, created_by_name, created_at, expires_at,
+           demo_category, demo_category_label,
+           customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
+           source_type, scope, idempotency_key, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
+           updated_at
+         ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, $23, NOW())
+         RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
+        [
+          record.id,
+          canonicalCode,
+          record.createdByEmail,
+          record.createdByName,
+          record.createdAt,
+          record.expiresAt || null,
+          record.demoCategory || null,
+          record.demoCategoryLabel || null,
+          record.customerName || null,
+          record.customerEmail || null,
+          record.customerWhatsapp || null,
+          record.customerBusiness || null,
+          record.leadId || null,
+          record.demoRequestId || null,
+          record.sourceType || null,
+          record.scope || null,
+          cleanIdempotencyKey,
+          record.notes || null,
+          record.marketingId || null,
+          record.referralCode || null,
+          Boolean(record.isMultiUse),
+          Number(record.usageCount || 0),
+          record.lastUsedAt || null,
+        ]
       );
-      err.ownerDemoStage = 'verify_insert_owner_demo_code';
-      err.ownerDemoFailureReason = 'INSERT_FAILED';
-      throw err;
-    }
 
-    return {
-      inserted: true,
-      duplicate: false,
-      verifiedReadBack: true,
-      record: mapPgOwnerDemoCodeRow(verifiedRow),
-    };
+      const insertedRow = res.rows[0];
+      if (!insertedRow || String(insertedRow.code || '').trim().toUpperCase() !== canonicalCode) {
+        await client.query('ROLLBACK');
+        const err: any = new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
+        err.ownerDemoStage = 'verify_insert_owner_demo_code';
+        err.ownerDemoFailureReason = 'INSERT_FAILED';
+        throw err;
+      }
+
+      await client.query('COMMIT');
+      return {
+        inserted: true,
+        duplicate: false,
+        idempotentReplay: false,
+        verifiedReadBack: true,
+        record: mapPgOwnerDemoCodeRow(insertedRow),
+      };
+    } catch (txErr: any) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      // Handle concurrent idempotency collision gracefully by reading committed row
+      if (txErr?.code === '23505' && cleanIdempotencyKey) {
+        const constraint = String(txErr?.constraint || '');
+        if (constraint.includes('idempotency')) {
+          const replay = await queryWithTransientRetry(
+            `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
+             FROM owner_demo_codes
+             WHERE idempotency_key = $1
+             LIMIT 1`,
+            [cleanIdempotencyKey]
+          );
+          if (replay.rows[0]) {
+            return {
+              inserted: true,
+              duplicate: false,
+              idempotentReplay: true,
+              verifiedReadBack: true,
+              record: mapPgOwnerDemoCodeRow(replay.rows[0]),
+            };
+          }
+        }
+      }
+      throw txErr;
+    } finally {
+      client.release();
+    }
   };
 
   await ensureOwnerDemoCodesTable();
   try {
-    return await runInsertAndVerify();
+    return await runTransactionalInsert();
   } catch (err: any) {
     if (err?.code === '23505') {
       return { inserted: false, duplicate: true };
@@ -3370,7 +3420,7 @@ export async function insertOwnerDemoCodeInPostgres(
     if (isOwnerDemoSchemaMissingError(err)) {
       await ensureOwnerDemoCodesTable({ force: true });
       try {
-        return await runInsertAndVerify();
+        return await runTransactionalInsert();
       } catch (retryErr: any) {
         if (retryErr?.code === '23505') {
           return { inserted: false, duplicate: true };

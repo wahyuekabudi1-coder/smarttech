@@ -7445,6 +7445,7 @@ export class AdminStore {
     demoRequestId?: string;
     isManualAdminDemo?: boolean;
     isOwnerPresentation?: boolean;
+    idempotencyKey?: string;
     notes?: string;
     marketingId?: string;
     referralCode?: string;
@@ -7453,6 +7454,7 @@ export class AdminStore {
     statusCode?: number;
     errorCode?: string;
     error?: string;
+    idempotentReplay?: boolean;
     record?: OwnerDemoCodeRecord;
   }> {
     this.ensureDemoCollections();
@@ -7502,13 +7504,22 @@ export class AdminStore {
         : 'ADMIN_DIRECT';
     const scope: 'GLOBAL' | 'SINGLE_PRODUCT' = isOwnerPresentation ? 'GLOBAL' : 'SINGLE_PRODUCT';
 
+    const cleanIdempotencyKey =
+      typeof params.idempotencyKey === 'string' && params.idempotencyKey.trim()
+        ? params.idempotencyKey.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128)
+        : undefined;
+
     const requestedDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
         ? Math.min(Math.floor(params.expiresInDays), 90)
         : DEMO_ACCESS_DURATION_HOURS / 24;
-    // OWNER_GENERATED strictly enforces max 3 hours from creation regardless of input
-    const effectiveDurationHours = isOwnerPresentation ? 3 : requestedDays * 24;
-    const durationSummaryId = isOwnerPresentation ? '3 jam' : `${requestedDays} hari`;
+    // OWNER_GENERATED strictly enforces max 3 hours (QUICK_DEMO_ACCESS_DURATION_HOURS) from creation regardless of input
+    const effectiveDurationHours = isOwnerPresentation
+      ? QUICK_DEMO_ACCESS_DURATION_HOURS
+      : requestedDays * 24;
+    const durationSummaryId = isOwnerPresentation
+      ? `${QUICK_DEMO_ACCESS_DURATION_HOURS} jam`
+      : `${requestedDays} hari`;
     const boundCategory = isOwnerPresentation
       ? 'all'
       : String(params.demoCategory || '').trim() || undefined;
@@ -7556,22 +7567,39 @@ export class AdminStore {
       };
     }
 
-    // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly
+    // Fast path: when PostgreSQL is configured, query `owner_demo_codes` directly ONLY for small DEMOSDI### pool.
+    // For OWNER_GENERATED (SDI######, 1,000,000 combinations), skip the full-table scan to eliminate timeout risk;
+    // the transactional INSERT + partial unique index on idempotency_key + 23505 retry loop guarantee uniqueness & atomicity.
     const existingCodes = new Set<string>();
     if (pool) {
-      try {
-        const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
-        for (const c of pgCodes) {
-          existingCodes.add(c.trim().toUpperCase());
+      if (!isOwnerPresentation) {
+        try {
+          const pgCodes = await fetchOwnerDemoCodeStringsFromPostgres();
+          for (const c of pgCodes) {
+            existingCodes.add(c.trim().toUpperCase());
+          }
+        } catch (err: any) {
+          if (err && typeof err === 'object') {
+            err.ownerDemoStage = 'ensure_table_or_select_codes';
+          }
+          throw err;
         }
-      } catch (err: any) {
-        if (err && typeof err === 'object') {
-          err.ownerDemoStage = 'ensure_table_or_select_codes';
-        }
-        throw err;
       }
     } else {
       this.reloadOwnerDemoCodesFromDiskIfLocal();
+      if (cleanIdempotencyKey) {
+        const existingByKey = (this.data.ownerDemoCodes || []).find(
+          (c) => c.idempotencyKey && c.idempotencyKey === cleanIdempotencyKey
+        );
+        if (existingByKey) {
+          return {
+            success: true,
+            statusCode: 200,
+            idempotentReplay: true,
+            record: existingByKey,
+          };
+        }
+      }
       for (const c of this.data.ownerDemoCodes || []) {
         existingCodes.add(String(c.code || '').trim().toUpperCase());
       }
@@ -7650,7 +7678,9 @@ export class AdminStore {
             date: nowIso,
             user: safeOwnerName,
             action: `Kode Demo Cepat Diterbitkan (${code})`,
-            note: `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama ${durationSummaryId} sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}. Setiap kategori demo wajib diredeem secara terpisah.`,
+            note: isOwnerPresentation
+              ? `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode presentasi global ${code}. Berlaku maksimal ${durationSummaryId} sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)} untuk seluruh kategori demo.`
+              : `Admin ${safeOwnerName} (${safeOwnerEmail}) menerbitkan kode ${code} (${multiCategoryLabel}). Berlaku selama ${durationSummaryId} sejak dibuat hingga ${formatJakartaDateTime(expiresAtIso)}.`,
           };
           if (cleanBusiness && !lead.company) lead.company = cleanBusiness;
           if (!lead.assignedMarketing || lead.assignedMarketing === 'Belum Ditugaskan') {
@@ -7693,6 +7723,7 @@ export class AdminStore {
         sourceType,
         scope,
         generationSource: sourceType,
+        idempotencyKey: cleanIdempotencyKey,
         notes: cleanNotes,
         marketingId: resolvedMarketing?.id || params.marketingId,
         referralCode: resolvedMarketing?.referralCode || (params.referralCode ? params.referralCode.trim().toUpperCase() : undefined),
@@ -7723,14 +7754,16 @@ export class AdminStore {
           persistErr.ownerDemoFailureReason = 'INSERT_FAILED';
           throw persistErr;
         }
+        const isReplay = Boolean(pgRes.idempotentReplay);
         persistedRecord = {
           ...record,
           ...pgRes.record,
-          demoCategory: boundCategory ?? pgRes.record.demoCategory,
+          demoCategory: pgRes.record.demoCategory ?? boundCategory,
           demoCategoryLabel: pgRes.record.demoCategoryLabel || multiCategoryLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
           sourceType: pgRes.record.sourceType ?? record.sourceType,
           scope: pgRes.record.scope ?? record.scope,
+          idempotencyKey: pgRes.record.idempotencyKey ?? record.idempotencyKey,
           notes: pgRes.record.notes ?? record.notes,
           marketingId: pgRes.record.marketingId ?? record.marketingId,
           referralCode: pgRes.record.referralCode ?? record.referralCode,
@@ -7744,6 +7777,17 @@ export class AdminStore {
             (item) => item.id !== persistedRecord.id && String(item.code || '').trim().toUpperCase() !== persistedRecord.code
           ),
         ];
+
+        // On idempotent replay, return the already-committed row without writing duplicate activity/audit logs
+        if (isReplay) {
+          return {
+            success: true,
+            statusCode: 200,
+            idempotentReplay: true,
+            record: persistedRecord,
+          };
+        }
+
         const prospectSummary = cleanName || cleanBusiness ? ` untuk ${cleanName || cleanBusiness}` : '';
         const logEntry: ActivityLog = {
           id: `LOG-${Date.now().toString(36)}-${crypto.randomBytes(3).toString('hex')}`,
@@ -7766,9 +7810,9 @@ export class AdminStore {
             customerName: cleanName || undefined,
             customerEmail: cleanEmail || undefined,
             leadId: lead?.id,
-            demoSlug: boundCategory || 'multi-category',
+            demoSlug: isOwnerPresentation ? 'global' : (boundCategory || 'single-product'),
             verificationStatus: 'ISSUED',
-            reason: 'admin_quick_code_generated',
+            reason: isOwnerPresentation ? 'owner_presentation_code_generated' : 'admin_quick_code_generated',
             accessedAt: nowIso,
           },
           { deferDbWrite: true }
@@ -7818,9 +7862,9 @@ export class AdminStore {
           customerName: cleanName || undefined,
           customerEmail: cleanEmail || undefined,
           leadId: lead?.id,
-          demoSlug: boundCategory || 'multi-category',
+          demoSlug: isOwnerPresentation ? 'global' : (boundCategory || 'single-product'),
           verificationStatus: 'ISSUED',
-          reason: 'admin_quick_code_generated',
+          reason: isOwnerPresentation ? 'owner_presentation_code_generated' : 'admin_quick_code_generated',
           accessedAt: nowIso,
         });
         this.saveData(undefined, { skipNormalizedSync: true });
@@ -7829,6 +7873,7 @@ export class AdminStore {
       return {
         success: true,
         statusCode: 201,
+        idempotentReplay: false,
         record: persistedRecord,
       };
     }
@@ -8911,7 +8956,7 @@ export class AdminStore {
       // 1. Resolve the original DemoRegistrationRecord directly (never create a synthetic DREQ-Q-* duplicate).
       // 2. Enforce strict category match — reject redemption on any other demo category.
       // 3. Reject if the original request was rejected or revoked by Admin.
-      // Unbound Quick Demo codes (no demoRequestId) keep their existing 6-hour multi-category rule unchanged.
+      // Unbound Owner Presentation codes (no demoRequestId, OWNER_GENERATED) use the 3-hour global access rule.
       let reg = params.registrationId
         ? this.getDemoRegistrationById(params.registrationId)
         : undefined;

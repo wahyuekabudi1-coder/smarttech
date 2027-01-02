@@ -653,6 +653,7 @@ export interface OwnerDemoCodeRecord {
   demoAccessStatus?: DemoAccessStatus;
   sourceType?: DemoCodeGenerationSource | 'request_demo' | 'manual_admin' | 'quick_meeting';
   generationSource?: DemoCodeGenerationSource;
+  idempotencyKey?: string;
   notes?: string;
   marketingId?: string;
   referralCode?: string;

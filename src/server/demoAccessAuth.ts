@@ -57,7 +57,7 @@ const DEMO_SIGNING_SECRET = resolveDemoSigningSecret();
 export const DEMO_SESSION_COOKIE_NAME = 'st_demo_access';
 export const DEMO_ACCESS_DURATION_HOURS = 168; // 7 × 24 hours (Request Demo approval path)
 export const DEMO_SESSION_TTL_MS = DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
-export const QUICK_DEMO_ACCESS_DURATION_HOURS = 6; // 6 hours (360 minutes) code validity from Admin creation
+export const QUICK_DEMO_ACCESS_DURATION_HOURS = 3; // Max 3 hours (180 minutes) global Owner Presentation Code validity from creation
 export const QUICK_DEMO_SESSION_TTL_MS = QUICK_DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
 // Unactivated codes do NOT expire merely from waiting to be redeemed unless Admin explicitly sets a deadline (> 0).
 export const DEMO_CODE_EXPIRATION_HOURS_DEFAULT = 0;

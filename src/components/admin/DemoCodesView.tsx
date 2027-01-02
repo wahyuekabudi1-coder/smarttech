@@ -73,7 +73,7 @@ const STATUS_BADGE: Record<string, string> = {
 const SOURCE_LABEL: Record<string, { id: string; en: string }> = {
   request_demo: { id: 'Request Demo', en: 'Request Demo' },
   manual_admin: { id: 'Manual Admin', en: 'Manual Admin' },
-  quick_meeting: { id: 'Meeting Cepat (6 Jam)', en: 'Quick Meeting (6h)' },
+  quick_meeting: { id: 'Meeting Cepat (3 Jam)', en: 'Quick Meeting (3h)' },
 };
 
 function formatDateTimeId(iso?: string): string {
