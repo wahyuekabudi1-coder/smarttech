@@ -298,8 +298,10 @@ export function createInitialSmartPosWorkspace(): SmartPosWorkspaceState {
   const accounts: SmartPosAccount[] = [
     { code: '1101', name: 'Kas Kasir', type: 'Aset', normalBalance: 'Debit' },
     { code: '1102', name: 'Bank & Settlement QRIS', type: 'Aset', normalBalance: 'Debit' },
+    { code: '1103', name: 'Piutang Usaha (AR)', type: 'Aset', normalBalance: 'Debit' },
     { code: '1201', name: 'Persediaan Barang Dagang', type: 'Aset', normalBalance: 'Debit' },
     { code: '2101', name: 'PPN Keluaran', type: 'Kewajiban', normalBalance: 'Kredit' },
+    { code: '2102', name: 'Hutang Usaha (AP)', type: 'Kewajiban', normalBalance: 'Kredit' },
     { code: '3101', name: 'Modal Pemilik', type: 'Ekuitas', normalBalance: 'Kredit' },
     { code: '4101', name: 'Pendapatan Penjualan', type: 'Pendapatan', normalBalance: 'Kredit' },
     { code: '5101', name: 'Harga Pokok Penjualan (HPP)', type: 'Beban', normalBalance: 'Debit' },

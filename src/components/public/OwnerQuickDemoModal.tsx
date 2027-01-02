@@ -642,11 +642,11 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                 <ShieldCheck className="w-5 h-5 text-[#2F70F2] shrink-0 mt-0.5" />
                 <div className="text-xs sm:text-sm text-slate-700 leading-relaxed">
                   <div className="font-bold text-[#171E24] mb-0.5">
-                    {bi('Verifikasi Akun Admin Terdaftar', 'Registered Admin Verification')}
+                    {bi('Verifikasi Super Admin / Owner', 'Super Admin / Owner Verification')}
                   </div>
                   {bi(
-                    'Masuk dengan email dan password Admin Dashboard perusahaan untuk langsung menghasilkan kode DEMOSDI### tanpa PIN tambahan.',
-                    'Sign in with your registered Admin Dashboard email and password to generate a DEMOSDI### code immediately without an extra PIN.'
+                    'Masuk dengan akun Super Admin / Owner terautentikasi untuk menghasilkan kode presentasi global (SDI + 6 digit, berlaku maksimal 3 jam untuk seluruh produk demo).',
+                    'Sign in with an authenticated Super Admin / Owner account to generate a global presentation code (SDI + 6 digits, valid max 3 hours across all demo products).'
                   )}
                 </div>
               </div>
@@ -849,8 +849,8 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
                   <p className="text-xs text-slate-600 leading-relaxed">
                     {bi(
-                      `Berikan kode ini ke prospek. Berlaku 6 jam sejak dibuat${latestCode.expiresAt ? ` (hingga ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. Prospek dapat memakai kode yang sama untuk membuka beberapa kategori demo dengan melakukan Redeem terpisah pada tiap kategori.`,
-                      `Share this code with your prospect. Valid for 6 hours from creation${latestCode.expiresAt ? ` (until ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. The prospect can use the same code across multiple demo categories by redeeming separately on each category.`
+                      `Berikan kode presentasi ini kepada calon klien. Berlaku maksimal 3 jam sejak dibuat${latestCode.expiresAt ? ` (hingga ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. Satu kode membuka seluruh produk Demo Website & Demo Application (termasuk SmartPOS), dan durasi tidak direset saat berpindah produk atau perangkat.`,
+                      `Share this presentation code with prospects. Valid for up to 3 hours from creation${latestCode.expiresAt ? ` (until ${formatWibDateTime(latestCode.expiresAt, isId)})` : ''}. One code unlocks every Website & App Demo (including SmartPOS), and duration never resets across products or devices.`
                     )}
                   </p>
                 </div>
@@ -908,7 +908,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                 ) : (
                   <>
                     <Sparkles className="w-4 h-4" />
-                    <span>{bi('Generate Kode Demo Baru', 'Generate New Demo Code')}</span>
+                    <span>{bi('Generate Kode Presentasi (SDI + 6 Digit)', 'Generate Presentation Code (SDI + 6 Digits)')}</span>
                   </>
                 )}
               </button>

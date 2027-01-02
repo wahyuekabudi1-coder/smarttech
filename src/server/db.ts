@@ -2672,7 +2672,8 @@ export interface PgOwnerDemoCodeRow {
   usedLeadId?: string;
   usedSessionId?: string;
   demoAccessStatus?: string;
-  sourceType?: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' | 'request_demo' | 'manual_admin' | 'quick_meeting';
+  sourceType?: 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' | 'request_demo' | 'manual_admin' | 'quick_meeting';
+  scope?: 'GLOBAL' | 'SINGLE_PRODUCT';
   notes?: string;
   marketingId?: string;
   referralCode?: string;
@@ -2698,6 +2699,7 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
           : (normalizedStatus as PgOwnerDemoCodeRow['status']) || 'ACTIVE';
   const rawSource = typeof r.source_type === 'string' ? r.source_type.trim() : '';
   const sourceType: PgOwnerDemoCodeRow['sourceType'] =
+    rawSource === 'OWNER_GENERATED' ||
     rawSource === 'CUSTOMER_REQUEST' ||
     rawSource === 'ADMIN_DIRECT' ||
     rawSource === 'request_demo' ||
@@ -2705,6 +2707,9 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     rawSource === 'quick_meeting'
       ? rawSource
       : undefined;
+  const rawScope = typeof r.scope === 'string' ? r.scope.trim().toUpperCase() : '';
+  const scope: PgOwnerDemoCodeRow['scope'] =
+    rawScope === 'GLOBAL' || rawScope === 'SINGLE_PRODUCT' ? rawScope : undefined;
   return {
     id: String(r.id),
     code: String(r.code),
@@ -2737,6 +2742,7 @@ function mapPgOwnerDemoCodeRow(r: any): PgOwnerDemoCodeRow {
     usedSessionId: r.used_session_id || undefined,
     demoAccessStatus: r.demo_access_status || undefined,
     sourceType,
+    scope,
     notes: r.notes || undefined,
     marketingId: r.marketing_id || undefined,
     referralCode: r.referral_code || undefined,
@@ -2950,6 +2956,7 @@ const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
   'used_session_id',
   'demo_access_status',
   'source_type',
+  'scope',
   'notes',
   'marketing_id',
   'referral_code',
@@ -2989,6 +2996,7 @@ const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_session_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`,
+  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS scope VARCHAR(24);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`,
   `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`,
@@ -3284,9 +3292,9 @@ export async function insertOwnerDemoCodeInPostgres(
          id, code, status, created_by_email, created_by_name, created_at, expires_at,
          demo_category, demo_category_label,
          customer_name, customer_email, customer_whatsapp, customer_business, lead_id, demo_request_id,
-         source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
+         source_type, scope, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
          updated_at
-       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, NOW())
+       ) VALUES ($1, $2, 'ACTIVE', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22, NOW())
        RETURNING ${OWNER_DEMO_CODE_SELECT_COLS}`,
       [
         record.id,
@@ -3304,6 +3312,7 @@ export async function insertOwnerDemoCodeInPostgres(
         record.leadId || null,
         record.demoRequestId || null,
         record.sourceType || null,
+        record.scope || null,
         record.notes || null,
         record.marketingId || null,
         record.referralCode || null,

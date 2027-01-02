@@ -15,7 +15,44 @@ interface SmartPosAccountingViewProps {
   showToast: (msg: string) => void;
 }
 
-type AccountingTab = 'jurnal' | 'buku-besar' | 'laba-rugi' | 'neraca' | 'coa';
+type AccountingTab = 'jurnal' | 'buku-besar' | 'piutang' | 'hutang' | 'laba-rugi' | 'neraca' | 'coa';
+
+interface ArApItem {
+  id: string;
+  merchantId: string;
+  invoiceNo: string;
+  party: string;
+  dueDate: string; // DD/MM/YYYY
+  amount: number;
+  status: 'Belum Lunas' | 'Lunas';
+}
+
+const AR_STORAGE_KEY = 'smartpos_demo_ar_v1';
+const AP_STORAGE_KEY = 'smartpos_demo_ap_v1';
+
+const DEFAULT_AR: ArApItem[] = [
+  { id: 'ar-1', merchantId: 'm-malang-01', invoiceNo: 'AR-202701-01', party: 'PT Nusantara Kreatif (Catering Kantor)', dueDate: '15/01/2027', amount: 850000, status: 'Belum Lunas' },
+  { id: 'ar-2', merchantId: 'm-malang-01', invoiceNo: 'AR-202701-02', party: 'Hotel Senja Malang (Supply Biji Kopi)', dueDate: '20/01/2027', amount: 1250000, status: 'Belum Lunas' },
+  { id: 'ar-3', merchantId: 'm-sby-02', invoiceNo: 'AR-202701-S01', party: 'CV Graha Mitra (Coffee Break Seminar)', dueDate: '18/01/2027', amount: 940000, status: 'Belum Lunas' },
+];
+
+const DEFAULT_AP: ArApItem[] = [
+  { id: 'ap-1', merchantId: 'm-malang-01', invoiceNo: 'AP-202701-01', party: 'Roastery Ijen Mandiri (Biji Arabika)', dueDate: '12/01/2027', amount: 1650000, status: 'Belum Lunas' },
+  { id: 'ap-2', merchantId: 'm-malang-01', invoiceNo: 'AP-202701-02', party: 'CV Kemasan Prima (Cup & Lid)', dueDate: '22/01/2027', amount: 620000, status: 'Belum Lunas' },
+  { id: 'ap-3', merchantId: 'm-sby-02', invoiceNo: 'AP-202701-S01', party: 'PT Susu Segar Nusantara', dueDate: '14/01/2027', amount: 780000, status: 'Belum Lunas' },
+];
+
+function loadArAp(key: string, fallback: ArApItem[]): ArApItem[] {
+  if (typeof window === 'undefined') return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    if (!raw) return fallback;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : fallback;
+  } catch {
+    return fallback;
+  }
+}
 
 export const SmartPosAccountingView: React.FC<SmartPosAccountingViewProps> = ({
   merchantId,
@@ -33,6 +70,127 @@ export const SmartPosAccountingView: React.FC<SmartPosAccountingViewProps> = ({
     { accountCode: '5201', debit: '150000', credit: '0' },
     { accountCode: '1101', debit: '0', credit: '150000' },
   ]);
+  const [receivables, setReceivables] = useState<ArApItem[]>(() => loadArAp(AR_STORAGE_KEY, DEFAULT_AR));
+  const [payables, setPayables] = useState<ArApItem[]>(() => loadArAp(AP_STORAGE_KEY, DEFAULT_AP));
+  const [newParty, setNewParty] = useState('');
+  const [newAmount, setNewAmount] = useState('');
+  const [newDue, setNewDue] = useState('31/01/2027');
+
+  const saveAr = (next: ArApItem[]) => {
+    setReceivables(next);
+    try { window.localStorage.setItem(AR_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  };
+  const saveAp = (next: ArApItem[]) => {
+    setPayables(next);
+    try { window.localStorage.setItem(AP_STORAGE_KEY, JSON.stringify(next)); } catch { /* ignore */ }
+  };
+
+  const merchantAr = useMemo(() => receivables.filter((r) => r.merchantId === merchantId), [receivables, merchantId]);
+  const merchantAp = useMemo(() => payables.filter((p) => p.merchantId === merchantId), [payables, merchantId]);
+
+  const handleAddAr = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = Math.round(Number(newAmount) || 0);
+    if (!newParty.trim() || amount <= 0) {
+      showToast('Isi nama pelanggan dan nominal piutang lebih dari Rp 0.');
+      return;
+    }
+    const item: ArApItem = {
+      id: `ar-${Date.now()}`,
+      merchantId,
+      invoiceNo: `AR-${String(Date.now()).slice(-6)}`,
+      party: newParty.trim(),
+      dueDate: newDue.trim() || '31/01/2027',
+      amount,
+      status: 'Belum Lunas',
+    };
+    saveAr([item, ...receivables]);
+    onAddJournal({
+      id: `jr-ar-${Date.now()}`,
+      merchantId,
+      date: new Date().toISOString(),
+      reference: item.invoiceNo,
+      description: `Piutang penjualan kredit — ${item.party}`,
+      source: 'Manual',
+      lines: [
+        { accountCode: '1103', accountName: 'Piutang Usaha (AR)', debit: amount, credit: 0 },
+        { accountCode: '4101', accountName: 'Pendapatan Penjualan', debit: 0, credit: amount },
+      ],
+    });
+    setNewParty('');
+    setNewAmount('');
+    showToast(`Piutang ${item.invoiceNo} ditambahkan & jurnal otomatis tercatat.`);
+  };
+
+  const handleSettleAr = (item: ArApItem) => {
+    if (item.status === 'Lunas') return;
+    saveAr(receivables.map((r) => (r.id === item.id ? { ...r, status: 'Lunas' } : r)));
+    onAddJournal({
+      id: `jr-ar-pay-${Date.now()}`,
+      merchantId,
+      date: new Date().toISOString(),
+      reference: `PAY-${item.invoiceNo}`,
+      description: `Pelunasan piutang — ${item.party}`,
+      source: 'Manual',
+      lines: [
+        { accountCode: '1102', accountName: 'Bank & Settlement QRIS', debit: item.amount, credit: 0 },
+        { accountCode: '1103', accountName: 'Piutang Usaha (AR)', debit: 0, credit: item.amount },
+      ],
+    });
+    showToast(`Piutang ${item.invoiceNo} ditandai Lunas & jurnal pelunasan tercatat.`);
+  };
+
+  const handleAddAp = (e: React.FormEvent) => {
+    e.preventDefault();
+    const amount = Math.round(Number(newAmount) || 0);
+    if (!newParty.trim() || amount <= 0) {
+      showToast('Isi nama supplier dan nominal hutang lebih dari Rp 0.');
+      return;
+    }
+    const item: ArApItem = {
+      id: `ap-${Date.now()}`,
+      merchantId,
+      invoiceNo: `AP-${String(Date.now()).slice(-6)}`,
+      party: newParty.trim(),
+      dueDate: newDue.trim() || '31/01/2027',
+      amount,
+      status: 'Belum Lunas',
+    };
+    saveAp([item, ...payables]);
+    onAddJournal({
+      id: `jr-ap-${Date.now()}`,
+      merchantId,
+      date: new Date().toISOString(),
+      reference: item.invoiceNo,
+      description: `Hutang pembelian stok — ${item.party}`,
+      source: 'Manual',
+      lines: [
+        { accountCode: '1201', accountName: 'Persediaan Barang Dagang', debit: amount, credit: 0 },
+        { accountCode: '2102', accountName: 'Hutang Usaha (AP)', debit: 0, credit: amount },
+      ],
+    });
+    setNewParty('');
+    setNewAmount('');
+    showToast(`Hutang ${item.invoiceNo} ditambahkan & jurnal otomatis tercatat.`);
+  };
+
+  const handleSettleAp = (item: ArApItem) => {
+    if (item.status === 'Lunas') return;
+    saveAp(payables.map((p) => (p.id === item.id ? { ...p, status: 'Lunas' } : p)));
+    onAddJournal({
+      id: `jr-ap-pay-${Date.now()}`,
+      merchantId,
+      date: new Date().toISOString(),
+      reference: `PAY-${item.invoiceNo}`,
+      description: `Pembayaran hutang supplier — ${item.party}`,
+      source: 'Manual',
+      lines: [
+        { accountCode: '2102', accountName: 'Hutang Usaha (AP)', debit: item.amount, credit: 0 },
+        { accountCode: '1102', accountName: 'Bank & Settlement QRIS', debit: 0, credit: item.amount },
+      ],
+    });
+    showToast(`Hutang ${item.invoiceNo} dibayar & jurnal pelunasan tercatat.`);
+  };
 
   const merchantJournals = useMemo(
     () => journals.filter((j) => j.merchantId === merchantId),
@@ -166,6 +324,8 @@ export const SmartPosAccountingView: React.FC<SmartPosAccountingViewProps> = ({
   const tabs: Array<{ id: AccountingTab; label: string }> = [
     { id: 'jurnal', label: 'Jurnal Umum' },
     { id: 'buku-besar', label: 'Buku Besar' },
+    { id: 'piutang', label: 'Piutang (AR)' },
+    { id: 'hutang', label: 'Hutang (AP)' },
     { id: 'laba-rugi', label: 'Laba Rugi' },
     { id: 'neraca', label: 'Neraca' },
     { id: 'coa', label: 'Daftar Akun' },
@@ -496,6 +656,132 @@ export const SmartPosAccountingView: React.FC<SmartPosAccountingViewProps> = ({
                     <td className="py-2.5 px-4 text-slate-600">{a.normalBalance}</td>
                     <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold text-slate-900">
                       {formatRupiah(accountBalances.get(a.code)?.balance || 0)}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Piutang Usaha (Accounts Receivable) */}
+      {tab === 'piutang' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-xs font-semibold text-slate-500">Total Piutang Belum Lunas</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-[#176B50] mt-1">
+                {formatRupiah(merchantAr.filter((r) => r.status === 'Belum Lunas').reduce((s, r) => s + r.amount, 0))}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-xs font-semibold text-slate-500">Sudah Dilunasi (Simulasi)</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-slate-800 mt-1">
+                {formatRupiah(merchantAr.filter((r) => r.status === 'Lunas').reduce((s, r) => s + r.amount, 0))}
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddAr} className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="text" value={newParty} onChange={(e) => setNewParty(e.target.value)} placeholder="Nama pelanggan / perusahaan" className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2" />
+            <input type="number" min="1" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} placeholder="Nominal (Rp)" className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono" />
+            <button type="submit" className="rounded-lg bg-[#176B50] hover:bg-[#12553F] text-white text-xs font-semibold px-4 py-2 cursor-pointer">+ Tambah Piutang</button>
+          </form>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="text-left py-2.5 px-4 font-medium">No. Faktur</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Pelanggan</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Jatuh Tempo</th>
+                  <th className="text-right py-2.5 px-4 font-medium">Nominal</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Status</th>
+                  <th className="text-right py-2.5 px-4 font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {merchantAr.map((r) => (
+                  <tr key={r.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-4 font-mono font-semibold text-[#176B50]">{r.invoiceNo}</td>
+                    <td className="py-2.5 px-4 text-slate-900">{r.party}</td>
+                    <td className="py-2.5 px-4 font-mono text-slate-600">{r.dueDate}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{formatRupiah(r.amount)}</td>
+                    <td className="py-2.5 px-4">
+                      <span className={r.status === 'Lunas' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>{r.status}</span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      {r.status === 'Belum Lunas' ? (
+                        <button type="button" onClick={() => handleSettleAr(r)} className="px-3 py-1 rounded-md bg-[#176B50] text-white font-semibold hover:bg-[#12553F] cursor-pointer">
+                          Terima Pembayaran
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">Terjurnal</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {/* TAB: Hutang Usaha (Accounts Payable) */}
+      {tab === 'hutang' && (
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-xs font-semibold text-slate-500">Total Hutang Supplier Belum Lunas</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-rose-700 mt-1">
+                {formatRupiah(merchantAp.filter((p) => p.status === 'Belum Lunas').reduce((s, p) => s + p.amount, 0))}
+              </div>
+            </div>
+            <div className="bg-white border border-slate-200 rounded-xl p-4">
+              <div className="text-xs font-semibold text-slate-500">Total Sudah Dibayar (Simulasi)</div>
+              <div className="text-xl font-bold font-mono tabular-nums text-slate-800 mt-1">
+                {formatRupiah(merchantAp.filter((p) => p.status === 'Lunas').reduce((s, p) => s + p.amount, 0))}
+              </div>
+            </div>
+          </div>
+
+          <form onSubmit={handleAddAp} className="bg-white border border-slate-200 rounded-xl p-4 grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input type="text" value={newParty} onChange={(e) => setNewParty(e.target.value)} placeholder="Nama supplier / vendor" className="rounded-lg border border-slate-300 px-3 py-2 text-xs sm:col-span-2" />
+            <input type="number" min="1" value={newAmount} onChange={(e) => setNewAmount(e.target.value)} placeholder="Nominal (Rp)" className="rounded-lg border border-slate-300 px-3 py-2 text-xs font-mono" />
+            <button type="submit" className="rounded-lg bg-[#176B50] hover:bg-[#12553F] text-white text-xs font-semibold px-4 py-2 cursor-pointer">+ Tambah Hutang</button>
+          </form>
+
+          <div className="bg-white border border-slate-200 rounded-xl overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead className="bg-slate-50 text-slate-500 border-b border-slate-200">
+                <tr>
+                  <th className="text-left py-2.5 px-4 font-medium">No. Tagihan</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Supplier</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Jatuh Tempo</th>
+                  <th className="text-right py-2.5 px-4 font-medium">Nominal</th>
+                  <th className="text-left py-2.5 px-4 font-medium">Status</th>
+                  <th className="text-right py-2.5 px-4 font-medium">Aksi</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-100">
+                {merchantAp.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-50">
+                    <td className="py-2.5 px-4 font-mono font-semibold text-[#176B50]">{p.invoiceNo}</td>
+                    <td className="py-2.5 px-4 text-slate-900">{p.party}</td>
+                    <td className="py-2.5 px-4 font-mono text-slate-600">{p.dueDate}</td>
+                    <td className="py-2.5 px-4 text-right font-mono tabular-nums font-semibold">{formatRupiah(p.amount)}</td>
+                    <td className="py-2.5 px-4">
+                      <span className={p.status === 'Lunas' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>{p.status}</span>
+                    </td>
+                    <td className="py-2.5 px-4 text-right">
+                      {p.status === 'Belum Lunas' ? (
+                        <button type="button" onClick={() => handleSettleAp(p)} className="px-3 py-1 rounded-md bg-[#176B50] text-white font-semibold hover:bg-[#12553F] cursor-pointer">
+                          Bayar Hutang
+                        </button>
+                      ) : (
+                        <span className="text-slate-400">Terjurnal</span>
+                      )}
                     </td>
                   </tr>
                 ))}

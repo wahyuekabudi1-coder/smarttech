@@ -4387,7 +4387,7 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         errorCode: 'invalid',
         reason: 'invalid_format',
         failureReason: 'INVALID_FORMAT',
-        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
+        error: 'Kode tidak valid. Gunakan format resmi tanpa spasi seperti SDI482731 atau DEMOSDI482.',
       });
     }
     const lookup = await adminStore.lookupOwnerDemoCode(normalizedOwnerInput);
@@ -4890,9 +4890,11 @@ function isAuthorizedQuickDemoAdmin(
   if (!user || !user.email) return false;
   const cleanEmail = user.email.trim().toLowerCase();
   const configuredAdminEmail = getConfiguredAdminEmail().trim().toLowerCase();
-  if (user.role === 'SUPER_ADMIN') return true;
+  const upperRole = String(user.role || '').trim().toUpperCase();
+  // STRICT MASTER RULE: Only authenticated Super Admin / Owner may generate, view, or revoke Owner Presentation Codes.
+  // Regular ADMIN, MARKETING, and CUSTOMER roles are explicitly denied.
+  if (upperRole === 'SUPER_ADMIN' || upperRole === 'SUPER ADMIN' || upperRole === 'OWNER') return true;
   if (configuredAdminEmail && cleanEmail === configuredAdminEmail) return true;
-  if (user.role === 'ADMIN') return true;
   return false;
 }
 
@@ -4904,8 +4906,8 @@ function requireQuickDemoAdmin(req: Request, res: Response, next: NextFunction):
     res.status(403).json({
       success: false,
       requestId: String((req as any).ownerDemoRequestId || ''),
-      code: 'UNAUTHORIZED_ADMIN_EMAIL',
-      error: 'Akses ditolak. Hanya akun Admin terdaftar yang diizinkan menghasilkan kode demo cepat.',
+      code: 'UNAUTHORIZED_OWNER_ROLE',
+      error: 'Akses ditolak. Hanya akun Super Admin / Owner terautentikasi yang diizinkan mengelola kode presentasi Owner.',
     });
     return;
   }
@@ -5032,7 +5034,7 @@ app.post('/api/demo-access/validate-code', async (req: Request, res: Response) =
       success: false,
       valid: false,
       errorCode: 'invalid_format',
-      error: 'Kode akses tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
+      error: 'Kode akses tidak valid. Gunakan format resmi tanpa spasi seperti SDI482731 atau DEMOSDI482.',
     });
   }
 
@@ -5101,29 +5103,56 @@ app.post('/api/demo-access/validate-code', async (req: Request, res: Response) =
     });
   }
 
-  if (lookup.expiresAt) {
-    const expiresMs = Date.parse(lookup.expiresAt);
-    if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
-      adminStore.recordDemoAccessAuditLog({
-        codeRef: normalizedCode,
-        accessPath: 'GENERATED',
-        demoId: targetDemo?.id,
-        demoSlug: targetDemo?.slug || slugRaw || undefined,
-        verificationStatus: 'DENIED',
-        reason: `validate_${platform}_expired`,
-      });
-      return res.status(410).json({
-        success: false,
-        valid: false,
-        status: 'EXPIRED',
-        errorCode: 'expired',
-        expiresAt: lookup.expiresAt,
-        error: 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo baru.',
-      });
-    }
+  const lookupSource = AdminStore.normalizeGenerationSource(
+    lookup.sourceType,
+    Boolean(lookup.demoRequestId),
+    lookup.code
+  );
+  const isOwnerGlobalLookup =
+    lookupSource === 'OWNER_GENERATED' ||
+    lookup.scope === 'GLOBAL' ||
+    AdminStore.isOwnerPresentationCodeFormat(lookup.code);
+  const lookupScope: 'GLOBAL' | 'SINGLE_PRODUCT' = isOwnerGlobalLookup ? 'GLOBAL' : 'SINGLE_PRODUCT';
+
+  const lookupCreatedMs = lookup.createdAt ? Date.parse(lookup.createdAt) : NaN;
+  const rawExpiresMs = lookup.expiresAt ? Date.parse(lookup.expiresAt) : NaN;
+  const ownerCapMs = Number.isFinite(lookupCreatedMs) ? lookupCreatedMs + 3 * 60 * 60 * 1000 : NaN;
+  const effectiveExpiresMs = isOwnerGlobalLookup
+    ? Number.isFinite(rawExpiresMs) && Number.isFinite(ownerCapMs)
+      ? Math.min(rawExpiresMs, ownerCapMs)
+      : Number.isFinite(ownerCapMs)
+        ? ownerCapMs
+        : rawExpiresMs
+    : rawExpiresMs;
+  const effectiveExpiresIso = Number.isFinite(effectiveExpiresMs)
+    ? new Date(effectiveExpiresMs).toISOString()
+    : lookup.expiresAt || null;
+
+  if (Number.isFinite(effectiveExpiresMs) && Date.now() >= effectiveExpiresMs) {
+    adminStore.recordDemoAccessAuditLog({
+      codeRef: normalizedCode,
+      accessPath: 'GENERATED',
+      demoId: targetDemo?.id,
+      demoSlug: targetDemo?.slug || slugRaw || undefined,
+      verificationStatus: 'DENIED',
+      reason: `validate_${platform}_expired`,
+    });
+    return res.status(410).json({
+      success: false,
+      valid: false,
+      status: 'EXPIRED',
+      sourceType: lookupSource,
+      scope: lookupScope,
+      errorCode: 'expired',
+      expiresAt: effectiveExpiresIso,
+      error: isOwnerGlobalLookup
+        ? 'Kode presentasi Owner telah kedaluwarsa (batas waktu 3 jam).'
+        : 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo baru.',
+    });
   }
 
-  if (targetDemo && lookup.demoCategory && lookup.demoCategory.toLowerCase() !== 'all') {
+  // Only enforce single-product binding for non-global (CUSTOMER_REQUEST / ADMIN_DIRECT) codes
+  if (!isOwnerGlobalLookup && targetDemo && lookup.demoCategory && lookup.demoCategory.toLowerCase() !== 'all') {
     const expectedDemo = adminStore.resolveDemoBySlug(lookup.demoCategory);
     const match =
       (expectedDemo && expectedDemo.id === targetDemo.id) ||
@@ -5133,6 +5162,8 @@ app.post('/api/demo-access/validate-code', async (req: Request, res: Response) =
       return res.status(403).json({
         success: false,
         valid: false,
+        sourceType: lookupSource,
+        scope: lookupScope,
         errorCode: 'wrong_demo',
         error: `Kode ini terikat pada produk "${lookup.demoCategoryLabel || lookup.demoCategory}", bukan ${targetDemo.name}.`,
       });
@@ -5148,25 +5179,27 @@ app.post('/api/demo-access/validate-code', async (req: Request, res: Response) =
     leadId: lookup.leadId,
     requestId: lookup.demoRequestId,
     demoId: targetDemo?.id,
-    demoSlug: targetDemo?.slug || lookup.demoCategory,
+    demoSlug: targetDemo?.slug || (isOwnerGlobalLookup ? 'all' : lookup.demoCategory),
     verificationStatus: 'GRANTED',
     reason: `validate_${platform}_ok`,
   });
 
-  const resolvedDemo = targetDemo || (lookup.demoCategory ? adminStore.resolveDemoBySlug(lookup.demoCategory) : undefined);
-  const expiresMs = lookup.expiresAt ? Date.parse(lookup.expiresAt) : NaN;
+  const resolvedDemo =
+    targetDemo || (!isOwnerGlobalLookup && lookup.demoCategory ? adminStore.resolveDemoBySlug(lookup.demoCategory) : undefined);
   return res.status(200).json({
     success: true,
     valid: true,
     status: 'ACTIVE',
+    sourceType: lookupSource,
+    scope: lookupScope,
     platform,
     multiUse: true,
     code: lookup.code,
     demoId: resolvedDemo?.id || null,
-    demoSlug: resolvedDemo?.slug || lookup.demoCategory || null,
-    demoName: resolvedDemo?.name || lookup.demoCategoryLabel || null,
-    expiresAt: lookup.expiresAt || null,
-    remainingMs: Number.isFinite(expiresMs) ? Math.max(0, expiresMs - Date.now()) : null,
+    demoSlug: resolvedDemo?.slug || (isOwnerGlobalLookup ? 'all' : lookup.demoCategory || null),
+    demoName: resolvedDemo?.name || (isOwnerGlobalLookup ? 'Semua Produk Demo (Global)' : lookup.demoCategoryLabel || null),
+    expiresAt: effectiveExpiresIso,
+    remainingMs: Number.isFinite(effectiveExpiresMs) ? Math.max(0, effectiveExpiresMs - Date.now()) : null,
     serverTimeUtc: new Date().toISOString(),
   });
 });
@@ -5438,8 +5471,8 @@ app.post(
             ? Number(req.body.expiresInDays)
             : undefined;
 
-      // STRICT RULE: Generating an Admin quick demo code NEVER opens a demo, NEVER sets st_demo_access,
-      // and NEVER issues a customer demo session. It ONLY persists an unbound DEMOSDI### code (valid 6h, separate redeem per category).
+      // STRICT MASTER RULE: Hidden trigger only opens the modal. Only authenticated Super Admin/Owner reaches here.
+      // Generates a global OWNER_GENERATED presentation code: format SDI + 6 digits, valid max 3 hours, all demo products.
       const result = await adminStore.generateOwnerDemoCode({
         ownerEmail: verifiedAdmin.email,
         ownerName: verifiedAdmin.name,
@@ -5447,7 +5480,7 @@ app.post(
         customerEmail: customerEmail || undefined,
         customerWhatsapp: customerWhatsapp || undefined,
         customerBusiness: customerBusiness || undefined,
-        expiresInDays: Number.isFinite(expiresInDaysRaw) ? expiresInDaysRaw : undefined,
+        isOwnerPresentation: true,
       });
 
       if (!result.success || !result.record) {
@@ -5610,6 +5643,7 @@ app.post(
 app.post(
   '/api/admin/owner-demo-codes/:code/revoke',
   requireAdminAuth,
+  requireSuperAdmin,
   async (req: Request, res: Response) => {
     try {
       const adminUser = (req as any).adminUser as { email?: string; name?: string } | undefined;
@@ -7574,7 +7608,7 @@ app.get('/api/admin/demos', (req: Request, res: Response) => {
   return res.json({ success: true, total: enriched.length, data: enriched });
 });
 
-app.post('/api/admin/demos', async (req: Request, res: Response) => {
+app.post('/api/admin/demos', requireSuperAdmin, async (req: Request, res: Response) => {
   const { name, category, shortDescription, slug, thumbnail, targetRoute, demoUrl, apkUrl, apkVersion, apkFileSize, accentColor, active } = req.body || {};
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     return res.status(400).json({ success: false, error: 'Nama demo wajib diisi.' });
@@ -7639,7 +7673,7 @@ app.post('/api/admin/demos', async (req: Request, res: Response) => {
   });
 });
 
-app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
+app.put('/api/admin/demos/:id', requireSuperAdmin, async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
   const { name, category, shortDescription, slug, thumbnail, demoUrl, apkUrl, apkVersion, apkFileSize, active } = req.body || {};
 
@@ -7695,7 +7729,7 @@ app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
   });
 });
 
-app.patch('/api/admin/demos/:id/toggle', async (req: Request, res: Response) => {
+app.patch('/api/admin/demos/:id/toggle', requireSuperAdmin, async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
   const demos = adminStore.getManagedDemos(true);
   const existing = demos.find((d) => d.id === id);

@@ -616,11 +616,13 @@ export interface DemoAccessSessionRecord {
 export type OwnerDemoCodeStatus = 'ACTIVE' | 'USED' | 'REVOKED';
 export type QuickDemoCodeDisplayStatus = OwnerDemoCodeStatus | 'EXPIRED';
 
-export type DemoCodeGenerationSource = 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT';
+export type DemoCodeGenerationSource = 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT';
+export type DemoCodeScope = 'GLOBAL' | 'SINGLE_PRODUCT';
 
 export interface OwnerDemoCodeRecord {
   id: string; // e.g. ODC-...
-  code: string; // Strictly "DEMOSDI###" (000-999+, no spaces)
+  code: string; // Owner: "SDI######" (6 digits, global, 3h) | Customer: "DEMOSDI###" (3 digits, single product)
+  scope?: DemoCodeScope;
   status: OwnerDemoCodeStatus;
   createdByEmail: string;
   createdByName: string;

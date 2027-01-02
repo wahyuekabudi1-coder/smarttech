@@ -7221,26 +7221,48 @@ export class AdminStore {
   }
 
   /**
-   * Strict Sales/Owner Demo Code format: DEMOSDI followed immediately by exactly 3 digits (000–999).
-   * Example: DEMOSDI482. Trims surrounding whitespace & strips invisible copy-paste marks,
-   * while rejecting internal spaces, hyphens, or extra characters.
+   * Owner Presentation Demo Code format: strictly "SDI" followed by 6 digits (000000–999999).
+   * Example: SDI482731. No spaces, hyphens, or "OWNER" prefix.
+   */
+  public static normalizeOwnerPresentationCodeInput(raw: string): string | null {
+    const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
+    const match = cleaned.match(/^SDI(\d{6})$/);
+    if (!match) return null;
+    return `SDI${match[1]}`;
+  }
+
+  /**
+   * Central Demo Code normalizer accepting BOTH non-colliding canonical namespaces:
+   * - Owner Presentation Code (`OWNER_GENERATED`): `SDI######` (6 digits, global, max 3h)
+   * - Customer Request / Legacy Code (`CUSTOMER_REQUEST` / `ADMIN_DIRECT`): `DEMOSDI###` (3–6 digits)
    */
   public static normalizeOwnerDemoCodeInput(raw: string): string | null {
     const cleaned = AdminStore.sanitizeInvisibleDemoCodeChars(raw);
-    const match = cleaned.match(/^DEMOSDI(\d{3,6})$/);
-    if (!match) return null;
-    return `DEMOSDI${match[1]}`;
+    const ownerMatch = cleaned.match(/^SDI(\d{6})$/);
+    if (ownerMatch) return `SDI${ownerMatch[1]}`;
+    const customerMatch = cleaned.match(/^DEMOSDI(\d{3,6})$/);
+    if (customerMatch) return `DEMOSDI${customerMatch[1]}`;
+    return null;
+  }
+
+  public static isOwnerPresentationCodeFormat(raw?: string | null): boolean {
+    if (!raw) return false;
+    return /^SDI\d{6}$/.test(AdminStore.sanitizeInvisibleDemoCodeChars(String(raw)));
   }
 
   public static normalizeGenerationSource(
     rawSource?: string | null,
-    hasDemoRequestId?: boolean
-  ): 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' {
+    hasDemoRequestId?: boolean,
+    code?: string | null
+  ): 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' {
     const upper = String(rawSource || '').trim().toUpperCase();
+    if (upper === 'OWNER_GENERATED' || upper === 'OWNER_PRESENTATION') return 'OWNER_GENERATED';
     if (upper === 'CUSTOMER_REQUEST' || upper === 'REQUEST_DEMO') return 'CUSTOMER_REQUEST';
     if (upper === 'ADMIN_DIRECT' || upper === 'MANUAL_ADMIN' || upper === 'QUICK_MEETING') {
+      if (AdminStore.isOwnerPresentationCodeFormat(code)) return 'OWNER_GENERATED';
       return 'ADMIN_DIRECT';
     }
+    if (AdminStore.isOwnerPresentationCodeFormat(code)) return 'OWNER_GENERATED';
     return hasDemoRequestId ? 'CUSTOMER_REQUEST' : 'ADMIN_DIRECT';
   }
 
@@ -7422,6 +7444,7 @@ export class AdminStore {
     leadId?: string;
     demoRequestId?: string;
     isManualAdminDemo?: boolean;
+    isOwnerPresentation?: boolean;
     notes?: string;
     marketingId?: string;
     referralCode?: string;
@@ -7465,26 +7488,33 @@ export class AdminStore {
       };
     }
 
-    // Centralized Demo Code generation supports ONLY two canonical sources:
-    // 1. CUSTOMER_REQUEST (bound to an approved DemoRegistrationRecord)
-    // 2. ADMIN_DIRECT (direct Main Admin generation requiring customer email + specific demo product)
+    // Centralized Demo Code generation supports clearly separated canonical sources:
+    // 1. OWNER_GENERATED (hidden generator / Super Admin only: SDI######, GLOBAL scope, max 3 hours)
+    // 2. CUSTOMER_REQUEST (bound to an approved DemoRegistrationRecord: DEMOSDI###, SINGLE_PRODUCT)
+    // 3. ADMIN_DIRECT (direct Main Admin generation: DEMOSDI###, SINGLE_PRODUCT)
     const isRequestDemoBound = Boolean(params.demoRequestId);
-    const isManualAdminDemo = Boolean(params.isManualAdminDemo) && !isRequestDemoBound;
-    const isSevenDayDemo = isRequestDemoBound || isManualAdminDemo;
-    const sourceType: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' = isRequestDemoBound
-      ? 'CUSTOMER_REQUEST'
-      : 'ADMIN_DIRECT';
+    const isOwnerPresentation = Boolean(params.isOwnerPresentation) && !isRequestDemoBound;
+    const isManualAdminDemo = Boolean(params.isManualAdminDemo) && !isRequestDemoBound && !isOwnerPresentation;
+    const sourceType: 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT' = isOwnerPresentation
+      ? 'OWNER_GENERATED'
+      : isRequestDemoBound
+        ? 'CUSTOMER_REQUEST'
+        : 'ADMIN_DIRECT';
+    const scope: 'GLOBAL' | 'SINGLE_PRODUCT' = isOwnerPresentation ? 'GLOBAL' : 'SINGLE_PRODUCT';
+
     const requestedDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
         ? Math.min(Math.floor(params.expiresInDays), 90)
         : DEMO_ACCESS_DURATION_HOURS / 24;
-    const effectiveDurationHours = isSevenDayDemo
-      ? requestedDays * 24
-      : requestedDays * 24;
-    const durationSummaryId = `${requestedDays} hari`;
-    const boundCategory = String(params.demoCategory || '').trim() || undefined;
-    const boundCategoryLabel =
-      String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined;
+    // OWNER_GENERATED strictly enforces max 3 hours from creation regardless of input
+    const effectiveDurationHours = isOwnerPresentation ? 3 : requestedDays * 24;
+    const durationSummaryId = isOwnerPresentation ? '3 jam' : `${requestedDays} hari`;
+    const boundCategory = isOwnerPresentation
+      ? 'all'
+      : String(params.demoCategory || '').trim() || undefined;
+    const boundCategoryLabel = isOwnerPresentation
+      ? 'Semua Produk Demo (Global)'
+      : String(params.demoCategoryLabel || params.demoCategory || '').trim() || undefined;
     const multiCategoryLabel = boundCategoryLabel || boundCategory || 'Demo SmartTech';
     const cleanNotes = String(params.notes || '').trim() || undefined;
     const resolvedMarketing = params.marketingId
@@ -7548,21 +7578,32 @@ export class AdminStore {
     }
 
     let availableCodes: string[] = [];
-    for (let i = 0; i < 1000; i++) {
-      const digits = String(i).padStart(3, '0');
-      const candidate = `DEMOSDI${digits}`;
-      if (!existingCodes.has(candidate)) {
-        availableCodes.push(candidate);
+    if (isOwnerPresentation) {
+      // Strictly SDI + 6 random digits (e.g. SDI482731), cryptographically generated and collision-checked
+      for (let i = 0; i < 60; i++) {
+        const randSix = String(crypto.randomInt(0, 1_000_000)).padStart(6, '0');
+        const candidate = `SDI${randSix}`;
+        if (!existingCodes.has(candidate) && !availableCodes.includes(candidate)) {
+          availableCodes.push(candidate);
+        }
       }
-    }
-
-    // Automatically expand to 4–6 digit unique CSPRNG codes if 000–999 pool fills up
-    if (availableCodes.length === 0) {
-      for (let i = 0; i < 40; i++) {
-        const randNum = crypto.randomInt(1000, 999999);
-        const candidate = `DEMOSDI${randNum}`;
+    } else {
+      for (let i = 0; i < 1000; i++) {
+        const digits = String(i).padStart(3, '0');
+        const candidate = `DEMOSDI${digits}`;
         if (!existingCodes.has(candidate)) {
           availableCodes.push(candidate);
+        }
+      }
+
+      // Automatically expand to 4–6 digit unique CSPRNG codes if 000–999 pool fills up
+      if (availableCodes.length === 0) {
+        for (let i = 0; i < 40; i++) {
+          const randNum = crypto.randomInt(1000, 999999);
+          const candidate = `DEMOSDI${randNum}`;
+          if (!existingCodes.has(candidate)) {
+            availableCodes.push(candidate);
+          }
         }
       }
     }
@@ -7650,6 +7691,7 @@ export class AdminStore {
         demoRequestId: params.demoRequestId || undefined,
         demoAccessStatus: 'Not Granted',
         sourceType,
+        scope,
         generationSource: sourceType,
         notes: cleanNotes,
         marketingId: resolvedMarketing?.id || params.marketingId,
@@ -7688,6 +7730,7 @@ export class AdminStore {
           demoCategoryLabel: pgRes.record.demoCategoryLabel || multiCategoryLabel,
           demoAccessStatus: (pgRes.record.demoAccessStatus as DemoAccessStatus | undefined) || record.demoAccessStatus,
           sourceType: pgRes.record.sourceType ?? record.sourceType,
+          scope: pgRes.record.scope ?? record.scope,
           notes: pgRes.record.notes ?? record.notes,
           marketingId: pgRes.record.marketingId ?? record.marketingId,
           referralCode: pgRes.record.referralCode ?? record.referralCode,
@@ -8140,23 +8183,41 @@ export class AdminStore {
     const statusFilter = String(filters?.status || '').trim().toUpperCase();
     const sourceFilterRaw = String(filters?.sourceType || '').trim().toUpperCase();
     const sourceFilter =
-      sourceFilterRaw === 'REQUEST_DEMO' || sourceFilterRaw === 'CUSTOMER_REQUEST'
-        ? 'CUSTOMER_REQUEST'
-        : sourceFilterRaw === 'MANUAL_ADMIN' ||
-            sourceFilterRaw === 'QUICK_MEETING' ||
-            sourceFilterRaw === 'ADMIN_DIRECT'
-          ? 'ADMIN_DIRECT'
-          : '';
+      sourceFilterRaw === 'OWNER_GENERATED' || sourceFilterRaw === 'OWNER_PRESENTATION'
+        ? 'OWNER_GENERATED'
+        : sourceFilterRaw === 'REQUEST_DEMO' || sourceFilterRaw === 'CUSTOMER_REQUEST'
+          ? 'CUSTOMER_REQUEST'
+          : sourceFilterRaw === 'MANUAL_ADMIN' ||
+              sourceFilterRaw === 'QUICK_MEETING' ||
+              sourceFilterRaw === 'ADMIN_DIRECT'
+            ? 'ADMIN_DIRECT'
+            : '';
     const categoryFilter = String(filters?.category || '').trim().toLowerCase();
     const dateFromMs = filters?.dateFrom ? Date.parse(`${filters.dateFrom}T00:00:00.000Z`) : NaN;
     const dateToMs = filters?.dateTo ? Date.parse(`${filters.dateTo}T23:59:59.999Z`) : NaN;
 
     const mapped = (this.data.ownerDemoCodes || []).map((c) => {
-      const generationSource = AdminStore.normalizeGenerationSource(c.sourceType, Boolean(c.demoRequestId));
+      const generationSource = AdminStore.normalizeGenerationSource(
+        c.sourceType,
+        Boolean(c.demoRequestId),
+        c.code
+      );
+      const isOwnerGlobal =
+        generationSource === 'OWNER_GENERATED' ||
+        c.scope === 'GLOBAL' ||
+        AdminStore.isOwnerPresentationCodeFormat(c.code);
+      const scope: 'GLOBAL' | 'SINGLE_PRODUCT' = isOwnerGlobal ? 'GLOBAL' : 'SINGLE_PRODUCT';
       const createdMs = c.createdAt ? Date.parse(c.createdAt) : nowMs;
-      const fallbackExpMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+      const fallbackExpMs = isOwnerGlobal
+        ? (Number.isFinite(createdMs) ? createdMs : nowMs) + 3 * 60 * 60 * 1000
+        : (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
       const storedExpMs = c.expiresAt ? Date.parse(c.expiresAt) : fallbackExpMs;
-      const effectiveExpMs = Number.isFinite(storedExpMs) ? storedExpMs : fallbackExpMs;
+      const ownerHardCapMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + 3 * 60 * 60 * 1000;
+      const effectiveExpMs = isOwnerGlobal
+        ? Math.min(Number.isFinite(storedExpMs) ? storedExpMs : fallbackExpMs, ownerHardCapMs)
+        : Number.isFinite(storedExpMs)
+          ? storedExpMs
+          : fallbackExpMs;
       const isExpired = c.status === 'ACTIVE' && nowMs >= effectiveExpMs;
       const displayStatus: 'ACTIVE' | 'EXPIRED' | 'REVOKED' | 'USED' =
         c.status === 'REVOKED'
@@ -8166,22 +8227,27 @@ export class AdminStore {
             : c.status === 'USED'
               ? 'USED'
               : 'ACTIVE';
-      const resolvedDemoUrl = this.resolveDemoProductAccessUrl({
-        demoSlug: c.demoCategory,
-        preferredOrigin: filters?.preferredOrigin,
-      });
+      const resolvedDemoUrl = isOwnerGlobal
+        ? { valid: true, url: '', error: undefined, demo: undefined }
+        : this.resolveDemoProductAccessUrl({
+            demoSlug: c.demoCategory,
+            preferredOrigin: filters?.preferredOrigin,
+          });
       return {
         ...c,
         sourceType: generationSource,
         generationSource,
+        scope,
         displayStatus,
         effectiveExpiresAt: new Date(effectiveExpMs).toISOString(),
         isExpired,
-        isExpiringSoon: displayStatus === 'ACTIVE' && effectiveExpMs - nowMs <= 24 * 60 * 60 * 1000,
+        isExpiringSoon:
+          displayStatus === 'ACTIVE' &&
+          effectiveExpMs - nowMs <= (isOwnerGlobal ? 30 * 60 * 1000 : 24 * 60 * 60 * 1000),
         resolvedDemoUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
         resolvedApkUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.demo?.apkUrl || '' : '',
-        demoUrlConfigured: resolvedDemoUrl.valid,
-        demoUrlWarning: resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
+        demoUrlConfigured: isOwnerGlobal ? true : resolvedDemoUrl.valid,
+        demoUrlWarning: isOwnerGlobal || resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
       };
     });
 
@@ -8191,6 +8257,7 @@ export class AdminStore {
       expired: mapped.filter((c) => c.displayStatus === 'EXPIRED').length,
       revoked: mapped.filter((c) => c.displayStatus === 'REVOKED').length,
       used: mapped.filter((c) => c.displayStatus === 'USED').length,
+      ownerGenerated: mapped.filter((c) => c.generationSource === 'OWNER_GENERATED').length,
       customerRequest: mapped.filter((c) => c.generationSource === 'CUSTOMER_REQUEST').length,
       adminDirect: mapped.filter((c) => c.generationSource === 'ADMIN_DIRECT').length,
     };
@@ -8241,7 +8308,7 @@ export class AdminStore {
   }
 
   public getDemoCodeUsageHistory(code: string): {
-    record?: OwnerDemoCodeRecord & { generationSource: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT'; displayStatus: string };
+    record?: OwnerDemoCodeRecord & { generationSource: 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT'; displayStatus: string };
     history: DemoAccessAuditLogRecord[];
   } {
     this.ensureDemoCollections();
@@ -8778,22 +8845,43 @@ export class AdminStore {
       // Both CUSTOMER_REQUEST and ADMIN_DIRECT codes are multi-use while ACTIVE and unexpired.
       const generationSource = AdminStore.normalizeGenerationSource(
         existingRecord.sourceType,
-        Boolean(existingRecord.demoRequestId)
+        Boolean(existingRecord.demoRequestId),
+        existingRecord.code
       );
-      const isRequestDemoBoundCode = generationSource === 'CUSTOMER_REQUEST' && Boolean(existingRecord.demoRequestId);
+      const isOwnerGlobalCode =
+        generationSource === 'OWNER_GENERATED' ||
+        existingRecord.scope === 'GLOBAL' ||
+        AdminStore.isOwnerPresentationCodeFormat(existingRecord.code);
+      const isRequestDemoBoundCode =
+        !isOwnerGlobalCode &&
+        generationSource === 'CUSTOMER_REQUEST' &&
+        Boolean(existingRecord.demoRequestId);
       const isManualAdminDemoCode =
-        generationSource === 'ADMIN_DIRECT' ||
-        existingRecord.sourceType === 'manual_admin' ||
-        existingRecord.sourceType === 'ADMIN_DIRECT';
+        !isOwnerGlobalCode &&
+        (generationSource === 'ADMIN_DIRECT' ||
+          existingRecord.sourceType === 'manual_admin' ||
+          existingRecord.sourceType === 'ADMIN_DIRECT');
       const createdMs = existingRecord.createdAt ? Date.parse(existingRecord.createdAt) : nowMs;
-      const defaultMaxExpMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
+      const defaultMaxExpMs = isOwnerGlobalCode
+        ? (Number.isFinite(createdMs) ? createdMs : nowMs) + 3 * 60 * 60 * 1000
+        : (Number.isFinite(createdMs) ? createdMs : nowMs) + DEMO_ACCESS_DURATION_HOURS * 60 * 60 * 1000;
       const storedExpiresMs = existingRecord.expiresAt ? Date.parse(existingRecord.expiresAt) : defaultMaxExpMs;
-      const codeExpiresMs = Number.isFinite(storedExpiresMs) ? storedExpiresMs : defaultMaxExpMs;
+      // Owner codes strictly capped at 3 hours from creation even if tampered
+      const ownerHardCapMs = (Number.isFinite(createdMs) ? createdMs : nowMs) + 3 * 60 * 60 * 1000;
+      const codeExpiresMs = isOwnerGlobalCode
+        ? Math.min(Number.isFinite(storedExpiresMs) ? storedExpiresMs : defaultMaxExpMs, ownerHardCapMs)
+        : Number.isFinite(storedExpiresMs)
+          ? storedExpiresMs
+          : defaultMaxExpMs;
       const maxDurationHours = Math.max(
         1,
         Math.round((codeExpiresMs - (Number.isFinite(createdMs) ? createdMs : nowMs)) / (60 * 60 * 1000))
       );
-      const expiryLabelId = maxDurationHours >= 24 ? `${Math.round(maxDurationHours / 24)} hari` : `${maxDurationHours} jam`;
+      const expiryLabelId = isOwnerGlobalCode
+        ? '3 jam'
+        : maxDurationHours >= 24
+          ? `${Math.round(maxDurationHours / 24)} hari`
+          : `${maxDurationHours} jam`;
 
       if (nowMs >= codeExpiresMs) {
         await persistAuditSafely({

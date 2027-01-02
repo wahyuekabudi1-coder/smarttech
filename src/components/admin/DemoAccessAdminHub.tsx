@@ -68,7 +68,8 @@ interface DemoCodeItem {
   id: string;
   code: string;
   sourceType: string;
-  generationSource: 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT';
+  generationSource: 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT';
+  scope?: 'GLOBAL' | 'SINGLE_PRODUCT';
   status: string;
   displayStatus: string;
   customerName?: string;
@@ -95,6 +96,7 @@ interface DemoCodeItem {
 interface DemoCodeSummary {
   total: number;
   active: number;
+  ownerGenerated?: number;
   customerRequest: number;
   adminDirect: number;
   expired: number;
@@ -243,7 +245,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
   });
   const [codesLoading, setCodesLoading] = useState(false);
   const [codeSearch, setCodeSearch] = useState('');
-  const [codeSourceFilter, setCodeSourceFilter] = useState<'ALL' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT'>('ALL');
+  const [codeSourceFilter, setCodeSourceFilter] = useState<'ALL' | 'OWNER_GENERATED' | 'CUSTOMER_REQUEST' | 'ADMIN_DIRECT'>('ALL');
   const [codeStatusFilter, setCodeStatusFilter] = useState<'ALL' | 'ACTIVE' | 'EXPIRED' | 'REVOKED'>('ALL');
   const [codeProductFilter, setCodeProductFilter] = useState('ALL');
   const [codeDateFrom, setCodeDateFrom] = useState('');
@@ -931,10 +933,11 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
       {/* TAB 2: DEMO CODES (CENTRALIZED DATABASE) */}
       {activeTab === 'codes' && (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-7 gap-3">
             {[
               { label: 'Total Codes', value: codeSummary.total, cls: 'text-[#0F2A56]' },
               { label: 'Active', value: codeSummary.active, cls: 'text-emerald-700' },
+              { label: 'Owner (Global)', value: codeSummary.ownerGenerated ?? 0, cls: 'text-teal-700' },
               { label: 'Customer Request', value: codeSummary.customerRequest, cls: 'text-[#2F70F2]' },
               { label: 'Admin Direct', value: codeSummary.adminDirect, cls: 'text-indigo-700' },
               { label: 'Expired', value: codeSummary.expired, cls: 'text-amber-700' },
@@ -965,6 +968,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                 className="px-3 py-2 text-xs rounded-xl border border-slate-200 bg-white outline-none"
               >
                 <option value="ALL">Semua Sumber</option>
+                <option value="OWNER_GENERATED">OWNER_GENERATED (Global 3j)</option>
                 <option value="CUSTOMER_REQUEST">CUSTOMER_REQUEST</option>
                 <option value="ADMIN_DIRECT">ADMIN_DIRECT</option>
               </select>
@@ -1058,14 +1062,18 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                             <div className="text-[11px] text-slate-500">{c.customerEmail || '—'}</div>
                           </td>
                           <td className="px-4 py-3.5 font-medium text-slate-800">
-                            {c.demoCategoryLabel || c.demoCategory || '—'}
+                            {c.generationSource === 'OWNER_GENERATED' || c.scope === 'GLOBAL'
+                              ? 'Semua Produk Demo (Global)'
+                              : c.demoCategoryLabel || c.demoCategory || '—'}
                           </td>
                           <td className="px-4 py-3.5">
                             <span
                               className={`inline-flex px-2 py-0.5 rounded-md text-[10px] font-bold tracking-wide ${
-                                c.generationSource === 'ADMIN_DIRECT'
-                                  ? 'bg-indigo-100 text-indigo-800'
-                                  : 'bg-blue-100 text-[#2F70F2]'
+                                c.generationSource === 'OWNER_GENERATED'
+                                  ? 'bg-emerald-100 text-emerald-800'
+                                  : c.generationSource === 'ADMIN_DIRECT'
+                                    ? 'bg-indigo-100 text-indigo-800'
+                                    : 'bg-blue-100 text-[#2F70F2]'
                               }`}
                             >
                               {c.generationSource}

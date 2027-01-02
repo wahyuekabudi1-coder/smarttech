@@ -306,8 +306,8 @@ function getRedeemErrorPresentation(
         title: isId ? 'Kode tidak valid.' : 'Invalid Access Code Format',
         detail: isId
           ? fallbackMessage ||
-            'Kode tidak valid. Contoh format resmi: DEMOSDI482 atau ST-XXXX-XXXX-XXXX.'
-          : 'Invalid access code. Example format: DEMOSDI482 or ST-XXXX-XXXX-XXXX.',
+            'Kode tidak valid. Contoh format resmi: SDI482731 atau DEMOSDI482.'
+          : 'Invalid access code. Example format: SDI482731 or DEMOSDI482.',
         icon: 'error',
       };
   }
