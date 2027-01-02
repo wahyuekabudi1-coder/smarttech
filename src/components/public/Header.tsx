@@ -25,7 +25,7 @@ interface HeaderProps {
   currentPath?: string;
 }
 
-type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'demo-access' | 'about' | 'consultation';
+type NavId = 'home' | 'services' | 'pricing' | 'demos' | 'about' | 'consultation';
 
 type DropdownIconKey =
   | 'code'
@@ -129,13 +129,6 @@ const NAV_ITEMS: NavItemConfig[] = [
     labelEn: 'Website & App Demos',
   },
   {
-    id: 'demo-access',
-    href: '/demo-access',
-    label: 'Demo Access',
-    labelId: 'Demo Access',
-    labelEn: 'Demo Access',
-  },
-  {
     id: 'about',
     href: '/about',
     label: 'About Us',
@@ -175,7 +168,6 @@ function resolvePathNavId(pathname: string): NavId {
   if (clean === '/konsultasi' || clean === '/kontak' || clean === '/consultation') {
     return 'consultation';
   }
-  if (clean === '/demo-access') return 'demo-access';
   if (clean === '/demos' || clean.startsWith('/demo')) return 'demos';
   return 'home';
 }
@@ -409,7 +401,7 @@ export const Header: React.FC<HeaderProps> = ({
           {/* Center: 5 Navigation Items inside precision dark metallic rail */}
           <nav
             aria-label={isId ? 'Navigasi Utama' : 'Main Navigation'}
-            className="hidden lg:flex items-center lg:gap-3 xl:gap-6 lg:text-[12px] xl:text-[13px] font-medium shrink-0 px-2.5 xl:px-3.5 py-1 rounded-xl bg-[#0B1433]/55 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
+            className="hidden lg:flex items-center lg:gap-4 xl:gap-7 lg:text-[12px] xl:text-[13px] font-medium shrink-0 px-3 xl:px-4 py-1 rounded-xl bg-[#0B1433]/55 border border-white/[0.08] shadow-[inset_0_1px_0_rgba(255,255,255,0.06)]"
           >
             {NAV_ITEMS.map((item) => {
               const isActive = activeNav === item.id;
