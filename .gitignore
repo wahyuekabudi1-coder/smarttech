@@ -10,15 +10,28 @@ dist/
 dist-ssr/
 *.local
 
-# Environment variables
+# Environment variables (keep safe empty template only)
 .env
-.env*.local
+.env.*
+!.env.example
 
 # Vercel output
 .vercel/
 
-# Local backup snapshots (never sync customer backups to Git)
-data/backups/
+# Local runtime databases, customer records & backups (never commit to Git)
+data/
+*.sqlite
+*.sqlite3
+*.db
+
+# Private keys & certificates
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Export archives
+*.zip
 
 # System and editor files
 .DS_Store

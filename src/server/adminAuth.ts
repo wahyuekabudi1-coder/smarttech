@@ -787,7 +787,10 @@ function getRevokedMessage(reason?: string | null): string {
   return 'Sesi admin telah diakhiri. Silakan login kembali.';
 }
 
-export async function verifyAdminSessionToken(token: string): Promise<{
+export async function verifyAdminSessionToken(
+  token: string,
+  options?: { skipActivityTouch?: boolean }
+): Promise<{
   valid: boolean;
   statusCode?: number;
   code?: AdminAuthErrorCode;
@@ -918,7 +921,7 @@ export async function verifyAdminSessionToken(token: string): Promise<{
         ? new Date(row.last_activity_at).toISOString()
         : new Date(now).toISOString();
 
-      if (now - lastActivityMs > ACTIVITY_TOUCH_INTERVAL_MS) {
+      if (!options?.skipActivityTouch && now - lastActivityMs > ACTIVITY_TOUCH_INTERVAL_MS) {
         lastActivityIso = new Date(now).toISOString();
         pool
           .query('UPDATE admin_sessions SET last_activity_at = $1 WHERE id = $2', [
@@ -1328,9 +1331,16 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
       }
     }
 
+    const logStage = (req as any).ownerDemoLogStage as
+      | ((stage: string, meta?: Record<string, unknown>) => void)
+      | undefined;
+    const isGenerateRoute = String(req.originalUrl || req.path || '').includes('/owner-demo-codes/generate');
+
     let fallbackFailure: Awaited<ReturnType<typeof verifyAdminSessionToken>> | null = null;
     for (const candidate of candidates) {
-      const result = await verifyAdminSessionToken(candidate.token);
+      const result = await verifyAdminSessionToken(candidate.token, {
+        skipActivityTouch: isGenerateRoute,
+      });
       if (result.valid && result.session) {
         (req as any).adminUser = result.session;
         (req as any).adminSessionToken = candidate.token;
@@ -1338,6 +1348,7 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
           expiresAt: result.expiresAt,
           lastActivityAt: result.lastActivityAt,
         };
+        logStage?.('AUTHENTICATION_CHECK', { ok: true });
         next();
         return;
       }
@@ -1348,6 +1359,12 @@ export async function requireAdminAuth(req: Request, res: Response, next: NextFu
         break;
       }
     }
+
+    logStage?.('AUTHENTICATION_CHECK', {
+      ok: false,
+      code: fallbackFailure?.code || 'ADMIN_SESSION_INVALID',
+      statusCode: fallbackFailure?.statusCode || 401,
+    });
 
     res.status(fallbackFailure?.statusCode || 401).json({
       success: false,

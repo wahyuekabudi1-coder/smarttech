@@ -4878,9 +4878,30 @@ function attachOwnerDemoRequestId(req: Request, res: Response, next: NextFunctio
   const requestId =
     incoming ||
     `ODC-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
+  const startedAt = Date.now();
+  let lastCompletedStage = 'REQUEST_RECEIVED';
+  const stageLog = (stage: string, meta?: Record<string, unknown>) => {
+    lastCompletedStage = stage;
+    console.info('[OwnerDemoCode STAGE]', {
+      requestId,
+      stage,
+      elapsedMs: Date.now() - startedAt,
+      ...(meta || {}),
+    });
+  };
   (req as any).ownerDemoRequestId = requestId;
+  (req as any).ownerDemoStartedAt = startedAt;
+  (req as any).ownerDemoLogStage = stageLog;
+  (req as any).getOwnerDemoLastStage = () => lastCompletedStage;
   res.setHeader('X-Request-Id', requestId);
   res.setHeader('Cache-Control', 'no-store');
+  if (req.method.toUpperCase() === 'POST' && String(req.path || '').includes('/generate')) {
+    stageLog('REQUEST_RECEIVED', {
+      method: req.method,
+      path: req.path,
+      hasIdempotencyHeader: Boolean(req.headers['x-idempotency-key']),
+    });
+  }
   next();
 }
 
@@ -4902,15 +4923,21 @@ function requireQuickDemoAdmin(req: Request, res: Response, next: NextFunction):
   const adminUser = (req as any).adminUser as
     | { email?: string; name?: string; role?: string }
     | undefined;
+  const logStage = (req as any).ownerDemoLogStage as
+    | ((stage: string, meta?: Record<string, unknown>) => void)
+    | undefined;
   if (!adminUser || !isAuthorizedQuickDemoAdmin(adminUser)) {
+    logStage?.('OWNER_PERMISSION_CHECK', { ok: false, role: adminUser?.role || null });
     res.status(403).json({
       success: false,
       requestId: String((req as any).ownerDemoRequestId || ''),
+      failedStage: 'OWNER_PERMISSION_CHECK',
       code: 'UNAUTHORIZED_OWNER_ROLE',
       error: 'Akses ditolak. Hanya akun Super Admin / Owner terautentikasi yang diizinkan mengelola kode presentasi Owner.',
     });
     return;
   }
+  logStage?.('OWNER_PERMISSION_CHECK', { ok: true, role: adminUser.role || null });
   next();
 }
 
@@ -5427,8 +5454,12 @@ app.post(
   requireAdminAuth,
   requireQuickDemoAdmin,
   async (req: Request, res: Response) => {
-    const startedAt = Date.now();
+    const startedAt = Number((req as any).ownerDemoStartedAt || Date.now());
     const requestId = String((req as any).ownerDemoRequestId || '');
+    const logStage = (req as any).ownerDemoLogStage as
+      | ((stage: string, meta?: Record<string, unknown>) => void)
+      | undefined;
+    const getLastStage = (req as any).getOwnerDemoLastStage as (() => string) | undefined;
     try {
       const rate = checkPublicFormRateLimit(
         req,
@@ -5490,6 +5521,8 @@ app.post(
         customerBusiness: customerBusiness || undefined,
         isOwnerPresentation: true,
         idempotencyKey,
+        requestId,
+        onStage: logStage,
       });
 
       if (!result.success || !result.record) {
@@ -5558,6 +5591,11 @@ app.post(
       if (result.idempotentReplay) {
         res.setHeader('X-Idempotent-Replay', 'true');
       }
+      logStage?.('RESPONSE_SENT', {
+        httpStatus: result.idempotentReplay ? 200 : 201,
+        idempotentReplay: Boolean(result.idempotentReplay),
+        codeRef: result.record.code,
+      });
       return res.status(result.idempotentReplay ? 200 : 201).json({
         success: true,
         requestId,
@@ -5568,11 +5606,15 @@ app.post(
       const classified = classifyPostgresError(err);
       const dbIdentity = getDatabaseIdentityDiagnostics();
       const dbHealth = getOwnerDemoDbHealthState();
+      const lastCompletedStage = getLastStage ? getLastStage() : 'REQUEST_RECEIVED';
+      const failedStage = String(err?.ownerDemoStage || lastCompletedStage || 'CODE_GENERATION_STARTED');
       console.error('[OwnerDemoCode GENERATE] Failure:', {
         timestamp: new Date().toISOString(),
         requestId,
         operation: 'OWNER_DEMO_CODE_GENERATE',
         codeRef: null,
+        lastCompletedStage,
+        failedStage,
         dbConnected: dbHealth.dbConnected,
         tableExists: dbHealth.tableExists,
         dbInsertSuccess: false,
@@ -5583,7 +5625,6 @@ app.post(
         httpStatus: classified.httpStatus,
         failureReason: classified.failureReason,
         durationMs: Date.now() - startedAt,
-        stage: err?.ownerDemoStage || 'generate_owner_demo_code',
         errorCode: classified.errorCode,
         pgCode: classified.pgCode,
         pgSeverity: err?.severity || null,
@@ -5597,6 +5638,8 @@ app.post(
       return res.status(classified.httpStatus).json({
         success: false,
         requestId,
+        lastCompletedStage,
+        failedStage,
         code: classified.errorCode,
         failureReason: classified.failureReason,
         error: classified.publicMessage,

@@ -1119,6 +1119,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
         used_session_id VARCHAR(64),
         demo_access_status VARCHAR(32),
         source_type VARCHAR(32),
+        scope VARCHAR(24),
+        idempotency_key VARCHAR(128),
         notes TEXT,
         marketing_id VARCHAR(64),
         referral_code VARCHAR(32),
@@ -1141,6 +1143,8 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS scope VARCHAR(24);`);
+    await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`);
     await client.query(`ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`);
@@ -1157,6 +1161,7 @@ export async function initializeDatabaseSchema(): Promise<boolean> {
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);`);
     await client.query(`CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);`);
+    await client.query(`CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_demo_codes_idempotency_key ON owner_demo_codes (idempotency_key) WHERE idempotency_key IS NOT NULL;`);
 
     // Structured Audit Log for all Private Demo Access verification, grants, denials, and logouts
     await client.query(`
@@ -2098,7 +2103,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
             used_demo_id, used_demo_slug, used_demo_name,
             used_request_id, used_lead_id, used_session_id, demo_access_status,
-            source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
+            source_type, scope, idempotency_key, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at,
             updated_at
           ) VALUES (
             $1, $2, $3, $4, $5, $6, $7,
@@ -2108,7 +2113,7 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             $19, $20, $21, $22, $23,
             $24, $25, $26,
             $27, $28, $29, $30,
-            $31, $32, $33, $34, $35, $36, $37,
+            $31, $32, $33, $34, $35, $36, $37, $38, $39,
             NOW()
           )
           ON CONFLICT (code) DO UPDATE SET
@@ -2143,6 +2148,8 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
             used_session_id = COALESCE(owner_demo_codes.used_session_id, EXCLUDED.used_session_id),
             demo_access_status = COALESCE(EXCLUDED.demo_access_status, owner_demo_codes.demo_access_status),
             source_type = COALESCE(EXCLUDED.source_type, owner_demo_codes.source_type),
+            scope = COALESCE(EXCLUDED.scope, owner_demo_codes.scope),
+            idempotency_key = COALESCE(owner_demo_codes.idempotency_key, EXCLUDED.idempotency_key),
             notes = COALESCE(EXCLUDED.notes, owner_demo_codes.notes),
             marketing_id = COALESCE(EXCLUDED.marketing_id, owner_demo_codes.marketing_id),
             referral_code = COALESCE(EXCLUDED.referral_code, owner_demo_codes.referral_code),
@@ -2186,6 +2193,8 @@ export async function syncNormalizedTables(adminData: any, existingClient?: pg.P
           odc.usedSessionId || null,
           odc.demoAccessStatus || null,
           odc.sourceType || null,
+          odc.scope || null,
+          odc.idempotencyKey || null,
           odc.notes || null,
           odc.marketingId || null,
           odc.referralCode || null,
@@ -2926,109 +2935,112 @@ export function getPoolDiagnostics(): {
 
 let ensureOwnerDemoCodesTablePromise: Promise<boolean> | null = null;
 
-const OWNER_DEMO_CODES_REQUIRED_COLUMNS = [
-  'id',
-  'code',
-  'status',
-  'created_by_email',
-  'created_by_name',
-  'created_at',
-  'expires_at',
-  'demo_category',
-  'demo_category_label',
-  'customer_name',
-  'customer_email',
-  'customer_whatsapp',
-  'customer_business',
-  'lead_id',
-  'demo_request_id',
-  'revoked_at',
-  'revoked_by',
-  'revoked_reason',
-  'used_at',
-  'used_by_name',
-  'used_by_email',
-  'used_by_whatsapp',
-  'used_by_business',
-  'used_demo_id',
-  'used_demo_slug',
-  'used_demo_name',
-  'used_request_id',
-  'used_lead_id',
-  'used_session_id',
-  'demo_access_status',
-  'source_type',
-  'scope',
-  'idempotency_key',
-  'notes',
-  'marketing_id',
-  'referral_code',
-  'is_multi_use',
-  'usage_count',
-  'last_used_at',
-  'updated_at',
-] as const;
+/**
+ * Safely rolls back an active transaction with a bounded timeout so a broken socket
+ * can never stall the finally block and wedge the serverless connection pool.
+ */
+async function safeRollbackClient(client: pg.PoolClient): Promise<boolean> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  try {
+    await Promise.race([
+      client.query('ROLLBACK'),
+      new Promise<never>((_, reject) => {
+        timer = setTimeout(() => reject(new Error('ROLLBACK_TIMEOUT')), 2000);
+      }),
+    ]);
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
 
-const OWNER_DEMO_CODES_ALTER_STATEMENTS = [
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE';`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_email VARCHAR(255) NOT NULL DEFAULT '';`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(255) NOT NULL DEFAULT '';`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_request_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_name VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_email VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_whatsapp VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_business VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_slug VARCHAR(128);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_name VARCHAR(255);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_request_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_lead_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_session_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS scope VARCHAR(24);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS is_multi_use BOOLEAN NOT NULL DEFAULT false;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS usage_count INT NOT NULL DEFAULT 0;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;`,
-  `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();`,
-] as const;
+function shouldDestroyPoolClient(err: any): boolean {
+  if (!err) return false;
+  const code = typeof err?.code === 'string' ? err.code : '';
+  const msg = String(err?.message || '').toLowerCase();
+  if (
+    code === '57014' ||
+    code === 'ETIMEDOUT' ||
+    code === 'ECONNRESET' ||
+    code === 'EPIPE' ||
+    code === '57P01' ||
+    code === '57P02' ||
+    code === '57P03' ||
+    code.startsWith('08')
+  ) {
+    return true;
+  }
+  return (
+    msg.includes('timeout') ||
+    msg.includes('timed out') ||
+    msg.includes('connection terminated') ||
+    msg.includes('client has encountered a connection error') ||
+    msg.includes('socket hang up')
+  );
+}
 
-const OWNER_DEMO_CODES_INDEX_STATEMENTS = [
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);`,
-  `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_demo_codes_idempotency_key ON owner_demo_codes (idempotency_key) WHERE idempotency_key IS NOT NULL;`,
-] as const;
+const OWNER_DEMO_CODES_COLUMN_ALTER_MAP: Array<{ col: string; sql: string }> = [
+  { col: 'status', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS status VARCHAR(16) NOT NULL DEFAULT 'ACTIVE';` },
+  { col: 'created_by_email', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_email VARCHAR(255) NOT NULL DEFAULT '';` },
+  { col: 'created_by_name', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_by_name VARCHAR(255) NOT NULL DEFAULT '';` },
+  { col: 'created_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS created_at TIMESTAMPTZ NOT NULL DEFAULT NOW();` },
+  { col: 'expires_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS expires_at TIMESTAMPTZ;` },
+  { col: 'demo_category', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category VARCHAR(64);` },
+  { col: 'demo_category_label', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_category_label VARCHAR(255);` },
+  { col: 'customer_name', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_name VARCHAR(255);` },
+  { col: 'customer_email', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_email VARCHAR(255);` },
+  { col: 'customer_whatsapp', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_whatsapp VARCHAR(64);` },
+  { col: 'customer_business', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS customer_business VARCHAR(255);` },
+  { col: 'lead_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS lead_id VARCHAR(64);` },
+  { col: 'demo_request_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_request_id VARCHAR(64);` },
+  { col: 'revoked_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_at TIMESTAMPTZ;` },
+  { col: 'revoked_by', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_by VARCHAR(255);` },
+  { col: 'revoked_reason', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS revoked_reason TEXT;` },
+  { col: 'used_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_at TIMESTAMPTZ;` },
+  { col: 'used_by_name', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_name VARCHAR(255);` },
+  { col: 'used_by_email', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_email VARCHAR(255);` },
+  { col: 'used_by_whatsapp', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_whatsapp VARCHAR(64);` },
+  { col: 'used_by_business', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_by_business VARCHAR(255);` },
+  { col: 'used_demo_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_id VARCHAR(64);` },
+  { col: 'used_demo_slug', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_slug VARCHAR(128);` },
+  { col: 'used_demo_name', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_demo_name VARCHAR(255);` },
+  { col: 'used_request_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_request_id VARCHAR(64);` },
+  { col: 'used_lead_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_lead_id VARCHAR(64);` },
+  { col: 'used_session_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS used_session_id VARCHAR(64);` },
+  { col: 'demo_access_status', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS demo_access_status VARCHAR(32);` },
+  { col: 'source_type', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS source_type VARCHAR(32);` },
+  { col: 'scope', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS scope VARCHAR(24);` },
+  { col: 'idempotency_key', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS idempotency_key VARCHAR(128);` },
+  { col: 'notes', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS notes TEXT;` },
+  { col: 'marketing_id', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS marketing_id VARCHAR(64);` },
+  { col: 'referral_code', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS referral_code VARCHAR(32);` },
+  { col: 'is_multi_use', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS is_multi_use BOOLEAN NOT NULL DEFAULT false;` },
+  { col: 'usage_count', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS usage_count INT NOT NULL DEFAULT 0;` },
+  { col: 'last_used_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS last_used_at TIMESTAMPTZ;` },
+  { col: 'updated_at', sql: `ALTER TABLE owner_demo_codes ADD COLUMN IF NOT EXISTS updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();` },
+];
+
+const OWNER_DEMO_CODES_INDEX_MAP: Array<{ name: string; sql: string }> = [
+  { name: 'idx_owner_demo_codes_status', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status ON owner_demo_codes (status);` },
+  { name: 'idx_owner_demo_codes_created_at', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_created_at ON owner_demo_codes (created_at DESC);` },
+  { name: 'idx_owner_demo_codes_code_status', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_code_status ON owner_demo_codes (code, status);` },
+  { name: 'idx_owner_demo_codes_status_expires', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_status_expires ON owner_demo_codes (status, expires_at);` },
+  { name: 'idx_owner_demo_codes_demo_category', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_category ON owner_demo_codes (demo_category);` },
+  { name: 'idx_owner_demo_codes_lead_id', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_lead_id ON owner_demo_codes (lead_id);` },
+  { name: 'idx_owner_demo_codes_demo_request_id', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_demo_request_id ON owner_demo_codes (demo_request_id);` },
+  { name: 'idx_owner_demo_codes_source_type', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_source_type ON owner_demo_codes (source_type);` },
+  { name: 'idx_owner_demo_codes_marketing_id', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_marketing_id ON owner_demo_codes (marketing_id);` },
+  { name: 'idx_owner_demo_codes_referral_code', sql: `CREATE INDEX IF NOT EXISTS idx_owner_demo_codes_referral_code ON owner_demo_codes (referral_code);` },
+  { name: 'idx_owner_demo_codes_idempotency_key', sql: `CREATE UNIQUE INDEX IF NOT EXISTS idx_owner_demo_codes_idempotency_key ON owner_demo_codes (idempotency_key) WHERE idempotency_key IS NOT NULL;` },
+];
 
 /**
  * Lightweight, single-flight, advisory-locked, self-healing DDL bootstrap exclusively
- * for `owner_demo_codes`. Runs a lock-free read-only `to_regclass` + full column completeness
- * check first so healthy tables NEVER acquire DDL locks, while safely migrating any missing
- * table or columns non-destructively without dropping data.
+ * for `owner_demo_codes`. Runs ONE lock-free catalog diff query first; healthy tables
+ * execute zero DDL locks, and tables missing specific columns/indexes only alter those
+ * exact missing items instead of issuing 71+ redundant statements inside one transaction.
  */
 export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): Promise<boolean> {
   if (!pool) return false;
@@ -3039,25 +3051,49 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
   if (!ensureOwnerDemoCodesTablePromise) {
     ensureOwnerDemoCodesTablePromise = (async () => {
       try {
-        // 1. Lock-free read-only existence & full column completeness check (~5-15ms, zero DDL locks)
+        // 1. Single lock-free catalog check fetching exact existing columns & indexes (~5-15ms)
         const checkRes = await queryWithTransientRetry(
           `SELECT to_regclass('public.owner_demo_codes') AS tbl,
-                  (
-                    SELECT COUNT(*)::int FROM information_schema.columns
-                    WHERE table_schema = 'public'
-                      AND table_name = 'owner_demo_codes'
-                      AND column_name = ANY($1::text[])
-                  ) AS matched_columns`,
-          [OWNER_DEMO_CODES_REQUIRED_COLUMNS]
+                  COALESCE(
+                    (
+                      SELECT ARRAY_AGG(column_name::text)
+                      FROM information_schema.columns
+                      WHERE table_schema = 'public'
+                        AND table_name = 'owner_demo_codes'
+                    ),
+                    ARRAY[]::text[]
+                  ) AS existing_cols,
+                  COALESCE(
+                    (
+                      SELECT ARRAY_AGG(indexname::text)
+                      FROM pg_indexes
+                      WHERE schemaname = 'public'
+                        AND tablename = 'owner_demo_codes'
+                    ),
+                    ARRAY[]::text[]
+                  ) AS existing_indexes`
         );
         const tableExists = Boolean(checkRes.rows[0]?.tbl);
-        const matchedCount = Number(checkRes.rows[0]?.matched_columns || 0);
-        if (tableExists && matchedCount >= OWNER_DEMO_CODES_REQUIRED_COLUMNS.length) {
+        const existingCols = new Set<string>(
+          Array.isArray(checkRes.rows[0]?.existing_cols) ? checkRes.rows[0].existing_cols : []
+        );
+        const existingIndexes = new Set<string>(
+          Array.isArray(checkRes.rows[0]?.existing_indexes) ? checkRes.rows[0].existing_indexes : []
+        );
+
+        const missingColumnAlters = tableExists
+          ? OWNER_DEMO_CODES_COLUMN_ALTER_MAP.filter((def) => !existingCols.has(def.col))
+          : [];
+        const missingIndexes = tableExists
+          ? OWNER_DEMO_CODES_INDEX_MAP.filter((def) => !existingIndexes.has(def.name))
+          : OWNER_DEMO_CODES_INDEX_MAP;
+
+        if (tableExists && missingColumnAlters.length === 0 && missingIndexes.length === 0) {
           ownerDemoTableVerified = true;
           return true;
         }
 
-        // 2. Non-destructive idempotent DDL migration (serialized with PG advisory transaction lock when client connect is available)
+        // 2. Non-destructive targeted DDL migration (only missing columns/indexes!)
         const runDdl = async (
           exec: (sql: string, params?: any[]) => Promise<any>,
           useSavepoints: boolean
@@ -3096,6 +3132,8 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
                 used_session_id VARCHAR(64),
                 demo_access_status VARCHAR(32),
                 source_type VARCHAR(32),
+                scope VARCHAR(24),
+                idempotency_key VARCHAR(128),
                 notes TEXT,
                 marketing_id VARCHAR(64),
                 referral_code VARCHAR(32),
@@ -3106,19 +3144,19 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
               );
             `);
           } else {
-            for (const stmt of OWNER_DEMO_CODES_ALTER_STATEMENTS) {
-              await exec(stmt);
+            for (const def of missingColumnAlters) {
+              await exec(def.sql);
             }
           }
 
-          for (let i = 0; i < OWNER_DEMO_CODES_INDEX_STATEMENTS.length; i++) {
-            const idxStmt = OWNER_DEMO_CODES_INDEX_STATEMENTS[i];
+          for (let i = 0; i < missingIndexes.length; i++) {
+            const idxDef = missingIndexes[i];
             const savepointName = `sp_odc_idx_${i}`;
             if (useSavepoints) {
               await exec(`SAVEPOINT ${savepointName}`);
             }
             try {
-              await exec(idxStmt);
+              await exec(idxDef.sql);
               if (useSavepoints) {
                 await exec(`RELEASE SAVEPOINT ${savepointName}`);
               }
@@ -3129,6 +3167,7 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
               }
               console.warn(
                 '[PostgreSQL] Non-fatal index creation warning on owner_demo_codes:',
+                idxDef.name,
                 idxErr?.code || '',
                 idxErr?.message
               );
@@ -3138,20 +3177,20 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
 
         if (typeof pool!.connect === 'function') {
           const client = await pool!.connect();
+          let destroyClient = false;
           try {
             lastDbConnectedAt = new Date().toISOString();
             await client.query('BEGIN');
-            await client.query(`SET LOCAL lock_timeout = '8000ms'`);
+            await client.query(`SET LOCAL lock_timeout = '5000ms'`);
             await client.query(`SELECT pg_advisory_xact_lock(${OWNER_DEMO_ADVISORY_LOCK_KEY})`);
             await runDdl((sql, params) => client.query(sql, params), true);
             await client.query('COMMIT');
-          } catch (txErr) {
-            try {
-              await client.query('ROLLBACK');
-            } catch (_) {}
+          } catch (txErr: any) {
+            const rolledBack = await safeRollbackClient(client);
+            destroyClient = !rolledBack || shouldDestroyPoolClient(txErr);
             throw txErr;
           } finally {
-            client.release();
+            client.release(destroyClient ? true : undefined);
           }
         } else {
           await runDdl((sql, params) => queryWithTransientRetry(sql, params), false);
@@ -3160,7 +3199,6 @@ export async function ensureOwnerDemoCodesTable(options?: { force?: boolean }): 
         ownerDemoTableVerified = true;
         return true;
       } catch (err: any) {
-        // Reset cached promise on failure so subsequent requests retry cleanly
         ensureOwnerDemoCodesTablePromise = null;
         ownerDemoTableVerified = false;
         if (err && typeof err === 'object' && !err.ownerDemoFailureReason) {
@@ -3187,7 +3225,7 @@ const OWNER_DEMO_CODE_SELECT_COLS = `
   used_at, used_by_name, used_by_email, used_by_whatsapp, used_by_business,
   used_demo_id, used_demo_slug, used_demo_name,
   used_request_id, used_lead_id, used_session_id, demo_access_status,
-  source_type, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at
+  source_type, scope, idempotency_key, notes, marketing_id, referral_code, is_multi_use, usage_count, last_used_at
 `;
 
 export async function fetchOwnerDemoCodesFromPostgres(options?: {
@@ -3285,7 +3323,10 @@ export async function fetchOwnerDemoCodeByCodeFromPostgres(
 }
 
 export async function insertOwnerDemoCodeInPostgres(
-  record: PgOwnerDemoCodeRow
+  record: PgOwnerDemoCodeRow,
+  options?: {
+    onStage?: (stage: string, meta?: Record<string, unknown>) => void;
+  }
 ): Promise<{
   inserted: boolean;
   duplicate: boolean;
@@ -3299,10 +3340,15 @@ export async function insertOwnerDemoCodeInPostgres(
     typeof record.idempotencyKey === 'string' && record.idempotencyKey.trim()
       ? record.idempotencyKey.trim().slice(0, 128)
       : null;
+  const emitStage = options?.onStage;
 
   const runTransactionalInsert = async () => {
+    let currentStage = 'DATABASE_CONNECTION_STARTED';
+    emitStage?.('DATABASE_CONNECTION_STARTED', { poolStats: getPoolDiagnostics() });
     const client = await pool!.connect();
+    let destroyClient = false;
     try {
+      lastDbConnectedAt = new Date().toISOString();
       await client.query('BEGIN');
 
       // 1. Safe retry guard: if this idempotency key already committed, return the exact existing row
@@ -3316,6 +3362,8 @@ export async function insertOwnerDemoCodeInPostgres(
         );
         if (existingByKey.rows[0]) {
           await client.query('COMMIT');
+          currentStage = 'TRANSACTION_COMMITTED';
+          emitStage?.('TRANSACTION_COMMITTED', { idempotentReplay: true, codeRef: existingByKey.rows[0].code });
           return {
             inserted: true,
             duplicate: false,
@@ -3327,6 +3375,8 @@ export async function insertOwnerDemoCodeInPostgres(
       }
 
       // 2. Atomic parameterized INSERT inside transaction with RETURNING
+      currentStage = 'DATABASE_INSERT_STARTED';
+      emitStage?.('DATABASE_INSERT_STARTED', { codeRef: canonicalCode });
       const res = await client.query(
         `INSERT INTO owner_demo_codes (
            id, code, status, created_by_email, created_by_name, created_at, expires_at,
@@ -3365,14 +3415,18 @@ export async function insertOwnerDemoCodeInPostgres(
 
       const insertedRow = res.rows[0];
       if (!insertedRow || String(insertedRow.code || '').trim().toUpperCase() !== canonicalCode) {
-        await client.query('ROLLBACK');
+        await safeRollbackClient(client);
         const err: any = new Error('PostgreSQL INSERT did not return the persisted owner_demo_codes row.');
-        err.ownerDemoStage = 'verify_insert_owner_demo_code';
+        err.ownerDemoStage = 'DATABASE_INSERT_COMPLETED';
         err.ownerDemoFailureReason = 'INSERT_FAILED';
         throw err;
       }
 
+      currentStage = 'DATABASE_INSERT_COMPLETED';
+      emitStage?.('DATABASE_INSERT_COMPLETED', { codeRef: canonicalCode });
       await client.query('COMMIT');
+      currentStage = 'TRANSACTION_COMMITTED';
+      emitStage?.('TRANSACTION_COMMITTED', { idempotentReplay: false, codeRef: canonicalCode });
       return {
         inserted: true,
         duplicate: false,
@@ -3381,11 +3435,15 @@ export async function insertOwnerDemoCodeInPostgres(
         record: mapPgOwnerDemoCodeRow(insertedRow),
       };
     } catch (txErr: any) {
-      await client.query('ROLLBACK').catch(() => undefined);
+      const rolledBack = await safeRollbackClient(client);
+      destroyClient = !rolledBack || shouldDestroyPoolClient(txErr);
+      if (txErr && typeof txErr === 'object' && !txErr.ownerDemoStage) {
+        txErr.ownerDemoStage = currentStage;
+      }
       // Handle concurrent idempotency collision gracefully by reading committed row
       if (txErr?.code === '23505' && cleanIdempotencyKey) {
         const constraint = String(txErr?.constraint || '');
-        if (constraint.includes('idempotency')) {
+        if (!constraint || constraint.includes('idempotency')) {
           const replay = await queryWithTransientRetry(
             `SELECT ${OWNER_DEMO_CODE_SELECT_COLS}
              FROM owner_demo_codes
@@ -3394,6 +3452,7 @@ export async function insertOwnerDemoCodeInPostgres(
             [cleanIdempotencyKey]
           );
           if (replay.rows[0]) {
+            emitStage?.('TRANSACTION_COMMITTED', { idempotentReplay: true, codeRef: replay.rows[0].code });
             return {
               inserted: true,
               duplicate: false,
@@ -3406,11 +3465,19 @@ export async function insertOwnerDemoCodeInPostgres(
       }
       throw txErr;
     } finally {
-      client.release();
+      client.release(destroyClient ? true : undefined);
     }
   };
 
-  await ensureOwnerDemoCodesTable();
+  try {
+    await ensureOwnerDemoCodesTable();
+  } catch (schemaErr: any) {
+    if (schemaErr && typeof schemaErr === 'object' && !schemaErr.ownerDemoStage) {
+      schemaErr.ownerDemoStage = 'DATABASE_CONNECTION_STARTED';
+    }
+    throw schemaErr;
+  }
+
   try {
     return await runTransactionalInsert();
   } catch (err: any) {

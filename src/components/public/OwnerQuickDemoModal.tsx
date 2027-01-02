@@ -110,6 +110,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
 
   const [error, setError] = useState('');
   const [errorRequestId, setErrorRequestId] = useState<string | null>(null);
+  const [errorStage, setErrorStage] = useState<string | null>(null);
   const [lastFailedAction, setLastFailedAction] = useState<'generate' | 'load' | null>(null);
 
   const isMountedRef = useRef(true);
@@ -242,6 +243,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
       setGenerating(true);
       setError('');
       setErrorRequestId(null);
+      setErrorStage(null);
       setLastFailedAction(null);
 
       const idempotencyKey =
@@ -287,6 +289,11 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
         }
 
         if (!res.ok || !json?.success || !json?.data) {
+          // Clear idempotency key ONLY on confirmed non-commit 400/409 responses;
+          // keep it on 504/503 so clicking "Coba Lagi" never creates a duplicate code.
+          if (res.status === 400 || res.status === 409) {
+            pendingIdempotencyKeyRef.current = null;
+          }
           setError(
             json?.error ||
               bi(
@@ -295,12 +302,14 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               )
           );
           setErrorRequestId(respRequestId);
+          setErrorStage(typeof json?.failedStage === 'string' ? json.failedStage : null);
           setLastFailedAction('generate');
           return;
         }
 
         const created: OwnerDemoCodeRecord = json.data;
         pendingIdempotencyKeyRef.current = null;
+        setErrorStage(null);
         setLatestCode(created);
         setRecentCodes((prev) => [created, ...prev.filter((item) => item.id !== created.id)]);
         setCustomerName('');
@@ -320,6 +329,7 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
               )
         );
         setErrorRequestId(clientRequestId);
+        setErrorStage(isTimeout ? 'FRONTEND_TIMEOUT' : 'NETWORK_ERROR');
         setLastFailedAction('generate');
       } finally {
         window.clearTimeout(timeoutId);
@@ -791,7 +801,10 @@ export const OwnerQuickDemoModal: React.FC<OwnerQuickDemoModalProps> = ({ isOpen
                     <div className="min-w-0 space-y-0.5">
                       <p className="font-semibold">{error}</p>
                       {errorRequestId && (
-                        <p className="text-[11px] font-mono text-rose-600">Ref: {errorRequestId}</p>
+                        <p className="text-[11px] font-mono text-rose-600">
+                          Ref: {errorRequestId}
+                          {errorStage ? ` · ${errorStage}` : ''}
+                        </p>
                       )}
                     </div>
                   </div>

@@ -7446,6 +7446,8 @@ export class AdminStore {
     isManualAdminDemo?: boolean;
     isOwnerPresentation?: boolean;
     idempotencyKey?: string;
+    requestId?: string;
+    onStage?: (stage: string, meta?: Record<string, unknown>) => void;
     notes?: string;
     marketingId?: string;
     referralCode?: string;
@@ -7508,6 +7510,11 @@ export class AdminStore {
       typeof params.idempotencyKey === 'string' && params.idempotencyKey.trim()
         ? params.idempotencyKey.trim().replace(/[^A-Za-z0-9_-]/g, '').slice(0, 128)
         : undefined;
+    params.onStage?.('CODE_GENERATION_STARTED', {
+      sourceType,
+      scope,
+      hasIdempotencyKey: Boolean(cleanIdempotencyKey),
+    });
 
     const requestedDays =
       typeof params.expiresInDays === 'number' && Number.isFinite(params.expiresInDays) && params.expiresInDays > 0
@@ -7736,10 +7743,12 @@ export class AdminStore {
       if (pool) {
         let pgRes: Awaited<ReturnType<typeof insertOwnerDemoCodeInPostgres>>;
         try {
-          pgRes = await insertOwnerDemoCodeInPostgres(record);
+          pgRes = await insertOwnerDemoCodeInPostgres(record, {
+            onStage: params.onStage,
+          });
         } catch (err: any) {
-          if (err && typeof err === 'object') {
-            err.ownerDemoStage = 'insert_owner_demo_code';
+          if (err && typeof err === 'object' && !err.ownerDemoStage) {
+            err.ownerDemoStage = 'DATABASE_INSERT_STARTED';
           }
           throw err;
         }
@@ -7833,11 +7842,19 @@ export class AdminStore {
           secondaryWrites.push(upsertLeadAndActivitiesInPostgres(lead).catch(() => undefined));
         }
 
-        await this.withPgTimeout(
+        const secondaryTimeoutMs = isServerlessRuntime() ? 1500 : 2500;
+        const secondaryRes = await this.withPgTimeout(
           Promise.allSettled(secondaryWrites),
-          2500,
+          secondaryTimeoutMs,
           'generate_owner_demo_secondary_writes'
         );
+        if (secondaryRes.timedOut) {
+          console.warn('[OwnerDemoCode] Secondary audit/log writes timed out after primary commit:', {
+            requestId: params.requestId || null,
+            codeRef: persistedRecord.code,
+            timeoutMs: secondaryTimeoutMs,
+          });
+        }
 
         if (!isServerlessRuntime()) {
           try {
