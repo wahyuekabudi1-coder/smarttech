@@ -512,6 +512,7 @@ export function buildDemoCodeWhatsAppMessage(params: {
   accessCode?: string | null;
   demoUrl?: string | null;
   websiteUrl?: string | null;
+  apkUrl?: string | null;
   appOrigin?: string | null;
   lang?: SupportedWhatsAppLang;
 }): string {
@@ -542,6 +543,14 @@ export function buildDemoCodeWhatsAppMessage(params: {
   }
   const accessUrl = validatedUrl.url;
 
+  const rawApkUrl = String(params.apkUrl || '').trim();
+  const safeApkLine =
+    rawApkUrl && /^https:\/\//i.test(rawApkUrl)
+      ? `Download Aplikasi Android: ${rawApkUrl}`
+      : rawApkUrl && /^\/downloads\/[a-zA-Z0-9._/-]+$/i.test(rawApkUrl) && params.appOrigin
+        ? `Download Aplikasi Android: ${String(params.appOrigin).replace(/\/+$/, '')}${rawApkUrl}`
+        : '';
+
   const message = [
     '*SMARTTECH DIGITAL INDONESIA*',
     '',
@@ -561,6 +570,7 @@ export function buildDemoCodeWhatsAppMessage(params: {
     '*INFORMASI AKSES DEMO*',
     `Kode Akses: \`${code}\``,
     `Halaman Akses: ${accessUrl}`,
+    ...(safeApkLine ? [safeApkLine] : []),
     '',
     'Untuk menggunakan akses demo, silakan kunjungi halaman website kami dan masukkan kode akses yang telah diberikan pada menu Demo Access.',
     '',

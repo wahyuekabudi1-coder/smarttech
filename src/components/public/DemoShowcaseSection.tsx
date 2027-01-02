@@ -205,8 +205,8 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder={
                   isId
-                    ? 'Cari website, TumpangGo, marketplace...'
-                    : 'Search websites, TumpangGo, marketplace...'
+                    ? 'Cari website, SmartPOS, TumpangGo, marketplace...'
+                    : 'Search websites, SmartPOS, TumpangGo, marketplace...'
                 }
                 className="w-full pl-9 pr-8 py-2.5 rounded-xl bg-white border border-neutral-border text-sm text-navy placeholder:text-slate-400 focus:outline-none focus:border-blue transition-colors"
               />
@@ -631,7 +631,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
         )}
 
         {/* ═══════════════════════════════════════════════════════════════════════ */}
-        {/* KATEGORI 2: DEMO APLIKASI (EXACTLY 2 FLAGSHIP MOBILE APPS)             */}
+        {/* KATEGORI 2: DEMO APLIKASI (TUMPANGGO, MARKETPLACE, SMARTPOS)          */}
         {/* ═══════════════════════════════════════════════════════════════════════ */}
         {showAppSection && (
           <div id="demo-aplikasi" className="mb-10">
@@ -662,7 +662,7 @@ export const DemoShowcaseSection: React.FC<DemoShowcaseSectionProps> = ({
                 </p>
               </div>
             ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+              <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                 {filteredMobileApps.map((app) => (
                   <article
                     key={app.id}

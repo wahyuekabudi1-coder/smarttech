@@ -84,6 +84,12 @@ export const DEMO_CATEGORY_OPTIONS: DemoCategoryOption[] = [
     labelEn: 'Mobile App Demo · Marketplace & E-Commerce',
     slugs: ['marketplace-app', 'marketplace-ecommerce', 'ecommerce-app', 'marketplace-mobile'],
   },
+  {
+    key: 'mobile-smartpos',
+    labelId: 'Demo Aplikasi · POS & Accounting (SMARTPOS)',
+    labelEn: 'Mobile App Demo · POS & Accounting (SMARTPOS)',
+    slugs: ['smartpos', 'smart-pos', 'pos-accounting'],
+  },
 ];
 
 const SLUG_TO_CATEGORY_MAP = new Map<string, DemoCategoryOption>();

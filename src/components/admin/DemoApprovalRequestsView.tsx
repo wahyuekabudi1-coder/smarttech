@@ -52,6 +52,7 @@ type EnrichedApprovalRequest = DemoRegistrationRecord & {
   activeQuickCodeExpiresAt?: string;
   activeQuickCodeStatus?: QuickDemoCodeDisplayStatus;
   resolvedDemoUrl?: string;
+  resolvedApkUrl?: string;
   demoUrlConfigured?: boolean;
   demoUrlWarning?: string;
 };
@@ -482,6 +483,7 @@ export const DemoApprovalRequestsView: React.FC<DemoApprovalRequestsViewProps> =
         demoCategoryLabel: categoryLabel,
         accessCode: item.activeQuickCode,
         demoUrl: urlCheck.url,
+        apkUrl: item.resolvedApkUrl,
         lang,
       });
       const waRes = buildValidatedWhatsAppUrl({

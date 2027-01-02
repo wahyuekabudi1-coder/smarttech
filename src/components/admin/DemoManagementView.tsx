@@ -16,6 +16,7 @@ type EnrichedManagedDemo = ManagedDemo & {
   resolvedDemoUrl?: string;
   demoUrlConfigured?: boolean;
   demoUrlWarning?: string;
+  apkAvailable?: boolean;
 };
 
 export function buildDemoShareWhatsAppMessage(demoUrl: string, lang: 'id' | 'en' = 'id'): string {
@@ -58,6 +59,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
   const [category, setCategory] = useState('');
   const [slug, setSlug] = useState('');
   const [demoUrl, setDemoUrl] = useState('');
+  const [apkUrl, setApkUrl] = useState('');
+  const [apkVersion, setApkVersion] = useState('');
+  const [apkFileSize, setApkFileSize] = useState('');
   const [shortDescription, setShortDescription] = useState('');
   const [thumbnail, setThumbnail] = useState('');
   const [thumbnailVariants, setThumbnailVariants] = useState<Record<string, string> | undefined>(undefined);
@@ -106,6 +110,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setCategory('');
     setSlug('');
     setDemoUrl('');
+    setApkUrl('');
+    setApkVersion('');
+    setApkFileSize('');
     setShortDescription('');
     setThumbnail('');
     setThumbnailVariants(undefined);
@@ -121,6 +128,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
     setCategory(demo.category);
     setSlug(demo.slug);
     setDemoUrl(demo.demoUrl || '');
+    setApkUrl(demo.apkUrl || '');
+    setApkVersion(demo.apkVersion || '');
+    setApkFileSize(demo.apkFileSize || '');
     setShortDescription(demo.shortDescription);
     setThumbnail(demo.thumbnail);
     setThumbnailVariants(demo.thumbnailVariants);
@@ -230,6 +240,9 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
           category: category.trim(),
           slug: slug.trim(),
           demoUrl: demoUrl.trim(),
+          apkUrl: apkUrl.trim(),
+          apkVersion: apkVersion.trim(),
+          apkFileSize: apkFileSize.trim(),
           shortDescription: shortDescription.trim(),
           thumbnail: thumbnail.trim() || undefined,
           thumbnailVariants: thumbnailVariants || undefined,
@@ -518,6 +531,48 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
             </p>
           </div>
 
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-4 p-3.5 rounded-xl bg-slate-50 border border-slate-200">
+            <div className="md:col-span-2">
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {bi('URL Download APK Android (Opsional)', 'Android APK Download URL (Optional)')}
+              </label>
+              <input
+                type="text"
+                value={apkUrl}
+                onChange={(e) => setApkUrl(e.target.value)}
+                placeholder={bi(
+                  'Kosongkan jika APK belum dibangun, cth. https://... atau /downloads/smartpos.apk',
+                  'Leave blank if APK is not built yet, e.g. https://... or /downloads/smartpos.apk'
+                )}
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono text-[#171E24]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {bi('Versi APK', 'APK Version')}
+              </label>
+              <input
+                type="text"
+                value={apkVersion}
+                onChange={(e) => setApkVersion(e.target.value)}
+                placeholder="cth. v1.0.0"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono text-[#171E24]"
+              />
+            </div>
+            <div>
+              <label className="block text-xs font-bold text-slate-700 mb-1">
+                {bi('Ukuran File', 'File Size')}
+              </label>
+              <input
+                type="text"
+                value={apkFileSize}
+                onChange={(e) => setApkFileSize(e.target.value)}
+                placeholder="cth. 14.2 MB"
+                className="w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2 text-sm font-mono text-[#171E24]"
+              />
+            </div>
+          </div>
+
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label className="block text-xs font-bold text-slate-700 mb-1">
@@ -718,6 +773,17 @@ export const DemoManagementView: React.FC<DemoManagementViewProps> = ({
                         {isUrlMissing
                           ? bi('URL Demo Belum Dikonfigurasi', 'Demo URL Not Configured')
                           : demo.demoUrl || demo.targetRoute}
+                      </span>
+                      <span className={isUrlMissing ? 'text-amber-700 font-semibold' : 'text-emerald-700 font-semibold'}>
+                        {isUrlMissing ? bi('Web: Belum Diatur', 'Web: Unset') : bi('Web: Aktif', 'Web: Ready')}
+                      </span>
+                      <span className={demo.apkUrl ? 'text-emerald-700 font-semibold' : 'text-slate-400'}>
+                        {demo.apkUrl
+                          ? bi(
+                              `APK: Tersedia${demo.apkVersion ? ` (${demo.apkVersion})` : ''}${demo.apkFileSize ? ` · ${demo.apkFileSize}` : ''}`,
+                              `APK: Available${demo.apkVersion ? ` (${demo.apkVersion})` : ''}${demo.apkFileSize ? ` · ${demo.apkFileSize}` : ''}`
+                            )
+                          : bi('APK: Belum Tersedia', 'APK: Not Built')}
                       </span>
                       <span>
                         {bi('Pengunjung:', 'Visitors:')}{' '}

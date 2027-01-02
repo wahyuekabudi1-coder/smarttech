@@ -46,6 +46,7 @@ interface DemoCodeRow {
   usageCount?: number;
   lastUsedAt?: string;
   resolvedDemoUrl?: string;
+  resolvedApkUrl?: string;
   demoUrlConfigured?: boolean;
   demoUrlWarning?: string;
 }
@@ -331,6 +332,7 @@ export const DemoCodesView: React.FC<DemoCodesViewProps> = ({ onNavigate, onToas
               demoCategoryLabel: categoryLabel,
               accessCode: row.code,
               demoUrl: urlCheck.url,
+              apkUrl: row.resolvedApkUrl,
             });
           })();
       const validated = buildValidatedWhatsAppUrl({

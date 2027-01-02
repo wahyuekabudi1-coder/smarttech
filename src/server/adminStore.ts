@@ -125,6 +125,7 @@ const BUILTIN_SPECIAL_ROUTES = new Set([
   '/elane-boutique',
   '/app-demo/tumpanggo',
   '/app-demo/marketplace',
+  '/demo/smartpos',
 ]);
 
 function isBuiltinWorkingDemoRoute(rawRoute?: string | null): boolean {
@@ -5100,6 +5101,21 @@ export class AdminStore {
         active: true,
         createdAt: now,
         updatedAt: now,
+      },
+      {
+        id: 'DEMO028',
+        name: 'SMARTPOS — Digital Point of Sale & Accounting System',
+        category: 'POS & Accounting',
+        shortDescription:
+          'Sistem Point of Sale & akuntansi double-entry terintegrasi untuk bisnis ritel, F&B, dan multi-cabang. Dilengkapi kasir POS, manajemen produk & inventori, riwayat transaksi, laporan penjualan, jurnal otomatis, buku besar, laba rugi/neraca, manajemen merchant & role pengguna dengan satu kode akses demo untuk Website dan Android APK.',
+        slug: 'smartpos',
+        aliases: ['smart-pos', 'pos-accounting'],
+        targetRoute: '/demo/smartpos',
+        thumbnail: '/images/demo/mobile/smartpos_app_showcase.jpg',
+        accentColor: '#176B50',
+        active: true,
+        createdAt: now,
+        updatedAt: now,
       }
     );
 
@@ -5111,8 +5127,8 @@ export class AdminStore {
     if (!Array.isArray(this.data.demoRegistry) || this.data.demoRegistry.length === 0) {
       this.data.demoRegistry = defaults;
     } else {
-      // Ensure required flagship demos (fashion-boutique, tumpanggo, marketplace-app) always exist
-      const requiredSlugs = ['fashion-boutique', 'tumpanggo', 'marketplace-app'];
+      // Ensure required flagship demos (fashion-boutique, tumpanggo, marketplace-app, smartpos) always exist
+      const requiredSlugs = ['fashion-boutique', 'tumpanggo', 'marketplace-app', 'smartpos'];
       for (const reqSlug of requiredSlugs) {
         if (!this.data.demoRegistry.some((d) => d.slug === reqSlug)) {
           const found = defaults.find((d) => d.slug === reqSlug);
@@ -5456,6 +5472,9 @@ export class AdminStore {
       thumbnail?: string;
       targetRoute?: string;
       demoUrl?: string;
+      apkUrl?: string;
+      apkVersion?: string;
+      apkFileSize?: string;
       accentColor?: string;
       active?: boolean;
     },
@@ -5501,6 +5520,19 @@ export class AdminStore {
       validatedDemoUrl = /^https?:\/\//i.test(rawUrl) ? check.url : rawUrl;
     }
 
+    let validatedApkUrl: string | undefined;
+    if (typeof payload.apkUrl === 'string' && payload.apkUrl.trim()) {
+      const rawApk = payload.apkUrl.trim();
+      if (/^https:\/\//i.test(rawApk) || /^\/downloads\/[a-zA-Z0-9._/-]+$/i.test(rawApk)) {
+        validatedApkUrl = rawApk;
+      } else {
+        return {
+          success: false,
+          error: 'URL download APK harus menggunakan HTTPS (https://...) atau jalur lokal /downloads/... yang valid.',
+        };
+      }
+    }
+
     const existingIds = new Set(this.data.demoRegistry!.map((d) => d.id.toUpperCase()));
     const existingNums = this.data.demoRegistry!.map((d) => {
       const m = d.id.match(/(\d+)$/);
@@ -5531,6 +5563,9 @@ export class AdminStore {
       aliases: [],
       targetRoute: resolvedTargetRoute,
       demoUrl: validatedDemoUrl,
+      apkUrl: validatedApkUrl,
+      apkVersion: typeof payload.apkVersion === 'string' && payload.apkVersion.trim() ? payload.apkVersion.trim() : undefined,
+      apkFileSize: typeof payload.apkFileSize === 'string' && payload.apkFileSize.trim() ? payload.apkFileSize.trim() : undefined,
       thumbnail:
         this.normalizeDemoAssetUrl(payload.thumbnail) ||
         '/images/demo/boutique/elane_hero_editorial_1797127873114.jpg',
@@ -5620,6 +5655,25 @@ export class AdminStore {
         }
         demo.demoUrl = /^https?:\/\//i.test(rawUrl) ? check.url : rawUrl;
       }
+    }
+    if (typeof payload.apkUrl === 'string') {
+      const rawApk = payload.apkUrl.trim();
+      if (!rawApk) {
+        demo.apkUrl = undefined;
+      } else if (/^https:\/\//i.test(rawApk) || /^\/downloads\/[a-zA-Z0-9._/-]+$/i.test(rawApk)) {
+        demo.apkUrl = rawApk;
+      } else {
+        return {
+          success: false,
+          error: 'URL download APK harus menggunakan HTTPS (https://...) atau jalur lokal /downloads/... yang valid.',
+        };
+      }
+    }
+    if (typeof payload.apkVersion === 'string') {
+      demo.apkVersion = payload.apkVersion.trim() || undefined;
+    }
+    if (typeof payload.apkFileSize === 'string') {
+      demo.apkFileSize = payload.apkFileSize.trim() || undefined;
     }
     if (demo.targetRoute && !isBuiltinWorkingDemoRoute(demo.targetRoute)) {
       demo.targetRoute = '';
@@ -8125,6 +8179,7 @@ export class AdminStore {
         isExpired,
         isExpiringSoon: displayStatus === 'ACTIVE' && effectiveExpMs - nowMs <= 24 * 60 * 60 * 1000,
         resolvedDemoUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
+        resolvedApkUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.demo?.apkUrl || '' : '',
         demoUrlConfigured: resolvedDemoUrl.valid,
         demoUrlWarning: resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
       };
@@ -11138,6 +11193,7 @@ export class AdminStore {
       return {
         ...reg,
         resolvedDemoUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.url : '',
+        resolvedApkUrl: resolvedDemoUrl.valid ? resolvedDemoUrl.demo?.apkUrl || '' : '',
         demoUrlConfigured: resolvedDemoUrl.valid,
         demoUrlWarning: resolvedDemoUrl.valid ? undefined : resolvedDemoUrl.error,
         approvalStatus: evalRes.approvalStatus,

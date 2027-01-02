@@ -47,6 +47,7 @@ interface DemoRequestItem {
   demoSlug: string;
   demoUrl?: string;
   resolvedDemoUrl?: string;
+  resolvedApkUrl?: string;
   demoUrlConfigured?: boolean;
   demoUrlWarning?: string;
   registeredAt: string;
@@ -86,6 +87,7 @@ interface DemoCodeItem {
   revokedAt?: string;
   revokedReason?: string;
   resolvedDemoUrl?: string;
+  resolvedApkUrl?: string;
   demoUrlConfigured?: boolean;
   demoUrlWarning?: string;
 }
@@ -137,6 +139,7 @@ function buildSafeWaBundle(params: {
   demoLabel?: string;
   code?: string;
   demoUrl?: string | null;
+  apkUrl?: string | null;
   demoUrlWarning?: string;
 }): { message: string; url: string; error?: string } {
   const fullName = String(params.fullName || '').trim();
@@ -162,6 +165,7 @@ function buildSafeWaBundle(params: {
       demoCategoryLabel: demoLabel,
       accessCode: code,
       demoUrl: urlCheck.url,
+      apkUrl: params.apkUrl,
     });
     if (!params.whatsapp) {
       return { message, url: '', error: 'Nomor WhatsApp pelanggan belum tersedia.' };
@@ -454,6 +458,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
         demoLabel: item.demoName,
         code: item.activeQuickCode,
         demoUrl: item.resolvedDemoUrl || fallbackCfg.url,
+        apkUrl: item.resolvedApkUrl,
         demoUrlWarning: item.demoUrlWarning || fallbackCfg.warning,
       });
       setApprovalResult({
@@ -1040,6 +1045,7 @@ export const DemoAccessAdminHub: React.FC<DemoAccessAdminHubProps> = ({
                         demoLabel: c.demoCategoryLabel || c.demoCategory,
                         code: c.code,
                         demoUrl: c.resolvedDemoUrl || fallbackCfg.url,
+                        apkUrl: c.resolvedApkUrl,
                         demoUrlWarning: c.demoUrlWarning || fallbackCfg.warning,
                       });
                       return (

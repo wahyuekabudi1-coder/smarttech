@@ -1,5 +1,5 @@
 export interface MobileAppShowcaseItem {
-  id: 'tumpanggo' | 'marketplace-app';
+  id: 'tumpanggo' | 'marketplace-app' | 'smartpos';
   demoCode: string;
   slug: string;
   name: string;
@@ -17,6 +17,10 @@ export const MOBILE_APP_IMAGES = {
   marketplaceShowcase: '/images/demo/mobile/marketplace_app_showcase_1797130703584.jpg',
   tumpangFood: '/images/demo/mobile/tumpang_food_culinary_1797130704154.jpg',
   tumpangNiaga: '/images/demo/mobile/tumpang_niaga_umkm_1797130705960.jpg',
+  smartposShowcase: '/images/demo/mobile/smartpos_app_showcase.jpg',
+  smartposCoffee: '/images/demo/smartpos/coffee.jpg',
+  smartposMatcha: '/images/demo/smartpos/matcha.jpg',
+  smartposCroissant: '/images/demo/smartpos/croissant.jpg',
 } as const;
 
 export const MOBILE_APP_SHOWCASE_ITEMS: MobileAppShowcaseItem[] = [
@@ -54,6 +58,24 @@ export const MOBILE_APP_SHOWCASE_ITEMS: MobileAppShowcaseItem[] = [
       'Aplikasi Pembeli: Beranda, kategori, pencarian, detail, keranjang & checkout',
       'Dashboard Penjual: Tambah produk, kelola stok & proses pesanan masuk',
       'Dashboard Admin: Verifikasi toko, monitoring transaksi & komisi platform',
+    ],
+  },
+  {
+    id: 'smartpos',
+    demoCode: 'DEMO028',
+    slug: 'smartpos',
+    name: 'SMARTPOS — Digital Point of Sale & Accounting System',
+    subtitle: 'Kasir POS, Inventori, Multi-Merchant & Akuntansi Double-Entry dalam Satu Kode Demo',
+    categoryLabel: 'Business Management · POS & Accounting',
+    shortDescription:
+      'Sistem Point of Sale & akuntansi double-entry terintegrasi untuk bisnis ritel, F&B, dan multi-cabang. Dilengkapi kasir cepat, kontrol stok & opname, jurnal otomatis, laporan laba rugi/neraca, manajemen merchant & role pengguna dalam satu kode akses demo untuk Website dan APK Android.',
+    thumbnail: MOBILE_APP_IMAGES.smartposShowcase,
+    accentColor: '#176B50',
+    platformLabel: 'Web Demo & Android APK Ready',
+    highlights: [
+      'POS Kasir & Riwayat Transaksi: Checkout Tunai/QRIS/Debit, struk & void otomatis balik jurnal',
+      'Produk, Inventori & Opname: Stok masuk/keluar, peringatan menipis & kartu mutasi real-time',
+      'Akuntansi Double-Entry: Jurnal umum otomatis seimbang, buku besar, laba rugi & neraca',
     ],
   },
 ];

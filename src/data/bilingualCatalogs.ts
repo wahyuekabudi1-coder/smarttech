@@ -1689,6 +1689,20 @@ export function localizeMobileShowcaseItem(
       ],
     };
   }
+  if (item.id === 'smartpos') {
+    return {
+      ...item,
+      subtitle: 'POS Cashier, Inventory, Multi-Merchant & Double-Entry Accounting with One Demo Code',
+      categoryLabel: 'Business Management · POS & Accounting',
+      shortDescription:
+        'Integrated Point of Sale and double-entry accounting system for retail, F&B, and multi-branch businesses. Includes fast cashier checkout, stock & opname control, automated balanced journals, P&L and balance sheet reports, merchant & role management under one shared Demo Access code.',
+      highlights: [
+        'POS Cashier & Transactions: Cash/QRIS/Card checkout, receipts & void with automatic reversal',
+        'Products, Inventory & Stock Opname: Inbound/outbound tracking, low-stock alerts & ledger cards',
+        'Double-Entry Accounting: Automated balanced journals, general ledger, P&L & balance sheet',
+      ],
+    };
+  }
   return {
     ...item,
     subtitle: 'Integrated Buyer App, Seller Dashboard & Admin Control Panel',

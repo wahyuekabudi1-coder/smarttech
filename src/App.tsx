@@ -66,6 +66,9 @@ const TumpangGoApp = React.lazy(() =>
 const MarketplaceApp = React.lazy(() =>
   import('./components/mobile-demos/MarketplaceApp').then((m) => ({ default: m.MarketplaceApp }))
 );
+const SmartPosApp = React.lazy(() =>
+  import('./components/demo/smartpos/SmartPosApp').then((m) => ({ default: m.SmartPosApp }))
+);
 
 // Lazy-loaded secondary public routes & modals
 const PortfolioSection = React.lazy(() =>
@@ -195,6 +198,10 @@ function prefetchDemoBundle(demo: { slug: string; targetRoute: string }): void {
   }
   if (demo.targetRoute === '/app-demo/marketplace') {
     void import('./components/mobile-demos/MarketplaceApp');
+    return;
+  }
+  if (demo.targetRoute === '/demo/smartpos') {
+    void import('./components/demo/smartpos/SmartPosApp');
     return;
   }
   void import('./components/demo/DemoWebsiteView');
@@ -1244,6 +1251,34 @@ const AppContent: React.FC = () => {
                         bi(
                           `Tertarik mengembangkan aplikasi mobile seperti ${appName} (Android & iOS) lengkap dengan Dashboard Penjual & Admin.`,
                           `Interested in developing a mobile application similar to ${appName} (Android & iOS) complete with Seller & Admin Dashboards.`
+                        )
+                      );
+                      navigate('/konsultasi');
+                    }}
+                  />
+                </Suspense>
+              );
+            }
+
+            if (resolvedDemo.targetRoute === '/demo/smartpos') {
+              return (
+                <Suspense fallback={<DemoBundleLoadingFallback />}>
+                  <SmartPosApp
+                    onNavigate={navigate}
+                    onConsultApp={(appName) => {
+                      recordLeadTouchpoint('Demo Showcase', `Demo Aplikasi: ${appName}`);
+                      setPrefillServiceLine('Mobile Application Development');
+                      setPrefillServiceSubcategory('Mobile Application Development');
+                      setPrefillSelectedPlatform('Android');
+                      setPrefillCategory('webapp');
+                      setPrefillServiceInterest('POS & Accounting System');
+                      setPrefillRequestType('Konsultasi Proyek');
+                      setPrefillLeadSource('Demo Showcase');
+                      setPrefillInterestSource(`Demo Aplikasi: ${appName}`);
+                      setPrefillMessage(
+                        bi(
+                          `Tertarik mengembangkan sistem ${appName} (Website Demo & Aplikasi Android) untuk operasional bisnis kami.`,
+                          `Interested in developing a ${appName} system (Web & Android App) for our business operations.`
                         )
                       );
                       navigate('/konsultasi');

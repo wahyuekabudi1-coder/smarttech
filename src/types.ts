@@ -534,6 +534,9 @@ export interface ManagedDemo {
   aliases?: string[]; // short shareable aliases, e.g., ['restaurant'] -> restoran
   targetRoute: string; // internal SPA render key or '/elane-boutique'
   demoUrl?: string; // optional explicit full URL configured in DB for WhatsApp confirmations
+  apkUrl?: string; // optional real Android APK download URL (only active when configured)
+  apkVersion?: string; // e.g., v1.0.0
+  apkFileSize?: string; // e.g., 14.2 MB
   thumbnail: string;
   thumbnailVariants?: Record<string, string>;
   accentColor?: string;

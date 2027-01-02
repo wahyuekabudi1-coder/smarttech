@@ -4748,6 +4748,13 @@ app.post('/api/demo-access/redeem', async (req: Request, res: Response) => {
         usageCount: ownerRedemption.ownerCode?.usageCount ?? reg.totalAccessCount,
         totalAccessCount: reg.totalAccessCount,
         lastAccessedAt: ownerRedemption.ownerCode?.lastUsedAt ?? reg.lastAccessedAt,
+        platform: req.body?.platform === 'android' ? 'android' : 'web',
+      },
+      apk: {
+        available: Boolean(demo.apkUrl),
+        url: demo.apkUrl || null,
+        version: demo.apkVersion || null,
+        fileSize: demo.apkFileSize || null,
       },
     });
   }
@@ -4969,6 +4976,200 @@ app.get(
     }
   }
 );
+
+// Public read-only product metadata for Demo Web pages (e.g. SMARTPOS Android APK download availability)
+app.get('/api/demo-access/product-meta/:slug', (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const slugRaw = String(req.params.slug || '').trim();
+  const demo = adminStore.resolveDemoBySlug(slugRaw);
+  if (!demo) {
+    return res.status(404).json({ success: false, error: 'Produk demo tidak ditemukan.' });
+  }
+  const resolved = adminStore.resolveDemoProductAccessUrl({
+    demoId: demo.id,
+    demoSlug: demo.slug,
+    preferredOrigin: getRequestSiteOrigin(req),
+  });
+  return res.json({
+    success: true,
+    data: {
+      demoId: demo.id,
+      slug: demo.slug,
+      name: demo.name,
+      category: demo.category,
+      active: Boolean(demo.active),
+      websiteUrl: resolved.valid ? resolved.url : '',
+      websiteAvailable: Boolean(demo.active && resolved.valid),
+      apkAvailable: Boolean(demo.apkUrl && demo.apkUrl.trim()),
+      apkUrl: demo.apkUrl && demo.apkUrl.trim() ? demo.apkUrl.trim() : null,
+      apkVersion: demo.apkVersion || null,
+      apkFileSize: demo.apkFileSize || null,
+    },
+  });
+});
+
+// Multi-platform central Demo Access code validator (Website + Android APK share owner_demo_codes without single-use consumption or expiry reset)
+app.post('/api/demo-access/validate-code', async (req: Request, res: Response) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const rate = checkCodeRedeemRateLimit(req);
+  if (!rate.allowed) {
+    res.setHeader('Retry-After', String(rate.retryAfterSec || 60));
+    return res.status(429).json({
+      success: false,
+      valid: false,
+      errorCode: 'rate_limited',
+      error: `Terlalu banyak percobaan kode akses. Silakan coba kembali dalam ${rate.retryAfterSec} detik.`,
+    });
+  }
+
+  const codeRaw = typeof req.body?.code === 'string' ? req.body.code.trim() : '';
+  const slugRaw = typeof req.body?.slug === 'string' ? req.body.slug.trim() : '';
+  const platform: 'web' | 'android' = req.body?.platform === 'android' ? 'android' : 'web';
+
+  const normalizedCode = AdminStore.normalizeOwnerDemoCodeInput(codeRaw);
+  if (!normalizedCode) {
+    return res.status(400).json({
+      success: false,
+      valid: false,
+      errorCode: 'invalid_format',
+      error: 'Kode akses tidak valid. Gunakan format resmi tanpa spasi seperti DEMOSDI482.',
+    });
+  }
+
+  const targetDemo = slugRaw ? adminStore.resolveDemoBySlug(slugRaw) : undefined;
+  if (slugRaw && (!targetDemo || !targetDemo.active)) {
+    return res.status(404).json({
+      success: false,
+      valid: false,
+      errorCode: 'demo_unavailable',
+      error: 'Produk demo tidak ditemukan atau sedang tidak aktif.',
+    });
+  }
+
+  const lookup = await adminStore.lookupOwnerDemoCode(normalizedCode);
+  if (!lookup) {
+    adminStore.recordDemoAccessAuditLog({
+      codeRef: normalizedCode,
+      accessPath: 'GENERATED',
+      demoId: targetDemo?.id,
+      demoSlug: targetDemo?.slug || slugRaw || undefined,
+      verificationStatus: 'DENIED',
+      reason: `validate_${platform}_not_found`,
+    });
+    return res.status(401).json({
+      success: false,
+      valid: false,
+      errorCode: 'not_found',
+      error: 'Kode akses tidak ditemukan di sistem.',
+    });
+  }
+
+  const statusUpper = String(lookup.status || '').trim().toUpperCase();
+  if (statusUpper === 'REVOKED') {
+    adminStore.recordDemoAccessAuditLog({
+      codeRef: normalizedCode,
+      accessPath: 'GENERATED',
+      demoId: targetDemo?.id,
+      demoSlug: targetDemo?.slug || slugRaw || undefined,
+      verificationStatus: 'DENIED',
+      reason: `validate_${platform}_revoked`,
+    });
+    return res.status(403).json({
+      success: false,
+      valid: false,
+      status: 'REVOKED',
+      errorCode: 'revoked',
+      error: 'Kode akses ini telah dicabut oleh administrator dan tidak lagi berlaku.',
+    });
+  }
+  if (statusUpper === 'USED') {
+    return res.status(409).json({
+      success: false,
+      valid: false,
+      status: 'USED',
+      errorCode: 'already_used',
+      error: 'Kode akses ini sudah dinonaktifkan (status USED).',
+    });
+  }
+  if (statusUpper !== 'ACTIVE') {
+    return res.status(403).json({
+      success: false,
+      valid: false,
+      status: statusUpper || 'INACTIVE',
+      errorCode: 'inactive',
+      error: 'Kode akses ini sedang tidak aktif.',
+    });
+  }
+
+  if (lookup.expiresAt) {
+    const expiresMs = Date.parse(lookup.expiresAt);
+    if (Number.isFinite(expiresMs) && Date.now() >= expiresMs) {
+      adminStore.recordDemoAccessAuditLog({
+        codeRef: normalizedCode,
+        accessPath: 'GENERATED',
+        demoId: targetDemo?.id,
+        demoSlug: targetDemo?.slug || slugRaw || undefined,
+        verificationStatus: 'DENIED',
+        reason: `validate_${platform}_expired`,
+      });
+      return res.status(410).json({
+        success: false,
+        valid: false,
+        status: 'EXPIRED',
+        errorCode: 'expired',
+        expiresAt: lookup.expiresAt,
+        error: 'Kode demo telah kedaluwarsa. Silakan ajukan Request Demo baru.',
+      });
+    }
+  }
+
+  if (targetDemo && lookup.demoCategory && lookup.demoCategory.toLowerCase() !== 'all') {
+    const expectedDemo = adminStore.resolveDemoBySlug(lookup.demoCategory);
+    const match =
+      (expectedDemo && expectedDemo.id === targetDemo.id) ||
+      lookup.demoCategory.trim().toLowerCase() === targetDemo.slug.toLowerCase() ||
+      lookup.demoCategory.trim().toLowerCase() === targetDemo.id.toLowerCase();
+    if (!match) {
+      return res.status(403).json({
+        success: false,
+        valid: false,
+        errorCode: 'wrong_demo',
+        error: `Kode ini terikat pada produk "${lookup.demoCategoryLabel || lookup.demoCategory}", bukan ${targetDemo.name}.`,
+      });
+    }
+  }
+
+  // Record read-only platform validation audit WITHOUT marking the code single-use or extending expiresAt
+  adminStore.recordDemoAccessAuditLog({
+    codeRef: normalizedCode,
+    accessPath: 'GENERATED',
+    customerName: lookup.customerName,
+    customerEmail: lookup.customerEmail,
+    leadId: lookup.leadId,
+    requestId: lookup.demoRequestId,
+    demoId: targetDemo?.id,
+    demoSlug: targetDemo?.slug || lookup.demoCategory,
+    verificationStatus: 'GRANTED',
+    reason: `validate_${platform}_ok`,
+  });
+
+  const resolvedDemo = targetDemo || (lookup.demoCategory ? adminStore.resolveDemoBySlug(lookup.demoCategory) : undefined);
+  const expiresMs = lookup.expiresAt ? Date.parse(lookup.expiresAt) : NaN;
+  return res.status(200).json({
+    success: true,
+    valid: true,
+    status: 'ACTIVE',
+    platform,
+    multiUse: true,
+    code: lookup.code,
+    demoId: resolvedDemo?.id || null,
+    demoSlug: resolvedDemo?.slug || lookup.demoCategory || null,
+    demoName: resolvedDemo?.name || lookup.demoCategoryLabel || null,
+    expiresAt: lookup.expiresAt || null,
+    remainingMs: Number.isFinite(expiresMs) ? Math.max(0, expiresMs - Date.now()) : null,
+    serverTimeUtc: new Date().toISOString(),
+  });
+});
 
 app.post(
   '/api/owner-demo-codes/verify',
@@ -6559,6 +6760,7 @@ app.post('/api/admin/demo-approvals/:requestId/confirm-and-generate', requireSup
         demoCategoryLabel: resolvedCategoryLabel,
         accessCode: result.code,
         demoUrl: resolvedProductUrl.url,
+        apkUrl: resolvedProductUrl.demo?.apkUrl,
         appOrigin: adminStore.getDemoProductOrigin(preferredOrigin),
         lang: 'id',
       });
@@ -6835,6 +7037,7 @@ const handleAdminDirectGenerateCode = async (req: Request, res: Response) => {
           demoCategoryLabel,
           accessCode: genRes.record.code,
           demoUrl: resolvedProductUrl.url,
+          apkUrl: resolvedProductUrl.demo?.apkUrl,
           appOrigin: adminStore.getDemoProductOrigin(preferredOrigin),
         });
         if (customerWhatsapp) {
@@ -7362,6 +7565,7 @@ app.get('/api/admin/demos', (req: Request, res: Response) => {
       resolvedDemoUrl: resolved.valid ? resolved.url : '',
       demoUrlConfigured: resolved.valid,
       demoUrlWarning: resolved.valid ? undefined : resolved.error,
+      apkAvailable: Boolean(d.apkUrl),
       visitorsCount: stat?.visitors || 0,
       registrationsCount: stat?.registrations || 0,
       conversionRate: stat?.conversionRate || 0,
@@ -7371,7 +7575,7 @@ app.get('/api/admin/demos', (req: Request, res: Response) => {
 });
 
 app.post('/api/admin/demos', async (req: Request, res: Response) => {
-  const { name, category, shortDescription, slug, thumbnail, targetRoute, demoUrl, accentColor, active } = req.body || {};
+  const { name, category, shortDescription, slug, thumbnail, targetRoute, demoUrl, apkUrl, apkVersion, apkFileSize, accentColor, active } = req.body || {};
   if (!name || typeof name !== 'string' || name.trim().length < 2) {
     return res.status(400).json({ success: false, error: 'Nama demo wajib diisi.' });
   }
@@ -7401,6 +7605,9 @@ app.post('/api/admin/demos', async (req: Request, res: Response) => {
       thumbnail: cleanThumbnail,
       targetRoute: typeof targetRoute === 'string' && targetRoute.startsWith('/') ? targetRoute.trim() : undefined,
       demoUrl: typeof demoUrl === 'string' ? demoUrl.trim() : undefined,
+      apkUrl: typeof apkUrl === 'string' ? apkUrl.trim() : undefined,
+      apkVersion: typeof apkVersion === 'string' ? apkVersion.trim() : undefined,
+      apkFileSize: typeof apkFileSize === 'string' ? apkFileSize.trim() : undefined,
       accentColor: typeof accentColor === 'string' ? accentColor.trim() : undefined,
       active: typeof active === 'boolean' ? active : true,
     },
@@ -7434,7 +7641,7 @@ app.post('/api/admin/demos', async (req: Request, res: Response) => {
 
 app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
   const id = String(req.params.id || '');
-  const { name, category, shortDescription, slug, thumbnail, demoUrl, active } = req.body || {};
+  const { name, category, shortDescription, slug, thumbnail, demoUrl, apkUrl, apkVersion, apkFileSize, active } = req.body || {};
 
   let cleanThumbnail: string | undefined;
   if (thumbnail !== undefined && String(thumbnail).trim()) {
@@ -7455,6 +7662,9 @@ app.put('/api/admin/demos/:id', async (req: Request, res: Response) => {
       slug: typeof slug === 'string' ? slug : undefined,
       thumbnail: cleanThumbnail,
       demoUrl: typeof demoUrl === 'string' ? demoUrl : undefined,
+      apkUrl: typeof apkUrl === 'string' ? apkUrl : undefined,
+      apkVersion: typeof apkVersion === 'string' ? apkVersion : undefined,
+      apkFileSize: typeof apkFileSize === 'string' ? apkFileSize : undefined,
       active: typeof active === 'boolean' ? active : undefined,
     },
     actor
